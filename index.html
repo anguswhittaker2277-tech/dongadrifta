@@ -5146,7 +5146,7 @@ VEH.truck.door = { obj: VEH.truck.model.door, a: 0, tgt: 0, max: 1.2, slamT: 0 }
 Object.assign(VEH.duster, { label: 'the crop duster', seat: { x: 0, hip: 1.72, z: -0.12, k: 0.9 }, exit: [[3.2, 1.0], [-3.2, 1.0]], range: 5, top: 2.9, icon: ['P', '#d9a400'], pose: 'stick' });
 VEH.tele.door = { obj: VEH.tele.model.door, a: 0, tgt: 0, max: 1.3, slamT: 0 };
 for (const n of ['drone', 'flyer', 'spray', 'duster', 'gyro', 'racer']) Object.assign(VEH[n].st, { spraying: false, tank: AIR[n].tank || 0, spd: 0, ng: 0, thr: 0, hold: false, holdAlt: 0, path: 0 });
-VEH.spray.st.toxic = true;      // (the spray drone starts on the toxic mix; toggle it back to crop spray)
+VEH.spray.st.toxic = VEH.duster.st.toxic = true;      // (there's only the one mix, and it's toxic)
 VEH.duster.st.pitch = -0.15;
 Object.assign(DOORS, {
   tele: { side: 1, max: 1.3, bail: [1.4, 1.5, 1.4],
@@ -5504,7 +5504,7 @@ function sprayStep(ac, dt, agl) {
   if (!A.spraying || A.landed) { SPRAYFX.last[key] = null; return; }
   if (A.tank <= 0) { A.spraying = false; SPRAYFX.last[key] = null; toast(P.plane ? 'Hopper empty. Land on the road by the spray pad and taxi back to the duster’s spot to load up' : 'Tank empty. Land by the mixing tank on the spray pad to fill up', 3); actKey = ''; return; }
   A.tank = Math.max(0, A.tank - P.flow * dt);
-  if (key === 'spray') toxSpray(ac, dt, agl);
+  toxSpray(ac, dt, agl);                                       // (the drone and the duster both put out the toxic mix)
   // mist
   const emit = P.plane ? 7 : 4;
   for (let i = 0; i < emit; i++) {
@@ -5552,8 +5552,8 @@ function updateMist(dt) {
 }
 const coverPct = () => (SPRAYFX.cov && SPRAYFX.cov.total ? SPRAYFX.cov.done / SPRAYFX.cov.total * 100 : 0);
 
-/* ================= Toxic spray: the spray drone's tank can be switched to a nasty chemical =================
-   (Toggle "Toxic" while flying the spray drone.) The mist turns green and leaves drifting clouds on the ground under it.
+/* ================= Toxic spray: what the spray drone and the duster put out is a nasty chemical =================
+   (There's only the one mix.) The mist is green and leaves drifting clouds on the ground under it.
    Anyone on foot inside a cloud chokes and takes damage (you included, if you fly over yourself): other players (each
    phone hurts its own player from the clouds, which are shared over multiplayer), the backpackers, Madman (who takes it
    badly) and the pigs. Machines, people in cabs and the drone itself are fine. Clouds fade after a few seconds. */
@@ -5615,7 +5615,7 @@ function toxStep(dt) {
     c.tick -= dt; if (c.tick <= 0) { c.tick = 0.3; toxArea(c, 0.3); }
   }
 }
-function toxReset() { for (const c of TOX.clouds) toxEnd(c); TOX.clouds = []; TOX.expT = 0; TOX.told = false; for (const n of ['spray']) if (VEH[n] && VEH[n].st) VEH[n].st.toxic = true; }      // (the drone starts on the toxic mix)
+function toxReset() { for (const c of TOX.clouds) toxEnd(c); TOX.clouds = []; TOX.expT = 0; TOX.told = false; for (const n of ['spray', 'duster']) if (VEH[n] && VEH[n].st) VEH[n].st.toxic = true; }      // (the only mix there is)
 
 /* ---------- crop duster: simple ag-plane flying ---------- */
 function planeStep(ac, dt, controlled) {
@@ -6100,7 +6100,7 @@ function updateActions() {
     else if (!v.st.crashed) {
       const A = v.st;
       items.push(A.landed ? { id: 'to', label: 'Take off' } : { id: 'land', label: A.autoLand ? 'Landing…' : 'Land', cls: 'warn' });
-      if (v.name === 'spray') { items.push({ id: 'tox', label: A.toxic ? 'Toxic \u2620' : 'Toxic', cls: A.toxic ? 'warn' : 'ghost', pressed: !!A.toxic }); items.push({ id: 'out', label: 'Stop flying', cls: 'dark' }); }
+      if (v.name === 'spray') { items.push({ id: 'out', label: 'Stop flying', cls: 'dark' }); }
       else if (v.name === 'drone') { items.push({ id: 'sport', label: 'Sport mode', cls: 'ghost', pressed: A.sport }); items.push({ id: 'out', label: 'Stop flying', cls: 'dark' }); }
       else if (v.name === 'racer') { if (!A.landed) items.push({ id: 'flip', label: 'Flip', cls: 'ghost' }); items.push({ id: 'out', label: 'Stop flying', cls: 'dark' }); }
       else items.push(A.landed ? { id: 'out', label: 'Get out', cls: 'dark' } : { id: 'out', label: 'Bail out!', cls: 'neg' });
@@ -6160,7 +6160,6 @@ function doAction(id) {
   else if (id === 'fold' && v && v.name === 'tractor' && IMPL.hooked) { const I = IMPL.hooked; if (Math.abs(S.v) > 0.4) toast('Stop to fold or unfold', 1.4); else { I.lowered = false; I.foldT = I.foldT > 0.5 ? 0 : 1; } }
   else if (id === 'jake' && v && v.name === 'truck' && AU.eng.truck) { AU.eng.truck.jakeOn = AU.eng.truck.jakeOn === false; toast(AU.eng.truck.jakeOn ? 'Jake brake on' : 'Jake brake off (the neighbours thank you)', 1.6); }
   else if (id === 'spray' && v && (v.name === 'spray' || v.name === 'duster')) { const A = v.st; A.spraying = !A.spraying && A.tank > 0; if (!A.tank) toast(v.P.plane ? 'Hopper empty. Load up at the duster’s spot by the spray pad' : 'Tank empty. Land by the mixing tank on the spray pad', 2.4); $('sprayBig').classList.toggle('on', A.spraying); }
-  else if (id === 'tox' && v && v.name === 'spray') { const A = v.st; A.toxic = !A.toxic; toast(A.toxic ? 'Toxic chemical loaded. Anyone under the spray gets hurt' : 'Back to crop spray', 2); }
   else if (id === 'hold' && v && v.P.plane) { const A = v.st; A.hold = !A.hold; A.holdAlt = Math.max(3, A.pos.y - groundAt(A.pos.x, A.pos.z, A.pos.y + 2, A.pos.y - 5)); toast(A.hold ? 'Holding ' + Math.round(A.holdAlt) + ' m' : 'Height hold off', 1.4); }
   actKey = '';
 }
