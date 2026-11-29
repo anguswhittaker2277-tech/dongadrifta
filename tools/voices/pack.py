@@ -16,16 +16,18 @@ for k, v in dm.items(): jobs.append(('dm', k, 'out_dm/' + v['f'], FX['dm'], 'mp3
 if 'tk' in want and os.path.exists('out_tk/index.json'):
     for k, v in json.load(open('out_tk/index.json')).items():
         if k in want['tk']: jobs.append(('tk', k, 'out_tk/' + v['f'], FX['tk'], 'mp3/tk_' + v['f'][:-4] + '.mp3', v['text']))
-# Matt: one file per row of matt-lines.csv (mt_001.wav or .mp3 ...) in rec_mt/, any he's missing just stay as bubbles
-if os.path.isdir('rec_mt'):
-    for row in csv.DictReader(open('matt-lines.csv', encoding='utf-8')):
-        src = next(iter(sorted(glob.glob('rec_mt/' + row['file'] + '.*'))), None)
-        if src: jobs.append(('mt', row['game_key'], src, FX['mt'], 'mp3/mt_' + row['file'] + '.mp3', row['line']))
+# Matt and Angus: one file per row of matt-lines.csv / angus-lines.csv (mt_001.wav, ag_001.mp3 ...) in rec_mt/ and rec_ag/;
+# any lines they're missing just stay as bubbles
+for who, lines, d in (('mt', 'matt-lines.csv', 'rec_mt'), ('ag', 'angus-lines.csv', 'rec_ag')):
+    if not os.path.isdir(d): continue
+    for row in csv.DictReader(open(lines, encoding='utf-8')):
+        src = next(iter(sorted(glob.glob(d + '/' + row['file'] + '.*'))), None)
+        if src: jobs.append((who, row['game_key'], src, FX['mt'], 'mp3/' + who + '_' + row['file'] + '.mp3', row['line']))
 with cf.ThreadPoolExecutor(8) as ex: durs = list(ex.map(lambda j: enc(j[2], j[3], j[4]), jobs))
-head = {'mm': {}, 'fr': {'M': {}, 'A': {}, 'C': {}}, 'dm': {}, 'mt': {}, 'tk': {}}; blob = bytearray()
+head = {'mm': {}, 'fr': {'M': {}, 'A': {}, 'C': {}}, 'dm': {}, 'mt': {}, 'tk': {}, 'ag': {}}; blob = bytearray()
 for j, d in zip(jobs, durs):
     b = open(j[4], 'rb').read(); ent = [len(blob), len(b), round(d, 3)]; blob += b
-    if j[0] in ('mm', 'dm', 'mt', 'tk'): head[j[0]][j[1]] = ent + [j[5][-1:] in ',.!?']
+    if j[0] in ('mm', 'dm', 'mt', 'tk', 'ag'): head[j[0]][j[1]] = ent + [j[5][-1:] in ',.!?']
     else: head['fr'][j[0]][j[1]] = ent
 h = json.dumps(head, ensure_ascii=False, separators=(',', ':')).encode()
 open(sys.argv[1], 'wb').write(struct.pack('<I', len(h)) + h + bytes(blob))
