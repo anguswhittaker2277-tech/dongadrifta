@@ -261,7 +261,7 @@ body.em-open #emwheel{display:block}
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;touch-action:manipulation;font:700 12px var(--font);color:var(--ink)}
 #emwheel button .ei{font-size:26px;line-height:1}#emwheel button:active{transform:translate(-50%,-50%) scale(.95)}
 @media (max-height:420px){#emwheel button{width:84px;height:66px;font-size:11px}#emwheel button .ei{font-size:22px}}#viewbtn svg{width:20px;height:20px;stroke:var(--accent);flex:none}
-body.c-foot #viewbtn{display:none}
+body.c-foot #viewbtn{display:none}body.c-foot.ride #viewbtn{display:flex}
 #viewbtn:not([data-v="chase"]){background:var(--ink)}#viewbtn:not([data-v="chase"]) svg{stroke:#fff}
 /* view overlays */
 #vbucket,#fpv,#lbox{display:none;pointer-events:none}
@@ -4293,7 +4293,9 @@ try { FPS.on = localStorage.getItem('wfy.fp') === '1'; } catch (_) {}
 function fpPref() { return FPS.on && activeName === 'foot' && !lookSheetOn(); }
 // the look sheet (or the first-run creator) is open: the camera's round the front of you, so never through your eyes
 function lookSheetOn() { try { return LKUI.on || CRE.on; } catch (_) { return false; } }
-function fpSet(on) { FPS.on = !!on; try { localStorage.setItem('wfy.fp', on ? '1' : '0'); } catch (_) {} const b = document.getElementById('fpbtn'); if (b) b.querySelector('.mlbl').textContent = 'First person: ' + (on ? 'on' : 'off'); }
+function fpSet(on) { FPS.on = !!on; try { localStorage.setItem('wfy.fp', on ? '1' : '0'); } catch (_) {} const b = document.getElementById('fpbtn'); if (b) b.querySelector('.mlbl').textContent = 'First person: ' + (on ? 'on' : 'off');
+  try { if (VIEW.for === activeName && activeName !== 'foot') fpVehView(); if (RIDE.v) RIDE.fpv = undefined; } catch (_) {}      // (in a vehicle: switch now, not when you next get in)
+}
 function footCam(dt) {
   if (RIDE.v) return;                                            // riding in a mate's car: rideCam, after their car has moved
   if (typeof bpCam === 'function' && bpCam(dt)) return;          // under the bar, or spotting: the camera up in the corner of Dima's room
@@ -8836,11 +8838,18 @@ function viewList(name) { if (name === 'exc') return ['cab', 'chase', 'dig', 'ci
 function currentView() {
   const name = activeName;
   if (VIEW.for !== name) { VIEW.for = name; VIEW.cine = null; const l = viewList(name);
-    VIEW.cur = typeof FPS !== 'undefined' && FPS.on && l.includes('cab') ? 'cab' : l.includes(VIEW.sel[name]) ? VIEW.sel[name] : l[0]; viewChanged(); }      // (first person picked in the menu: in the cab, where there's one)
+    const inside = l.find(k => k === 'cab' || k === 'cockpit'); VIEW.cur = typeof FPS !== 'undefined' && FPS.on && inside ? inside : l.includes(VIEW.sel[name]) ? VIEW.sel[name] : l[0]; viewChanged(); }      // (first person picked in the menu: in the cab or cockpit, where there's one)
   return seqBusy() ? 'chase' : VIEW.cur;
+}
+// first person picked or dropped while you're driving: into the cab (or cockpit) now, or back out to the view you had
+function fpVehView() {
+  const l = viewList(activeName), inside = l.find(k => k === 'cab' || k === 'cockpit'); if (!inside) return false;
+  if (FPS.on) VIEW.cur = inside; else if (VIEW.cur === inside) VIEW.cur = l.includes(VIEW.sel[activeName]) && VIEW.sel[activeName] !== inside ? VIEW.sel[activeName] : l.find(k => k !== inside);
+  VIEW.cine = null; viewChanged(); return true;
 }
 function cycleView() {
   if (seqBusy()) return;
+  if (typeof RIDE !== 'undefined' && RIDE.v) { RIDE.fpv = !(RIDE.fpv !== undefined ? RIDE.fpv : fpPref()); toast(RIDE.fpv ? 'From the seat' : 'Chase camera', 1.1); return; }      // (riding with someone: from your seat, or from behind)
   const l = viewList(activeName); if (l.length < 2) { toast('Only the one view on foot', 1.2); return; }
   VIEW.cur = l[(l.indexOf(VIEW.cur) + 1) % l.length]; VIEW.sel[activeName] = VIEW.cur; STORE.set('wfy.views', VIEW.sel);
   VIEW.cine = null; viewChanged(); toast(VIEW_NAMES[VIEW.cur], 1.1); dismissHint();
@@ -10868,7 +10877,7 @@ function rideIn(name) {
 // climb out on your side (the other side, or out the back, if there's no room); going fast, you're thrown clear
 function rideOut() {
   const v = RIDE.v; if (!v) return; const s = (RIDE_SEATS[v.name] || [])[RIDE.i] || v.seat, st = v.state;
-  const i = RIDE.i; RIDE.v = null; RIDE.i = -1; document.body.classList.remove('ride'); actKey = '';
+  const i = RIDE.i; RIDE.v = null; RIDE.i = -1; RIDE.fpv = undefined; document.body.classList.remove('ride'); actKey = '';
   if (DAZZA.root.parent !== v.model.body) return;           // something else has already moved you (the hunt, a reset)
   const fast = Math.abs(st.v || 0) > 3, side = s.x >= 0 ? 1 : -1, hw = (v.spec.halfW || 1) + 0.75;
   const spot = findExit(st.pos, st.yaw, [[side * hw, s.z], [-side * hw, s.z], [0, -(v.spec.rear || 1) - 1.2]], st.pos.y);
@@ -10902,7 +10911,7 @@ function rideCam(dt, v, s) {
   lookIdleT += dt; camYawF -= input.kLR * 1.9 * dt; camPitchF = THREE.MathUtils.clamp(camPitchF - input.kUD * 1.2 * dt, -0.2, 1.1); if (input.kLR || input.kUD) lookIdleT = 0;
   if (lookIdleT > 2 && Math.abs(st.v) > 4) camYawF += rideAng(st.yaw - camYawF) * (1 - Math.exp(-1.2 * dt));      // not looking anywhere in particular: it drifts back behind
   if (wpnArmed()) { rideAimCam(dt, v, s); return; }
-  const fp = fpPref(); F.fp = fp; F.fpK = fp ? 1 : 0;
+  const fp = RIDE.fpv !== undefined ? RIDE.fpv : fpPref(); F.fp = fp; F.fpK = fp ? 1 : 0;
   if (fp) {
     v.model.body.localToWorld(_rideV.set(s.x, s.hip + 0.86 * s.k, s.z + 0.04)); camera.position.copy(_rideV); camPos.copy(_rideV);
     const p = camPitchF - 0.3, cy = Math.cos(p); lookAt.set(_rideV.x + Math.sin(camYawF) * cy * 4, _rideV.y - Math.sin(p) * 4, _rideV.z + Math.cos(camYawF) * cy * 4); camera.lookAt(lookAt);
@@ -12787,7 +12796,8 @@ function lookCamStep(dt) {
   const fp = document.createElement('button'); fp.type = 'button'; fp.id = 'fpbtn';
   fp.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg><span class="mlbl"></span>';
   help ? panel.insertBefore(fp, help) : panel.appendChild(fp); fpSet(FPS.on);
-  fp.addEventListener('click', e => { e.stopPropagation(); fpSet(!FPS.on); toast(FPS.on ? 'First person on foot' : 'Third person on foot', 1.2); });       // (a toggle: the menu stays open)
+  fp.addEventListener('click', e => { e.stopPropagation(); fpSet(!FPS.on); const inV = activeName !== 'foot' && !RIDE.v, hasIn = inV && viewList(activeName).some(k => k === 'cab' || k === 'cockpit');
+    toast(hasIn ? (FPS.on ? 'First person: inside view' : 'Third person') : inV && FPS.on ? 'First person on foot (no inside view in this one)' : FPS.on ? 'First person on' : 'Third person', 1.6); });       // (a toggle: the menu stays open)
 })();
 
 /* ================================================================
@@ -21057,7 +21067,7 @@ window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: () => exApply
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); renderer.render(scene, camera); bubDom(); } };
 Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, dmgRammed, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
-Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
+Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 load().catch(e => console.error(e));
 </script>
 </body>
