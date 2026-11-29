@@ -6110,7 +6110,7 @@ function updateActions() {
   // keep the right-hand column short: the essentials up front, everything else behind a ⋯ button
   if (activeName !== ACT.for) { ACT.for = activeName; ACT.more = false; }
   const fun = activeName === 'dirtbike' || activeName === 'trophy';
-  const pri = it => /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
+  const pri = it => /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
   if (items.length > 3) { const keep = items.filter(pri), rest = items.filter(it => !pri(it));
     if (rest.length) items = ACT.more ? [...keep, { id: 'more', label: '\u2715', cls: 'more' }, ...rest] : [...keep, { id: 'more', label: '\u22ef', cls: 'more' }]; }
   const key = JSON.stringify(items); if (key === actKey) return; actKey = key;
@@ -7647,6 +7647,7 @@ function buildSprayKit() {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 36, 8, 0, Math.PI * 2, 0, Math.PI / 2), M.black); dome.scale.y = 0.26; dome.position.set(x, gy + H + cone + body, z); root.add(dome);
     cyl(0.26, 0.26, 0.12, M.black, x, gy + H + cone + body + 0.34, z, 18);
     cyl(0.03, 0.03, body * 0.85, M.gauge, x + R + 0.04, gy + H + cone + body * 0.5, z - 0.3, 8);          // (the sight gauge)
+    SK.beadY0 = gy + H + cone + body * 0.075; SK.beadH = body * 0.85; SK.bead = cyl(0.05, 0.05, 0.05, M.red, x + R + 0.04, SK.beadY0, z - 0.3, 10);      // (the float in it: how full the batch is)
     cyl(0.06, 0.06, H - 0.9, M.galv, x, gy + 0.9 + (H - 0.9) / 2, z, 10);                                   // (down from the cone to the valve)
     box(0.2, 0.08, 0.08, M.red, x + 0.12, gy + 1.0, z);
     const ly = gy + H + cone + body + 0.2;
@@ -12959,7 +12960,7 @@ function bubDom() {
    as is, the two blokes pitched down). Dima: a deep American voice with a heavy Russian accent put on. A line that isn't in the pack just stays a speech bubble.
    The backpackers keep quiet while you're with Madman (his menu open, him talking, or you right beside him). Menu: Voices on/off.
    ================================================================ */
-const VOX = { on: true, url: 'voices-v1.bin?v=da2d7963', head: null, data: null, loading: false, failed: false, bufs: new Map(), mmKeys: null, maxW: 1, cur: {}, mmUntil: 0, dmUntil: 0 };
+const VOX = { on: true, url: 'voices-v1.bin?v=be084e1d', head: null, data: null, loading: false, failed: false, bufs: new Map(), mmKeys: null, maxW: 1, cur: {}, mmUntil: 0, dmUntil: 0 };
 try { const v = localStorage.getItem('wfy.voices'); if (v !== null) VOX.on = v === '1'; } catch (_) {}
 const VOX_WHO = { Mathieu: 'M', Alexandre: 'A', 'Chloé': 'C' };
 // the same normalising the recording script used, so the game's text finds its clips
@@ -14383,6 +14384,7 @@ function cpRelease() {
   const roll = new THREE.Vector3(-fx, 0, -fz);
   const v = new THREE.Vector3(st.vx || fx * st.v, 0, st.vz || fz * st.v).addScaledVector(roll, 1.3);
   CP.mods.push({ m, pos: _cpA.clone(), v, axis, q: _cpQ.clone(), settled: false, t: 0 });
+  if (typeof mtPickModule === 'function') mtPickModule(!!m.userData.partial, CP.mods[CP.mods.length - 1]);
   CP.count++; CP.told.dropped = CP.told.dropped || (toast('Module down. ' + CP.count + (CP.count === 1 ? ' module' : ' modules') + ' on the ground', 2), 1);
 }
 function cpModStep(dt) {
@@ -14497,7 +14499,7 @@ function cpStep(dt) {
       // the module goes from the chamber to the handler; a fresh (empty) one starts in the chamber
       const mod = cpModuleMesh(C, CP_CFG.wrap); CP.inner.updateMatrixWorld(true); CP.inner.getWorldPosition(_cpA); CP.inner.getWorldQuaternion(_cpQ);
       const hd = C.nodes.baleDropper; hd.updateMatrixWorld(true); hd.add(mod); hd.worldToLocal(mod.position.copy(_cpA)); const hq = hd.getWorldQuaternion(new THREE.Quaternion()).invert(); mod.quaternion.copy(hq.multiply(_cpQ));
-      CP.carry = mod; CP.ch = 0; CP.wrapAmt = 0; CP.inner.visible = false; CP.phase = 'close'; CP.pt = 0; cpPlay(C, 'closeDoor', 0);
+      mod.userData.partial = !!CP.partial; CP.carry = mod; CP.ch = 0; CP.wrapAmt = 0; CP.inner.visible = false; CP.phase = 'close'; CP.pt = 0; cpPlay(C, 'closeDoor', 0);
       if (!CP.told.carry) { CP.told.carry = 1; toast('You’re carrying it. Tap Drop module where you want it (the next one drops it anyway)', 3.4); }
     }
   } else if (CP.phase === 'close') { if (!C.anim.closeDoor.on) { CP.phase = 'pick'; CP.pt = 0; } }
@@ -16642,8 +16644,8 @@ function bpSpotArms(p, k, help, P) { p.torsoX = 0.42 - 0.12 * k; p.kneeL = p.kne
    ================================================================ */
 const MT = { welded: false, sinceParts: 0, ready: false, n: null, ws: null, talkT: 14, spotT: 20, spot: 'bench', stage: 0, launches: 0, best: 0, weldQ: 0.8, q: null, qid: 0, ui: false, held: false, w: null, R: null, rk: null, path: null, sayT: 0, hintT: 0, chipTxt: '', board: -1 };
 function mtLoad() { try { const s = JSON.parse(localStorage.getItem('wfy.matt') || 'null'); MT.stage = s ? s.stage | 0 : 0; MT.launches = s ? s.launches | 0 : 0; MT.best = s ? s.best || 0 : 0; MT.weldQ = s && s.weldQ != null ? s.weldQ : 0.8;
-  MT.welded = s && s.welded != null ? !!s.welded : MT.stage === 2; MT.sinceParts = s && s.sinceParts != null ? s.sinceParts | 0 : MT.launches % 5; } catch (_) {} }      // (an older save: weld before the next launch)
-function mtSave() { try { localStorage.setItem('wfy.matt', JSON.stringify({ stage: MT.stage, launches: MT.launches, best: MT.best, weldQ: MT.weldQ, welded: MT.welded, sinceParts: MT.sinceParts })); } catch (_) {} }
+  MT.welded = s && s.welded != null ? !!s.welded : MT.stage === 2; MT.sinceParts = s && s.sinceParts != null ? s.sinceParts | 0 : MT.launches % 5; MT.picks = s ? s.picks | 0 : 0; MT.pickBest = s ? +s.pickBest || 0 : 0; } catch (_) {} }      // (an older save: weld before the next launch)
+function mtSave() { try { localStorage.setItem('wfy.matt', JSON.stringify({ stage: MT.stage, launches: MT.launches, best: MT.best, weldQ: MT.weldQ, welded: MT.welded, sinceParts: MT.sinceParts, picks: MT.picks | 0, pickBest: MT.pickBest || 0 })); } catch (_) {} }
 mtLoad();
 const MATT_LOOK = { name: 'Matt', h: 0.72, w: 0.15, m: 0, skin: 1, hair: 'curls', hc: 1, hat: 'none', hatc: 0, shirt: 'tee', sc: 7, legs: 'shorts', lc: 0, shoes: 'boots', shc: 1, gl: 'reading', fh: 1 };
 const MATT_L = {
@@ -16683,6 +16685,27 @@ const MATT_L = {
   fixDone: ["She's sweet as now. Try not to roll it again.", 'Leave it with me. Done. Next!', "Fixed. Bit of wire, bit of tape, bit of genius."],
   fixNone: ["Can't fix what's not here. Bring it to the shed."],
   fixUte: ["That's Madman's ute. I'm not touching it. I like my fingers."],
+  pickStart: ["I've built a yield monitor for the cotton picker. Bring her round the front of the shed and I'll bolt it on.", "Got a job for the picker. Drive it round to the shed, I've made it a yield monitor."],
+  pickAgain: ["The yield monitor's still on the picker. Go pick me another full module, I want more data."],
+  pickHere: ["That's her. Give me a minute, I just need to bolt it on and wire it in.", "Perfect. Engine off, hands off. This won't take long. Probably."],
+  pickStop: ["Stop it there! I'm not chasing a cotton picker round the yard."],
+  pickFitted: ["Done! It logs every boll. Go and pick me a full module.", "Wired in and logging. Off you go, fill a module."],
+  pickModule: ["Got a full module? Bring the picker back, I want that data!", "That's a module down. Bring her back to the shed."],
+  pickDone: ["Look at that! Four and a half bales a hectare. That's a good crop.", "The numbers check out. My monitor works and the cotton's not bad either.", "Beautiful data. I'm putting this on the whiteboard."],
+  pickWreck: ["You wrecked the picker?! My yield monitor was on that!"],
+  pickOff: ["No worries. The monitor will keep."],
+  clockStart: ["I've tuned the picker's engine. Pick me a full module as fast as you can. The clock starts at the first boll.", "Time trial! My monitor's got a stopwatch now. Fill a module, quick as you like."],
+  clockBest: ["New record! The tune works. I'm writing that on the whiteboard."],
+  clockOk: ["Not bad. Not a record, but not bad.", "Hmm. Slower than last time. Must be the driver, not the tune."],
+  dropStart: ["I'm testing a GPS module drop. I've flagged a spot on the headland. Pick a full module and drop it inside the flags.", "Precision test: one full module, dropped right between the orange flags. No pressure."],
+  dropGreat: ["Dead centre! The GPS is spot on. And so are you."],
+  dropOk: ["Inside the flags. I'll take it."],
+  dropMiss: ["Missed the flags. The GPS says you were close. The GPS is being kind.", "That's outside the flags, mate. We'll have another go later."],
+  brokeStart: ["Bad news. The picker's thrown its fan belt. There's a spare on my bench, grab it and fit it.", "The picker won't go, the fan belt's shredded. Spare's on my bench. Off you go."],
+  brokeStuck: ["It won't go anywhere without a belt, mate."],
+  brokeGrab: ["That's the one. Mind the grease."],
+  brokeFixed: ["Belt's on. Go pick a full module so we know it holds."],
+  brokeDone: ["Full module and the belt held. Good as new. Better, actually."],
   hurt: ['Ow! Not the glasses!', 'Oi! I bruise like a peach!', "Careful! I need these hands for soldering!"],
   angry: ["Right, that's it. I'm calculating your trajectory!", "You've done it now. I know where you park."],
   storm: ["Uh oh. That's Madman's angry walk.", "Madman! It was the welds! Blame the welds!", "Right. Glasses off. Science time.", "Mate, put the tinnie down and let's talk about this like engineers.", "He's coming. Somebody hold my soldering iron."],
@@ -17236,7 +17259,7 @@ function mtThink(n, dt) {
   MT.talkT -= dt; MT.spotT -= dt;
   if (MT.talkT <= 0 && dP < 9 && !talking) { MT.talkT = 50 + Math.random() * 40; mtSay(dP < 4 && !MT.greeted ? 'greet' : 'idle'); MT.greeted = true; }
   if (dP > 12) MT.greeted = false;
-  if (MT.spotT <= 0 && !talking && !q) { MT.spotT = 25 + Math.random() * 25; const opts = ['bench', 'board', 'lathe', 'rocket'].filter(k => k !== MT.spot && (k !== 'rocket' || (R && R.ph === 'shed'))); mtGo(opts[Math.floor(Math.random() * opts.length)]); }
+  if (MT.spotT <= 0 && !talking && !q && !(MT.pq && MT.pq.ph === 'fitting')) { MT.spotT = 25 + Math.random() * 25; const opts = ['bench', 'board', 'lathe', 'rocket'].filter(k => k !== MT.spot && (k !== 'rocket' || (R && R.ph === 'shed'))); mtGo(opts[Math.floor(Math.random() * opts.length)]); }
 }
 function mtPoseHook(n, Q) {
   const w = Math.sin(NPC.t * 7 + n.ph), w2 = Math.sin(NPC.t * 3.1 + n.ph);
@@ -17248,11 +17271,12 @@ function mtPoseHook(n, Q) {
   if (MT.q && MT.q.kind === 'weld') { Q.shLz = 0.95; Q.shRz = -0.95; Q.elL = Q.elR = -1.35; Q.shLx = Q.shRx = -0.25; Q.headX = 0.15; return; }       // hands on hips, watching your bead
   const talking = MT.talkUntil > NPC.t || (MT.sheet && MT.sheet.classList.contains('show'));
   if (talking) return;
-  if (MT.spot === 'bench' || MT.spot === 'lathe') { Q.torsoX = 0.35; Q.headX = 0.3; Q.shLx = -0.95 + w * 0.08; Q.shRx = -1.0 - w * 0.1; Q.elL = -0.9; Q.elR = -0.85 + w2 * 0.15; Q.shLz = 0.18; Q.shRz = -0.18; return; }      // tinkering
+  if (MT.spot === 'bench' || MT.spot === 'lathe' || (MT.spot === 'meet' && MT.pq && MT.pq.ph === 'fitting')) { Q.torsoX = 0.35; Q.headX = 0.3; Q.shLx = -0.95 + w * 0.08; Q.shRx = -1.0 - w * 0.1; Q.elL = -0.9; Q.elR = -0.85 + w2 * 0.15; Q.shLz = 0.18; Q.shRz = -0.18; return; }      // tinkering
   if (MT.spot === 'board') { Q.shRx = -2.05 + Math.sin(NPC.t * 2.3) * 0.12; Q.shRz = -0.15 + Math.cos(NPC.t * 2.3) * 0.1; Q.elR = -0.55; Q.headX = -0.1; return; }                                          // writing up sums
   if (MT.spot === 'rocket') { Q.shRx = -1.25; Q.elR = -2.35; Q.shLx = -0.5; Q.shLz = -0.3; Q.elL = -1.6; Q.headX = -0.2; Q.torsoX = -0.05; }                                                                  // hand on chin, admiring it
 }
 function mtReset() {
+  MT.pq = null; mtDropFlags(null); mtBelt(false);
   if (MT.w) mtWeldExit(true); MT.q = null; if (MT.R) mtRocketHome(); if (MT.n) mtPlace(); MT.talkT = 14; MT.hintT = 0;
   if (MT.partG) for (const p of MT.partG) p.g.visible = false;
 }
@@ -17262,7 +17286,7 @@ function mtUI() {
   st.textContent = '#mtSheet{position:fixed;inset:0;z-index:30;background:rgba(22,26,25,.35);display:none;align-items:center;justify-content:center;padding:12px}#mtSheet.show{display:flex}' +
     '#mtCard{background:var(--card);border-radius:var(--r1);box-shadow:var(--shadow);width:min(520px,100%);max-height:calc(100vh - 24px);overflow:auto;padding:14px 16px;box-sizing:border-box;font:14px/1.35 var(--font);color:var(--ink)}' +
     '#mtCard h2{margin:0;font-size:17px}#mtX{width:36px;height:36px;border-radius:50%;border:0;background:var(--inset);font:700 16px var(--font);cursor:pointer;color:var(--ink)}#mtMood{margin:6px 0 0;font-size:12.5px;color:var(--ink-3)}' +
-    '#mtGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}#mtGrid .w-card{min-height:58px;justify-content:center}#mtGrid .w-card[aria-disabled=true]{opacity:.5;cursor:default}' +
+    '#mtGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}#mtGrid [data-mt=leave]{grid-column:1/-1}#mtGrid .w-card{min-height:58px;justify-content:center}#mtGrid .w-card[aria-disabled=true]{opacity:.5;cursor:default}' +
     '#mtChip{position:fixed;z-index:9;left:50%;top:calc(58px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;gap:9px;align-items:center;background:rgba(22,26,25,.82);color:#fff;border-radius:14px;padding:7px 14px;font:700 13px var(--font);pointer-events:none;white-space:nowrap}' +
     '#mtChip.show{display:flex}#mtChip b{color:#f2c14e}#mtChip .bar{width:70px;height:7px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden;display:inline-block}#mtChip .bar i{display:block;height:100%;background:#f2c14e}#mtChip .x{color:#e8504a;letter-spacing:2px}' +
     '#mtHelm{position:fixed;inset:0;z-index:6;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(20,60,30,.35) 0%,rgba(6,22,10,.85) 75%,rgba(2,10,4,.95) 100%);transition:opacity .08s}' +
@@ -17279,6 +17303,7 @@ function mtUI() {
     '<button type="button" class="w-card" data-mt="talk"><b>Talk</b><span>Ask about the rocket</span></button>' +
     '<button type="button" class="w-card" data-mt="job"><b>Parts run</b><span></span></button>' +
     '<button type="button" class="w-card" data-mt="fix"><b>Fix my ride</b><span></span></button>' +
+    '<button type="button" class="w-card" data-mt="pick"><b>Picker job</b><span></span></button>' +
     '<button type="button" class="w-card" data-mt="leave"><b>Leave</b><span>Hooroo</span></button></div></div>';
   document.body.appendChild(sh); MT.sheet = sh;
   sh.addEventListener('click', e => { if (e.target === sh || e.target.id === 'mtX') { sh.classList.remove('show'); if (mpwCli()) mpwSendAct('mt:close'); return; } const b = e.target.closest('[data-mt]'); if (b && b.getAttribute('aria-disabled') !== 'true') mtChoose(b.dataset.mt); });
@@ -17300,10 +17325,14 @@ function mtMenuOpen() {
   const b = MT.sheet.querySelector('[data-mt="job"]'), [ttl, sub] = mtJobText(); b.querySelector('b').textContent = ttl;
   b.querySelector('span').textContent = q ? (mine ? 'Already on: ' + mtStepText(q) : 'He’s at it with ' + ((plById(q.who) || {}).name || 'your mate')) : sub; b.setAttribute('aria-disabled', q ? 'true' : 'false');
   const f = MT.sheet.querySelector('[data-mt="fix"]'), ok = MT.stage >= 1; f.setAttribute('aria-disabled', ok ? 'false' : 'true'); f.querySelector('span').textContent = ok ? 'Bring a machine to the shed: dents, tyres, even a wreck' : 'Help him with the parts run first';
+  { const pb = MT.sheet.querySelector('[data-mt="pick"]'), pq = MT.pq, dead = !VEH.picker || VEH.picker.wrecked; pb.querySelector('b').textContent = pq ? 'Call off the picker job' : 'Picker job';
+    pb.querySelector('span').textContent = pq ? 'On now: ' + mtPickText(pq) : dead ? 'The picker’s a wreck. Get it fixed first' : mtPickMenuSub();
+    pb.setAttribute('aria-disabled', !pq && dead ? 'true' : 'false'); }
   MT.sheet.classList.add('show'); npcFace(n, F.pos.x, F.pos.z, 99, 1); if (mpwCli()) mpwSendAct('mt:open'); else { MT.talkId = MP.me; MT.talkUntil = NPC.t + 25; }
 }
 function mtChoose(k) {
   if (MT.sheet && !PX.cur) MT.sheet.classList.remove('show');
+  if (k === 'pick') { MT.talkUntil = 0; if (MT.pq) mtPickEnd(false, 'off'); else mtPickStart(); return; }      // (your own job, on your own phone)
   if (k === 'fix' && mpwCli() && !MPW.net) { const nm = mtFixLocal(); mpwSendAct('mtc', nm === 'ute' ? 'fixute' : nm ? 'fixok' : 'fixnone'); return; }      // (each phone has its own dents: mend yours here, he says so there)
   if (mpwCli() && !MPW.net) { mpwSendAct('mtc', k); return; }
   const n = MT.n; if (!n) return; MT.talkUntil = 0;
@@ -17322,6 +17351,148 @@ function mtFixLocal() {
 function mtStepText(q) {          // (what's shown while a job's on)
   if (q.kind === 'parts') { const got = q.got.filter(Boolean).length; return got < 3 ? got + ' of 3 parts found' : 'bring them back'; }
   if (q.kind === 'weld') return 'fin ' + Math.min(4, q.seams + 1) + ' of 4'; return q.ph === 'fetch' || q.ph === 'roll' ? 'rolling out' : q.ph === 'pad' ? 'hit the button' : 'launched';
+}
+// ---- the picker jobs (on your own phone, like Angus's spray jobs) ----
+// The first time, he's built a yield monitor: bring the picker round to his shed, he bolts it on, pick a full module, bring it back.
+// After that it's a different job each time, round and round:
+//   clock:  he's tuned the engine; pick a full module as fast as you can (the clock starts at the first boll), best time kept
+//   drop:   GPS drop test; pick a full module and drop it inside his orange flags on the headland
+//   broke:  the picker's thrown its fan belt and won't go; grab the spare off his bench, fit it, pick a module to prove it holds
+// A job that goes wrong comes round again next time.
+const MT_PICK_AT = [0, 27], MT_PICK_R = 20, MT_PICK_KINDS = ['clock', 'drop', 'broke'], MT_BELT_AT = [-5, -15.15];
+function mtPickKind() { return !(MT.picks > 0) ? 'fit' : MT_PICK_KINDS[(MT.picks - 1) % MT_PICK_KINDS.length]; }
+function mtPickZone() { return mtW(MT_PICK_AT[0], MT_PICK_AT[1]); }
+function mtPickHere() { const st = cpSt(); if (!st || !st.pos) return false; const [x, z] = mtPickZone(); return Math.hypot(st.pos.x - x, st.pos.z - z) < MT_PICK_R; }
+function mtPickStill() { const st = cpSt(); return Math.abs(st.v || 0) < 0.4; }
+const mtClock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+// a line from Matt about your picker job: in his bubble when you're near him, a text up on your screen when you're not
+function mtSayMine(k, dur) {
+  const n = MT.n, L = MATT_L[k]; if (!n || !L || !npcAlive(n)) return;
+  const line = pickFresh(L); dur = dur || Math.max(2.6, Math.min(6.5, line.length * 0.062));
+  const me = plRealPos(); if (Math.hypot(me.x - n.pos.x, me.z - n.pos.z) > 24) { toast('Matt: ' + line, Math.max(3, dur)); return; }
+  if (MP.on && !MP.host) { bubDraw(n, line, dur); voxSay(n, line); } else { SPK.allow = true; try { mmSayBub(n, line, dur); } finally { SPK.allow = false; } }
+  n.lineT = dur; MT.talkT = Math.max(MT.talkT, dur + 8);
+}
+function mtPickStart() {
+  if (MT.pq || !VEH.picker || VEH.picker.wrecked) return;
+  if (CF.ready && CF.left < 320) cfReset();                                  // (a fresh field if it's been picked out)
+  const kind = mtPickKind(), q = MT.pq = { kind, ph: 'go', t: 0, told: {} };
+  if (kind !== 'fit') mtYieldMon(true);
+  if (kind === 'fit') { q.ph = 'fit'; mtSayMine('pickStart', 7); }
+  else if (kind === 'clock') { q.left0 = CF.left; q.t0 = null; mtSayMine('clockStart', 7); }
+  else if (kind === 'drop') { q.tx = CF.x0 + CF.rows * (0.25 + Math.random() * 0.5); q.tz = CF.z0 + CF.nseg * CF.seg + 8; mtDropFlags(q); mtSayMine('dropStart', 7); }
+  else { q.ph = 'part'; mtBelt(true); mtSayMine('brokeStart', 7); }
+}
+function mtPickEnd(win, why, line) {
+  const q = MT.pq; if (!q) return; MT.pq = null; mtDropFlags(null); mtBelt(false);
+  if (!mpwCli() && MT.spot === 'meet' && !(typeof MM !== 'undefined' && MM.rage)) mtGo('bench');
+  if (win) { MT.picks = (MT.picks || 0) + 1; mtSave(); }
+  if (line) mtSayMine(line, 6);
+  if (why === 'wreck') { mtSayMine('pickWreck', 4); toast('Picker job off: the picker’s wrecked', 2.8); }
+  else if (why === 'off') { mtSayMine('pickOff', 3); toast('Picker job called off', 2.4); }
+}
+// called from cpRelease: a module's just gone down off the picker
+function mtPickModule(partial, M) {
+  const q = MT.pq; if (!q) return;
+  const picking = (q.kind === 'fit' && q.ph === 'pick') || (q.kind === 'clock' && q.ph === 'go') || (q.kind === 'drop' && q.ph === 'go') || (q.kind === 'broke' && q.ph === 'pick');
+  if (!picking) return;
+  if (partial) { if (!q.told.part) { q.told.part = 1; toast('That’s a part module. Matt wants a full one', 2.6); } return; }
+  if (q.kind === 'fit') { q.ph = 'back'; mtSayMine('pickModule', 4); }
+  else if (q.kind === 'clock') { const s = q.t - (q.t0 == null ? q.t : q.t0), best = MT.pickBest || 0, rec = !best || s < best; if (rec) MT.pickBest = s;
+    toast('Full module in ' + mtClock(s) + (rec ? ': a new best!' : ' (best ' + mtClock(best) + ')'), 3.4); mtPickEnd(true, null, rec ? 'clockBest' : 'clockOk'); }
+  else if (q.kind === 'drop') { q.ph = 'settle'; q.mod = M; }
+  else { toast('Full module, and the belt held', 2.6); mtPickEnd(true, null, 'brokeDone'); }
+}
+function mtPickStep(dt) {
+  if (!MT.ymonInit && MT.picks > 0 && VEH.picker && VEH.picker.model) { MT.ymonInit = true; mtYieldMon(true); }      // (his monitor stays on once it's fitted)
+  const q = MT.pq; if (MT.ymonLed) MT.ymonLed.material.color.setHex(Math.sin(NPC.t * 6) > 0 ? 0x5fe36a : 0x1d3b22);     // (the logging light)
+  if (!q) return; q.t += dt;
+  if (VEH.picker.wrecked) { mtPickEnd(false, 'wreck'); return; }
+  if (q.kind === 'fit') {
+    if (q.ph === 'fit' || q.ph === 'back') {
+      if (!mtPickHere()) return;
+      if (!mtPickStill()) { if (!q.told.stop) { q.told.stop = 1; mtSayMine('pickStop', 3); } return; }
+      if (q.ph === 'back') { toast('Picker job done: Matt’s got his yield data', 3); mtPickEnd(true, null, 'pickDone'); return; }
+      q.ph = 'fitting'; q.fitT = 0; mtSayMine('pickHere', 4); if (!mpwCli()) mtGo('meet');       // (out to the picker with his toolbag)
+    } else if (q.ph === 'fitting') {
+      q.fitT += dt; if (!mtPickHere()) { q.ph = 'fit'; q.told.stop = 0; return; }                 // drove off on him
+      if (q.fitT > 7) { q.ph = 'pick'; mtYieldMon(true); mtSayMine('pickFitted', 5); if (!mpwCli() && MT.spot === 'meet') mtGo('bench'); }
+    }
+  } else if (q.kind === 'clock') {
+    if (q.t0 == null && CF.left < q.left0) { q.t0 = q.t; toast('Clock’s running!', 1.4); }
+  } else if (q.kind === 'drop') {
+    if (q.flags) for (const f of q.flags.children) if (f.userData.flag) f.userData.flag.rotation.y = Math.sin(NPC.t * 3 + f.userData.ph) * 0.35;
+    if (q.ph === 'settle' && q.mod && (q.mod.settled || q.t > (q.setT = q.setT || q.t + 6))) {
+      const d = Math.hypot(q.mod.pos.x - q.tx, q.mod.pos.z - q.tz);
+      if (d <= 4.5) { toast('Module down ' + d.toFixed(1) + ' m off dead centre', 3); mtPickEnd(true, null, d < 1.8 ? 'dropGreat' : 'dropOk'); }
+      else { toast('Missed the flags by ' + (d - 4.5).toFixed(1) + ' m. Try again next time', 3); mtPickEnd(false, 'miss', 'dropMiss'); }
+    }
+  } else if (q.kind === 'broke') {
+    if (q.ph === 'part' || q.ph === 'carry') {
+      if (activeName === 'picker') { S.v = 0; if (S.vx !== undefined) { S.vx = 0; S.vz = 0; } if (!q.told.stuck) { q.told.stuck = 1; mtSayMine('brokeStuck', 3); } }      // (no belt, no drive)
+      q.puffT = (q.puffT || 0) - dt; if (q.puffT <= 0 && MT.rk && MT.rk.smoke) { q.puffT = 0.5; const st = cpSt(); mtPuff(new THREE.Vector3(st.pos.x - Math.sin(st.yaw) * 1.2, st.pos.y + 4.2, st.pos.z - Math.cos(st.yaw) * 1.2), 0.8); }
+      if (MT.belt && q.ph === 'part') { MT.belt.rotation.y += dt * 1.5; MT.belt.children[1].material.opacity = 0.45 + 0.35 * Math.sin(NPC.t * 4); }
+    }
+  }
+}
+// the drop test's flags: an orange square on the headland, 9 m across, and a ring between them
+function mtDropFlags(q) {
+  if (MT.dropG) { scene.remove(MT.dropG); MT.dropG.traverse(o => { if (o.geometry) o.geometry.dispose(); }); MT.dropG = null; } if (!q) return;
+  const G = new THREE.Group(), pole = new THREE.MeshLambertMaterial({ color: 0xf2f2ee }), cloth = new THREE.MeshLambertMaterial({ color: 0xf07a1c, side: THREE.DoubleSide });
+  const gy = (x, z) => groundAt(x, z, 60, padHeight(x, z));
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = q.tx + a * 4.5, z = q.tz + b * 4.5, g = new THREE.Group(); g.position.set(x, gy(x, z), z);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 3.5, 6), pole); p.position.y = 1.75; g.add(p);
+    const f = new THREE.Group(); f.position.y = 3.1; const c = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.75), cloth); c.position.x = 0.6; f.add(c); g.add(f); g.userData.flag = f; g.userData.ph = Math.random() * 6; G.add(g); }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.85, 32), new THREE.MeshBasicMaterial({ color: 0xf07a1c, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(q.tx, gy(q.tx, q.tz) + 0.08, q.tz); G.add(ring);
+  scene.add(G); MT.dropG = G; q.flags = G;
+}
+// the spare fan belt on his bench, glowing like the parts did
+function mtBelt(on) {
+  if (on && !MT.belt) {
+    const g = new THREE.Group(), belt = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 8, 28), new THREE.MeshLambertMaterial({ color: 0x1c1d20 }));
+    belt.rotation.x = Math.PI / 2; g.add(belt);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.06, 8, 28), new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0.6, depthWrite: false })); halo.rotation.x = Math.PI / 2; g.add(halo);
+    const [x, z] = mtW(MT_BELT_AT[0], MT_BELT_AT[1]); g.position.set(x, mtFloor(x, z) + 1.0, z); scene.add(g); MT.belt = g;
+  }
+  if (MT.belt) MT.belt.visible = !!on;
+}
+function mtPickActions(items) {
+  const q = MT.pq; if (!q || q.kind !== 'broke' || activeName !== 'foot') return;
+  if (q.ph === 'part' && MT.belt) { const p = MT.belt.position; if (Math.hypot(F.pos.x - p.x, F.pos.z - p.z) < 1.9) items.push({ id: 'mt:belt', label: 'Grab the fan belt', cls: 'warn' }); }
+  if (q.ph === 'carry') { const st = VEH.picker.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); if (Math.hypot(F.pos.x - (st.pos.x - fx * 1.0), F.pos.z - (st.pos.z - fz * 1.0)) < 6.5) items.push({ id: 'mt:fitbelt', label: 'Fit the fan belt', cls: 'warn' }); }
+}
+function mtPickAct(id) {
+  const q = MT.pq; if (!q || q.kind !== 'broke') return;
+  if (id === 'mt:belt' && q.ph === 'part') { q.ph = 'carry'; mtBelt(false); sfx('g_reload', F.pos, 0.5, 0.8, 6); mtSayMine('brokeGrab', 3); }
+  else if (id === 'mt:fitbelt' && q.ph === 'carry') { q.ph = 'pick'; sfx('g_reload', F.pos, 0.6, 0.6, 8); toast('Belt’s on. The picker’s good to go', 2.2); mtSayMine('brokeFixed', 4); }
+}
+// his yield monitor: a little grey box with a screen, a stubby antenna and a blinking light, bolted on the cab roof
+function mtYieldMon(on) {
+  const v = VEH.picker; if (!v || !v.model) return;
+  if (!MT.ymon && on) {
+    const g = new THREE.Group(), s = v.seat, grey = new THREE.MeshLambertMaterial({ color: 0x3a3f46 });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.26), grey); g.add(box);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.1), new THREE.MeshBasicMaterial({ color: 0x5fa8d3 })); scr.position.set(0, 0.0, 0.132); g.add(scr);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.32, 6), grey); ant.position.set(0.12, 0.24, -0.06); g.add(ant);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshBasicMaterial({ color: 0x5fe36a })); led.position.set(-0.12, 0.1, 0.08); g.add(led);
+    g.position.set(s.x * 0.2, s.hip + 1.62, s.z + 0.35); (v.model.body || v.model.root).add(g); MT.ymon = g; MT.ymonLed = led;
+  }
+  if (MT.ymon) MT.ymon.visible = on;
+}
+function mtPickText(q) {
+  if (q.kind === 'fit') return q.ph === 'fit' ? 'bring the picker round to Matt’s shed' : q.ph === 'fitting' ? 'Matt’s bolting it on' : q.ph === 'pick' ? 'pick a full module in the cotton' : 'bring the picker back to Matt';
+  if (q.kind === 'clock') return q.t0 == null ? 'get picking: the clock starts at the first boll' : mtClock(q.t - q.t0) + ' · fill a module' + (MT.pickBest ? ' (best ' + mtClock(MT.pickBest) + ')' : '');
+  if (q.kind === 'drop') return q.ph === 'settle' ? 'rolling…' : 'pick a full module, drop it inside the orange flags';
+  return q.ph === 'part' ? 'grab the spare fan belt off Matt’s bench' : q.ph === 'carry' ? 'take the belt to the picker and fit it' : 'pick a full module to test the belt';
+}
+function mtPickMenuSub() { const k = mtPickKind(); return k === 'fit' ? 'He’s built a yield monitor: bring the cotton picker round' : k === 'clock' ? 'Time trial: he’s tuned the picker, fill a module fast' : k === 'drop' ? 'GPS drop test: drop a full module inside his flags' : 'The picker’s thrown a belt: fix it, then pick'; }
+function mtPickOnMap(dot) {
+  const q = MT.pq; if (!q) return;
+  const field = () => { if (CF.ready) dot(CF.x0 + CF.rows / 2, CF.z0 + CF.nseg * CF.seg / 2, '#e8902a', '✿'); };
+  if (q.kind === 'fit') { if (q.ph === 'pick') field(); else { const [x, z] = mtPickZone(); dot(x, z, '#2e7d32', 'M'); } }
+  else if (q.kind === 'clock') field();
+  else if (q.kind === 'drop') { field(); dot(q.tx, q.tz, '#d9480f', '✕'); }
+  else { if (q.ph === 'part' && MT.belt) dot(MT.belt.position.x, MT.belt.position.z, '#e8902a', 'B'); else if (q.ph === 'carry') { const st = VEH.picker.state; dot(st.pos.x, st.pos.z, '#e8902a', 'P'); } else field(); }
 }
 // ---- the jobs (on the host) ----
 function mtStart() {
@@ -17397,12 +17568,14 @@ function mtActions(items) {
   if (mtWelding()) { items.push({ id: 'mt:wstop', label: 'Put the torch down', cls: 'dark' }); return; }
   if (F.mode !== 'walk') return;
   if (mtTalkable() && !seqBusy()) items.push({ id: 'mt:talk', label: 'Talk to Matt', cls: 'warn' });
+  mtPickActions(items);
   const q = MT.q; if (!q) return;
   if (q.kind === 'weld' && q.who === MP.me && q.ph === 'go') { const [x, z] = mtW(MT_WELD[0], MT_WELD[1]); if (Math.hypot(F.pos.x - x, F.pos.z - z) < 1.8) items.push({ id: 'mt:weld', label: 'Start welding', cls: 'warn' }); }
   if (q.kind === 'launch' && q.ph === 'pad') { const [x, z] = mtW(MT_BOX[0], MT_BOX[1]); if (Math.hypot(F.pos.x - x, F.pos.z - z) < 2.2) items.push({ id: 'mt:launch', label: 'Hit the big red button', cls: 'warn' }); }
 }
 function mtAct(id) {
   if (id === 'mt:talk') { mtMenuOpen(); return; }
+  if (id === 'mt:belt' || id === 'mt:fitbelt') { mtPickAct(id); return; }
   if (id === 'mt:weld') { mtWeldEnter(); return; }
   if (id === 'mt:wstop') { mtWeldExit(); return; }
   if (id === 'mt:launch') { if (MT.btn) { MT.btn.position.y -= 0.02; setTimeout(() => { if (MT.btn) MT.btn.position.y += 0.02; }, 300); } sfx('g_reload', F.pos, 0.5, 1.5, 6); mtSend('mt:launch'); }
@@ -17461,9 +17634,10 @@ function mtJigStep(dt) {
 // the chip at the top while a job's on
 function mtChip() {
   if (!MT.ui) mtUI(); const q = MT.q, mine = q && q.who === MP.me, watching = q && q.kind === 'launch';
-  const on = !!q && (mine || watching); MT.chip.classList.toggle('show', on); MT.heat.classList.toggle('show', mtWelding());
+  const on = (!!q && (mine || watching)) || !!MT.pq; MT.chip.classList.toggle('show', on); MT.heat.classList.toggle('show', mtWelding());
   if (!on) { MT.chipTxt = ''; return; }
   let t = '';
+  if (!(q && (mine || watching)) && MT.pq) { t = '<span>PICKER JOB</span> <b>' + mtPickText(MT.pq) + '</b>'; if (t !== MT.chipTxt) { MT.chipTxt = t; MT.chip.innerHTML = t; } return; }
   if (q.kind === 'parts') { const got = q.got.filter(Boolean).length; t = '<span>PARTS RUN</span> <b>' + got + '/3</b> · ' + (got < 3 ? 'follow the beams (they’re on your map)' : 'back to Matt’s shed'); }
   else if (q.kind === 'weld') { const W = MT.w, s = W ? W.seam : q.seams, holes = W ? W.holes : q.holes; t = '<span>THE FINS</span> <b>fin ' + Math.min(4, s + 1) + '/4</b> ' + (W ? '<span class="bar"><i style="width:' + Math.round(W.prog * 100) + '%"></i></span>' : '· go to the welding table') + ' <span class="x">' + '✕'.repeat(holes) + '○'.repeat(Math.max(0, 4 - holes)) + '</span>'; }
   else { const R = MT.R; t = '<span>LAUNCH DAY</span> ' + (q.ph === 'fetch' ? 'Matt’s getting the trolley' : q.ph === 'roll' ? 'Matt’s wheeling her out' : q.ph === 'pad' ? (mine ? '<b>Go to the control box and hit the button</b>' : 'Anyone can hit the button') : q.ph === 'count' ? '<b>' + Math.max(0, 5 - Math.floor(q.cd)) + '</b>' : R.ph === 'chute' ? 'Chute out · <b>' + Math.round(R.apo) + ' m</b>' : R.ph === 'boost' || R.ph === 'coast' ? '<b>' + Math.max(0, Math.round(R.pos.y - R.alt0)) + ' m</b>' : R.ph === 'tumble' ? '<b>Uh oh</b>' : 'Down'); }
@@ -17480,9 +17654,11 @@ function mtCam(dt) {
 }
 // parts on the minimap, and the control box once she's on the pad
 function mtOnMap(ctx, toScreen, dpr) {
-  const q = MT.q; if (!q || !MT.partG) return;
+  const q = MT.q;
   const dot = (x, z, col, txt) => { const [sx, sy] = toScreen(x, z); ctx.beginPath(); ctx.arc(sx, sy, 6.5 * dpr, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = `800 ${8 * dpr}px -apple-system, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, sx, sy + 0.5 * dpr); };
+  mtPickOnMap(dot);
+  if (!q || !MT.partG) return;
   if (q.kind === 'parts') { MT_PARTS.forEach((P, i) => { if (!q.got[i]) dot(MT.partG[i].x, MT.partG[i].z, '#e8902a', '★'); }); if (q.ph === 'back' && MT.n) dot(MT.n.pos.x, MT.n.pos.z, '#2e7d32', 'M'); }
   else if (MT.n && (q.kind === 'weld' || q.kind === 'launch')) { const [x, z] = q.kind === 'launch' ? mtW(MT_BOX[0], MT_BOX[1]) : mtW(MT_TABLE[0], MT_TABLE[1]); dot(x, z, '#e8902a', '!'); }
 }
@@ -17498,7 +17674,7 @@ function mtStep(dt) {
   if (MT.partG) MT.partG.forEach((p, i) => { const on = !!q && q.kind === 'parts' && !q.got[i]; p.g.visible = on; if (on) { p.it.rotation.y += dt * 1.5; p.it.position.y = 0.15 + Math.sin(NPC.t * 2 + i) * 0.08; p.halo.material.opacity = 0.6 + 0.4 * Math.sin(NPC.t * 4 + i); } });
   if (MT.benchParts) MT.benchParts.visible = MT.stage >= 1 && MT.sinceParts < MT_PARTS_EVERY;
   if (MT.arm) { const A = MT.arm, t = NPC.t; A.yawG.rotation.y = Math.sin(t * 0.37) * 1.3; A.sh.rotation.x = -0.35 + Math.sin(t * 0.53) * 0.45; A.el.rotation.x = 0.9 + Math.sin(t * 0.71 + 1) * 0.5; A.hd.rotation.y = t * 0.8; }      // the robot arm, doing its rounds
-  mtWeldStep(dt); mtJigStep(dt); mtRocketVis(dt); mtBoardDraw(); mtChip(); mtPunchLabel();
+  mtWeldStep(dt); mtJigStep(dt); mtRocketVis(dt); mtPickStep(dt); mtBoardDraw(); mtChip(); mtPunchLabel();
   if (MT.sheet && MT.sheet.classList.contains('show') && !mtTalkable()) MT.sheet.classList.remove('show');
 }
 // ---- over the network: the host sends the state, a mate's phone takes it in ----
@@ -17521,35 +17697,23 @@ function mtGuestDone(m) { MT.net = false; mtLoad(); MT.stage = Math.max(MT.stage
    one's finished, and he loses track of where he was walking to. Aussie but not a bogan. Fit, too: between jobs he's doing squats
    or shadow boxing round the back of the pad.
    Spray jobs: he picks a block in the cotton west of the pad and flags it in orange. Fill the machine at the mixing tank, spray
-   inside the flags, then bring it back to the pad. Each player's job is their own (on their own phone).
+   inside the flags, then bring it back to the pad. Or mix a batch at the mixing station. Each player's job is their own (on their own phone).
    ================================================================ */
 const AG_LOOK = { name: 'Angus', h: 0.72, w: 0.3, m: 0.8, skin: 1, hair: 'crop', hc: 2, hat: 'none', hatc: 0, shirt: 'tee', sc: 7, legs: 'long', lc: 3, shoes: 'boots', shc: 1, gl: 'none', fh: 1 };
 const AG_L = {
   greet: [
     'G’day! You’re just in time. I was about to start three things at once.',
-    'Hey, I’m Angus. I run the spraying out here. Well, I run it, then I run off on a tangent.',
-    'Oh good, a human. Want a spray job? I’ve got blocks that need doing and a brain that won’t sit still.',
-    'Hey! Perfect timing. I need someone to fly something, and I need someone to remind me what I was doing.',
     'G’day. Don’t mind me, I’ve had two coffees and a very big idea.',
   ],
   idle: [
     'Delta T’s sitting on six. Perfect spraying. Also, did you know cotton’s related to hibiscus? Anyway. Spraying.',
-    'I had a brilliant idea about nozzles this morning. Wrote it on my hand. Then I washed my hands.',
-    'Forty tabs open up here. One of them’s playing music and I can’t find which.',
     'Wind’s under ten k’s. Good. Any gustier and the drift goes everywhere and the neighbours ring.',
     'Rate’s two litres a hectare. I’ve checked it four times. I’ll probably check it again.',
-    'I sorted the chem shed alphabetically yesterday. Took six hours. Meant to take ten minutes.',
     'Squats between jobs. Keeps my brain from chewing on itself.',
     'That green tank hums. Sort of a B flat. You can’t unhear it now. Sorry.',
     'Droplet size matters heaps. Too fine and it drifts, too coarse and it bounces off the leaf.',
-    'Watch this, I’m going to finish an entire sentence without getting distracted by that hawk. Oh, look at him go.',
     'I’ve got a spreadsheet for everything. I’ve also got a spreadsheet of my spreadsheets.',
-    'If you’re bored, the drums need labels facing out. I started. Then I found a podcast about bees.',
     'Inversion layer this morning. Smoke went straight up then flat. No spraying before nine on a morning like that.',
-    'I set three alarms to remind me to check the weather. I’ve snoozed all three. The weather’s fine.',
-    'Somebody left the triple rinse half done. It was me. It’s always me.',
-    'Hyperfocus is a superpower. Yesterday I hyperfocused on cleaning one nozzle for an hour. Cleanest nozzle in the state.',
-    'You know a dragonfly can see nearly all the way round? I’d get nothing done.',
     'The duster burns more fuel than I drink coffee. That’s saying something.',
     'I’ve got a whiteboard in the chem shed. It just says buy whiteboard markers. In whiteboard marker.',
     'Sunburn, chemical gloves, sweat. The spray pad glamour nobody tells you about.',
@@ -17558,7 +17722,6 @@ const AG_L = {
     'Me? Ag science degree, ADHD, decent deadlift. The ADHD’s great in a crisis and useless with paperwork.',
     'Mixing’s the bit you don’t rush. Water first, then the chem, agitator on. Otherwise you get gunk in the lines.',
     'The duster does the big blocks fast. The drone does the fiddly bits round the channels where the plane can’t get in.',
-    'People think ADHD means you can’t focus. It’s more that I focus on everything. At once. Loudly.',
     'I’m chasing a two hundred kilo deadlift. Got one-ninety. Then I got distracted by a documentary about bridges.',
     'Fill up at the black cone tank. The green one’s just water. Mix them up and you’ve watered the cotton very expensively.',
     'Spray low, keep your runs straight, don’t overlap too much. It’s mowing the lawn, but in the sky.',
@@ -17568,7 +17731,6 @@ const AG_L = {
     'Madman reckons spraying’s for soft blokes. Then he asks me to do his fence line. Every time.',
     'The French backpackers think the duster’s a fighter jet. I haven’t corrected them. It’s good for morale.',
     'Every block gets a record: wind, temperature, rate, time. If it’s not written down, it didn’t happen.',
-    'Meds, a list and a really loud alarm. That’s how I get through a spray day. Works most days.',
     'Rows run nearly north to south out here. Fly along them and your lines stay tidy.',
     'Best part of the job? Sunrise from the duster. Worst part? Everything I forgot to do before sunrise.',
   ],
@@ -17599,6 +17761,16 @@ const AG_L = {
   forgot: ['Hang on. Where was I going?', 'Wait, what was I doing? Oh, right. No. Different thing.', 'I came over here for something. It’ll come to me.', 'Was I getting the gloves? I think I was getting the gloves.'],
   workout: ['Twenty-eight, twenty-nine, thirty. Or was that thirty-one?', 'Every day’s leg day out here. It’s all walking.', 'Ten more. Then I’ll check the wind. Then ten more.', 'Dima says I talk too much during sets. That was a set. I talked the whole time.'],
   bye: ['See ya! I’m going to do some squats and then forget why.', 'Catch you later. Wind’s dropping, perfect spraying arvo.', 'Hooroo! Come back if you want a job. Or a chat. Mostly a chat.'],
+  mixStart: ['Mixing job. Gloves and respirator from the shed first. Water to the six hundred line, agitator on, then granules, concentrate and wetter, in that order. Then top it up to a thousand.', 'Let’s mix a batch. Gear up at the shed, half fill it with water, agitator on, then granules, concentrate, wetter. Top it up and call me over.'],
+  mixPPE: ['Whoa, whoa! Gloves and respirator first. That stuff’s nasty.', 'Not without your PPE, mate. Shed, now.'],
+  mixNoWater: ['Water first! You can’t put chem into a dry tank.'],
+  mixNoAgit: ['Agitator on before you add anything, or it’ll all settle out.'],
+  mixOrder: ['Wrong order! Granules first, then the concentrate, wetter last.'],
+  mixOver: ['You’re overflowing it! Shut the valve!'],
+  mixGreat: ['Perfect mix. Right rates, right order. I couldn’t have done it better.', 'That’s a textbook batch. You can mix for me any day.'],
+  mixOk: ['That’ll spray. A couple of things off, but it’ll do.', 'Not bad. Watch your rates next time.'],
+  mixBad: ['That’s a mess. Half of it’s settled on the bottom. We’ll have to flush it.', 'Yeah, nah. We’re dumping that one and starting again.'],
+  mixOff: ['No worries. Flush the lines and we’ll mix later.'],
   hurt: ['Ow! Mate!', 'Steady on!', 'What was that for?', 'Hey! Not cool!'],
   angry: ['Right, you want to go? I’ve been training for this. Sort of.', 'Okay. Now I’m focused.'],
   ko: ['I’m fine. I’m fine. Is it Tuesday?', 'Ugh. That’s going in the spreadsheet.'],
@@ -17611,8 +17783,8 @@ const AG_BLOCKS = {
 };
 const AG_ROW = 0.043;
 const AG = { ready: false, n: null, spot: 'tablet', path: null, spotT: 10, talkT: 8, greeted: false, q: null, jobs: 0, best: 0, ui: false, sheet: null, chip: null, talkUntil: 0, talkId: null, flags: null, tablet: null, forgetT: 0, chipKey: '' };
-function agLoad() { try { const s = JSON.parse(localStorage.getItem('wfy.angus') || 'null'); AG.jobs = s ? s.jobs | 0 : 0; AG.best = s ? +s.best || 0 : 0; } catch (_) {} }
-function agSave() { try { localStorage.setItem('wfy.angus', JSON.stringify({ jobs: AG.jobs, best: AG.best })); } catch (_) {} }
+function agLoad() { try { const s = JSON.parse(localStorage.getItem('wfy.angus') || 'null'); AG.jobs = s ? s.jobs | 0 : 0; AG.best = s ? +s.best || 0 : 0; AG.mixes = s ? s.mixes | 0 : 0; } catch (_) {} }
+function agSave() { try { localStorage.setItem('wfy.angus', JSON.stringify({ jobs: AG.jobs, best: AG.best, mixes: AG.mixes | 0 })); } catch (_) {} }
 // where he hangs about: [x, z, face x, face z], round the mixing tank and the chem shed
 function agSpots() {
   const m = SPAD.mix, t = SPAD.tablet, d = SPAD.drums, g = SPAD.gym, l = SPAD.look;
@@ -17662,7 +17834,7 @@ function agSay(k, dur, radio) {
   n.lineT = dur; AG.talkT = Math.max(AG.talkT, dur + 8); return line;
 }
 function agSayNpc(n, line) { for (const k in NPC_L) if (NPC_L[k].includes(line)) { const m = { hurt: 'hurt', angry: 'angry', ko: 'ko', win: 'win' }[k]; if (m) { agSay(m, 2.2); return; } } agSay('hurt', 2); }
-function agGo(spot) { AG.spot = spot; const S0 = agSpots()[spot]; AG.path = agPathTo(S0[0], S0[1]); AG.n.st = 'agWalk'; AG.n.t = 0; AG.walkT = 0; AG.walkBest = 1e9; AG.forgetT = Math.random() < 0.2 ? 1.5 + Math.random() * 2 : 0; }
+function agGo(spot) { AG.spot = spot; const S0 = agSpots()[spot]; AG.path = agPathTo(S0[0], S0[1]); AG.n.st = 'agWalk'; AG.n.t = 0; AG.walkT = 0; AG.walkBest = 1e9; AG.forgetT = Math.random() < 0.06 ? 1.5 + Math.random() * 2 : 0; }
 function agWalk(n, dt) {        // true while still walking
   if (!AG.path || !AG.path.length) return false; const [x, z] = AG.path[0];
   const dW = Math.hypot(x - n.pos.x, z - n.pos.z); AG.walkT = (AG.walkT || 0) + dt; if (dW < (AG.walkBest || 1e9) - 0.2) { AG.walkBest = dW; AG.walkT = 0; }
@@ -17696,8 +17868,8 @@ function agThink(n, dt) {
   AG.talkT -= dt; AG.spotT -= dt;
   if (AG.talkT <= 0 && dP < 10 && !talking) { AG.talkT = 35 + Math.random() * 30; agSay(dP < 4.5 && !AG.greeted ? 'greet' : AG.spot === 'gym' && Math.random() < 0.6 ? 'workout' : 'idle'); AG.greeted = true; }
   if (dP > 14) AG.greeted = false;
-  if (AG.spotT <= 0 && !talking) {                          // he doesn't stay put long
-    AG.spotT = 9 + Math.random() * 12;
+  if (AG.spotT <= 0 && !talking && !AG.mx) {                // (he stays at the tank to watch you mix)
+    AG.spotT = 18 + Math.random() * 20;
     const opts = (AG.q ? ['look', 'tablet', 'tank'] : ['tank', 'tablet', 'drums', 'gym', 'gym', 'look']).filter(k => k !== AG.spot);
     agGo(opts[Math.floor(Math.random() * opts.length)]);
   }
@@ -17717,14 +17889,14 @@ function agPoseHook(n, Q) {
     const a = Math.sin(t * 5.5), L = Math.max(0, a), R = Math.max(0, -a); Q.shLx = -1.2 - L * 0.45; Q.elL = -2.1 + L * 1.9; Q.shRx = -1.2 - R * 0.45; Q.elR = -2.1 + R * 1.9; Q.shLz = 0.2; Q.shRz = -0.2; Q.torsoY = a * 0.25; Q.bodyY += Math.abs(Math.sin(t * 7)) * 0.03; Q.headX = 0.1;
   }
 }
-function agReset() { if (AG.q) agEnd(false, 'reset', true); if (AG.n) agPlace(); AG.talkT = 8; }
+function agReset() { if (AG.q) agEnd(false, 'reset', true); AG.mx = null; if (AG.n) agPlace(); AG.talkT = 8; }
 // ---- the menu ----
 function agUI() {
   if (AG.ui) return; AG.ui = true; const st = document.createElement('style');
   st.textContent = '#agSheet{position:fixed;inset:0;z-index:30;background:rgba(22,26,25,.35);display:none;align-items:center;justify-content:center;padding:12px}#agSheet.show{display:flex}' +
     '#agCard{background:var(--card);border-radius:var(--r1);box-shadow:var(--shadow);width:min(520px,100%);max-height:calc(100vh - 24px);overflow:auto;padding:14px 16px;box-sizing:border-box;font:14px/1.35 var(--font);color:var(--ink)}' +
     '#agCard h2{margin:0;font-size:17px}#agX{width:36px;height:36px;border-radius:50%;border:0;background:var(--inset);font:700 16px var(--font);cursor:pointer;color:var(--ink)}#agMood{margin:6px 0 0;font-size:12.5px;color:var(--ink-3)}' +
-    '#agGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}#agGrid .w-card{min-height:58px;justify-content:center}#agGrid .w-card[aria-disabled=true]{opacity:.5;cursor:default}' +
+    '#agGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}#agGrid [data-ag=leave]{grid-column:1/-1}#agGrid .w-card{min-height:58px;justify-content:center}#agGrid .w-card[aria-disabled=true]{opacity:.5;cursor:default}' +
     '#agChip{position:fixed;z-index:9;left:50%;top:calc(58px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;gap:9px;align-items:center;background:rgba(22,26,25,.82);color:#fff;border-radius:14px;padding:7px 14px;font:700 13px var(--font);pointer-events:none;white-space:nowrap}' +
     '#agChip.show{display:flex}#agChip b{color:#f2a03c}#agChip .bar{width:70px;height:7px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden;display:inline-block}#agChip .bar i{display:block;height:100%;background:#f2a03c}' +
     '@media (max-height:400px){#agChip{top:calc(52px + env(safe-area-inset-top,0px))}#agGrid .w-card{min-height:48px}}';
@@ -17735,6 +17907,7 @@ function agUI() {
     '<button type="button" class="w-card" data-ag="talk"><b>Talk</b><span>Ask about the spraying</span></button>' +
     '<button type="button" class="w-card" data-ag="spray"><b>Drone job</b><span>A small block with the spray drone</span></button>' +
     '<button type="button" class="w-card" data-ag="duster"><b>Duster job</b><span>A big block with the crop duster</span></button>' +
+    '<button type="button" class="w-card" data-ag="mix"><b>Mix a batch</b><span>At the mixing station, in the right order</span></button>' +
     '<button type="button" class="w-card" data-ag="leave"><b>Leave</b><span>Catch ya</span></button></div></div>';
   document.body.appendChild(sh); AG.sheet = sh;
   sh.addEventListener('click', e => { if (e.target === sh || e.target.id === 'agX') { sh.classList.remove('show'); return; } const b = e.target.closest('[data-ag]'); if (b && b.getAttribute('aria-disabled') !== 'true') agChoose(b.dataset.ag); });
@@ -17742,10 +17915,13 @@ function agUI() {
 function agTalkable() { const n = AG.n; return !!n && activeName === 'foot' && (F.mode === 'walk' || F.mode === 'air') && F.dead <= 0 && !n.veh && !n.angry && !n.ko && npcAlive(n) && !['chase', 'fight', 'flee'].includes(n.st) && Math.hypot(F.pos.x - n.pos.x, F.pos.z - n.pos.z) < 3.2; }
 function agMenuOpen() {
   agUI(); if (!agTalkable()) return; const n = AG.n, q = AG.q;
-  $('agMood').textContent = 'Runs the spraying. Smart as, ADHD, never stops moving. ' + (AG.jobs ? 'Jobs done: ' + AG.jobs + ' · best coverage ' + Math.round(AG.best) + '%' : 'Fill up at the black mixing tank, spray inside the orange flags, bring it back.');
+  $('agMood').textContent = 'Runs the spraying. Smart as, quick, always on the go. ' + (AG.jobs ? 'Jobs done: ' + AG.jobs + ' · best coverage ' + Math.round(AG.best) + '%' : 'Fill up at the black mixing tank, spray inside the orange flags, bring it back.');
   for (const k of ['spray', 'duster']) { const b = AG.sheet.querySelector(`[data-ag="${k}"]`), sp = b.querySelector('span'), bb = b.querySelector('b');
     if (q) { if (q.machine === k) { bb.textContent = 'Call it off'; sp.textContent = 'On now: ' + agStepText(q); b.setAttribute('aria-disabled', 'false'); b.dataset.agOff = '1'; } else { bb.textContent = k === 'spray' ? 'Drone job' : 'Duster job'; sp.textContent = 'One job at a time'; b.setAttribute('aria-disabled', 'true'); b.dataset.agOff = ''; } }
     else { bb.textContent = k === 'spray' ? 'Drone job' : 'Duster job'; sp.textContent = k === 'spray' ? 'A small block with the spray drone' : 'A big block with the crop duster'; b.setAttribute('aria-disabled', 'false'); b.dataset.agOff = ''; } }
+  { const mb = AG.sheet.querySelector('[data-ag="mix"]'), mx = AG.mx; mb.querySelector('b').textContent = mx ? 'Call off the batch' : 'Mix a batch';
+    mb.querySelector('span').textContent = mx ? 'On now: ' + Math.round(mx.water) + ' L in the tank' : q ? 'One job at a time' : 'At the mixing station, in the right order'; mb.setAttribute('aria-disabled', q ? 'true' : 'false');
+    if (mx) for (const k of ['spray', 'duster']) { const b = AG.sheet.querySelector(`[data-ag="${k}"]`); b.setAttribute('aria-disabled', 'true'); b.querySelector('span').textContent = 'One job at a time'; } }
   AG.sheet.classList.add('show'); npcFace(n, F.pos.x, F.pos.z, 99, 1); AG.talkId = MP.me; AG.talkUntil = NPC.t + 25;
 }
 function agChoose(k) {
@@ -17753,7 +17929,8 @@ function agChoose(k) {
   const b = AG.sheet && AG.sheet.querySelector(`[data-ag="${k}"]`);
   if (k === 'talk') agSay('talk'); else if (k === 'leave') agSay('bye');
   else if (b && b.dataset.agOff === '1') agEnd(false, 'off');
-  else if (k === 'spray' || k === 'duster') { if (AG.q) agSay('busy'); else agStart(k); }
+  else if (k === 'spray' || k === 'duster') { if (AG.q || AG.mx) agSay('busy'); else agStart(k); }
+  else if (k === 'mix') { if (AG.mx) agMixEnd(false); else if (AG.q) agSay('busy'); else agMixStart(); }
 }
 // ---- a spray job (on your own phone) ----
 function agCellsOf(B) { const [cx, cz, hw, hl] = B, C = hw > 60 ? 12 : 6, nu = Math.max(1, Math.round(hw * 2 / C)), nv = Math.max(1, Math.round(hl * 2 / C)); return { cx, cz, hw, hl, C, nu, nv, g: new Uint8Array(nu * nv), cu: Math.cos(AG_ROW), su: Math.sin(AG_ROW) }; }
@@ -17828,7 +18005,8 @@ function agFlags(B) {
   scene.add(G); AG.flags = G;
 }
 function agChip() {
-  const q = AG.q; if (!AG.chip) { if (q) agUI(); else return; }
+  const q = AG.q; if (!AG.chip) { if (q || AG.mx) agUI(); else return; }
+  if (AG.mx) { const t = agMixText(AG.mx); if (t !== AG.chipKey) { AG.chipKey = t; AG.chip.classList.add('show'); AG.chip.innerHTML = t; } return; }
   const key = q ? q.ph + '|' + Math.round(q.got / q.total * 100) + '|' + Math.round(q.off / Math.max(1, q.on + q.off) * 100) : '';
   if (key === AG.chipKey) return; AG.chipKey = key; AG.chip.classList.toggle('show', !!q); if (!q) return;
   const nm = q.machine === 'spray' ? 'drone' : 'duster', pct = Math.round(q.got / q.total * 100), off = Math.round(q.off / Math.max(1, q.on + q.off) * 100);
@@ -17836,20 +18014,101 @@ function agChip() {
     : q.ph === 'spray' ? 'Block <span class="bar"><i style="width:' + Math.min(100, pct / 0.85) + '%"></i></span> <b>' + pct + '%</b> · ' + off + '% off target'
     : 'Block done <b>bring the ' + nm + ' back to the pad</b>';
 }
-function agActions(items) { if (activeName !== 'foot' || F.dead > 0 || F.mode !== 'walk') return; if (agTalkable() && !seqBusy()) items.push({ id: 'ag:talk', label: 'Talk to Angus', cls: 'warn' }); }
-function agAct(id) { if (id === 'ag:talk') agMenuOpen(); }
+function agActions(items) { if (activeName !== 'foot' || F.dead > 0 || F.mode !== 'walk') return; if (agTalkable() && !seqBusy()) items.push({ id: 'ag:talk', label: 'Talk to Angus', cls: 'warn' }); agMixActions(items); }
+function agAct(id) { if (id === 'ag:talk') agMenuOpen(); else agMixAct(id); }
 function agOnMap(ctx, toScreen, dpr) {
+  if (AG.mx && SPAD.mix) { const [sx, sy] = toScreen(SPAD.mix.x, SPAD.mix.z); ctx.beginPath(); ctx.arc(sx, sy, 6.5 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#f07a1c'; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `800 ${8 * dpr}px -apple-system, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('M', sx, sy + 0.5 * dpr); }
   const q = AG.q; if (!q) return; const B = q.B;
   ctx.beginPath(); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { const [x, z] = agWorld(B, a * B.hw, b * B.hl), [sx, sy] = toScreen(x, z); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath();
   ctx.fillStyle = 'rgba(240,122,28,0.25)'; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#f07a1c'; ctx.stroke();
   if (q.ph !== 'spray' && SPAD.mix) { const [sx, sy] = toScreen(SPAD.mix.x, SPAD.mix.z); ctx.beginPath(); ctx.arc(sx, sy, 6.5 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#f07a1c'; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = `800 ${8 * dpr}px -apple-system, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('M', sx, sy + 0.5 * dpr); }
 }
+// ---- a mixing job (on your own phone): mix a batch at the mixing station, the proper way ----
+// Gloves and respirator from the chem shed first. Water to the 600 line, agitator on, then the products through the induction
+// hopper in order (granules, then the concentrate, then the wetter), each to its rate, then top it up to 1000 L and call him over.
+// Chem without your PPE gasses you; chem into a dry tank, or with the agitator off, or out of order, and the batch suffers.
+const AG_MIX = { half: 600, full: 1000, flow: 25, items: [
+  { id: 'wg', name: 'the herbicide granules', short: 'granules', unit: 'kg', target: 3, rate: 0.6 },
+  { id: 'lq', name: 'the liquid concentrate', short: 'concentrate', unit: 'L', target: 8, rate: 1.6 },
+  { id: 'wt', name: 'the wetter', short: 'wetter', unit: 'L', target: 1, rate: 0.25 }] };
+const agMixItem = id => AG_MIX.items.find(it => it.id === id);
+function agMixSpots() {      // where things are done: the shed door, the water tank's valve, the pump (agitator) and the hopper
+  return { door: [SK.shed[0] + SK.shed[2] + 0.9, SK.shed[1] + 0.5], valve: SK.waterOut ? [SK.waterOut[0] + 0.4, SK.waterOut[2] - 0.4] : [205.9, 331], pump: [SK.pump[0] + 0.6, SK.pump[1]], hopper: [SK.hopper[0] + 0.6, SK.hopper[1] + 0.3] };
+}
+const agNear = (p, r) => activeName === 'foot' && Math.hypot(F.pos.x - p[0], F.pos.z - p[1]) < r;
+function agMixStart() {
+  if (AG.q || AG.mx || !SK.root) return;
+  AG.mx = { t: 0, water: 0, valve: false, agit: false, ppe: false, carry: null, pour: false, amt: { wg: 0, lq: 0, wt: 0 }, order: [], waterAtChem: null, faults: {}, said: {}, hurtT: 0 };
+  agSay('mixStart', 9, true); AG.spot = 'tank'; if (AG.n && AG.n.st === 'home') agGo('tank');
+}
+function agMixFault(k, line) { const m = AG.mx; if (!m || m.faults[k]) return; m.faults[k] = 1; if (line) agSay(line, 4, true); }
+function agMixStep(dt) {
+  const m = AG.mx; if (!m) return; m.t += dt; const S0 = agMixSpots();
+  if (m.valve) { m.water += AG_MIX.flow * dt; if (m.water > AG_MIX.full + 80) { m.water = AG_MIX.full + 80; agMixFault('over', 'mixOver'); } }
+  if (m.pour) {
+    if (!m.carry || !agNear(S0.hopper, 2.4)) m.pour = false;
+    else {
+      const it = agMixItem(m.carry); m.amt[it.id] += it.rate * dt;
+      if (!m.order.includes(it.id)) { m.order.push(it.id); if (m.waterAtChem == null) m.waterAtChem = m.water;
+        const want = AG_MIX.items.map(x => x.id).filter(id => m.order.includes(id)); if (want.join() !== m.order.join()) agMixFault('order', 'mixOrder'); }
+      if (m.water < AG_MIX.half * 0.8) agMixFault('nowater', 'mixNoWater');
+      if (!m.agit) agMixFault('noagit', 'mixNoAgit');
+      if (!m.ppe) { m.hurtT -= dt; if (m.hurtT <= 0) { m.hurtT = 0.8; agMixFault('ppe', 'mixPPE'); if (typeof wpnHurt === 'function') wpnHurt(4, null, 'toxic'); TOX.expT = 1.0; } }      // (no respirator: you're breathing it)
+    }
+  }
+  if (SK.bead) { const f = Math.min(1.08, m.water / AG_MIX.full); SK.bead.position.y = SK.beadY0 + f * SK.beadH; SK.bead.updateMatrix(); }
+}
+function agMixScore() {
+  const m = AG.mx, F0 = Object.keys(m.faults).filter(k => m.faults[k]), notes = [];
+  for (const it of AG_MIX.items) { const a = m.amt[it.id], e = Math.abs(a - it.target) / it.target; if (a <= 0) { F0.push('miss_' + it.id); notes.push('no ' + it.short); } else if (e > 0.1) { F0.push('rate_' + it.id); notes.push(it.short + ' ' + (a > it.target ? 'over' : 'under') + ' (' + a.toFixed(1) + ' of ' + it.target + ' ' + it.unit + ')'); } }
+  if (m.waterAtChem != null && (m.waterAtChem < AG_MIX.half - 90 || m.waterAtChem > AG_MIX.half + 120)) { F0.push('half'); notes.push('not at the 600 line before the chem (' + Math.round(m.waterAtChem) + ' L)'); }
+  if (Math.abs(m.water - AG_MIX.full) > 50) { F0.push('full'); notes.push('topped up to ' + Math.round(m.water) + ' L, not 1000'); }
+  if (m.faults.ppe) notes.unshift('no PPE'); if (m.faults.order) notes.unshift('wrong order'); if (m.faults.noagit) notes.unshift('agitator off'); if (m.faults.nowater) notes.unshift('chem into a near-empty tank'); if (m.faults.over) notes.unshift('overflowed');
+  return { n: new Set(F0).size, notes };
+}
+function agMixEnd(finish) {
+  const m = AG.mx; if (!m) return;
+  if (finish) { const r = agMixScore(); AG.mixes = (AG.mixes || 0) + (r.n <= 2 ? 1 : 0); agSave();
+    agSay(r.n === 0 ? 'mixGreat' : r.n <= 2 ? 'mixOk' : 'mixBad', 6, true);
+    toast(r.n === 0 ? 'Perfect batch: right rates, right order' : 'Batch checked: ' + r.notes.slice(0, 2).join(', '), 3.6); }
+  else agSay('mixOff', 3, true);
+  AG.mx = null; if (SK.bead) { SK.bead.position.y = SK.beadY0; SK.bead.updateMatrix(); }
+}
+function agMixActions(items) {
+  const m = AG.mx; if (!m || activeName !== 'foot' || F.dead > 0) return; const S0 = agMixSpots();
+  if (agNear(S0.door, 2.6)) {
+    if (!m.ppe) items.push({ id: 'ag:ppe', label: 'Put on gloves and respirator', cls: 'warn' });
+    for (const it of AG_MIX.items) if (m.carry !== it.id) items.push({ id: 'ag:grab:' + it.id, label: 'Grab ' + it.name, cls: 'ghost' });
+    if (m.carry) items.push({ id: 'ag:put', label: 'Put the ' + agMixItem(m.carry).short + ' back', cls: 'ghost' });
+  }
+  if (agNear(S0.valve, 2.2)) items.push({ id: 'ag:valve', label: m.valve ? 'Close the water valve' : 'Open the water valve', cls: m.valve ? 'warn' : '', pressed: m.valve });
+  if (agNear(S0.pump, 2.2)) items.push({ id: 'ag:agit', label: m.agit ? 'Stop the agitator' : 'Start the agitator', cls: m.agit ? 'warn' : '', pressed: m.agit });
+  if (m.carry && agNear(S0.hopper, 2.2)) items.push({ id: 'ag:pour', label: m.pour ? 'Stop pouring' : 'Pour the ' + agMixItem(m.carry).short, cls: m.pour ? 'warn' : '', pressed: m.pour });
+  if ((agNear(S0.hopper, 3) || agNear(S0.valve, 3)) && m.water > 0 && !m.valve && !m.pour) items.push({ id: 'ag:mixdone', label: 'Batch done: call Angus over', cls: 'dark' });
+}
+function agMixAct(id) {
+  const m = AG.mx; if (!m) return;
+  if (id === 'ag:ppe') { m.ppe = true; sfx('g_reload', F.pos, 0.4, 1.2, 5); toast('Gloves on, respirator on', 1.6); }
+  else if (id.startsWith('ag:grab:')) { m.carry = id.slice(8); m.pour = false; toast('Got ' + agMixItem(m.carry).name, 1.4); }
+  else if (id === 'ag:put') { m.carry = null; m.pour = false; }
+  else if (id === 'ag:valve') { m.valve = !m.valve; sfx('g_reload', F.pos, 0.35, 0.7, 5); }
+  else if (id === 'ag:agit') { m.agit = !m.agit; toast(m.agit ? 'Agitator running' : 'Agitator off', 1.2); }
+  else if (id === 'ag:pour') m.pour = !m.pour;
+  else if (id === 'ag:mixdone') agMixEnd(true);
+}
+function agMixText(m) {
+  const it = m.carry && agMixItem(m.carry), w = Math.round(m.water);
+  const amts = AG_MIX.items.filter(x => m.amt[x.id] > 0).map(x => x.short + ' ' + m.amt[x.id].toFixed(1) + '/' + x.target + ' ' + x.unit).join(' · ');
+  const next = !m.ppe ? 'PPE on at the chem shed' : w < AG_MIX.half - 60 && !m.order.length ? 'water to the 600 line' : !m.agit ? 'agitator on (the pump)' : m.order.length < 3 ? 'granules, concentrate, wetter' : w < AG_MIX.full - 50 ? 'top up to 1000 L' : 'call Angus over';
+  return 'Mix <b>' + w + ' L</b>' + (m.valve ? ' (filling)' : '') + (amts ? ' · ' + amts : '') + (it ? ' · holding ' + it.short + (m.pour ? ' (pouring)' : '') : '') + ' · <b>' + next + '</b>';
+}
 // ---- every frame ----
 function agStep(dt) {
   if (!SPAD.mix) return;
   if (!AG.ready) { if (NPC.ready) agBuild(); else return; }
-  agQuestStep(dt); agChip();
+  agQuestStep(dt); agMixStep(dt); agChip();
   if (AG.tablet) AG.tablet.visible = AG.spot === 'tablet' && AG.n && AG.n.st === 'home';
   if (AG.sheet && AG.sheet.classList.contains('show') && !agTalkable()) AG.sheet.classList.remove('show');
 }
@@ -20610,7 +20869,7 @@ window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: () => exApply
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); renderer.render(scene, camera); bubDom(); } };
 Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, dmgRammed, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
-Object.assign(window.__game, { wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
+Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 load().catch(e => console.error(e));
 </script>
 </body>
