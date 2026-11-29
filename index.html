@@ -3104,6 +3104,7 @@ function setupWorld(root, parser) {
     const w = toWorld(p.at[0], p.at[1]), d = toWorld(p.at[0] + p.dir[0], p.at[1] + p.dir[1]).sub(w);
     HOME[k] = { x: w.x, z: w.z, yaw: Math.atan2(d.x, d.z) };
   }
+  for (const [k, [a, b]] of Object.entries(SPAD_SRC)) { const w = toWorld(a, b); SPAD[k] = { x: w.x, z: w.z }; }
   shedParking();
   buildStructs(); buildYardTrees(); buildImplements(); implPads(); buildFauna(); wpnBuild();
   buildMinimapBase();
@@ -4968,11 +4969,15 @@ const PARK = {
   racer:   { at: [22.5, -38], dir: [0, 1] },
   gyro:    { at: [0, 104], dir: [0.41, -0.91] },
   drone:   { at: [13.5, -38], dir: [0, 1] },
-  spray:   { at: [19, -38],  dir: [0, 1] },
+  spray:   { at: [224.5, -313], dir: [-1, 0] },      // (on the concrete at the spray pad, nosed at the mixing tank)
   flyer:   { at: [26, -38],  dir: [0, 1] },
-  duster:  { at: [-7, 108],  dir: [0.41, -0.91] },
+  duster:  { at: [179, -270], dir: [0.214, -0.977] },     // (on the road beside the spray pad, lined up with it south for the take-off run: the levee's to the right, a big gum ~60 m down on the left)
 };
 const HOME = {};
+// THE SPRAY PAD (the spray pad flight, 29 Nov): the black cone mixing tank on its stand beside the chem shed, the concrete pad, the duster's
+// spot on the road and where Angus hangs about. Source (scan) coordinates like PARK; world positions in SPAD once the scan is in
+const SPAD_SRC = { mix: [217.8, -314.3], pad: [223.5, -315], strip: [179, -270], water: [216.5, -311], shed: [217.8, -317], drums: [221, -320.5], gym: [226, -322.5], tablet: [212.5, -317.5], look: [196.5, -318] };
+const SPAD = {};
 // the machines live in the open machinery shed: front row nosed out to the south, the truck and the 9RX in the back row nosed
 // out north (the bikes and the scooter are in Matt's shed: see shedParking)
 const SHED_PARK = [['tractor', 0, -1], ['tele', 1, -1], ['dozer', 2, -1], ['trophy', 3, -1], ['rx', 1, 1, 4.0], ['truck', 3, 1, 8.0], ['exc', 0, 1, 4.5]];      // (the back row sits further in; the truck's tipper is long, so its cab noses just out the open side and the tail clears the trophy truck)
@@ -5476,12 +5481,20 @@ function markCoverage(x, z, half) {
 let covSaveT = 0;
 function sprayStep(ac, dt, agl) {
   const A = ac.st, P = ac.P, M = ac.model, key = ac.name;
-  // refill at home: land near where it lives
-  if (A.landed && A.tank < P.tank && A.pos.distanceTo(A.home.pos) < (P.plane ? 90 : 25) && (A.spd || 0) < 0.5) {
-    const before = A.tank; A.tank = Math.min(P.tank, A.tank + P.tank * 0.25 * dt); if (before < P.tank * 0.98 && A.tank >= P.tank * 0.98 && activeName === key) toast(P.plane ? 'Hopper full' : 'Tank full', 1.6);
+  // refill at the mixing tank on the spray pad: land (or taxi) up beside it and the hose goes on
+  const mx = SPAD.mix, dMix = mx ? Math.hypot(A.pos.x - mx.x, A.pos.z - mx.z) : 1e9, still = A.landed && (A.spd || 0) < 0.5 && (!A.vel || Math.hypot(A.vel.x, A.vel.z) < 0.6);
+  const sp = SPAD.strip, near = P.plane ? dMix < 40 || (sp && Math.hypot(A.pos.x - sp.x, A.pos.z - sp.z) < 20) : dMix < 9;     // (the duster loads up by the tank, or at its spot up the road off the long hose)
+  const fill = still && A.tank < P.tank && near;
+  if (fill) {
+    if (!A.filling && activeName === key) toast(P.plane ? 'Loading the hopper from the mixing tank\u2026' : 'Filling up from the mixing tank\u2026', 1.8);
+    const before = A.tank; A.tank = Math.min(P.tank, A.tank + P.tank * 0.1 * dt); if (before < P.tank * 0.98 && A.tank >= P.tank * 0.98 && activeName === key) toast(P.plane ? 'Hopper full' : 'Tank full', 1.6);
+    if (typeof agFilled === 'function') agFilled(ac, A.tank / P.tank);
   }
+  A.filling = fill; sprayHose(ac, fill);
+  if (still && A.tank < P.tank * 0.3 && !near) { if (!A.toldFill && activeName === key) { A.toldFill = true; toast(P.plane ? 'Taxi back to the duster’s spot on the road by the spray pad to load up' : 'Fill up at the mixing tank on the spray pad', 2.6); } }
+  else if (!A.landed) A.toldFill = false;
   if (!A.spraying || A.landed) { SPRAYFX.last[key] = null; return; }
-  if (A.tank <= 0) { A.spraying = false; SPRAYFX.last[key] = null; toast(P.plane ? 'Hopper empty. Land back at the strip to load up' : 'Tank empty. Land at home to refill', 3); actKey = ''; return; }
+  if (A.tank <= 0) { A.spraying = false; SPRAYFX.last[key] = null; toast(P.plane ? 'Hopper empty. Land on the road by the spray pad and taxi back to the duster’s spot to load up' : 'Tank empty. Land by the mixing tank on the spray pad to fill up', 3); actKey = ''; return; }
   A.tank = Math.max(0, A.tank - P.flow * dt);
   if (key === 'spray') toxSpray(ac, dt, agl);
   // mist
@@ -5502,11 +5515,27 @@ function sprayStep(ac, dt, agl) {
       const w = P.swath * THREE.MathUtils.clamp(0.5 + agl / P.sprayAgl * 0.6, 0.5, 1.1);
       swathQuad(last[0], last[1], cur[0], cur[1], w);
       const L = Math.hypot(cur[0] - last[0], cur[1] - last[1]); for (let s = 0; s <= L; s += 6) markCoverage(last[0] + (cur[0] - last[0]) * s / L, last[1] + (cur[1] - last[1]) * s / L, w / 2);
+      if (AG.q) agMark(key, last, cur, w);                         // (Angus's block)
       SPRAYFX.last[key] = cur;
       covSaveT += dt * 30; if (covSaveT > 60) { covSaveT = 0; saveCoverage(); }
     }
   } else SPRAYFX.last[key] = null;
 }
+// the fill hose from the mixing tank's outlet to the machine, while it's filling
+function sprayHose(ac, on) {
+  const A = ac.st, mx = SPAD.mix; let H = SPRAYFX.hose;
+  if (!on || !mx) { if (H && H.who === ac.name) { H.mesh.visible = false; H.who = null; } return; }
+  if (!H) { H = SPRAYFX.hose = { mesh: new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ color: 0x2b2f36 })), who: null, at: new THREE.Vector3() }; H.mesh.frustumCulled = false; scene.add(H.mesh); }
+  const end = _sprV.set(A.pos.x, A.pos.y + (ac.P.plane ? 1.6 : 0.9), A.pos.z);
+  if (H.who === ac.name && H.at.distanceTo(end) < 0.2) return;
+  H.who = ac.name; H.at.copy(end);
+  const gy = groundAt(mx.x, mx.z, 30, 0), a = new THREE.Vector3(mx.x, gy + 0.45, mx.z), d = end.clone().sub(a), L = Math.hypot(d.x, d.z);
+  a.x += d.x / (L || 1) * 0.9; a.z += d.z / (L || 1) * 0.9;                       // (off the side of the tank, toward the machine)
+  const mid = (k, sag) => { const p = a.clone().lerp(end, k); p.y = Math.max(groundAt(p.x, p.z, p.y + 3, gy) + 0.06, p.y - sag); return p; };
+  const curve = new THREE.CatmullRomCurve3([a, mid(0.25, 0.8), mid(0.5, 1.4), mid(0.75, 0.9), end]);
+  H.mesh.geometry.dispose(); H.mesh.geometry = new THREE.TubeGeometry(curve, Math.max(12, Math.round(L * 2)), 0.035, 6, false); H.mesh.visible = true;
+}
+const _sprV = new THREE.Vector3();
 function saveCoverage() { const c = SPRAYFX.cov; if (!c) return; let s = ''; for (let i = 0; i < c.g.length; i++) s += c.g[i] === 2 ? '2' : '0'; STORE.set('wfy.sprayed', s); }
 function updateMist(dt) {
   for (const q of SPRAYFX.mist) { if (q.life <= 0) continue; q.life -= dt; if (q.life <= 0) { q.s.visible = false; continue; }
@@ -6020,7 +6049,7 @@ const ACT = { more: false, for: '' };
 function updateActions() {
   let items = [];
   if (activeName === 'foot') {
-    rideActions(items); ladderActions(items); npcActions(items); mmActions(items); mhActions(items); saActions(items); bbActions(items); bpActions(items); mtActions(items);
+    rideActions(items); ladderActions(items); npcActions(items); mmActions(items); mhActions(items); saActions(items); bbActions(items); bpActions(items); mtActions(items); agActions(items);
     if ((F.mode === 'walk' || F.mode === 'air') && !seqBusy()) {
       const jk = mpJackable(); if (jk) items.push({ id: 'jack:' + jk.v.name, label: 'Pull ' + jk.p.name + ' out', cls: 'neg' });
       if (wpnLockerNear()) items.push({ id: 'locker', label: wpnMmLockerNear() ? 'Open Madman\u2019s gun locker' : 'Open the gun locker', cls: 'warn' });
@@ -6101,6 +6130,7 @@ function doAction(id) {
   else if (id.startsWith('bb:')) bbAct(id);
   else if (id.startsWith('bp:')) bpAct(id);
   else if (id.startsWith('mt:')) mtAct(id);
+  else if (id.startsWith('ag:')) agAct(id);
   else if (id === 'radio') radioCycle();
   else if (id === 'locker') wpnOpenLocker();
   else if (id === 'mxgo') mxGo(true);
@@ -6121,7 +6151,7 @@ function doAction(id) {
   else if (id === 'lower' && v && v.name === 'tractor' && IMPL.hooked) { const I = IMPL.hooked; if (I.fold > 0.02 && !I.lowered) toast('Unfold it first', 1.4); else I.lowered = !I.lowered; }
   else if (id === 'fold' && v && v.name === 'tractor' && IMPL.hooked) { const I = IMPL.hooked; if (Math.abs(S.v) > 0.4) toast('Stop to fold or unfold', 1.4); else { I.lowered = false; I.foldT = I.foldT > 0.5 ? 0 : 1; } }
   else if (id === 'jake' && v && v.name === 'truck' && AU.eng.truck) { AU.eng.truck.jakeOn = AU.eng.truck.jakeOn === false; toast(AU.eng.truck.jakeOn ? 'Jake brake on' : 'Jake brake off (the neighbours thank you)', 1.6); }
-  else if (id === 'spray' && v && (v.name === 'spray' || v.name === 'duster')) { const A = v.st; A.spraying = !A.spraying && A.tank > 0; if (!A.tank) toast(v.P.plane ? 'Hopper empty. Land at the strip to load up' : 'Tank empty. Land at home to refill', 2.4); $('sprayBig').classList.toggle('on', A.spraying); }
+  else if (id === 'spray' && v && (v.name === 'spray' || v.name === 'duster')) { const A = v.st; A.spraying = !A.spraying && A.tank > 0; if (!A.tank) toast(v.P.plane ? 'Hopper empty. Load up at the duster’s spot by the spray pad' : 'Tank empty. Land by the mixing tank on the spray pad', 2.4); $('sprayBig').classList.toggle('on', A.spraying); }
   else if (id === 'tox' && v && v.name === 'spray') { const A = v.st; A.toxic = !A.toxic; toast(A.toxic ? 'Toxic chemical loaded. Anyone under the spray gets hurt' : 'Back to crop spray', 2); }
   else if (id === 'hold' && v && v.P.plane) { const A = v.st; A.hold = !A.hold; A.holdAlt = Math.max(3, A.pos.y - groundAt(A.pos.x, A.pos.z, A.pos.y + 2, A.pos.y - 5)); toast(A.hold ? 'Holding ' + Math.round(A.holdAlt) + ' m' : 'Height hold off', 1.4); }
   actKey = '';
@@ -6260,11 +6290,11 @@ const HINTS = {
   suv:     ['<b>Hold GAS</b>, steer into a corner and <b>tap Handbrake</b>. <b>Brake</b> reverses when stopped.', '<b>W/S</b> gas and brake &middot; <b>A/D</b> steer &middot; <b>Space</b> handbrake &middot; <b>E</b> get out'],
   drone:   ['<b>Left stick</b>: up, down and turn. <b>Right stick</b>: fly. Let go to hover. Tap <b>Take off</b> to start.', '<b>W/S</b> up/down &middot; <b>A/D</b> turn &middot; <b>Arrows</b> fly &middot; <b>T</b> take off/land &middot; <b>G</b> sport &middot; <b>E</b> stop'],
   flyer:   ['<b>Left stick</b>: up, down and turn. <b>Right stick</b>: fly. Let go to hover. Tap <b>Take off</b> to start.', '<b>W/S</b> up/down &middot; <b>A/D</b> turn &middot; <b>Arrows</b> fly &middot; <b>T</b> take off/land &middot; <b>E</b> get out'],
-  spray:   ['Same sticks as the drone. Tap <b>Spray</b> and fly low over the cotton. Land back at its spot to refill.', '<b>W/S</b> up/down &middot; <b>A/D</b> turn &middot; <b>Arrows</b> fly &middot; <b>Space</b> spray &middot; <b>T</b> take off/land'],
+  spray:   ['Same sticks as the drone. Tap <b>Spray</b> and fly low over the cotton. Land beside the mixing tank on the spray pad to fill up.', '<b>W/S</b> up/down &middot; <b>A/D</b> turn &middot; <b>Arrows</b> fly &middot; <b>Space</b> spray &middot; <b>T</b> take off/land'],
   tele:    ['<b>Left stick</b> drives. <b>Right stick</b>: up/down lifts the boom, left curls the bucket, right tips it. Drive the bucket into dirt to fill it. Tap the <b>camera</b> for bucket views.', '<b>W/S/A/D</b> drive &middot; <b>&uarr;&darr;</b> boom &middot; <b>&larr;&rarr;</b> bucket &middot; <b>X/C</b> boom out/in &middot; <b>Q</b> camera &middot; <b>H</b> horn'],
   scooter: ['<b>Left thumb</b> to ride. <b>Hold Brake</b> to stop.', '<b>W A S D</b> ride &middot; <b>Space</b> brake &middot; <b>H</b> bell &middot; <b>E</b> get off'],
   bike:    ['<b>Left thumb</b> to pedal and steer. Let go to coast. <b>Hold Brake</b> to stop.', '<b>W A S D</b> ride &middot; <b>Space</b> brake &middot; <b>H</b> bell &middot; <b>E</b> get off'],
-  duster:  ['<b>Throttle</b> up, roll down the road, <b>pull the stick back</b> past 105 km/h. Back climbs, forward dives; sideways banks. Hit <b>Spray</b> low over the cotton.', '<b>&uarr;&darr;</b> throttle &middot; <b>S/W</b> climb/dive &middot; <b>A/D</b> bank &middot; <b>Z/X</b> rudder &middot; <b>Space</b> spray &middot; <b>V</b> height hold'],
+  duster:  ['<b>Throttle</b> up, roll down the road, <b>pull the stick back</b> past 105 km/h. Back climbs, forward dives; sideways banks. Hit <b>Spray</b> low over the cotton. It loads up off the mixing tank at its spot by the spray pad.', '<b>&uarr;&darr;</b> throttle &middot; <b>S/W</b> climb/dive &middot; <b>A/D</b> bank &middot; <b>Z/X</b> rudder &middot; <b>Space</b> spray &middot; <b>V</b> height hold'],
 };
 let hintSeen = {}; try { hintSeen = STORE.get('wfy.hints', {}) || {}; } catch (_) {} let hintTimer = 0;
 function showHintFor(name, force) {
@@ -6340,7 +6370,7 @@ function drawMinimap(cvArg, rFix) {
   if (isRemote(activeVeh())) {            // Dazza stays where he's standing while the drone is up
     const [x, y] = toScreen(F.pos.x, F.pos.z); ctx.beginPath(); ctx.arc(x, y, 4 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.strokeStyle = '#161a19'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
   }
-  drawFunOnMap(ctx, toScreen, dpr, me); mpOnMap(ctx, toScreen, dpr); mxOnMap(ctx, toScreen, dpr); mtOnMap(ctx, toScreen, dpr);
+  drawFunOnMap(ctx, toScreen, dpr, me); mpOnMap(ctx, toScreen, dpr); mxOnMap(ctx, toScreen, dpr); mtOnMap(ctx, toScreen, dpr); agOnMap(ctx, toScreen, dpr);
   // me: an arrow pointing the way I'm facing
   const a = rot + Math.atan2(Math.cos(heading), Math.sin(heading));
   ctx.save(); ctx.translate(W / 2, W / 2); ctx.rotate(a);
@@ -6441,7 +6471,7 @@ function updateWorld(dt) {
   camShake = Math.max(0, camShake - dt * 1.6);
   if (crashBigT > 0) { crashBigT -= dt; if (crashBigT <= 0) $('crashbig').classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
-  hudStep(dt); npcStep(dt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt); mpStep(dt); rideStep(dt);
+  hudStep(dt); npcStep(dt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt); mpStep(dt); rideStep(dt);
   trialUpdate(dt); huntUpdate(dt); updateFogForHeight();
   updateFX(dt); updateSay(dt); updateActions(); updateHud(); audioUpdate(dt);
   if ((mmFrame++ % 3) === 0) { drawMinimap(); if (CHAT.open && CHAT.map) drawMinimap(CHAT.map, CHAT.R); }
@@ -11056,7 +11086,7 @@ function wpnReset() {
   for (const f of WPN.fires) wpnFireEnd(f); WPN.fires = [];
   for (const b of WPN.booms) for (const s of b.sp) scene.remove(s.s); WPN.booms = [];
   for (const P of [WPN.spark, WPN.blood, WPN.grain, WPN.flame, WPN.chip]) { P.life.fill(0); P.pos.fill(-1e4); P.m.geometry.attributes.position.needsUpdate = true; }
-  for (const n of Object.keys(WPN.VD)) wpnUnwreck(n); WPN.VD = {}; WPN.hops = []; dmgResetAll(); npcReset(); fmxReset(); harvReset(); cpReset(); mhReset(); mmReset(); saReset(); dmReset(); bpReset(); mtReset(); phReset(); bbReset(); snReset();
+  for (const n of Object.keys(WPN.VD)) wpnUnwreck(n); WPN.VD = {}; WPN.hops = []; dmgResetAll(); npcReset(); fmxReset(); harvReset(); cpReset(); mhReset(); mmReset(); saReset(); dmReset(); bpReset(); mtReset(); agReset(); phReset(); bbReset(); snReset();
   F.hp = 100; F.dead = 0; WPN.reloadT = 0; WPN.fire = false; WPN.scope = false; WPN.tankBurn = 0;
   $('hurt').style.opacity = 0; $('wasted').classList.remove('show');
 }
@@ -12673,11 +12703,11 @@ const NPC = { list: [], ready: false, t: 0, told: {}, center: new THREE.Vector3(
 const DIMA_L = {
   dogs: ['Hey! Get out of my tub, stupid dogs!', 'No, no, no! Is not dog bath! Is Dima bath!', 'Madman! Your dogs are in my ice bath again!', 'Out! Out! Is my ice bath!', 'Shoo! Go swim in river, dogs!', 'Who taught you this? Madman taught you this.'],
   dogsOut: ['Now is full of fur. Disgusting.', 'Every time. Every time with these dogs.', 'Now I must change water. Again.', 'Next time I put lid on tub.'],
-  idle: ["Is good day for lifting, da?", "You look weak. Come, I show you gym.", "In Russia, sauna is one hundred degrees. Here is cute.", "Protein shake is breakfast of champion.", "Madman says I am crazy. Madman has no muscles.",
+  idle: ["Is good day for lifting, da?", "You look weak. Come, I show you gym.", "In Russia, sauna is one hundred degrees. Here is cute.", "Protein shake is breakfast of champion.", "Madman says I am crazy. Madman has no muscles.", "Angus is good boy. He lifts. Not like Dima, but he lifts.", "Angus says deadlift one-ninety. I say, why not two hundred? He says podcast. I do not understand.",
     "You want to see biceps? Is free today.", "I eat six eggs this morning. Raw.", "In Siberia, we sauna, then roll in snow. Here is no snow. Is problem.", "Cardio is for people who are afraid of barbell.",
     "My grandmother lifts more than these backpackers.", "Today is chest day. Every day is chest day.", "The French boy asked me for protein. I said earn it.", "You stand like small tree. Stand like big tree.",
     "Sauna tonight? Of course sauna tonight.", "Is hot outside, da? Inside sauna is hotter. Is good.", "Do you know that boiled rocks have good protein?"],
-  talk: ["Do you know that boiled rocks have good protein?", "Sauna makes you strong like bear.", "First sweat, then cold water, then vodka. Is the way.", "I do two hundred push-ups before you wake up.", "Steam is good for soul, my friend.",
+  talk: ["Do you know that boiled rocks have good protein?", "Sauna makes you strong like bear.", "Angus and me, we train together. He talks whole time. Is like lifting with radio.", "First sweat, then cold water, then vodka. Is the way.", "I do two hundred push-ups before you wake up.", "Steam is good for soul, my friend.",
     "Real sauna has birch branches. You hit yourself. Is massage.", "Leil is spirit of steam. You must respect.", "My father built sauna with his hands. I built this with my hands. And Madman's drill.",
     "Cold tub is for heart. Makes it strong like tractor.", "Never drink beer in sauna. Drink after. Many.", "You want to be strong? Chop wood. Every day chop wood."],
   bye: ["Do svidaniya, my friend.", "Go. Eat more protein.", "Go, little man. Come back stronger.", "See you in sauna.", "Drink water. Lots of water."],
@@ -12810,7 +12840,7 @@ function bubDom() {
    as is, the two blokes pitched down). Dima: a deep American voice with a heavy Russian accent put on. A line that isn't in the pack just stays a speech bubble.
    The backpackers keep quiet while you're with Madman (his menu open, him talking, or you right beside him). Menu: Voices on/off.
    ================================================================ */
-const VOX = { on: true, url: 'voices-v1.bin?v=18540c38', head: null, data: null, loading: false, failed: false, bufs: new Map(), mmKeys: null, maxW: 1, cur: {}, mmUntil: 0, dmUntil: 0 };
+const VOX = { on: true, url: 'voices-v1.bin?v=c07d7f4d', head: null, data: null, loading: false, failed: false, bufs: new Map(), mmKeys: null, maxW: 1, cur: {}, mmUntil: 0, dmUntil: 0 };
 try { const v = localStorage.getItem('wfy.voices'); if (v !== null) VOX.on = v === '1'; } catch (_) {}
 const VOX_WHO = { Mathieu: 'M', Alexandre: 'A', 'Chloé': 'C' };
 // the same normalising the recording script used, so the game's text finds its clips
@@ -12839,18 +12869,18 @@ function voxStop(who) { const c = VOX.cur[who]; if (c) { for (const s of c) try 
 // with Dima (his menu open, him talking, or you right beside him) nobody talks over him either
 const voxNearDima = () => { const n = typeof DM !== 'undefined' && DM.n; if (!n || !npcAlive(n)) return false; const me = activeName === 'foot' ? F.pos : S.pos; return Math.hypot(n.pos.x - me.x, n.pos.z - me.z) < 7 || (SA.sheet && SA.sheet.classList.contains('show')); };
 const voxNearMadman = () => { const n = MM.n; if (!n || !npcAlive(n)) return false; const me = activeName === 'foot' ? F.pos : S.pos, p = n.veh && n.veh.state ? n.veh.state.pos : n.pos; return Math.hypot(p.x - me.x, p.z - me.z) < 5 || (MM.sheet && MM.sheet.classList.contains('show')); };
-function voxSay(n, text) {
+function voxSay(n, text, radio) {      // (radio: Angus on the two-way, heard wherever you are)
   if (!VOX.on || !text || typeof AU === 'undefined' || !AU.ctx || AU.on === false || document.hidden) return 0;
   if (!VOX.head) { voxLoad(); return 0; }                     // (the first line kicks off the download; it's said as a bubble)
   const who = voxWho(n); if (!who) return 0;
   const p = npcSpkPos(n), me = plRealPos(), d = Math.hypot(p.x - me.x, p.z - me.z);
-  if (d > 32) return 0;
+  if (d > 32 && !radio) return 0;
   const now = AU.ctx.currentTime;
   let parts;
-  if (who === 'mm') parts = voxSplit(text); else if (who === 'dm' || who === 'mt' || who === 'tk') { const e = VOX.head[who] && VOX.head[who][voxNorm(text)]; parts = e ? [e] : null; } else { const e = VOX.head.fr[who][text]; parts = e ? [e] : null; }
+  if (who === 'mm') parts = voxSplit(text); else if (who === 'dm' || who === 'mt' || who === 'tk' || who === 'ag') { const e = VOX.head[who] && VOX.head[who][voxNorm(text)]; parts = e ? [e] : null; } else { const e = VOX.head.fr[who][text]; parts = e ? [e] : null; }
   if (!parts || !parts.length) return 0;
   voxStop(who);
-  const g = AU.ctx.createGain(); g.gain.value = THREE.MathUtils.clamp(1.25 - d / 26, 0.12, 1) * (who === 'mm' ? 1.15 : 0.95); g.connect(AU.master);
+  const g = AU.ctx.createGain(); g.gain.value = (radio ? 0.8 : THREE.MathUtils.clamp(1.25 - d / 26, 0.12, 1)) * (who === 'mm' ? 1.15 : 0.95); g.connect(AU.master);
   const total = parts.reduce((s, e) => s + e[2] + (e[3] ? 0.12 : 0.05), 0); if (who === 'mm') VOX.mmUntil = now + total + 0.2; if (who === 'dm') VOX.dmUntil = now + total + 0.2;
   const tok = VOX.cur[who] = [];
   Promise.all(parts.map(voxBuf)).then(bufs => {
@@ -12864,10 +12894,10 @@ function voxSay(n, text) {
 // where a voice comes from: the car only while he's actually driving it (a stale link to a ute parked somewhere else had Madman
 // heard right across the farm)
 function npcSpkPos(n) { return n.veh && n.veh.state && (n.st === 'drive' || n.veh.npc === n) ? n.veh.state.pos : n.pos; }
-const voxWho = (n) => n.mm ? 'mm' : n.dima ? 'dm' : n.matt ? 'mt' : n.tk ? 'tk' : VOX_WHO[n.name];
+const voxWho = (n) => n.mm ? 'mm' : n.dima ? 'dm' : n.matt ? 'mt' : n.tk ? 'tk' : n.angus ? 'ag' : VOX_WHO[n.name];
 document.addEventListener('visibilitychange', () => { if (document.hidden) for (const k of Object.keys(VOX.cur)) voxStop(k); });
 function npcSay(n, line, dur = 3.2) {
-  if (!n.bub) return; if (n.mm) { mmSayNpc(n, line, dur); return; } if (n.dima) { dmSayNpc(n, line); return; } if (n.matt) { mtSayNpc(n, line); return; }     // Madman never gets the backpackers' French: map to his own lines
+  if (!n.bub) return; if (n.mm) { mmSayNpc(n, line, dur); return; } if (n.dima) { dmSayNpc(n, line); return; } if (n.matt) { mtSayNpc(n, line); return; } if (n.angus) { agSayNpc(n, line); return; }     // Madman never gets the backpackers' French: map to his own lines
   spkLine(n, 'fr', line, dur);
 }
 // French, with the English under it
@@ -13237,7 +13267,7 @@ function npcPose(n, dt) {
       shLx = s * (0.45 + run * 0.6); shRx = -s * (0.45 + run * 0.6); elL = elR = -0.3 - run * 0.9; bodyY += Math.abs(c) * (0.035 + run * 0.06); torsoX = 0.05 + run * 0.2; torsoY = -s * 0.12;
     } else { headY = Math.sin(NPC.t * 0.4 + n.ph) * 0.3; }
   }
-  if (n.mm || n.dima || n.matt || n.sniper || n.st.startsWith('bb')) { const Q = { hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY }; (n.st === 'bbWatch' || n.st === 'mmWatch' || n.st === 'dmWatch' ? bbWatchPose(n, Q) : n.mm ? mmPoseHook(n, Q, dt) : n.dima ? dmPoseHook(n, Q) : n.matt ? mtPoseHook(n, Q) : n.sniper ? snPoseHook(n, Q) : bbPoseHook(n, Q)); ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY } = Q); }
+  if (n.mm || n.dima || n.matt || n.angus || n.sniper || n.st.startsWith('bb')) { const Q = { hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY }; (n.st === 'bbWatch' || n.st === 'mmWatch' || n.st === 'dmWatch' ? bbWatchPose(n, Q) : n.mm ? mmPoseHook(n, Q, dt) : n.dima ? dmPoseHook(n, Q) : n.matt ? mtPoseHook(n, Q) : n.angus ? agPoseHook(n, Q) : n.sniper ? snPoseHook(n, Q) : bbPoseHook(n, Q)); ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY } = Q); }
   const L = 1 - Math.exp(-14 * dt), lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
   lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.shL, 'x', shLx); lr(P.shR, 'x', shRx); lr(P.shL, 'z', shLz); lr(P.shR, 'z', shRz);
   lr(P.elL, 'x', elL); lr(P.elR, 'x', elR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
@@ -13277,14 +13307,14 @@ function npcStep(dt) {
   if (mpwCli()) { mpwCliNpc(dt); return; }
   spkStep();
   for (const n of NPC.list) { plBegin(MP.on ? plFocus(n) : plList()[0]);
-    try { if (n.mm) mmThink(n, dt); else if (n.matt) { mtThink(n, dt); mtSolid(n); } else if (n.dima) { if (saNpc(n, dt)) { n.t += dt; n.lineT = (n.lineT || 0) - dt; } else dmThink(n, dt); } else npcThink(n, dt); } finally { plEnd(); }
+    try { if (n.mm) mmThink(n, dt); else if (n.matt) { mtThink(n, dt); mtSolid(n); } else if (n.angus) agThink(n, dt); else if (n.dima) { if (saNpc(n, dt)) { n.t += dt; n.lineT = (n.lineT || 0) - dt; } else dmThink(n, dt); } else npcThink(n, dt); } finally { plEnd(); }
     npcPose(n, dt); }
   shedFauna(dt);
 }
 function npcReset() {
   NPC.shedWait = 0; if (!NPC.ready) return;
-  for (const n of NPC.list) { if (n.mm || n.dima || n.matt) continue; if (n.veh) { n.veh.npc = null; n.veh.coast = false; n.veh = null; } scene.attach(n.root); n.bub.sp.visible = false; n.bub.time = 0; n.angry = false; n.ko = false; n.fleeT = 0; n.atkPh = ''; n.route = null; n.failN = 0; n.bpts = null; }
-  NPC.list.forEach((n, i) => { if (!n.mm && !n.dima && !n.matt) npcPlace(n, i); });
+  for (const n of NPC.list) { if (n.mm || n.dima || n.matt || n.angus) continue; if (n.veh) { n.veh.npc = null; n.veh.coast = false; n.veh = null; } scene.attach(n.root); n.bub.sp.visible = false; n.bub.time = 0; n.angry = false; n.ko = false; n.fleeT = 0; n.atkPh = ''; n.route = null; n.failN = 0; n.bpts = null; }
+  NPC.list.forEach((n, i) => { if (!n.mm && !n.dima && !n.matt && !n.angus) npcPlace(n, i); });
 }
 // guns and blasts work on them too
 function npcShot(n, d, dmg, P, head, chem) {
@@ -13299,6 +13329,7 @@ function npcProvoke(n) {
   if (n.st === 'wander' || n.st === 'toVeh') return true;
   if (n.matt) return ['home', 'mtWalk', 'mtStep', 'mtWatchPad', 'mtCheer', 'mtFace'].includes(n.st);
   if (n.dima) return n.st === 'home' || n.st === 'dmWatch';
+  if (n.angus) return n.st === 'home' || n.st === 'agWalk' || n.st === 'agStep';
   return false;
 }
 // caught in a fire (molotov, flamer): it hurts, they jump out of it, and they're coming for you. The host (or you on your own) runs this
@@ -14751,7 +14782,7 @@ const TK_L = {
   wall: ['Strewth! Ya drongo, ya hit the shed!', 'Oi! That’s my truck, ya galah!', 'Crikey. My boss is gonna kill me.'],
   bags: ['Ya hit the bags, ya muppet!'], fast: ['Slow down, ya hoon! It’s a shed, not Bathurst!'], bay: ['Not there, ya mug! In the bay!'], time: ['Too slow, mate. I’ve got other drops.'], roof: ['Ya put the bin through the roof, ya flamin’ idiot!'],
   stack: ['Ya backed into the pile, ya numpty!'],
-  win: ['Not bad for a cocky. Same time next week.', 'Bloody oath, that’s how ya do it.', 'Fair dinkum, you’re better at this than me.'],
+  win: ['Not bad for a cocky. Same time next week.', 'Bloody oath, that’s how ya do it.', 'Fair dinkum, you’re better at this than me.', 'Better than that Angus fella. He backed into me trailer once. Talked the whole time he did it.'],
   bye: 'Righto, I’m off. Hooroo!',
 };
 const TK = { st: 'away', n: null, path: null, bi: 0, t: 0, lv: 1, settle: null, sayT: 0, told: false, veh: null, pushTold: false, stackTold: false };
@@ -15724,7 +15755,7 @@ function bbStep(dt) {
   // the mates' sheets (a guest's carry comes from the host; the host knows them all)
   if (MP.on) for (const p of MP.peers.values()) { const h = BB.help[p.id], on = !!(h && h.carry) && !p.veh; if (!p.bbSheet && on && BB.mkSheet) { p.bbSheet = BB.mkSheet(); p.av.torso.add(p.bbSheet); p.bbSheet.position.set(0.34, 0, 0.12); } if (p.bbSheet) p.bbSheet.visible = on; }
   // the builders' props
-  for (const n of NPC.list) { if (n.mm || n.dima || n.matt || n.sniper || !BB.mkSheet) continue;
+  for (const n of NPC.list) { if (n.mm || n.dima || n.matt || n.angus || n.sniper || !BB.mkSheet) continue;
     if (!n.bbSheet && (n.st === 'bbCarry' || n.st === 'bbNail')) { n.bbSheet = BB.mkSheet(); n.P.torso.add(n.bbSheet); n.bbSheet.position.set(0, 0.05, 0.42); n.bbSheet.rotation.set(0, Math.PI / 2, 0); const h = new THREE.Group(); h.rotation.x = Math.PI / 2; h.position.set(0, -0.26, 0); n.bbHam = BB.mkHammer(); h.add(n.bbHam); n.P.elR.add(h); }
     if (n.bbSheet) { n.bbSheet.visible = n.st === 'bbCarry'; n.bbHam.visible = n.st === 'bbNail'; } }
   bbChipStep(dt);
@@ -15732,7 +15763,7 @@ function bbStep(dt) {
 
 /* ---------- the builder: one of the backpackers, putting it back up a sheet at a time ---------- */
 function bbPickBuilder() {
-  const ok = n => n && !n.mm && !n.dima && !n.matt && !n.sniper && npcAlive(n) && !n.angry;
+  const ok = n => n && !n.mm && !n.dima && !n.matt && !n.angus && !n.sniper && npcAlive(n) && !n.angry;
   const n = [npcByName('Mathieu'), npcByName('Chloé'), ...NPC.list].find(ok); BB.who = n ? n.name : null;
   if (n) { if (n.veh) npcEject(n, 'park'); n.st = 'wander'; n.bbPh = null; npcSay(n, npcPick(NPC_L.build), 3); }
 }
@@ -16499,10 +16530,10 @@ const MATT_LOOK = { name: 'Matt', h: 0.72, w: 0.15, m: 0, skin: 1, hair: 'curls'
 const MATT_L = {
   idle: ["Mind the swarf, it's sharp.", 'Engineering is just maths with a hammer, really.', "I've run the numbers three times. It'll fly.", "If it's not on the whiteboard, it doesn't exist.",
     'Measure twice, cut once. Then measure again, because you probably got it wrong.', 'Point one of a mil tolerance. In a shed. On a farm.', 'Half the farm runs on fencing wire and my good intentions.',
-    "Don't touch the lathe. Seriously. It eats sleeves.", "That header's held together with zip ties. I'm not proud of it.", "Torque spec says forty Newton metres. I've given it forty-two for luck.", "Who keeps nicking my ten mil socket? Every time.", "Tolerances are more of a guideline out here.", "Note to self: don't weld in thongs again."],
+    "Don't touch the lathe. Seriously. It eats sleeves.", "If Angus asks to borrow the angle grinder again, tell him he's still got the last one.", "That header's held together with zip ties. I'm not proud of it.", "Torque spec says forty Newton metres. I've given it forty-two for luck.", "Who keeps nicking my ten mil socket? Every time.", "Tolerances are more of a guideline out here.", "Note to self: don't weld in thongs again."],
   greet: ["G'day! Come to see the rocket?", "Oh, g'day. Don't mind the mess, it's organised chaos.", "G'day mate! Watch your feet, there's bits everywhere.", "Oh, hey! You're just in time. I've got something to show you.", "G'day! Don't touch anything that's humming."],
   talk: ["It's a rocket. Well, it will be. A hundred and fifty metres, if my sums are right.", 'I did mechatronics at uni. Now I fix headers and build rockets in a shed. Living the dream.',
-    "Madman reckons it's a waste of time. Madman also reckons a ute counts as a personality.", "Dima asked if it can lift him. I said no. He's been sulking all week.",
+    "Madman reckons it's a waste of time. Madman also reckons a ute counts as a personality.", "Dima asked if it can lift him. I said no. He's been sulking all week.", "Angus came in for a drone nozzle. Left with a tow hitch and a theory about bees. Forgot the nozzle.", "Angus has got more spreadsheets than I've got spanners. And I've got a lot of spanners.",
     "The French lot keep asking if it's a weapon. It's a scientific instrument. That happens to be pointy.", "Madman asked me to fix his ute's aircon. I said it's not rocket science. Then I remembered, I do rocket science.", "Dima wants me to build him a squat rack out of an old header. Honestly? Not the worst idea.", "The Frenchies asked if the rocket could carry a baguette. I said I'd run the numbers.", "Every good engineer has a drawer full of bits from the last project. Mine's a whole shed."],
   partsStart: ["Righto! I need three bits: the fuel pump off the old header, an oxygen bottle from the machinery shed, and a nose cone. There's one behind the little shed at the house. Don't ask.",
     "Three parts, mate. I've marked them on your map. They're the glowy ones."],
@@ -17091,7 +17122,7 @@ function mtThink(n, dt) {
 function mtPoseHook(n, Q) {
   const w = Math.sin(NPC.t * 7 + n.ph), w2 = Math.sin(NPC.t * 3.1 + n.ph);
   if (n.st === 'mtPush') { Q.shLx = Q.shRx = -1.35; Q.shLz = 0.2; Q.shRz = -0.2; Q.elL = Q.elR = -0.45; Q.torsoX = 0.3; return; }
-  if (n.st === 'mtCheer') { Q.shLx = -2.9 + w * 0.25; Q.shRx = -2.9 - w * 0.25; Q.shLz = 0.35; Q.shRz = -0.35; Q.elL = Q.elR = -0.2; Q.headX = -0.25; Q.bodyY = Math.max(0, Math.sin(NPC.t * 9)) * 0.06; return; }
+  if (n.st === 'mtCheer') { Q.shLx = -2.9 + w * 0.25; Q.shRx = -2.9 - w * 0.25; Q.shLz = 0.35; Q.shRz = -0.35; Q.elL = Q.elR = -0.2; Q.headX = -0.25; Q.bodyY += Math.max(0, Math.sin(NPC.t * 9)) * 0.06; return; }
   if (n.st === 'mtFace') { Q.shRx = -2.1; Q.shRz = -0.2; Q.elR = -2.45; Q.shLx = 0.1; Q.headX = 0.35; Q.torsoX = 0.15; return; }
   if (n.st === 'mtWatchPad') { Q.shLz = 0.95; Q.shRz = -0.95; Q.elL = Q.elR = -1.35; Q.shLx = Q.shRx = -0.25; Q.headX = -0.2; return; }
   if (n.st !== 'home') return;
@@ -17364,6 +17395,345 @@ function mtNetIn(m) {
   R.tp = R.tp || new THREE.Vector3(); R.tq = R.tq || new THREE.Quaternion(); R.tp.set(r[1], r[2], r[3]); R.tq.set(r[4], r[5], r[6], r[7]).normalize(); if (R.ph === 'shed' || R.ph === 'pad' || R.ph === 'landed' || R.ph === 'crash') { R.pos.copy(R.tp); R.q.copy(R.tq); } R.tr.set(r[8], r[9], r[10]); R.apo = r[11]; R.alt0 = r[12];
 }
 function mtGuestDone(m) { MT.net = false; mtLoad(); MT.stage = Math.max(MT.stage, m.stage | 0); MT.best = Math.max(MT.best, m.best || 0); MT.launches = Math.max(MT.launches, m.launches | 0); if (m.weldQ != null) MT.weldQ = m.weldQ; if (m.welded != null) MT.welded = !!m.welded; if (m.since != null) MT.sinceParts = m.since | 0; mtSave(); MT.net = true; }
+/* ================================================================
+   ANGUS AT THE SPRAY PAD
+   He runs the spraying: the spray drone and the duster live at the pad and load up at the mixing tank. Sharp bloke (ag science,
+   knows his rates, his droplet sizes and his Delta T) with ADHD, and he'll tell you so: he's onto the next thing before the first
+   one's finished, and he loses track of where he was walking to. Aussie but not a bogan. Fit, too: between jobs he's doing squats
+   or shadow boxing round the back of the pad.
+   Spray jobs: he picks a block in the cotton west of the pad and flags it in orange. Fill the machine at the mixing tank, spray
+   inside the flags, then bring it back to the pad. Each player's job is their own (on their own phone).
+   ================================================================ */
+const AG_LOOK = { name: 'Angus', h: 0.72, w: 0.3, m: 0.8, skin: 1, hair: 'crop', hc: 2, hat: 'none', hatc: 0, shirt: 'tee', sc: 7, legs: 'long', lc: 3, shoes: 'boots', shc: 1, gl: 'none', fh: 1 };
+const AG_L = {
+  greet: [
+    'G’day! You’re just in time. I was about to start three things at once.',
+    'Hey, I’m Angus. I run the spraying out here. Well, I run it, then I run off on a tangent.',
+    'Oh good, a human. Want a spray job? I’ve got blocks that need doing and a brain that won’t sit still.',
+    'Hey! Perfect timing. I need someone to fly something, and I need someone to remind me what I was doing.',
+    'G’day. Don’t mind me, I’ve had two coffees and a very big idea.',
+  ],
+  idle: [
+    'Delta T’s sitting on six. Perfect spraying. Also, did you know cotton’s related to hibiscus? Anyway. Spraying.',
+    'I had a brilliant idea about nozzles this morning. Wrote it on my hand. Then I washed my hands.',
+    'Forty tabs open up here. One of them’s playing music and I can’t find which.',
+    'Wind’s under ten k’s. Good. Any gustier and the drift goes everywhere and the neighbours ring.',
+    'Rate’s two litres a hectare. I’ve checked it four times. I’ll probably check it again.',
+    'I sorted the chem shed alphabetically yesterday. Took six hours. Meant to take ten minutes.',
+    'Squats between jobs. Keeps my brain from chewing on itself.',
+    'That green tank hums. Sort of a B flat. You can’t unhear it now. Sorry.',
+    'Droplet size matters heaps. Too fine and it drifts, too coarse and it bounces off the leaf.',
+    'Watch this, I’m going to finish an entire sentence without getting distracted by that hawk. Oh, look at him go.',
+    'I’ve got a spreadsheet for everything. I’ve also got a spreadsheet of my spreadsheets.',
+    'If you’re bored, the drums need labels facing out. I started. Then I found a podcast about bees.',
+    'Inversion layer this morning. Smoke went straight up then flat. No spraying before nine on a morning like that.',
+    'I set three alarms to remind me to check the weather. I’ve snoozed all three. The weather’s fine.',
+    'Somebody left the triple rinse half done. It was me. It’s always me.',
+    'Hyperfocus is a superpower. Yesterday I hyperfocused on cleaning one nozzle for an hour. Cleanest nozzle in the state.',
+    'You know a dragonfly can see nearly all the way round? I’d get nothing done.',
+    'The duster burns more fuel than I drink coffee. That’s saying something.',
+    'I’ve got a whiteboard in the chem shed. It just says buy whiteboard markers. In whiteboard marker.',
+    'Sunburn, chemical gloves, sweat. The spray pad glamour nobody tells you about.',
+  ],
+  talk: [
+    'Me? Ag science degree, ADHD, decent deadlift. The ADHD’s great in a crisis and useless with paperwork.',
+    'Mixing’s the bit you don’t rush. Water first, then the chem, agitator on. Otherwise you get gunk in the lines.',
+    'The duster does the big blocks fast. The drone does the fiddly bits round the channels where the plane can’t get in.',
+    'People think ADHD means you can’t focus. It’s more that I focus on everything. At once. Loudly.',
+    'I’m chasing a two hundred kilo deadlift. Got one-ninety. Then I got distracted by a documentary about bridges.',
+    'Fill up at the black cone tank. The green one’s just water. Mix them up and you’ve watered the cotton very expensively.',
+    'Spray low, keep your runs straight, don’t overlap too much. It’s mowing the lawn, but in the sky.',
+    'The trick with the duster is patience on the take-off roll. Let the speed come up, then ease the stick back.',
+    'Matt fixed the drone’s pump for me. He also explained how a rocket works. For forty minutes. I loved it.',
+    'Dima’s my training partner. He spots me, I talk the whole time, he pretends he can’t hear me. It works.',
+    'Madman reckons spraying’s for soft blokes. Then he asks me to do his fence line. Every time.',
+    'The French backpackers think the duster’s a fighter jet. I haven’t corrected them. It’s good for morale.',
+    'Every block gets a record: wind, temperature, rate, time. If it’s not written down, it didn’t happen.',
+    'Meds, a list and a really loud alarm. That’s how I get through a spray day. Works most days.',
+    'Rows run nearly north to south out here. Fly along them and your lines stay tidy.',
+    'Best part of the job? Sunrise from the duster. Worst part? Everything I forgot to do before sunrise.',
+  ],
+  jobDrone: [
+    'Drone job! There’s a block out west with orange flags. The tank’s been rinsed, so fill it at the mixing tank first.',
+    'Small one for the drone. Fill her up at the black tank, spray inside the orange flags, bring her back. Easy.',
+    'Fiddly little block for the drone. Fill up, fly out west, find the orange flags, keep it low.',
+  ],
+  jobDuster: [
+    'Big block for the duster. She loads off the long hose at her spot on the road, then spray between the orange flags.',
+    'Duster’s turn. Load up at the mixing tank, take off down the road and paint that block. Nice straight runs.',
+    'Big paddock job. Load the duster, take off south down the road and spray inside the orange flags.',
+  ],
+  busy: ['You’ve already got a job on. One thing at a time. Which is advice I should probably take.', 'Finish that one first. I can’t keep track of two. I can barely keep track of one.'],
+  wrongDrone: ['That’s a drone job, mate. The drone’s sitting on the pad by the tanks.'],
+  wrongDuster: ['That’s a duster job. The plane’s parked out on the road.'],
+  filled: ['Full? Beautiful. Orange flags, out west. Low and straight.', 'Good, she’s loaded. Off you go. And don’t spray the dam, the ducks hate it.', 'Loaded and ready. Go get it.'],
+  takeoff: ['Off you go! Keep it low over the block.', 'Up and away. Head west, look for orange.'],
+  refill: ['Tank’s dry. Come back to the pad for a refill, then finish the block.', 'You’re empty. Swing back to the pad for a top-up.'],
+  half: ['Halfway! Looks great from here. Well, I can’t actually see it. But I feel like it looks great.', 'That’s half the block. Keep the runs tight.', 'Halfway there. You’re doing better than my last pilot. My last pilot was also me.'],
+  off: ['Oi, you’re off the block! That’s just spraying dirt.', 'Outside the flags, mate. The neighbours can see that.', 'That’s the headland, not the crop. Back inside the flags.'],
+  done: ['That’s the block done. Bring her home to the pad.', 'Done! Now bring it back before I forget I sent you.', 'Block’s covered. Head home, I’ll put the kettle on. We don’t have a kettle.'],
+  winGreat: ['Perfect coverage, hardly any drift. You’re better at this than me. Don’t tell anyone.', 'That’s textbook. I’m writing that down. On paper this time, not my hand.', 'Beautiful job. Straight lines, no drift. I might frame the map.'],
+  winOk: ['Not bad. A few gaps, a bit of overlap. The cotton won’t complain.', 'Good enough. I’ve seen worse. I’ve done worse.', 'Solid. A couple of skips, but she’ll come up fine.'],
+  winMessy: ['Done, but half of it went on the headland. We’ll call that a learning experience.', 'Well, the block got sprayed. So did a fair bit of not-the-block.', 'The crop got some. The road got some. The ducks probably got some.'],
+  crash: ['Oh no. Oh no no no. That’s a write-off. Job’s off till it’s fixed.', 'Right. That’s coming out of someone’s pay. Hopefully not mine.', 'Well. That’s a very expensive lawn dart.'],
+  abandon: ['No worries, we’ll do it later. Later’s my favourite time to do things.', 'All good. The block’s not going anywhere. Unlike me.'],
+  forgot: ['Hang on. Where was I going?', 'Wait, what was I doing? Oh, right. No. Different thing.', 'I came over here for something. It’ll come to me.', 'Was I getting the gloves? I think I was getting the gloves.'],
+  workout: ['Twenty-eight, twenty-nine, thirty. Or was that thirty-one?', 'Every day’s leg day out here. It’s all walking.', 'Ten more. Then I’ll check the wind. Then ten more.', 'Dima says I talk too much during sets. That was a set. I talked the whole time.'],
+  bye: ['See ya! I’m going to do some squats and then forget why.', 'Catch you later. Wind’s dropping, perfect spraying arvo.', 'Hooroo! Come back if you want a job. Or a chat. Mostly a chat.'],
+  hurt: ['Ow! Mate!', 'Steady on!', 'What was that for?', 'Hey! Not cool!'],
+  angry: ['Right, you want to go? I’ve been training for this. Sort of.', 'Okay. Now I’m focused.'],
+  ko: ['I’m fine. I’m fine. Is it Tuesday?', 'Ugh. That’s going in the spreadsheet.'],
+  win: ['Should’ve done more cardio, mate.', 'Told you I train.'],
+};
+// blocks he hands out: in the cotton south-west and west of the pad, lined up with the rows (they run nearly north-south)
+const AG_BLOCKS = {
+  spray: [[55, 370, 30, 55], [72, 480, 30, 55], [18, 430, 30, 55], [92, 590, 30, 55], [-150, 230, 30, 55]],
+  duster: [[-80, 600, 90, 210], [-260, 700, 90, 210], [-60, 880, 90, 160], [-300, 420, 90, 200]],
+};
+const AG_ROW = 0.043;
+const AG = { ready: false, n: null, spot: 'tablet', path: null, spotT: 10, talkT: 8, greeted: false, q: null, jobs: 0, best: 0, ui: false, sheet: null, chip: null, talkUntil: 0, talkId: null, flags: null, tablet: null, forgetT: 0, chipKey: '' };
+function agLoad() { try { const s = JSON.parse(localStorage.getItem('wfy.angus') || 'null'); AG.jobs = s ? s.jobs | 0 : 0; AG.best = s ? +s.best || 0 : 0; } catch (_) {} }
+function agSave() { try { localStorage.setItem('wfy.angus', JSON.stringify({ jobs: AG.jobs, best: AG.best })); } catch (_) {} }
+// where he hangs about: [x, z, face x, face z], round the mixing tank and the chem shed
+function agSpots() {
+  const m = SPAD.mix, t = SPAD.tablet, d = SPAD.drums, g = SPAD.gym, l = SPAD.look;
+  return { tank: [m.x + 2.0, m.z + 0.3, m.x, m.z], tablet: [t.x, t.z, t.x + 1, t.z - 4], drums: [d.x, d.z + 1.8, d.x, d.z], gym: [g.x, g.z, g.x - 3, g.z - 2], look: [l.x, l.z, l.x - 10, l.z + 1] };
+}
+// the tanks, the chem shed and the drums are solid scan: he walks round them on a ring of corners
+function agRing() { const m = SPAD.mix; return [[m.x - 0.3, m.z - 8.5], [m.x + 4.6, m.z - 3.5], [m.x + 6.2, m.z + 9.2], [m.x - 1.3, m.z + 9.7], [m.x - 6.3, m.z - 0.3], [m.x - 5.3, m.z - 6.8]]; }
+function agBlocked(x0, z0, x1, z1) {          // does a straight walk cross the tank and shed cluster?
+  const m = SPAD.mix, rx0 = m.x - 3.8, rx1 = m.x + 4.9, rz0 = m.z - 5.8, rz1 = m.z + 7.3;
+  for (let i = 1; i < 12; i++) { const k = i / 12, x = x0 + (x1 - x0) * k, z = z0 + (z1 - z0) * k; if (x > rx0 && x < rx1 && z > rz0 && z < rz1) return true; }
+  return false;
+}
+function agPathTo(x1, z1) {
+  const n = AG.n, x0 = n.pos.x, z0 = n.pos.z; if (!agBlocked(x0, z0, x1, z1)) return [[x1, z1]];
+  const R = agRing(), near = (x, z) => { let b = 0, bd = 1e9; R.forEach(([a, c], i) => { const d = Math.hypot(a - x, c - z); if (d < bd) { bd = d; b = i; } }); return b; };
+  const i0 = near(x0, z0), i1 = near(x1, z1), N = R.length, fw = (i1 - i0 + N) % N, P = [];
+  const step = fw <= N - fw ? 1 : -1; for (let i = i0; ; i = (i + step + N) % N) { P.push(R[i]); if (i === i1) break; }
+  P.push([x1, z1]); return P;
+}
+function agBuild() {
+  AG.ready = true; agLoad(); const L = lookFix(AG_LOOK), P = buildFarmer(L), s = 0.9 * lookH(L); scene.add(P.root);
+  // a half-face respirator hanging round his neck (the pink filters), and his tablet for the jobs
+  const grey = new THREE.MeshLambertMaterial({ color: 0x4a4f56 }), dark = new THREE.MeshLambertMaterial({ color: 0x2a2d33 }), band = new THREE.MeshLambertMaterial({ color: 0xe0b52a });
+  const resp = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.05), grey); resp.add(body);
+  for (const d of [-1, 1]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.035, 10), dark); f.rotation.x = Math.PI / 2; f.rotation.z = d * 0.4; f.position.set(d * 0.06, -0.005, 0.01); resp.add(f);
+    const l = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.008, 10), band); l.rotation.copy(f.rotation); l.position.set(d * 0.06 + d * 0.006, -0.005, 0.026); resp.add(l); }
+  resp.position.set(0, 0.53, 0.12); resp.rotation.x = 0.35; (P.torso || P.body).add(resp);
+  const tab = new THREE.Group(), slab = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.28, 0.022), new THREE.MeshLambertMaterial({ color: 0x1c1f24 })), scr = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.24), new THREE.MeshBasicMaterial({ color: 0x5fa8d3 }));
+  scr.position.z = 0.012; tab.add(slab, scr); tab.position.set(0, -0.36, 0.07); tab.rotation.x = 0.3; P.elR.add(tab); tab.visible = false; AG.tablet = tab;
+  const n = { npc: true, angus: true, name: 'Angus', P, root: P.root, pack: new THREE.Group(), look: L, s, pos: new THREE.Vector3(), yaw: 0, vel: new THREE.Vector3(), sp: 0, st: 'home', t: 0, hp: 140, max: 140, tilt: 0, gy: 0, gT: 0, ph: 0, side: 1, stuck: 0, tgt: null,
+    veh: null, vehT: 1e9, driveT: 1e9, mode: 'zig', modeT: 0, atk: 0, atkPh: '', hitsDone: 0, sayT: 0, downT: 0, aware: 0, farT: 0, wpt: null, lookH: 0, angry: false };
+  npcBubble(n); AG.n = n; NPC.list.push(n); agPlace();
+}
+function agPlace() {
+  const n = AG.n; if (!n) return; const S0 = agSpots().tablet; scene.attach(n.root); n.root.scale.setScalar(n.s);
+  n.pos.set(S0[0], 0, S0[1]); n.gy = n.pos.y = groundAt(S0[0], S0[1], 30, 0); n.yaw = Math.atan2(S0[2] - S0[0], S0[3] - S0[1]); n.st = 'home'; n.t = 0; n.tilt = 0; n.sp = 0; n.hp = n.max; n.angry = false; n.ko = false; n.atkPh = ''; n.bub.sp.visible = false; n.bub.time = 0;
+  AG.spot = 'tablet'; AG.path = null; AG.spotT = 10 + Math.random() * 10;
+}
+// what he says: in his bubble (and voice) when you're near; a job's news over the radio when you're out flying
+function agSay(k, dur, radio) {
+  const n = AG.n, L = AG_L[k]; if (!n || !L || !n.bub || !npcAlive(n)) return '';
+  const line = pickFresh(L); dur = dur || Math.max(2.6, Math.min(6.5, line.length * 0.062));
+  const me = plRealPos(), far = Math.hypot(me.x - n.pos.x, me.z - n.pos.z) > 22;
+  if (radio && far) { toast('Angus (radio): ' + line, Math.max(3, dur)); voxSay(n, line, true); }
+  else if (MP.on && !MP.host) { bubDraw(n, line, dur); voxSay(n, line); }                   // (a job is your own: a mate's phone doesn't hear his side of it)
+  else { if (radio) SPK.allow = true; try { mmSayBub(n, line, dur); } finally { SPK.allow = false; } }
+  n.lineT = dur; AG.talkT = Math.max(AG.talkT, dur + 8); return line;
+}
+function agSayNpc(n, line) { for (const k in NPC_L) if (NPC_L[k].includes(line)) { const m = { hurt: 'hurt', angry: 'angry', ko: 'ko', win: 'win' }[k]; if (m) { agSay(m, 2.2); return; } } agSay('hurt', 2); }
+function agGo(spot) { AG.spot = spot; const S0 = agSpots()[spot]; AG.path = agPathTo(S0[0], S0[1]); AG.n.st = 'agWalk'; AG.n.t = 0; AG.walkT = 0; AG.walkBest = 1e9; AG.forgetT = Math.random() < 0.2 ? 1.5 + Math.random() * 2 : 0; }
+function agWalk(n, dt) {        // true while still walking
+  if (!AG.path || !AG.path.length) return false; const [x, z] = AG.path[0];
+  const dW = Math.hypot(x - n.pos.x, z - n.pos.z); AG.walkT = (AG.walkT || 0) + dt; if (dW < (AG.walkBest || 1e9) - 0.2) { AG.walkBest = dW; AG.walkT = 0; }
+  if (AG.walkT > 3) { AG.walkT = 0; AG.walkBest = 1e9; if (faCamD(n.pos) > 30) { n.pos.x = x; n.pos.z = z; n.gy = n.pos.y = groundAt(x, z, 30, 0); } AG.path.shift(); if (!AG.path.length) { n.st = 'home'; n.t = 0; return false; } return true; }
+  if (dgMove(n, x, z, 1.7, dt)) { AG.path.shift(); AG.walkT = 0; AG.walkBest = 1e9; if (!AG.path.length) { n.st = 'home'; n.t = 0; return false; } }      // (he walks quick)
+  return true;
+}
+function agCalm(n) {
+  if (n.veh) { if (n.st === 'drive' || n.veh.npc === n) npcEject(n, 'kick'); if (n.veh && n.veh.npc === n) n.veh.npc = null; n.veh = null; }
+  n.st = 'home'; n.t = 0; n.angry = false; n.vehT = 1e9; n.route = null; n.bbPh = null; AG.path = null; agGo(AG.spot || 'tablet');
+}
+function agThink(n, dt) {
+  n.t += dt; n.lineT = (n.lineT || 0) - dt;
+  if (n.st === 'brawl' || n.st === 'flee') { n.fleeT = 0; agCalm(n); return; }
+  if (['wander', 'toVeh', 'drive', 'bbWatch'].includes(n.st) || n.st.startsWith('bb')) { agCalm(n); return; }
+  if (['chase', 'fight', 'tumble', 'down', 'ko', 'getup', 'stag'].includes(n.st)) { npcThink(n, dt); n.vehT = 1e9; if (['wander', 'toVeh', 'drive', 'bbWatch'].includes(n.st) || n.st.startsWith('bb')) agCalm(n); return; }
+  const veh = faNearT('veh', n.pos);
+  if (veh && veh.sp > 2.5) { const dx = n.pos.x - veh.x, dz = n.pos.z - veh.z, f = dx * veh.fx + dz * veh.fz, l = dx * veh.fz - dz * veh.fx;
+    if (f > -veh.r - 0.4 && f < veh.f + 0.4 && Math.abs(l) < veh.w + 0.4 && Math.abs(n.pos.y - veh.y) < 2.2) { const sg = Math.sign(l) || 1; npcLaunch(n, veh.fx * veh.dir * veh.sp * 0.9 + veh.fz * sg * veh.sp * 0.2, veh.fz * veh.dir * veh.sp * 0.9 - veh.fx * sg * veh.sp * 0.2, 8 + veh.sp * 4); return; } }
+  const me = activeName === 'foot' ? F.pos : S.pos, dP = Math.hypot(me.x - n.pos.x, me.z - n.pos.z), talking = AG.talkUntil > NPC.t || (AG.sheet && AG.sheet.classList.contains('show') && dP < 5);
+  if (n.st === 'agWalk') {
+    if (AG.forgetT > 0 && !talking) { AG.forgetT -= dt; if (AG.forgetT <= 0) { agSay('forgot'); const o = Object.keys(agSpots()).filter(k => k !== AG.spot); agGo(o[Math.floor(Math.random() * o.length)]); AG.forgetT = 0; return; } }     // half way there, and he's lost the thread
+    if (agWalk(n, dt)) return;
+  }
+  const S0 = agSpots()[AG.spot] || agSpots().tablet, dHome = Math.hypot(S0[0] - n.pos.x, S0[1] - n.pos.z);
+  if (dHome > 2.5) { agGo(AG.spot); return; }
+  if (dHome > 0.35) { dgMove(n, S0[0], S0[1], 1.2, dt); n.st = 'agStep'; return; }           // nudged off his spot: a step straight back
+  n.st = 'home'; n.sp *= 0.8; n.pos.x += (S0[0] - n.pos.x) * Math.min(1, dt * 3); n.pos.z += (S0[1] - n.pos.z) * Math.min(1, dt * 3);
+  n.gT -= dt; if (n.gT <= 0) { n.gT = 0.25; n.gy = groundAt(n.pos.x, n.pos.z, n.pos.y + 1.2, n.gy); } n.pos.y += (n.gy - n.pos.y) * Math.min(1, dt * 10);
+  if (talking || dP < 3.5) npcFace(n, me.x, me.z, 4, dt); else n.yaw += faAng(Math.atan2(S0[2] - S0[0], S0[3] - S0[1]) - n.yaw) * Math.min(1, dt * 3);
+  AG.talkT -= dt; AG.spotT -= dt;
+  if (AG.talkT <= 0 && dP < 10 && !talking) { AG.talkT = 35 + Math.random() * 30; agSay(dP < 4.5 && !AG.greeted ? 'greet' : AG.spot === 'gym' && Math.random() < 0.6 ? 'workout' : 'idle'); AG.greeted = true; }
+  if (dP > 14) AG.greeted = false;
+  if (AG.spotT <= 0 && !talking) {                          // he doesn't stay put long
+    AG.spotT = 9 + Math.random() * 12;
+    const opts = (AG.q ? ['look', 'tablet', 'tank'] : ['tank', 'tablet', 'drums', 'gym', 'gym', 'look']).filter(k => k !== AG.spot);
+    agGo(opts[Math.floor(Math.random() * opts.length)]);
+  }
+}
+function agPoseHook(n, Q) {
+  const t = NPC.t, w = Math.sin(t * 7 + n.ph), w2 = Math.sin(t * 3.1 + n.ph);
+  if (n.st !== 'home') return;
+  const talking = AG.talkUntil > NPC.t || (AG.sheet && AG.sheet.classList.contains('show'));
+  if (talking || n.lineT > 0) { Q.shRx = -0.75 + Math.sin(t * 5.3) * 0.35; Q.elR = -1.1 + Math.sin(t * 4.1) * 0.3; Q.shLx = -0.35 + Math.sin(t * 3.7 + 1) * 0.25; Q.elL = -0.8; Q.headY = Math.sin(t * 2.2) * 0.15; if (talking) return; }      // talks with his hands
+  if (AG.spot === 'tank') { Q.torsoX = 0.3; Q.headX = 0.25; Q.shLx = -1.0 + w * 0.1; Q.shRx = -1.05 - w * 0.12; Q.elL = -0.8; Q.elR = -0.9 + w2 * 0.2; Q.shLz = 0.15; Q.shRz = -0.15; return; }      // fiddling with the valves
+  if (AG.spot === 'tablet') { Q.shRx = -0.4; Q.elR = -1.25; Q.shRz = 0.12; Q.shLx = -0.45; Q.elL = -1.35 + Math.max(0, Math.sin(t * 6)) * 0.25; Q.shLz = -0.3; Q.headX = 0.5; return; }      // jabbing at the tablet
+  if (AG.spot === 'drums') { Q.torsoX = 0.6; Q.headX = 0.35; Q.hipL = Q.hipR = -0.35; Q.kneeL = Q.kneeR = 0.55; Q.bodyY -= 0.06; Q.shRx = -1.2; Q.elR = -0.5; Q.shLz = 0.25; return; }        // reading the labels
+  if (AG.spot === 'look') { Q.shRx = -2.45; Q.shRz = -0.25; Q.elR = -2.3; Q.shLz = 0.95; Q.elL = -1.35; Q.shLx = -0.25; Q.headX = -0.12; return; }              // hand up against the glare, watching the block
+  if (AG.spot === 'gym') {
+    const box = Math.floor(t / 14) % 2 === 1;             // squats for a bit, then shadow boxing
+    if (!box) { const k = (1 - Math.cos(t * 2.4)) / 2; Q.hipL = Q.hipR = -1.25 * k; Q.kneeL = Q.kneeR = 1.9 * k; Q.bodyY -= 0.3 * k; Q.torsoX = 0.45 * k; Q.shLx = Q.shRx = -1.45 * (0.3 + 0.7 * k); Q.elL = Q.elR = -0.15; return; }
+    const a = Math.sin(t * 5.5), L = Math.max(0, a), R = Math.max(0, -a); Q.shLx = -1.2 - L * 0.45; Q.elL = -2.1 + L * 1.9; Q.shRx = -1.2 - R * 0.45; Q.elR = -2.1 + R * 1.9; Q.shLz = 0.2; Q.shRz = -0.2; Q.torsoY = a * 0.25; Q.bodyY += Math.abs(Math.sin(t * 7)) * 0.03; Q.headX = 0.1;
+  }
+}
+function agReset() { if (AG.q) agEnd(false, 'reset', true); if (AG.n) agPlace(); AG.talkT = 8; }
+// ---- the menu ----
+function agUI() {
+  if (AG.ui) return; AG.ui = true; const st = document.createElement('style');
+  st.textContent = '#agSheet{position:fixed;inset:0;z-index:30;background:rgba(22,26,25,.35);display:none;align-items:center;justify-content:center;padding:12px}#agSheet.show{display:flex}' +
+    '#agCard{background:var(--card);border-radius:var(--r1);box-shadow:var(--shadow);width:min(520px,100%);max-height:calc(100vh - 24px);overflow:auto;padding:14px 16px;box-sizing:border-box;font:14px/1.35 var(--font);color:var(--ink)}' +
+    '#agCard h2{margin:0;font-size:17px}#agX{width:36px;height:36px;border-radius:50%;border:0;background:var(--inset);font:700 16px var(--font);cursor:pointer;color:var(--ink)}#agMood{margin:6px 0 0;font-size:12.5px;color:var(--ink-3)}' +
+    '#agGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}#agGrid .w-card{min-height:58px;justify-content:center}#agGrid .w-card[aria-disabled=true]{opacity:.5;cursor:default}' +
+    '#agChip{position:fixed;z-index:9;left:50%;top:calc(58px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;gap:9px;align-items:center;background:rgba(22,26,25,.82);color:#fff;border-radius:14px;padding:7px 14px;font:700 13px var(--font);pointer-events:none;white-space:nowrap}' +
+    '#agChip.show{display:flex}#agChip b{color:#f2a03c}#agChip .bar{width:70px;height:7px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden;display:inline-block}#agChip .bar i{display:block;height:100%;background:#f2a03c}' +
+    '@media (max-height:400px){#agChip{top:calc(52px + env(safe-area-inset-top,0px))}#agGrid .w-card{min-height:48px}}';
+  document.head.appendChild(st);
+  const c = document.createElement('div'); c.id = 'agChip'; c.className = 'ui'; document.body.appendChild(c); AG.chip = c;
+  const sh = document.createElement('div'); sh.id = 'agSheet'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.setAttribute('aria-label', 'Angus');
+  sh.innerHTML = '<div id="agCard"><div class="ch-head"><h2>Angus</h2><button id="agX" type="button" aria-label="Close">&times;</button></div><p id="agMood"></p><div id="agGrid">' +
+    '<button type="button" class="w-card" data-ag="talk"><b>Talk</b><span>Ask about the spraying</span></button>' +
+    '<button type="button" class="w-card" data-ag="spray"><b>Drone job</b><span>A small block with the spray drone</span></button>' +
+    '<button type="button" class="w-card" data-ag="duster"><b>Duster job</b><span>A big block with the crop duster</span></button>' +
+    '<button type="button" class="w-card" data-ag="leave"><b>Leave</b><span>Catch ya</span></button></div></div>';
+  document.body.appendChild(sh); AG.sheet = sh;
+  sh.addEventListener('click', e => { if (e.target === sh || e.target.id === 'agX') { sh.classList.remove('show'); return; } const b = e.target.closest('[data-ag]'); if (b && b.getAttribute('aria-disabled') !== 'true') agChoose(b.dataset.ag); });
+}
+function agTalkable() { const n = AG.n; return !!n && activeName === 'foot' && (F.mode === 'walk' || F.mode === 'air') && F.dead <= 0 && !n.veh && !n.angry && !n.ko && npcAlive(n) && !['chase', 'fight', 'flee'].includes(n.st) && Math.hypot(F.pos.x - n.pos.x, F.pos.z - n.pos.z) < 3.2; }
+function agMenuOpen() {
+  agUI(); if (!agTalkable()) return; const n = AG.n, q = AG.q;
+  $('agMood').textContent = 'Runs the spraying. Smart as, ADHD, never stops moving. ' + (AG.jobs ? 'Jobs done: ' + AG.jobs + ' · best coverage ' + Math.round(AG.best) + '%' : 'Fill up at the black mixing tank, spray inside the orange flags, bring it back.');
+  for (const k of ['spray', 'duster']) { const b = AG.sheet.querySelector(`[data-ag="${k}"]`), sp = b.querySelector('span'), bb = b.querySelector('b');
+    if (q) { if (q.machine === k) { bb.textContent = 'Call it off'; sp.textContent = 'On now: ' + agStepText(q); b.setAttribute('aria-disabled', 'false'); b.dataset.agOff = '1'; } else { bb.textContent = k === 'spray' ? 'Drone job' : 'Duster job'; sp.textContent = 'One job at a time'; b.setAttribute('aria-disabled', 'true'); b.dataset.agOff = ''; } }
+    else { bb.textContent = k === 'spray' ? 'Drone job' : 'Duster job'; sp.textContent = k === 'spray' ? 'A small block with the spray drone' : 'A big block with the crop duster'; b.setAttribute('aria-disabled', 'false'); b.dataset.agOff = ''; } }
+  AG.sheet.classList.add('show'); npcFace(n, F.pos.x, F.pos.z, 99, 1); AG.talkId = MP.me; AG.talkUntil = NPC.t + 25;
+}
+function agChoose(k) {
+  if (AG.sheet) AG.sheet.classList.remove('show'); AG.talkUntil = 0;
+  const b = AG.sheet && AG.sheet.querySelector(`[data-ag="${k}"]`);
+  if (k === 'talk') agSay('talk'); else if (k === 'leave') agSay('bye');
+  else if (b && b.dataset.agOff === '1') agEnd(false, 'off');
+  else if (k === 'spray' || k === 'duster') { if (AG.q) agSay('busy'); else agStart(k); }
+}
+// ---- a spray job (on your own phone) ----
+function agCellsOf(B) { const [cx, cz, hw, hl] = B, C = hw > 60 ? 12 : 6, nu = Math.max(1, Math.round(hw * 2 / C)), nv = Math.max(1, Math.round(hl * 2 / C)); return { cx, cz, hw, hl, C, nu, nv, g: new Uint8Array(nu * nv), cu: Math.cos(AG_ROW), su: Math.sin(AG_ROW) }; }
+function agLocal(B, x, z) { const dx = x - B.cx, dz = z - B.cz; return [dx * B.cu - dz * B.su, dx * B.su + dz * B.cu]; }      // (across the rows, along them)
+function agWorld(B, u, v) { return [B.cx + u * B.cu + v * B.su, B.cz - u * B.su + v * B.cu]; }
+function agInCotton(B) { const cot = PADDOCKS.filter(f => f.t === 1), pts = [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => agWorld(B, a * B.hw, b * B.hl)); return cot.some(f => pts.every(([x, z]) => ptInPoly(f.poly, x, z))); }
+function agStart(machine) {
+  const v = VEH[machine]; if (!v || !v.st) return;
+  const all = AG_BLOCKS[machine].map(agCellsOf).filter(agInCotton); if (!all.length) return;
+  const B = all[(AG.jobs + (machine === 'duster' ? 1 : 0)) % all.length];
+  v.st.tank = 0; v.st.spraying = false;                               // (rinsed out after the last job: it starts at the mixing tank)
+  AG.q = { machine, B, ph: 'fill', got: 0, total: B.nu * B.nv, on: 0, off: 0, t: 0, offT: 0, told: {} };
+  agFlags(B); agSay(machine === 'spray' ? 'jobDrone' : 'jobDuster', 7, true);
+}
+function agStepText(q) { return q.ph === 'fill' ? 'fill up at the mixing tank' : q.ph === 'spray' ? Math.round(q.got / q.total * 100) + '% of the block sprayed' : 'bring it back to the pad'; }
+// called from sprayStep: the machine's loaded up at the mixing tank
+function agFilled(ac, frac) { const q = AG.q; if (!q || q.ph !== 'fill' || ac.name !== q.machine || frac < 0.98) return; q.ph = 'spray'; agSay('filled', 4, true); }
+// called from sprayStep as each bit of swath goes down
+function agMark(key, a, b, w) {
+  const q = AG.q; if (!q || key !== q.machine || q.ph === 'fill') return; const B = q.B, L = Math.hypot(b[0] - a[0], b[1] - a[1]), half = w / 2;
+  for (let s = 0; s <= L; s += 3) {
+    const x = a[0] + (b[0] - a[0]) * (L ? s / L : 0), z = a[1] + (b[1] - a[1]) * (L ? s / L : 0), [u, v] = agLocal(B, x, z);
+    if (Math.abs(u) > B.hw + 2 || Math.abs(v) > B.hl + 2) { q.off += 3; continue; }
+    q.on += 3; const r = Math.ceil(half / B.C) + 1, ci = Math.floor((u + B.hw) / B.C), cj = Math.floor((v + B.hl) / B.C);
+    for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
+      if (i < 0 || j < 0 || i >= B.nu || j >= B.nv) continue; const k = j * B.nu + i; if (B.g[k]) continue;
+      const cu = -B.hw + (i + 0.5) * B.C, cv = -B.hl + (j + 0.5) * B.C; if (Math.hypot(cu - u, cv - v) < half + B.C * 0.35) { B.g[k] = 1; q.got++; }
+    }
+  }
+}
+function agQuestStep(dt) {
+  const q = AG.q; if (!q) return; q.t += dt; const v = VEH[q.machine], A = v && v.st; if (!A) return;
+  if (A.crashed || v.wrecked) { agEnd(false, 'crash'); return; }
+  const other = q.machine === 'spray' ? 'duster' : 'spray';
+  if (activeName === other && !q.told.wrong) { q.told.wrong = 1; agSay(q.machine === 'spray' ? 'wrongDrone' : 'wrongDuster', 4, true); }
+  if (q.ph === 'spray') {
+    const pct = q.got / q.total;
+    if (!A.landed && !q.told.up) { q.told.up = 1; agSay('takeoff', 3, true); }
+    if (A.tank <= 0.01 && !q.told.dry) { q.told.dry = 1; agSay('refill', 4, true); } else if (A.tank > v.P.tank * 0.5) q.told.dry = 0;     // (ran dry part way: back for a top-up)
+    if (pct >= 0.5 && !q.told.half) { q.told.half = 1; agSay('half', 4, true); }
+    q.offT -= dt; if (A.spraying && q.off > (q.lastOff || 0) + 40 && q.offT <= 0) { q.offT = 25; agSay('off', 3, true); } if (q.offT <= 0) q.lastOff = q.off;
+    if (pct >= 0.85) { q.ph = 'home'; agSay('done', 4, true); }
+  } else if (q.ph === 'home') {
+    const m = SPAD.mix, d = Math.hypot(A.pos.x - m.x, A.pos.z - m.z), still = A.landed && (A.spd || 0) < 0.5 && (!A.vel || Math.hypot(A.vel.x, A.vel.z) < 0.6);
+    if (still && d < (q.machine === 'duster' ? 80 : 40)) agEnd(true);
+  }
+  if (AG.flags) for (const f of AG.flags.children) if (f.userData.flag) f.userData.flag.rotation.y = Math.sin(NPC.t * 3 + f.userData.ph) * 0.35;      // (flapping)
+}
+function agEnd(win, why, quiet) {
+  const q = AG.q; if (!q) return; AG.q = null; agFlags(null);
+  if (win) {
+    const cov = q.got / q.total * 100, off = q.off / Math.max(1, q.on + q.off) * 100;
+    AG.jobs++; AG.best = Math.max(AG.best, cov); agSave();
+    agSay(off > 45 ? 'winMessy' : cov >= 95 && off < 20 ? 'winGreat' : 'winOk', 5, true);
+    toast('Spray job done: ' + Math.round(cov) + '% of the block, ' + Math.round(off) + '% off target', 3.4);
+  } else if (!quiet) { if (why === 'crash') agSay('crash', 4, true); else agSay('abandon', 3, true); toast(why === 'crash' ? 'Spray job off: the machine’s wrecked' : 'Spray job called off', 2.6); }
+}
+// the orange flags round the block (tall enough to see from the duster) and a line along the ground between them
+function agFlags(B) {
+  if (AG.flags) { scene.remove(AG.flags); AG.flags.traverse(o => { if (o.geometry) o.geometry.dispose(); }); AG.flags = null; } if (!B) return;
+  const G = new THREE.Group(), pole = new THREE.MeshLambertMaterial({ color: 0xf2f2ee }), cloth = new THREE.MeshLambertMaterial({ color: 0xf07a1c, side: THREE.DoubleSide });
+  const gy = (x, z) => groundAt(x, z, 60, padHeight(x, z)), stepV = B.hl > 100 ? 70 : 37, pts = [];
+  const flag = (u, v) => { const [x, z] = agWorld(B, u, v), y = gy(x, z), g = new THREE.Group(); g.position.set(x, y, z);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 5.5, 6), pole); p.position.y = 2.75; g.add(p);
+    const f = new THREE.Group(); f.position.y = 5.0; const c = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0), cloth); c.position.x = 0.8; f.add(c); g.add(f); g.userData.flag = f; g.userData.ph = Math.random() * 6; G.add(g); };
+  for (const su of [-1, 1]) for (let v = -B.hl; v <= B.hl + 0.1; v += (2 * B.hl) / Math.round(2 * B.hl / stepV)) flag(su * B.hw, v);
+  for (const sv of [-1, 1]) flag(0, sv * B.hl);
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]) pts.push(agWorld(B, a * B.hw, b * B.hl));
+  const line = []; for (let i = 0; i + 1 < pts.length; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 8);
+    for (let k = 0; k < n; k++) { const xa = x0 + (x1 - x0) * k / n, za = z0 + (z1 - z0) * k / n, xb = x0 + (x1 - x0) * (k + 1) / n, zb = z0 + (z1 - z0) * (k + 1) / n; line.push(xa, gy(xa, za) + 0.25, za, xb, gy(xb, zb) + 0.25, zb); } }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(line, 3)); G.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xf07a1c })));
+  scene.add(G); AG.flags = G;
+}
+function agChip() {
+  const q = AG.q; if (!AG.chip) { if (q) agUI(); else return; }
+  const key = q ? q.ph + '|' + Math.round(q.got / q.total * 100) + '|' + Math.round(q.off / Math.max(1, q.on + q.off) * 100) : '';
+  if (key === AG.chipKey) return; AG.chipKey = key; AG.chip.classList.toggle('show', !!q); if (!q) return;
+  const nm = q.machine === 'spray' ? 'drone' : 'duster', pct = Math.round(q.got / q.total * 100), off = Math.round(q.off / Math.max(1, q.on + q.off) * 100);
+  AG.chip.innerHTML = q.ph === 'fill' ? 'Spray job <b>fill the ' + nm + ' at the mixing tank</b>'
+    : q.ph === 'spray' ? 'Block <span class="bar"><i style="width:' + Math.min(100, pct / 0.85) + '%"></i></span> <b>' + pct + '%</b> · ' + off + '% off target'
+    : 'Block done <b>bring the ' + nm + ' back to the pad</b>';
+}
+function agActions(items) { if (activeName !== 'foot' || F.dead > 0 || F.mode !== 'walk') return; if (agTalkable() && !seqBusy()) items.push({ id: 'ag:talk', label: 'Talk to Angus', cls: 'warn' }); }
+function agAct(id) { if (id === 'ag:talk') agMenuOpen(); }
+function agOnMap(ctx, toScreen, dpr) {
+  const q = AG.q; if (!q) return; const B = q.B;
+  ctx.beginPath(); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { const [x, z] = agWorld(B, a * B.hw, b * B.hl), [sx, sy] = toScreen(x, z); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath();
+  ctx.fillStyle = 'rgba(240,122,28,0.25)'; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#f07a1c'; ctx.stroke();
+  if (q.ph !== 'spray' && SPAD.mix) { const [sx, sy] = toScreen(SPAD.mix.x, SPAD.mix.z); ctx.beginPath(); ctx.arc(sx, sy, 6.5 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#f07a1c'; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `800 ${8 * dpr}px -apple-system, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('M', sx, sy + 0.5 * dpr); }
+}
+// ---- every frame ----
+function agStep(dt) {
+  if (!SPAD.mix) return;
+  if (!AG.ready) { if (NPC.ready) agBuild(); else return; }
+  agQuestStep(dt); agChip();
+  if (AG.tablet) AG.tablet.visible = AG.spot === 'tablet' && AG.n && AG.n.st === 'home';
+  if (AG.sheet && AG.sheet.classList.contains('show') && !agTalkable()) AG.sheet.classList.remove('show');
+}
 // WELD is held, not tapped: the PUNCH button (or Q) down
 (() => { const b = $('mPunch'); if (b) { b.addEventListener('pointerdown', () => { MT.held = true; }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { MT.held = false; }); }
   addEventListener('keydown', e => { if (e.key && e.key.toLowerCase() === 'q') MT.held = true; }); addEventListener('keyup', e => { if (e.key && e.key.toLowerCase() === 'q') MT.held = false; }); addEventListener('blur', () => { MT.held = false; }); })();
@@ -17988,9 +18358,9 @@ function sndPick(name) {
 const MM_LOOK = { name: 'Madman', h: 0.62, w: 1, m: 0.3, skin: 2, hair: 'crop', hc: 1, hat: 'cap', hatc: 1, shirt: 'singlet', sc: 7, legs: 'stubbies', lc: 0, shoes: 'thongs', shc: 1, gl: 'sunnies', fh: 3 };
 const MM_DOGS = [{ name: 'Tank', coat: 'brindle', vest: 0xd8561f }, { name: 'Dusty', coat: 'red', vest: 0x2f3a2a }];
 const MM_L = {
-  idle: ["Nothing worse than a wet channel bank.", "Strewth, she’s a warm one today.", "Could murder a pie right now.", "Saw a boar down the channel last night. Size of a Corolla, fair dinkum.", "Beer o’clock somewhere, mate.", "Bloody flies. Every year.", "Strewth, I’m drier than a pommy’s towel."],
+  idle: ["Nothing worse than a wet channel bank.", "Strewth, she’s a warm one today.", "Could murder a pie right now.", "Saw a boar down the channel last night. Size of a Corolla, fair dinkum.", "Beer o’clock somewhere, mate.", "Bloody flies. Every year.", "Angus has got the duster out again. Lovely.", "Strewth, I’m drier than a pommy’s towel."],
   greet: ["G’day mate!", "Oi oi! How ya goin’?", "Ow ya goin’, ya mad bastard?"],
-  talk: ["Nothing worse than a wet channel bank. Fair dinkum.", "Pigs got into the sorghum again. Rooted half the headland. Little bastards.", "Fuck me dead, mate, the price of diesel. Daylight robbery.", "Don’t touch the ute. That’s rule one. There is no rule two.", "Yeah nah, I don’t do the city. Too many people, not enough pigs.", "Had a sow charge the ute last week. Dented the bullbar. Dented the sow more."],
+  talk: ["Nothing worse than a wet channel bank. Fair dinkum.", "Pigs got into the sorghum again. Rooted half the headland. Little bastards.", "Fuck me dead, mate, the price of diesel. Daylight robbery.", "Don’t touch the ute. That’s rule one. There is no rule two.", "Yeah nah, I don’t do the city. Too many people, not enough pigs.", "Had a sow charge the ute last week. Dented the bullbar. Dented the sow more.", "That Angus bloke talks faster than me ute goes. Good bloke, but. Sprays a straight line.", "Angus reckons there’s a right way to mix chemical. I reckon there’s my way.", "Seen Angus doin’ squats behind the chem shed. Each to their own, mate."],
   dogs: ["Settle down, ya mongrels!", "Tank! Sit! ...Tank!", "Shut ya traps, the pair of ya!"],
   pigs: ["Look at that! Bloody pigs, bold as brass.", "Fuck me dead, they’re right on the doorstep!", "Cheeky buggers, aren’t they?"],
   touch: ["Oi! Mitts off the ute!", "Get off the bloody ute!", "You scratch her, you’re payin’."],
@@ -18316,7 +18686,7 @@ function mmChatter(n, dt, dP) {
 /* ---------- Madman and the backpackers ----------
    He can't stand them: when one wanders close he has a dig (and sometimes gets one back). But if one of them has a go
    at you and he's about, he's on your side: he storms over and sorts them out. */
-const mmBackpackers = () => NPC.list.filter(b => !b.mm && !b.dima && !b.matt && !b.veh && npcAlive(b));
+const mmBackpackers = () => NPC.list.filter(b => !b.mm && !b.dima && !b.matt && !b.angus && !b.veh && npcAlive(b));
 // a backpacker having a go at you (or a mate), within reach of him
 function mmFightNear(n, r) { return mmBackpackers().find(b => b.angry && (b.st === 'chase' || b.st === 'fight') && Math.hypot(b.pos.x - n.pos.x, b.pos.z - n.pos.z) < r) || null; }
 function mmDefend(n, dt) {
@@ -19745,6 +20115,7 @@ function plFocus(n) {
   if (n.foeId && n.angry) pin = plById(n.foeId);
   if (!pin && n.mm) pin = L.find(q => q.veh === 'ute') || plById(MH.paxId) || (MM.talkUntil > MM.t ? plById(MM.talkId) : null);
   if (!pin && n.matt) pin = (MT.q ? plById(MT.q.who) : null) || (MT.talkUntil > NPC.t ? plById(MT.talkId) : null);
+  if (!pin && n.angus) pin = AG.talkUntil > NPC.t ? plById(AG.talkId) : null;
   if (!pin && n.dima) pin = (BP.q ? plById(BP.q.who) : null) || (SA.q ? plById(SA.q.who) : null) || (DM.talkUntil > NPC.t ? plById(DM.talkId) : null);
   if (pin) { n.focusId = pin.id; return pin; }
   let best = L[0], bd = 1e9;
@@ -20064,7 +20435,7 @@ function mpwCliEnd() {
   for (const a of FA.pigs.slice()) if (a.mirror) removePig(a); MPW.pigs.clear();
   for (const nm of MPW.vbuf.keys()) { const v = VEH[nm]; if (v && v.mp === '#npc') { v.mp = null; v.npc = null; } } MPW.vbuf.clear(); MPW.buf.clear(); MPW.dbuf.length = 0;
   for (const n of NPC.list) { if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.veh = null; n.root.quaternion.identity(); n.tilt = 0; n.sp = 0; n.angry = false; n.ko = false; n.hp = n.max || 100;
-    n.gy = n.pos.y = groundAt(n.pos.x, n.pos.z, n.pos.y + 2, n.pos.y); n.st = n.mm || n.dima || n.matt ? 'home' : 'wander'; n.t = 0; n.atkPh = ''; }
+    n.gy = n.pos.y = groundAt(n.pos.x, n.pos.z, n.pos.y + 2, n.pos.y); n.st = n.mm || n.dima || n.matt || n.angus ? 'home' : 'wander'; n.t = 0; n.atkPh = ''; }
   for (const v of Object.values(VEH)) if (v.npc && !v.npc.veh) v.npc = null;
   if (MT.w) mtWeldExit(true); MT.q = null; MT.net = false; mtLoad(); if (MT.R) mtRocketHome(); if (MT.R) { MT.R.tp = null; }
   if (MM.ready) for (const d of MM.dogs) if (d.mode !== 'tray') mmDogTray(d);
@@ -20120,7 +20491,7 @@ window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: () => exApply
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); renderer.render(scene, camera); bubDom(); } };
 Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, dmgRammed, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
-Object.assign(window.__game, { GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
+Object.assign(window.__game, { agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 load().catch(e => console.error(e));
 </script>
 </body>

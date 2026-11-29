@@ -12,7 +12,7 @@ raw = open(path, 'rb').read(); n = struct.unpack('<I', raw[:4])[0]; head = json.
 idx = json.load(open(os.path.join(src, 'index.json'))); blob = bytearray()
 def keep(ent): b = raw[base + ent[0]: base + ent[0] + ent[1]]; ent[0] = len(blob); blob.extend(b)
 head.setdefault(who, {})
-for w in ('mm', 'dm', 'mt', 'tk'):
+for w in ('mm', 'dm', 'mt', 'tk', 'ag'):          # (every voice's clips come across; only the one being added to changes)
     for k, e in list(head.get(w, {}).items()):
         if w == who and k in idx: del head[w][k]
         else: keep(e)
