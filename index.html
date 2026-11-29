@@ -14383,7 +14383,7 @@ function cpRelease() {
   const roll = new THREE.Vector3(-fx, 0, -fz);
   const v = new THREE.Vector3(st.vx || fx * st.v, 0, st.vz || fz * st.v).addScaledVector(roll, 1.3);
   CP.mods.push({ m, pos: _cpA.clone(), v, axis, q: _cpQ.clone(), settled: false, t: 0 });
-  if (typeof mtPickModule === 'function') mtPickModule(!!m.userData.partial);
+  if (typeof mtPickModule === 'function') mtPickModule(!!m.userData.partial, CP.mods[CP.mods.length - 1]);
   CP.count++; CP.told.dropped = CP.told.dropped || (toast('Module down. ' + CP.count + (CP.count === 1 ? ' module' : ' modules') + ' on the ground', 2), 1);
 }
 function cpModStep(dt) {
@@ -16643,8 +16643,8 @@ function bpSpotArms(p, k, help, P) { p.torsoX = 0.42 - 0.12 * k; p.kneeL = p.kne
    ================================================================ */
 const MT = { welded: false, sinceParts: 0, ready: false, n: null, ws: null, talkT: 14, spotT: 20, spot: 'bench', stage: 0, launches: 0, best: 0, weldQ: 0.8, q: null, qid: 0, ui: false, held: false, w: null, R: null, rk: null, path: null, sayT: 0, hintT: 0, chipTxt: '', board: -1 };
 function mtLoad() { try { const s = JSON.parse(localStorage.getItem('wfy.matt') || 'null'); MT.stage = s ? s.stage | 0 : 0; MT.launches = s ? s.launches | 0 : 0; MT.best = s ? s.best || 0 : 0; MT.weldQ = s && s.weldQ != null ? s.weldQ : 0.8;
-  MT.welded = s && s.welded != null ? !!s.welded : MT.stage === 2; MT.sinceParts = s && s.sinceParts != null ? s.sinceParts | 0 : MT.launches % 5; MT.picks = s ? s.picks | 0 : 0; } catch (_) {} }      // (an older save: weld before the next launch)
-function mtSave() { try { localStorage.setItem('wfy.matt', JSON.stringify({ stage: MT.stage, launches: MT.launches, best: MT.best, weldQ: MT.weldQ, welded: MT.welded, sinceParts: MT.sinceParts, picks: MT.picks | 0 })); } catch (_) {} }
+  MT.welded = s && s.welded != null ? !!s.welded : MT.stage === 2; MT.sinceParts = s && s.sinceParts != null ? s.sinceParts | 0 : MT.launches % 5; MT.picks = s ? s.picks | 0 : 0; MT.pickBest = s ? +s.pickBest || 0 : 0; } catch (_) {} }      // (an older save: weld before the next launch)
+function mtSave() { try { localStorage.setItem('wfy.matt', JSON.stringify({ stage: MT.stage, launches: MT.launches, best: MT.best, weldQ: MT.weldQ, welded: MT.welded, sinceParts: MT.sinceParts, picks: MT.picks | 0, pickBest: MT.pickBest || 0 })); } catch (_) {} }
 mtLoad();
 const MATT_LOOK = { name: 'Matt', h: 0.72, w: 0.15, m: 0, skin: 1, hair: 'curls', hc: 1, hat: 'none', hatc: 0, shirt: 'tee', sc: 7, legs: 'shorts', lc: 0, shoes: 'boots', shc: 1, gl: 'reading', fh: 1 };
 const MATT_L = {
@@ -16693,6 +16693,18 @@ const MATT_L = {
   pickDone: ["Look at that! Four and a half bales a hectare. That's a good crop.", "The numbers check out. My monitor works and the cotton's not bad either.", "Beautiful data. I'm putting this on the whiteboard."],
   pickWreck: ["You wrecked the picker?! My yield monitor was on that!"],
   pickOff: ["No worries. The monitor will keep."],
+  clockStart: ["I've tuned the picker's engine. Pick me a full module as fast as you can. The clock starts at the first boll.", "Time trial! My monitor's got a stopwatch now. Fill a module, quick as you like."],
+  clockBest: ["New record! The tune works. I'm writing that on the whiteboard."],
+  clockOk: ["Not bad. Not a record, but not bad.", "Hmm. Slower than last time. Must be the driver, not the tune."],
+  dropStart: ["I'm testing a GPS module drop. I've flagged a spot on the headland. Pick a full module and drop it inside the flags.", "Precision test: one full module, dropped right between the orange flags. No pressure."],
+  dropGreat: ["Dead centre! The GPS is spot on. And so are you."],
+  dropOk: ["Inside the flags. I'll take it."],
+  dropMiss: ["Missed the flags. The GPS says you were close. The GPS is being kind.", "That's outside the flags, mate. We'll have another go later."],
+  brokeStart: ["Bad news. The picker's thrown its fan belt. There's a spare on my bench, grab it and fit it.", "The picker won't go, the fan belt's shredded. Spare's on my bench. Off you go."],
+  brokeStuck: ["It won't go anywhere without a belt, mate."],
+  brokeGrab: ["That's the one. Mind the grease."],
+  brokeFixed: ["Belt's on. Go pick a full module so we know it holds."],
+  brokeDone: ["Full module and the belt held. Good as new. Better, actually."],
   hurt: ['Ow! Not the glasses!', 'Oi! I bruise like a peach!', "Careful! I need these hands for soldering!"],
   angry: ["Right, that's it. I'm calculating your trajectory!", "You've done it now. I know where you park."],
   storm: ["Uh oh. That's Madman's angry walk.", "Madman! It was the welds! Blame the welds!", "Right. Glasses off. Science time.", "Mate, put the tinnie down and let's talk about this like engineers.", "He's coming. Somebody hold my soldering iron."],
@@ -17263,7 +17275,7 @@ function mtPoseHook(n, Q) {
   if (MT.spot === 'rocket') { Q.shRx = -1.25; Q.elR = -2.35; Q.shLx = -0.5; Q.shLz = -0.3; Q.elL = -1.6; Q.headX = -0.2; Q.torsoX = -0.05; }                                                                  // hand on chin, admiring it
 }
 function mtReset() {
-  MT.pq = null;
+  MT.pq = null; mtDropFlags(null); mtBelt(false);
   if (MT.w) mtWeldExit(true); MT.q = null; if (MT.R) mtRocketHome(); if (MT.n) mtPlace(); MT.talkT = 14; MT.hintT = 0;
   if (MT.partG) for (const p of MT.partG) p.g.visible = false;
 }
@@ -17313,7 +17325,7 @@ function mtMenuOpen() {
   b.querySelector('span').textContent = q ? (mine ? 'Already on: ' + mtStepText(q) : 'He’s at it with ' + ((plById(q.who) || {}).name || 'your mate')) : sub; b.setAttribute('aria-disabled', q ? 'true' : 'false');
   const f = MT.sheet.querySelector('[data-mt="fix"]'), ok = MT.stage >= 1; f.setAttribute('aria-disabled', ok ? 'false' : 'true'); f.querySelector('span').textContent = ok ? 'Bring a machine to the shed: dents, tyres, even a wreck' : 'Help him with the parts run first';
   { const pb = MT.sheet.querySelector('[data-mt="pick"]'), pq = MT.pq, dead = !VEH.picker || VEH.picker.wrecked; pb.querySelector('b').textContent = pq ? 'Call off the picker job' : 'Picker job';
-    pb.querySelector('span').textContent = pq ? 'On now: ' + mtPickText(pq) : dead ? 'The picker’s a wreck. Get it fixed first' : MT.ymon && MT.ymon.visible ? 'Pick him another full module for his yield monitor' : 'He’s built a yield monitor: bring the cotton picker round';
+    pb.querySelector('span').textContent = pq ? 'On now: ' + mtPickText(pq) : dead ? 'The picker’s a wreck. Get it fixed first' : mtPickMenuSub();
     pb.setAttribute('aria-disabled', !pq && dead ? 'true' : 'false'); }
   MT.sheet.classList.add('show'); npcFace(n, F.pos.x, F.pos.z, 99, 1); if (mpwCli()) mpwSendAct('mt:open'); else { MT.talkId = MP.me; MT.talkUntil = NPC.t + 25; }
 }
@@ -17339,13 +17351,19 @@ function mtStepText(q) {          // (what's shown while a job's on)
   if (q.kind === 'parts') { const got = q.got.filter(Boolean).length; return got < 3 ? got + ' of 3 parts found' : 'bring them back'; }
   if (q.kind === 'weld') return 'fin ' + Math.min(4, q.seams + 1) + ' of 4'; return q.ph === 'fetch' || q.ph === 'roll' ? 'rolling out' : q.ph === 'pad' ? 'hit the button' : 'launched';
 }
-// ---- the picker job (on your own phone, like Angus's spray jobs): Matt's yield monitor ----
-// He's built one. Bring the cotton picker round to the front of his shed and he bolts it on the cab, pick a full module in the
-// cotton, then bring the picker back and he reads the data off it.
-const MT_PICK_AT = [0, 27], MT_PICK_R = 20;
+// ---- the picker jobs (on your own phone, like Angus's spray jobs) ----
+// The first time, he's built a yield monitor: bring the picker round to his shed, he bolts it on, pick a full module, bring it back.
+// After that it's a different job each time, round and round:
+//   clock:  he's tuned the engine; pick a full module as fast as you can (the clock starts at the first boll), best time kept
+//   drop:   GPS drop test; pick a full module and drop it inside his orange flags on the headland
+//   broke:  the picker's thrown its fan belt and won't go; grab the spare off his bench, fit it, pick a module to prove it holds
+// A job that goes wrong comes round again next time.
+const MT_PICK_AT = [0, 27], MT_PICK_R = 20, MT_PICK_KINDS = ['clock', 'drop', 'broke'], MT_BELT_AT = [-5, -15.15];
+function mtPickKind() { return !(MT.picks > 0) ? 'fit' : MT_PICK_KINDS[(MT.picks - 1) % MT_PICK_KINDS.length]; }
 function mtPickZone() { return mtW(MT_PICK_AT[0], MT_PICK_AT[1]); }
 function mtPickHere() { const st = cpSt(); if (!st || !st.pos) return false; const [x, z] = mtPickZone(); return Math.hypot(st.pos.x - x, st.pos.z - z) < MT_PICK_R; }
 function mtPickStill() { const st = cpSt(); return Math.abs(st.v || 0) < 0.4; }
+const mtClock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 // a line from Matt about your picker job: in his bubble when you're near him, a text up on your screen when you're not
 function mtSayMine(k, dur) {
   const n = MT.n, L = MATT_L[k]; if (!n || !L || !npcAlive(n)) return;
@@ -17357,35 +17375,95 @@ function mtSayMine(k, dur) {
 function mtPickStart() {
   if (MT.pq || !VEH.picker || VEH.picker.wrecked) return;
   if (CF.ready && CF.left < 320) cfReset();                                  // (a fresh field if it's been picked out)
-  MT.pq = { ph: MT.ymon && MT.ymon.visible ? 'pick' : 'fit', t: 0, fitT: 0, told: {} };
-  mtSayMine(MT.pq.ph === 'pick' ? 'pickAgain' : 'pickStart', 7);
+  const kind = mtPickKind(), q = MT.pq = { kind, ph: 'go', t: 0, told: {} };
+  if (kind !== 'fit') mtYieldMon(true);
+  if (kind === 'fit') { q.ph = 'fit'; mtSayMine('pickStart', 7); }
+  else if (kind === 'clock') { q.left0 = CF.left; q.t0 = null; mtSayMine('clockStart', 7); }
+  else if (kind === 'drop') { q.tx = CF.x0 + CF.rows * (0.25 + Math.random() * 0.5); q.tz = CF.z0 + CF.nseg * CF.seg + 8; mtDropFlags(q); mtSayMine('dropStart', 7); }
+  else { q.ph = 'part'; mtBelt(true); mtSayMine('brokeStart', 7); }
 }
-function mtPickEnd(win, why) {
-  const q = MT.pq; if (!q) return; MT.pq = null;
+function mtPickEnd(win, why, line) {
+  const q = MT.pq; if (!q) return; MT.pq = null; mtDropFlags(null); mtBelt(false);
   if (!mpwCli() && MT.spot === 'meet' && !(typeof MM !== 'undefined' && MM.rage)) mtGo('bench');
-  if (win) { MT.picks = (MT.picks || 0) + 1; mtSave(); mtSayMine('pickDone', 6); toast('Picker job done: Matt’s got his yield data', 3); }
-  else if (why === 'wreck') { mtSayMine('pickWreck', 4); toast('Picker job off: the picker’s wrecked', 2.8); }
+  if (win) { MT.picks = (MT.picks || 0) + 1; mtSave(); }
+  if (line) mtSayMine(line, 6);
+  if (why === 'wreck') { mtSayMine('pickWreck', 4); toast('Picker job off: the picker’s wrecked', 2.8); }
   else if (why === 'off') { mtSayMine('pickOff', 3); toast('Picker job called off', 2.4); }
 }
 // called from cpRelease: a module's just gone down off the picker
-function mtPickModule(partial) {
-  const q = MT.pq; if (!q || q.ph !== 'pick') return;
+function mtPickModule(partial, M) {
+  const q = MT.pq; if (!q) return;
+  const picking = (q.kind === 'fit' && q.ph === 'pick') || (q.kind === 'clock' && q.ph === 'go') || (q.kind === 'drop' && q.ph === 'go') || (q.kind === 'broke' && q.ph === 'pick');
+  if (!picking) return;
   if (partial) { if (!q.told.part) { q.told.part = 1; toast('That’s a part module. Matt wants a full one', 2.6); } return; }
-  q.ph = 'back'; mtSayMine('pickModule', 4);
+  if (q.kind === 'fit') { q.ph = 'back'; mtSayMine('pickModule', 4); }
+  else if (q.kind === 'clock') { const s = q.t - (q.t0 == null ? q.t : q.t0), best = MT.pickBest || 0, rec = !best || s < best; if (rec) MT.pickBest = s;
+    toast('Full module in ' + mtClock(s) + (rec ? ': a new best!' : ' (best ' + mtClock(best) + ')'), 3.4); mtPickEnd(true, null, rec ? 'clockBest' : 'clockOk'); }
+  else if (q.kind === 'drop') { q.ph = 'settle'; q.mod = M; }
+  else { toast('Full module, and the belt held', 2.6); mtPickEnd(true, null, 'brokeDone'); }
 }
 function mtPickStep(dt) {
-  const q = MT.pq; if (!q) return; q.t += dt;
+  if (!MT.ymonInit && MT.picks > 0 && VEH.picker && VEH.picker.model) { MT.ymonInit = true; mtYieldMon(true); }      // (his monitor stays on once it's fitted)
+  const q = MT.pq; if (MT.ymonLed) MT.ymonLed.material.color.setHex(Math.sin(NPC.t * 6) > 0 ? 0x5fe36a : 0x1d3b22);     // (the logging light)
+  if (!q) return; q.t += dt;
   if (VEH.picker.wrecked) { mtPickEnd(false, 'wreck'); return; }
-  if (q.ph === 'fit' || q.ph === 'back') {
-    if (!mtPickHere()) return;
-    if (!mtPickStill()) { if (!q.told.stop) { q.told.stop = 1; mtSayMine('pickStop', 3); } return; }
-    if (q.ph === 'back') { mtPickEnd(true); return; }
-    q.ph = 'fitting'; q.fitT = 0; mtSayMine('pickHere', 4); if (!mpwCli()) mtGo('meet');       // (out to the picker with his toolbag)
-  } else if (q.ph === 'fitting') {
-    q.fitT += dt; if (!mtPickHere()) { q.ph = 'fit'; q.told.stop = 0; return; }                 // drove off on him
-    if (q.fitT > 7) { q.ph = 'pick'; mtYieldMon(true); mtSayMine('pickFitted', 5); if (!mpwCli() && MT.spot === 'meet') mtGo('bench'); }
+  if (q.kind === 'fit') {
+    if (q.ph === 'fit' || q.ph === 'back') {
+      if (!mtPickHere()) return;
+      if (!mtPickStill()) { if (!q.told.stop) { q.told.stop = 1; mtSayMine('pickStop', 3); } return; }
+      if (q.ph === 'back') { toast('Picker job done: Matt’s got his yield data', 3); mtPickEnd(true, null, 'pickDone'); return; }
+      q.ph = 'fitting'; q.fitT = 0; mtSayMine('pickHere', 4); if (!mpwCli()) mtGo('meet');       // (out to the picker with his toolbag)
+    } else if (q.ph === 'fitting') {
+      q.fitT += dt; if (!mtPickHere()) { q.ph = 'fit'; q.told.stop = 0; return; }                 // drove off on him
+      if (q.fitT > 7) { q.ph = 'pick'; mtYieldMon(true); mtSayMine('pickFitted', 5); if (!mpwCli() && MT.spot === 'meet') mtGo('bench'); }
+    }
+  } else if (q.kind === 'clock') {
+    if (q.t0 == null && CF.left < q.left0) { q.t0 = q.t; toast('Clock’s running!', 1.4); }
+  } else if (q.kind === 'drop') {
+    if (q.flags) for (const f of q.flags.children) if (f.userData.flag) f.userData.flag.rotation.y = Math.sin(NPC.t * 3 + f.userData.ph) * 0.35;
+    if (q.ph === 'settle' && q.mod && (q.mod.settled || q.t > (q.setT = q.setT || q.t + 6))) {
+      const d = Math.hypot(q.mod.pos.x - q.tx, q.mod.pos.z - q.tz);
+      if (d <= 4.5) { toast('Module down ' + d.toFixed(1) + ' m off dead centre', 3); mtPickEnd(true, null, d < 1.8 ? 'dropGreat' : 'dropOk'); }
+      else { toast('Missed the flags by ' + (d - 4.5).toFixed(1) + ' m. Try again next time', 3); mtPickEnd(false, 'miss', 'dropMiss'); }
+    }
+  } else if (q.kind === 'broke') {
+    if (q.ph === 'part' || q.ph === 'carry') {
+      if (activeName === 'picker') { S.v = 0; if (S.vx !== undefined) { S.vx = 0; S.vz = 0; } if (!q.told.stuck) { q.told.stuck = 1; mtSayMine('brokeStuck', 3); } }      // (no belt, no drive)
+      q.puffT = (q.puffT || 0) - dt; if (q.puffT <= 0 && MT.rk && MT.rk.smoke) { q.puffT = 0.5; const st = cpSt(); mtPuff(new THREE.Vector3(st.pos.x - Math.sin(st.yaw) * 1.2, st.pos.y + 4.2, st.pos.z - Math.cos(st.yaw) * 1.2), 0.8); }
+      if (MT.belt && q.ph === 'part') { MT.belt.rotation.y += dt * 1.5; MT.belt.children[1].material.opacity = 0.45 + 0.35 * Math.sin(NPC.t * 4); }
+    }
   }
-  if (MT.ymonLed) MT.ymonLed.material.color.setHex(Math.sin(NPC.t * 6) > 0 ? 0x5fe36a : 0x1d3b22);     // (the logging light)
+}
+// the drop test's flags: an orange square on the headland, 9 m across, and a ring between them
+function mtDropFlags(q) {
+  if (MT.dropG) { scene.remove(MT.dropG); MT.dropG.traverse(o => { if (o.geometry) o.geometry.dispose(); }); MT.dropG = null; } if (!q) return;
+  const G = new THREE.Group(), pole = new THREE.MeshLambertMaterial({ color: 0xf2f2ee }), cloth = new THREE.MeshLambertMaterial({ color: 0xf07a1c, side: THREE.DoubleSide });
+  const gy = (x, z) => groundAt(x, z, 60, padHeight(x, z));
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = q.tx + a * 4.5, z = q.tz + b * 4.5, g = new THREE.Group(); g.position.set(x, gy(x, z), z);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 3.5, 6), pole); p.position.y = 1.75; g.add(p);
+    const f = new THREE.Group(); f.position.y = 3.1; const c = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.75), cloth); c.position.x = 0.6; f.add(c); g.add(f); g.userData.flag = f; g.userData.ph = Math.random() * 6; G.add(g); }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 1.85, 32), new THREE.MeshBasicMaterial({ color: 0xf07a1c, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(q.tx, gy(q.tx, q.tz) + 0.08, q.tz); G.add(ring);
+  scene.add(G); MT.dropG = G; q.flags = G;
+}
+// the spare fan belt on his bench, glowing like the parts did
+function mtBelt(on) {
+  if (on && !MT.belt) {
+    const g = new THREE.Group(), belt = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 8, 28), new THREE.MeshLambertMaterial({ color: 0x1c1d20 }));
+    belt.rotation.x = Math.PI / 2; g.add(belt);
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.06, 8, 28), new THREE.MeshBasicMaterial({ color: 0xf2c14e, transparent: true, opacity: 0.6, depthWrite: false })); halo.rotation.x = Math.PI / 2; g.add(halo);
+    const [x, z] = mtW(MT_BELT_AT[0], MT_BELT_AT[1]); g.position.set(x, mtFloor(x, z) + 1.0, z); scene.add(g); MT.belt = g;
+  }
+  if (MT.belt) MT.belt.visible = !!on;
+}
+function mtPickActions(items) {
+  const q = MT.pq; if (!q || q.kind !== 'broke' || activeName !== 'foot') return;
+  if (q.ph === 'part' && MT.belt) { const p = MT.belt.position; if (Math.hypot(F.pos.x - p.x, F.pos.z - p.z) < 1.9) items.push({ id: 'mt:belt', label: 'Grab the fan belt', cls: 'warn' }); }
+  if (q.ph === 'carry') { const st = VEH.picker.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); if (Math.hypot(F.pos.x - (st.pos.x - fx * 1.0), F.pos.z - (st.pos.z - fz * 1.0)) < 6.5) items.push({ id: 'mt:fitbelt', label: 'Fit the fan belt', cls: 'warn' }); }
+}
+function mtPickAct(id) {
+  const q = MT.pq; if (!q || q.kind !== 'broke') return;
+  if (id === 'mt:belt' && q.ph === 'part') { q.ph = 'carry'; mtBelt(false); sfx('g_reload', F.pos, 0.5, 0.8, 6); mtSayMine('brokeGrab', 3); }
+  else if (id === 'mt:fitbelt' && q.ph === 'carry') { q.ph = 'pick'; sfx('g_reload', F.pos, 0.6, 0.6, 8); toast('Belt’s on. The picker’s good to go', 2.2); mtSayMine('brokeFixed', 4); }
 }
 // his yield monitor: a little grey box with a screen, a stubby antenna and a blinking light, bolted on the cab roof
 function mtYieldMon(on) {
@@ -17400,7 +17478,21 @@ function mtYieldMon(on) {
   }
   if (MT.ymon) MT.ymon.visible = on;
 }
-function mtPickText(q) { return q.ph === 'fit' ? 'bring the picker round to Matt’s shed' : q.ph === 'fitting' ? 'Matt’s bolting it on' : q.ph === 'pick' ? 'pick a full module in the cotton' : 'bring the picker back to Matt'; }
+function mtPickText(q) {
+  if (q.kind === 'fit') return q.ph === 'fit' ? 'bring the picker round to Matt’s shed' : q.ph === 'fitting' ? 'Matt’s bolting it on' : q.ph === 'pick' ? 'pick a full module in the cotton' : 'bring the picker back to Matt';
+  if (q.kind === 'clock') return q.t0 == null ? 'get picking: the clock starts at the first boll' : mtClock(q.t - q.t0) + ' · fill a module' + (MT.pickBest ? ' (best ' + mtClock(MT.pickBest) + ')' : '');
+  if (q.kind === 'drop') return q.ph === 'settle' ? 'rolling…' : 'pick a full module, drop it inside the orange flags';
+  return q.ph === 'part' ? 'grab the spare fan belt off Matt’s bench' : q.ph === 'carry' ? 'take the belt to the picker and fit it' : 'pick a full module to test the belt';
+}
+function mtPickMenuSub() { const k = mtPickKind(); return k === 'fit' ? 'He’s built a yield monitor: bring the cotton picker round' : k === 'clock' ? 'Time trial: he’s tuned the picker, fill a module fast' : k === 'drop' ? 'GPS drop test: drop a full module inside his flags' : 'The picker’s thrown a belt: fix it, then pick'; }
+function mtPickOnMap(dot) {
+  const q = MT.pq; if (!q) return;
+  const field = () => { if (CF.ready) dot(CF.x0 + CF.rows / 2, CF.z0 + CF.nseg * CF.seg / 2, '#e8902a', '✿'); };
+  if (q.kind === 'fit') { if (q.ph === 'pick') field(); else { const [x, z] = mtPickZone(); dot(x, z, '#2e7d32', 'M'); } }
+  else if (q.kind === 'clock') field();
+  else if (q.kind === 'drop') { field(); dot(q.tx, q.tz, '#d9480f', '✕'); }
+  else { if (q.ph === 'part' && MT.belt) dot(MT.belt.position.x, MT.belt.position.z, '#e8902a', 'B'); else if (q.ph === 'carry') { const st = VEH.picker.state; dot(st.pos.x, st.pos.z, '#e8902a', 'P'); } else field(); }
+}
 // ---- the jobs (on the host) ----
 function mtStart() {
   const n = MT.n, who = PX.cur ? PX.cur.id : MP.me, job = mtNextJob(); if (!n || MT.q) return;
@@ -17475,12 +17567,14 @@ function mtActions(items) {
   if (mtWelding()) { items.push({ id: 'mt:wstop', label: 'Put the torch down', cls: 'dark' }); return; }
   if (F.mode !== 'walk') return;
   if (mtTalkable() && !seqBusy()) items.push({ id: 'mt:talk', label: 'Talk to Matt', cls: 'warn' });
+  mtPickActions(items);
   const q = MT.q; if (!q) return;
   if (q.kind === 'weld' && q.who === MP.me && q.ph === 'go') { const [x, z] = mtW(MT_WELD[0], MT_WELD[1]); if (Math.hypot(F.pos.x - x, F.pos.z - z) < 1.8) items.push({ id: 'mt:weld', label: 'Start welding', cls: 'warn' }); }
   if (q.kind === 'launch' && q.ph === 'pad') { const [x, z] = mtW(MT_BOX[0], MT_BOX[1]); if (Math.hypot(F.pos.x - x, F.pos.z - z) < 2.2) items.push({ id: 'mt:launch', label: 'Hit the big red button', cls: 'warn' }); }
 }
 function mtAct(id) {
   if (id === 'mt:talk') { mtMenuOpen(); return; }
+  if (id === 'mt:belt' || id === 'mt:fitbelt') { mtPickAct(id); return; }
   if (id === 'mt:weld') { mtWeldEnter(); return; }
   if (id === 'mt:wstop') { mtWeldExit(); return; }
   if (id === 'mt:launch') { if (MT.btn) { MT.btn.position.y -= 0.02; setTimeout(() => { if (MT.btn) MT.btn.position.y += 0.02; }, 300); } sfx('g_reload', F.pos, 0.5, 1.5, 6); mtSend('mt:launch'); }
@@ -17562,7 +17656,7 @@ function mtOnMap(ctx, toScreen, dpr) {
   const q = MT.q;
   const dot = (x, z, col, txt) => { const [sx, sy] = toScreen(x, z); ctx.beginPath(); ctx.arc(sx, sy, 6.5 * dpr, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = `800 ${8 * dpr}px -apple-system, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, sx, sy + 0.5 * dpr); };
-  if (MT.pq) { const P = MT.pq; if (P.ph === 'pick') { if (CF.ready) dot(CF.x0 + CF.rows / 2, CF.z0 + CF.nseg * CF.seg / 2, '#e8902a', '✿'); } else { const [x, z] = mtPickZone(); dot(x, z, '#2e7d32', 'M'); } }
+  mtPickOnMap(dot);
   if (!q || !MT.partG) return;
   if (q.kind === 'parts') { MT_PARTS.forEach((P, i) => { if (!q.got[i]) dot(MT.partG[i].x, MT.partG[i].z, '#e8902a', '★'); }); if (q.ph === 'back' && MT.n) dot(MT.n.pos.x, MT.n.pos.z, '#2e7d32', 'M'); }
   else if (MT.n && (q.kind === 'weld' || q.kind === 'launch')) { const [x, z] = q.kind === 'launch' ? mtW(MT_BOX[0], MT_BOX[1]) : mtW(MT_TABLE[0], MT_TABLE[1]); dot(x, z, '#e8902a', '!'); }
@@ -20691,7 +20785,7 @@ window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: () => exApply
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); renderer.render(scene, camera); bubDom(); } };
 Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, dmgRammed, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
-Object.assign(window.__game, { mtPickStart, mtPickModule, mtPickZone, mtChoose, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
+Object.assign(window.__game, { mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 load().catch(e => console.error(e));
 </script>
 </body>
