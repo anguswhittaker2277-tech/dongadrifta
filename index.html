@@ -6038,7 +6038,7 @@ function nearestVehicle() {
   for (const v of Object.values(VEH)) {
     let d;
     if ((v.kind === 'air' && v.st.crashed) || v.coast || v.mp || v.npc) continue;
-    if (isRemote(v)) { d = F.pos.distanceTo(v.st.pos); if (d > v.range) continue; d += 6; }      // a remote control works from a distance
+    if (isRemote(v)) { if (v.name === 'spray' && typeof AG !== 'undefined' && AG.mx) continue; d = F.pos.distanceTo(v.st.pos); if (d > v.range) continue; d += 6; }      // a remote control works from a distance (not the spray drone's while you're mixing a batch)
     else {
       if (v.kind === 'air' && (!v.st.landed || (v.P.plane && v.st.spd > 1))) continue;
       const o = vehicleOBB(v); if (!o) continue;
@@ -7594,7 +7594,7 @@ function skCut(x, y, z) {
   const [wx, wz, wr] = SK.water; if (Math.hypot(x - wx, z - wz) < wr + 0.45) return true;
   const [sx, sz, sh] = SK.stand; if (Math.abs(x - sx) < sh + 0.45 && Math.abs(z - sz) < sh + 0.45) return true;
   const [hx, hz, hl, hw] = SK.shed; if (Math.abs(x - hx) < hl + 0.4 && Math.abs(z - hz) < hw + 0.4) return true;
-  for (const [px, pz, r] of [[...SK.solar, 1.0], [...SK.hopper, 0.9], [...SK.pump, 0.85]]) if (Math.hypot(x - px, z - pz) < r) return true;
+  for (const [px, pz, r] of [[...SK.solar, 1.0], [...SK.hopper, 1.0], [...SK.pump, 0.85]]) if (Math.hypot(x - px, z - pz) < r) return true;
   return false;
 }
 function skRibTex(rgb) {       // a poly tank's horizontal ribs
@@ -7663,12 +7663,21 @@ function buildSprayKit() {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), skSign(['CHEMICAL STORE', 'PPE REQUIRED', 'NO SMOKING'], '#f2c230', '#141414', 1.1, 0.55)); sign.rotation.y = Math.PI / 2; sign.position.set(x + hl + 0.04, gy + 1.65, z - 0.75); root.add(sign);
     const ms = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.4), skSign(['MIXING STATION'], '#f4f4f0', '#1d4d8c', 1.2, 0.4)); ms.rotation.y = Math.PI / 2; ms.position.set(x + hl + 0.04, gy + 2.05, z + 0.5); root.add(ms);
     solid(roof, x, gy + H / 2, z, hl, H / 2 + 0.1, hw); }
-  // the induction hopper (stainless cone on legs, lid flipped up) and the pump on its frame
-  { const [x, z] = SK.hopper, gy = floorAround(x, z, 1.3);
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.08, 0.5, 22, 1, true), M.steel); h.material.side = THREE.DoubleSide; h.position.set(x, gy + 1.0, z); root.add(h);
-    for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; box(0.04, 0.85, 0.04, M.galv, x + Math.cos(a) * 0.3, gy + 0.42, z + Math.sin(a) * 0.3); }
-    const lid = cyl(0.37, 0.37, 0.02, M.steel, x - 0.36, gy + 1.42, z, 22); lid.rotation.z = Math.PI / 2 - 0.3;
-    solid(h, x, gy + 0.6, z, 0.38, 0.6, 0.38); SK.hopperIn = [x, gy + 0.75, z]; }
+  // the induction station, where the chem goes in: a stainless hopper with its lid up on a galvanised frame at waist height, the flow
+  // meter and the valve handles on the front, a yellow kerb plate under it and a MIXING STATION sign up on a post you can see from the road
+  { const [x, z] = SK.hopper, gy = floorAround(x, z, 1.4), F0 = gy + 0.95, yel = new THREE.MeshLambertMaterial({ color: 0xe8c22a });
+    box(1.15, 0.04, 1.0, yel, x, gy + 0.02, z);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.06, 0.95, 0.06, M.galv, x + sx * 0.42, gy + 0.475, z + sz * 0.36);
+    for (const s2 of [-1, 1]) { box(0.9, 0.05, 0.05, M.galv, x, F0, z + s2 * 0.36); box(0.05, 0.05, 0.78, M.galv, x + s2 * 0.42, F0, z); box(0.9, 0.04, 0.04, M.galv, x, gy + 0.3, z + s2 * 0.36); }
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.1, 0.6, 24, 1, true), M.steel); h.material.side = THREE.DoubleSide; h.position.set(x, F0 + 0.18, z); root.add(h);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.025, 8, 28), M.steel); rim.rotation.x = Math.PI / 2; rim.position.set(x, F0 + 0.48, z); root.add(rim);
+    const lid = cyl(0.47, 0.47, 0.02, M.steel, x - 0.48, F0 + 0.92, z, 24); lid.rotation.z = Math.PI / 2 - 0.15;
+    cyl(0.05, 0.05, 0.6, M.galv, x, gy + 0.55, z, 10);                                                       // (the outlet, down to the pump line)
+    box(0.04, 0.24, 0.24, M.ibc, x + 0.47, F0 - 0.2, z - 0.15); const dial = new THREE.Mesh(new THREE.CircleGeometry(0.085, 20), new THREE.MeshBasicMaterial({ color: 0x1d2b4a })); dial.rotation.y = Math.PI / 2; dial.position.set(x + 0.495, F0 - 0.2, z - 0.15); root.add(dial);
+    box(0.16, 0.04, 0.04, M.red, x + 0.52, F0 - 0.45, z + 0.12); box(0.16, 0.04, 0.04, yel, x + 0.52, F0 - 0.45, z + 0.24);      // (the valve handles)
+    cyl(0.035, 0.035, 2.5, M.galv, x - 0.42, gy + 1.25, z - 0.36, 8);
+    for (const sd of [1, -1]) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.5), skSign(['MIXING STATION', 'PPE · WATER FIRST · AGITATE'], '#f4f4f0', '#1d4d8c', 1.1, 0.5)); sg.rotation.y = sd * Math.PI / 2; sg.position.set(x - 0.42 + sd * 0.02, gy + 2.25, z - 0.36); root.add(sg); }
+    solid(h, x, gy + 0.62, z, 0.5, 0.62, 0.44); SK.hopperIn = [x, gy + 0.75, z]; }
   { const [x, z] = SK.pump, gy = floorAround(x, z, 1.2);
     box(0.62, 0.05, 0.5, M.pallet, x, gy + 0.08, z); const eng = box(0.4, 0.36, 0.36, M.red, x - 0.06, gy + 0.32, z); box(0.3, 0.12, 0.26, M.red, x - 0.08, gy + 0.56, z);
     cyl(0.12, 0.12, 0.2, M.galv, x + 0.22, gy + 0.3, z, 14).rotation.z = Math.PI / 2;
@@ -7680,7 +7689,8 @@ function buildSprayKit() {
     const tx = SK.stand[0] + 0.25, tz = SK.stand[1] - 0.3;
     tube([sg(SK.hopperIn, -0.35), [SK.hopperIn[0] - 0.5, g + 0.05, SK.hopperIn[2] + 0.4], [tx + 1.2, g + 0.05, tz], [tx + 1.0, SK.standTop - 1.2, tz], [tx + 0.3, SK.standTop + 0.05, tz]], 0.035); }
   // two IBCs on their pallets in the cage
-  for (const [x, z] of SK.ibc) { const gy = floorAround(x, z, 1.1);
+  { const gy = floorAround(207.3, 337.6, 0.8), p = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 2.6), SMAT.slab); p.rotation.x = -Math.PI / 2; p.position.set(207.15, gy + 0.02, 340.0); root.add(p); SK.ibcY = gy; }
+  for (const [x, z] of SK.ibc) { const gy = SK.ibcY;
     box(1.04, 0.14, 1.24, M.pallet, x, gy + 0.07, z); const tote = box(0.98, 0.98, 1.18, M.ibc, x, gy + 0.64, z);
     const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02, 1.02, 1.22, 2, 2, 2)), new THREE.LineBasicMaterial({ color: 0x8c9296 })); e.position.set(x, gy + 0.64, z); root.add(e);
     cyl(0.12, 0.12, 0.08, M.black, x, gy + 1.17, z, 14); solid(tote, x, gy + 0.6, z, 0.52, 0.6, 0.62); }
@@ -11574,7 +11584,7 @@ function wpnViewModel(dt) {
   const on = wpnArmed() && activeName === 'foot' && !!F.fp && !WPN.scope && !MH.pax && DAZZA.root.visible === false;
   if (on && WPN.vmId !== WPN.cur) { if (WPN.vm && WPN.vm.parent) WPN.vm.parent.remove(WPN.vm); if (camera.parent !== scene) scene.add(camera);
     const axe = WPN.cur === 'axe', g = axe ? wlAxe() : wpnGunModel(WPN.cur), vm = new THREE.Group(); vm.add(g);
-    if (axe) { g.rotation.set(-0.45, 0.3, -0.5); vm.position.set(0.3, -0.5, -0.55); } else { g.rotation.y = Math.PI; vm.position.set(0.17, -0.17, -0.4); }
+    if (axe) { g.rotation.set(-0.3, Math.PI - 0.55, 0.3, 'ZXY'); vm.position.set(0.32, -0.62, -0.62); } else { g.rotation.y = Math.PI; vm.position.set(0.17, -0.17, -0.4); }      // (the axe: head up, leaning in a touch, the edge facing away from you)
     WPN.vm = vm; WPN.vmG = g; WPN.vmId = WPN.cur; WPN.vmZ = vm.position.z; camera.add(vm); }
   if (!WPN.vm) return; WPN.vm.visible = on; if (!on) return;
   WPN.vmKick = Math.max(0, (WPN.vmKick || 0) - dt * 6); const bob = Math.sin(F.t * 9) * Math.min(1, F.speedH / 3) * 0.012;
@@ -12960,7 +12970,7 @@ function bubDom() {
    as is, the two blokes pitched down). Dima: a deep American voice with a heavy Russian accent put on. A line that isn't in the pack just stays a speech bubble.
    The backpackers keep quiet while you're with Madman (his menu open, him talking, or you right beside him). Menu: Voices on/off.
    ================================================================ */
-const VOX = { on: true, url: 'voices-v1.bin?v=be084e1d', head: null, data: null, loading: false, failed: false, bufs: new Map(), mmKeys: null, maxW: 1, cur: {}, mmUntil: 0, dmUntil: 0 };
+const VOX = { on: true, url: 'voices-v1.bin?v=2543dc15', head: null, data: null, loading: false, failed: false, bufs: new Map(), mmKeys: null, maxW: 1, cur: {}, mmUntil: 0, dmUntil: 0 };
 try { const v = localStorage.getItem('wfy.voices'); if (v !== null) VOX.on = v === '1'; } catch (_) {}
 const VOX_WHO = { Mathieu: 'M', Alexandre: 'A', 'Chloé': 'C' };
 // the same normalising the recording script used, so the game's text finds its clips
@@ -17771,6 +17781,8 @@ const AG_L = {
   mixOk: ['That’ll spray. A couple of things off, but it’ll do.', 'Not bad. Watch your rates next time.'],
   mixBad: ['That’s a mess. Half of it’s settled on the bottom. We’ll have to flush it.', 'Yeah, nah. We’re dumping that one and starting again.'],
   mixOff: ['No worries. Flush the lines and we’ll mix later.'],
+  mixLeave: ['Oi, where are you going? We’re halfway through a batch!'],
+  mixLeft: ['You walked off mid-batch? That’s a whole tank wasted.', 'Well, that batch is ruined. You can’t just leave a mix sitting.'],
   hurt: ['Ow! Mate!', 'Steady on!', 'What was that for?', 'Hey! Not cool!'],
   angry: ['Right, you want to go? I’ve been training for this. Sort of.', 'Okay. Now I’m focused.'],
   ko: ['I’m fine. I’m fine. Is it Tuesday?', 'Ugh. That’s going in the spreadsheet.'],
@@ -17889,7 +17901,7 @@ function agPoseHook(n, Q) {
     const a = Math.sin(t * 5.5), L = Math.max(0, a), R = Math.max(0, -a); Q.shLx = -1.2 - L * 0.45; Q.elL = -2.1 + L * 1.9; Q.shRx = -1.2 - R * 0.45; Q.elR = -2.1 + R * 1.9; Q.shLz = 0.2; Q.shRz = -0.2; Q.torsoY = a * 0.25; Q.bodyY += Math.abs(Math.sin(t * 7)) * 0.03; Q.headX = 0.1;
   }
 }
-function agReset() { if (AG.q) agEnd(false, 'reset', true); AG.mx = null; if (AG.n) agPlace(); AG.talkT = 8; }
+function agReset() { if (AG.q) agEnd(false, 'reset', true); AG.mx = null; if (AG.mxMark) AG.mxMark.visible = false; if (AG.n) agPlace(); AG.talkT = 8; }
 // ---- the menu ----
 function agUI() {
   if (AG.ui) return; AG.ui = true; const st = document.createElement('style');
@@ -18035,7 +18047,7 @@ const AG_MIX = { half: 600, full: 1000, flow: 25, items: [
   { id: 'wt', name: 'the wetter', short: 'wetter', unit: 'L', target: 1, rate: 0.25 }] };
 const agMixItem = id => AG_MIX.items.find(it => it.id === id);
 function agMixSpots() {      // where things are done: the shed door, the water tank's valve, the pump (agitator) and the hopper
-  return { door: [SK.shed[0] + SK.shed[2] + 0.9, SK.shed[1] + 0.5], valve: SK.waterOut ? [SK.waterOut[0] + 0.4, SK.waterOut[2] - 0.4] : [205.9, 331], pump: [SK.pump[0] + 0.6, SK.pump[1]], hopper: [SK.hopper[0] + 0.6, SK.hopper[1] + 0.3] };
+  return { door: [SK.shed[0] + SK.shed[2] + 0.9, SK.shed[1] + 0.5], valve: SK.waterOut ? [SK.waterOut[0] + 0.4, SK.waterOut[2] - 0.4] : [205.9, 331], pump: [SK.pump[0] + 0.6, SK.pump[1]], hopper: [SK.hopper[0] + 1.05, SK.hopper[1] + 0.2] };
 }
 const agNear = (p, r) => activeName === 'foot' && Math.hypot(F.pos.x - p[0], F.pos.z - p[1]) < r;
 function agMixStart() {
@@ -18045,7 +18057,10 @@ function agMixStart() {
 }
 function agMixFault(k, line) { const m = AG.mx; if (!m || m.faults[k]) return; m.faults[k] = 1; if (line) agSay(line, 4, true); }
 function agMixStep(dt) {
-  const m = AG.mx; if (!m) return; m.t += dt; const S0 = agMixSpots();
+  const m = AG.mx; agMixMark(m); if (!m) return; m.t += dt; const S0 = agMixSpots();
+  { const me = plRealPos(), d = Math.hypot(me.x - SPAD.mix.x, me.z - SPAD.mix.z);
+    if (d > 45) { agMixEnd(false, 'left'); return; }
+    if (d > 30 && !m.said.leave) { m.said.leave = 1; agSay('mixLeave', 3, true); toast('Walk off and the batch is ruined', 2.4); } else if (d < 22) m.said.leave = 0; }
   if (m.valve) { m.water += AG_MIX.flow * dt; if (m.water > AG_MIX.full + 80) { m.water = AG_MIX.full + 80; agMixFault('over', 'mixOver'); } }
   if (m.pour) {
     if (!m.carry || !agNear(S0.hopper, 2.4)) m.pour = false;
@@ -18068,41 +18083,59 @@ function agMixScore() {
   if (m.faults.ppe) notes.unshift('no PPE'); if (m.faults.order) notes.unshift('wrong order'); if (m.faults.noagit) notes.unshift('agitator off'); if (m.faults.nowater) notes.unshift('chem into a near-empty tank'); if (m.faults.over) notes.unshift('overflowed');
   return { n: new Set(F0).size, notes };
 }
-function agMixEnd(finish) {
+function agMixEnd(finish, why) {
   const m = AG.mx; if (!m) return;
   if (finish) { const r = agMixScore(); AG.mixes = (AG.mixes || 0) + (r.n <= 2 ? 1 : 0); agSave();
     agSay(r.n === 0 ? 'mixGreat' : r.n <= 2 ? 'mixOk' : 'mixBad', 6, true);
     toast(r.n === 0 ? 'Perfect batch: right rates, right order' : 'Batch checked: ' + r.notes.slice(0, 2).join(', '), 3.6); }
+  else if (why === 'left') { agSay('mixLeft', 4, true); toast('Batch ruined: you walked off in the middle of it', 3); }
   else agSay('mixOff', 3, true);
-  AG.mx = null; if (SK.bead) { SK.bead.position.y = SK.beadY0; SK.bead.updateMatrix(); }
+  AG.mx = null; agMixMark(null); if (SK.bead) { SK.bead.position.y = SK.beadY0; SK.bead.updateMatrix(); }
+}
+// what's next, and where: one step at a time (a marker over the spot, and only that spot's button)
+function agMixNext(m) {
+  const nextIt = AG_MIX.items.find(it => m.amt[it.id] < it.target * 0.9);
+  if (!m.ppe) return { at: 'door', what: 'ppe' };
+  if (m.valve) return { at: 'valve', what: 'close' };
+  if (!m.order.length && m.water < AG_MIX.half - 60) return { at: 'valve', what: 'fill' };
+  if (!m.agit) return { at: 'pump', what: 'agit' };
+  if (nextIt) return m.carry === nextIt.id ? { at: 'hopper', what: 'pour', it: nextIt } : { at: 'door', what: 'grab', it: nextIt };
+  if (m.water < AG_MIX.full - 50) return { at: 'valve', what: 'top' };
+  return { at: 'hopper', what: 'done' };
 }
 function agMixActions(items) {
-  const m = AG.mx; if (!m || activeName !== 'foot' || F.dead > 0) return; const S0 = agMixSpots();
-  if (agNear(S0.door, 2.6)) {
-    if (!m.ppe) items.push({ id: 'ag:ppe', label: 'Put on gloves and respirator', cls: 'warn' });
-    for (const it of AG_MIX.items) if (m.carry !== it.id) items.push({ id: 'ag:grab:' + it.id, label: 'Grab ' + it.name, cls: 'ghost' });
-    if (m.carry) items.push({ id: 'ag:put', label: 'Put the ' + agMixItem(m.carry).short + ' back', cls: 'ghost' });
+  const m = AG.mx; if (!m || activeName !== 'foot' || F.dead > 0) return; const S0 = agMixSpots(), N = agMixNext(m);
+  if (agNear(S0.door, 2.6)) { if (N.what === 'ppe') items.push({ id: 'ag:ppe', label: 'Put on gloves and respirator', cls: 'warn' }); else if (N.what === 'grab') items.push({ id: 'ag:grab:' + N.it.id, label: 'Grab ' + N.it.name, cls: 'warn' }); }
+  if (agNear(S0.valve, 2.2) && (m.valve || N.what === 'fill' || N.what === 'top')) items.push({ id: 'ag:valve', label: m.valve ? 'Close the water valve' : 'Open the water valve', cls: 'warn', pressed: m.valve });
+  if (agNear(S0.pump, 2.2) && N.what === 'agit') items.push({ id: 'ag:agit', label: 'Start the agitator', cls: 'warn' });
+  if (agNear(S0.hopper, 2.4)) { if (m.carry && (m.pour || N.what === 'pour')) items.push({ id: 'ag:pour', label: m.pour ? 'Stop pouring' : 'Pour the ' + agMixItem(m.carry).short, cls: 'warn', pressed: m.pour });
+    else if (N.what === 'done') items.push({ id: 'ag:mixdone', label: 'Batch done: call Angus over', cls: 'warn' }); }
+}
+function agMixText(m) {
+  const N = agMixNext(m), w = Math.round(m.water), it = N.it;
+  const what = { ppe: 'put on PPE at the chem shed', fill: 'open the water valve, fill to the 600 line', close: 'close the valve' + (m.order.length ? ' at 1000 L' : ' at the 600 line'), agit: 'start the agitator at the pump',
+    grab: it ? 'grab ' + it.name + ' from the chem shed' : '', pour: it ? 'pour ' + it.target + ' ' + it.unit + ' of ' + it.short + ' in the hopper (' + m.amt[it.id].toFixed(1) + ')' : '', top: 'top it up to 1000 L at the valve', done: 'call Angus over at the hopper' }[N.what];
+  return 'Mix <b>' + w + ' L</b>' + (m.pour && m.carry ? ' · pouring ' + agMixItem(m.carry).short + ' ' + m.amt[m.carry].toFixed(1) : '') + ' · <b>' + what + '</b>';
+}
+// the marker over the next spot: a bobbing orange arrow and a ring on the ground
+function agMixMark(m) {
+  if (!AG.mxMark) {
+    const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0xf07a1c, transparent: true, opacity: 0.9, depthWrite: false });
+    const a = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.45, 14), mat); a.rotation.x = Math.PI; a.position.y = 2.2; g.add(a); g.userData.arrow = a;
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.68, 28), mat); r.rotation.x = -Math.PI / 2; r.position.y = 0.06; g.add(r);
+    scene.add(g); AG.mxMark = g;
   }
-  if (agNear(S0.valve, 2.2)) items.push({ id: 'ag:valve', label: m.valve ? 'Close the water valve' : 'Open the water valve', cls: m.valve ? 'warn' : '', pressed: m.valve });
-  if (agNear(S0.pump, 2.2)) items.push({ id: 'ag:agit', label: m.agit ? 'Stop the agitator' : 'Start the agitator', cls: m.agit ? 'warn' : '', pressed: m.agit });
-  if (m.carry && agNear(S0.hopper, 2.2)) items.push({ id: 'ag:pour', label: m.pour ? 'Stop pouring' : 'Pour the ' + agMixItem(m.carry).short, cls: m.pour ? 'warn' : '', pressed: m.pour });
-  if ((agNear(S0.hopper, 3) || agNear(S0.valve, 3)) && m.water > 0 && !m.valve && !m.pour) items.push({ id: 'ag:mixdone', label: 'Batch done: call Angus over', cls: 'dark' });
+  const g = AG.mxMark; g.visible = !!m; if (!m) return;
+  const p = agMixSpots()[agMixNext(m).at]; g.position.set(p[0], groundAt(p[0], p[1], 30, 0), p[1]); g.userData.arrow.position.y = 2.2 + Math.sin(NPC.t * 3) * 0.15;
 }
 function agMixAct(id) {
   const m = AG.mx; if (!m) return;
   if (id === 'ag:ppe') { m.ppe = true; sfx('g_reload', F.pos, 0.4, 1.2, 5); toast('Gloves on, respirator on', 1.6); }
   else if (id.startsWith('ag:grab:')) { m.carry = id.slice(8); m.pour = false; toast('Got ' + agMixItem(m.carry).name, 1.4); }
-  else if (id === 'ag:put') { m.carry = null; m.pour = false; }
   else if (id === 'ag:valve') { m.valve = !m.valve; sfx('g_reload', F.pos, 0.35, 0.7, 5); }
   else if (id === 'ag:agit') { m.agit = !m.agit; toast(m.agit ? 'Agitator running' : 'Agitator off', 1.2); }
   else if (id === 'ag:pour') m.pour = !m.pour;
   else if (id === 'ag:mixdone') agMixEnd(true);
-}
-function agMixText(m) {
-  const it = m.carry && agMixItem(m.carry), w = Math.round(m.water);
-  const amts = AG_MIX.items.filter(x => m.amt[x.id] > 0).map(x => x.short + ' ' + m.amt[x.id].toFixed(1) + '/' + x.target + ' ' + x.unit).join(' · ');
-  const next = !m.ppe ? 'PPE on at the chem shed' : w < AG_MIX.half - 60 && !m.order.length ? 'water to the 600 line' : !m.agit ? 'agitator on (the pump)' : m.order.length < 3 ? 'granules, concentrate, wetter' : w < AG_MIX.full - 50 ? 'top up to 1000 L' : 'call Angus over';
-  return 'Mix <b>' + w + ' L</b>' + (m.valve ? ' (filling)' : '') + (amts ? ' · ' + amts : '') + (it ? ' · holding ' + it.short + (m.pour ? ' (pouring)' : '') : '') + ' · <b>' + next + '</b>';
 }
 // ---- every frame ----
 function agStep(dt) {
@@ -18353,6 +18386,12 @@ function wlStep(dt) {
   const P = DAZZA, holdWood = !!mine && mine.step === 'light';
   if (P && P.torso) { if (WL.armful.parent !== P.torso) { P.torso.add(WL.armful); WL.armful.position.set(0, 0.25, 0.32); }
     WL.armful.visible = holdWood && activeName === 'foot'; if (holdWood && P.can) P.can.visible = false; }
+  // first person (you're hidden): the armful in front of the camera instead, so you can see you've got it
+  const fpWood = holdWood && activeName === 'foot' && !!F.fp && !!P && P.root.visible === false;
+  if (fpWood && !WL.armfulFP) { WL.armfulFP = WL.armful.clone(); WL.armfulFP.position.set(0.04, -0.5, -0.85); WL.armfulFP.rotation.set(0.35, 0.12, 0); WL.armfulFP.scale.setScalar(0.75); if (camera.parent !== scene) scene.add(camera); camera.add(WL.armfulFP); }
+  if (WL.armfulFP) WL.armfulFP.visible = fpWood;
+  // the splitting's done: the axe goes away (it's still yours, in the weapons) and your hands are free for the wood
+  if (mine && ['light', 'heat', 'sweat', 'plunge'].includes(mine.step)) { if (!WL.axeAway && WPN.cur === 'axe') wpnSelect(null); WL.axeAway = true; } else WL.axeAway = false;
   WL.blockAxe.visible = !(q && ['chop', 'fell', 'drag', 'split'].includes(q.step));
   // your swing lands
   if (WL.hitIn > 0) { WL.hitIn -= dt; if (WL.hitIn <= 0) { const a = WL.hitA, qual = WL.hitQ;
@@ -19094,7 +19133,7 @@ function mmSaunaWatch(n, dt) {
   if (typeof SA === 'undefined' || !SA.root) return; SA.mmT -= dt;
   if (SA.mmT > 0 || MM.hostileT > 0 || MH.mode || n.veh || !['lean', 'home', 'dgVer'].includes(n.st) || MM.sayT > 0) return;
   if ((DM.n && (DM.n.lineT || 0) > -1.5) || (SA.sheet && SA.sheet.classList.contains('show'))) return;          // not over the top of Dima
-  if (Math.hypot(n.pos.x - SA.x, n.pos.z - SA.z) > 32 || !saOccupants().length) return;
+  if (Math.hypot(n.pos.x - SA.x, n.pos.z - SA.z) > 32 || !saOccupants().includes('you')) return;      // (you're in there: Dima on his own, or you out in the tub, isn't worth the walk)
   const me = activeName === 'foot' ? F.pos : S.pos; if (Math.hypot(me.x - n.pos.x, me.z - n.pos.z) > 34) return;
   SA.mmT = 50 + Math.random() * 30; n.st = 'mmPeek'; n.t = 0; MM.peek = { ph: 'go', t: 0 };      // over he goes for a look through the window
 }
@@ -19111,14 +19150,14 @@ function mmPeek(n, dt) {
     npcWalk(n, faSteer(n, Math.atan2(via[0] - n.pos.x, via[1] - n.pos.z), 2), 1.5, dt); return;
   }
   if (P.ph === 'go') {
-    if (P.t > 70) { done(40); return; }
+    if (P.t > 70 || (P.t > 2 && !saOccupants().includes('you'))) { done(40); return; }      // (you've come out to the tub meanwhile: he turns round)
     if (d < 0.2) { P.ph = 'look'; P.t = 0; return; }
     if (d < 3) { dgMove(n, px, pz, 1.3, dt); return; }
     const [vx, vz] = saVia(n.pos.x, n.pos.z); npcWalk(n, faSteer(n, Math.atan2(vx - n.pos.x, vz - n.pos.z), 2), 1.7, dt); return;
   }
   n.sp *= 0.7; n.pos.x += (px - n.pos.x) * Math.min(1, dt * 4); n.pos.z += (pz - n.pos.z) * Math.min(1, dt * 4); n.yaw += faAng(Math.atan2(wx - px, wz - pz) - n.yaw) * Math.min(1, dt * 5);
   if (!P.said) {
-    if (!saOccupants().length && P.t > 1.5) { done(60 + Math.random() * 30); return; }               // nobody in after all
+    if (!saOccupants().includes('you') && P.t > 1.5) { done(60 + Math.random() * 30); return; }      // you're not in there after all
     if (P.t > 1.2 && (!DM.n || (DM.n.lineT || 0) < 0 || P.t > 7)) { P.said = P.t; SPK.allow = true; try { mmSay('sauna', 3.6, true); } finally { SPK.allow = false; } }   // (lets Dima finish first)
     return;
   }
