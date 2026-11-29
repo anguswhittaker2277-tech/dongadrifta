@@ -51,7 +51,7 @@ game looks it up; until a line has a recording, Matt just says it in his speech 
 Angus at the spray pad (`AG_L` in `index.html`) is recorded the same way, off his own Voicebox profile: `angus-lines.csv`
 (`ag_001` ... `ag_102`) has the situation, the mood and the line for each. Save each recording as a file of that name (WAV or MP3)
 in `rec_ag/`, then `python3 add_rec.py ../../voices-v1.bin` (from this folder) puts Matt's and Angus's recordings in the pack and copies
-every other voice across untouched. `angus-lines-to-record.csv` lists the ones still to do (`ag_118` ... `ag_120`, walking off a mixing job). Some of his early lines (the most scatterbrained ones) are
+every other voice across untouched. `angus-lines-to-record.csv` lists the ones still to do (none right now). Some of his early lines (the most scatterbrained ones) are
 no longer in `AG_L`; their recordings stay in the pack unused. Lines over the
 radio (`Over the radio: ...`) are heard wherever you are, so they're worth recording a little drier. Until a line has a recording,
 Angus just says it in his speech bubble (or as a radio message at the top of the screen).
