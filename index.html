@@ -2084,17 +2084,37 @@ function e70DoorAt(p) {
   if (Math.abs(p.x) < 0.55 || p.y < 0.345 || p.y > 1.65) return '';
   const side = p.x > 0 ? 'L' : 'R'; return e70InPoly(E70_DOOR_POLY.F, p.z, p.y) ? 'F' + side : e70InPoly(E70_DOOR_POLY.R, p.z, p.y) ? 'R' + side : '';
 }
-// each triangle goes with the door its corners are all on, else the body. One that straddles a shut line goes by its middle on the
-// outside skin and the windows (small there, so the seams stay tight); a big one (the floor, the dash, a pillar) stays put
+// which bits go with which door. The model's door skins, mirrors, door glass and mouldings are each their own piece of mesh (they
+// don't share a corner with the body across the shut line), so a piece that sits on a door goes with it whole: the cut follows the
+// real panel edges, not the outline above. The painted body and the windscreen never give a door anything (their pillars and roof
+// rail used to swing out with the front doors). Trims that run along the whole side (the black window surrounds, the chrome) and
+// the cabin lining are cut by triangle: one goes with a door only if all three corners are on it, and for a piece that crosses the
+// car only right out on the door (in the cabin, out by the door card: the front seats' bolsters were swinging out with the back doors)
 const _e70Neg = new THREE.Vector3();
 function e70Split(o, mw, body, doors, cabin) {
   const g = o.geometry, pos = g.attributes.position, idx = g.index, n = idx ? idx.count : pos.count, out = { body: [], FR: [], FL: [], RR: [], RL: [] };
-  const P = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], c = new THREE.Vector3(), glass = !Array.isArray(o.material) && o.material.transparent, box = {};
-  for (let t = 0; t < n; t += 3) { const tri = [0, 1, 2].map(k => idx ? idx.getX(t + k) : t + k); for (let k = 0; k < 3; k++) P[k].fromBufferAttribute(pos, tri[k]).applyMatrix4(mw);
-    const d0 = e70DoorAt(P[0]), d1 = e70DoorAt(P[1]), d2 = e70DoorAt(P[2]); let k;
-    if (d0 === d1 && d1 === d2) k = d0 || 'body';
-    else { const big = Math.max(P[0].distanceTo(P[1]), P[1].distanceTo(P[2]), P[2].distanceTo(P[0])) > 0.12; if (big && !glass) k = 'body'; else k = e70DoorAt(c.copy(P[0]).add(P[1]).add(P[2]).multiplyScalar(1 / 3)) || 'body'; }
-    out[k].push(tri[0], tri[1], tri[2]); if (k !== 'body') { const b = box[k] || (box[k] = new THREE.Box3()); for (const q of P) b.expandByPoint(q); } }
+  const mat = Array.isArray(o.material) ? o.material[0] : o.material, glass = !!mat.transparent, paint = !!(mat.userData && mat.userData.wet), box = {};
+  const nv = pos.count, W = new Float32Array(nv * 3), v = new THREE.Vector3();
+  for (let i = 0; i < nv; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mw); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+  // the pieces: corners welded to a tenth of a millimetre, triangles joined through shared corners
+  const par = new Int32Array(nv); for (let i = 0; i < nv; i++) par[i] = i;
+  const find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }, join = (a, c) => { a = find(a); c = find(c); if (a !== c) par[a] = c; };
+  const weld = new Map(); for (let i = 0; i < nv; i++) { const k = Math.round(W[i * 3] * 1e4) + ',' + Math.round(W[i * 3 + 1] * 1e4) + ',' + Math.round(W[i * 3 + 2] * 1e4); const j = weld.get(k); if (j === undefined) weld.set(k, i); else join(i, j); }
+  const T = n / 3, tv = new Int32Array(n); for (let t = 0; t < n; t++) tv[t] = idx ? idx.getX(t) : t;
+  for (let t = 0; t < n; t += 3) { join(tv[t], tv[t + 1]); join(tv[t + 1], tv[t + 2]); }
+  const P = (i, q) => q.set(W[i * 3], W[i * 3 + 1], W[i * 3 + 2]), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), M3 = new THREE.Vector3();
+  // tally each piece: how many triangles have their middle on each door, how far it reaches
+  const pc = new Map();
+  for (let t = 0; t < n; t += 3) { const r = find(tv[t]); let c = pc.get(r); if (!c) pc.set(r, c = { n: 0, d: {}, z0: 9, z1: -9, ax: 9 });
+    P(tv[t], A); P(tv[t + 1], B); P(tv[t + 2], C); M3.copy(A).add(B).add(C).multiplyScalar(1 / 3); const d = e70DoorAt(M3); c.n++; if (d) c.d[d] = (c.d[d] || 0) + 1;
+    for (const q of [A, B, C]) { c.z0 = Math.min(c.z0, q.z); c.z1 = Math.max(c.z1, q.z); c.ax = Math.min(c.ax, Math.abs(q.x)); } }
+  for (const c of pc.values()) { let best = '', bn = 0; for (const d in c.d) if (c.d[d] > bn) { bn = c.d[d]; best = d; }
+    c.whole = best && bn >= c.n * 0.5 && c.z1 - c.z0 < 1.35 && c.ax > 0.6 ? best : ''; }      // (all of it on one door, out on the side)
+  for (let t = 0; t < n; t += 3) { const tri = [tv[t], tv[t + 1], tv[t + 2]], c = pc.get(find(tri[0])); let k = c.whole || 'body';
+    if (!c.whole && !paint && !glass) { P(tri[0], A); P(tri[1], B); P(tri[2], C); const d0 = e70DoorAt(A);
+      if (d0 && d0 === e70DoorAt(B) && d0 === e70DoorAt(C) && (c.ax > 0.6 || Math.min(Math.abs(A.x), Math.abs(B.x), Math.abs(C.x)) > (cabin ? 0.74 : 0.82))) k = d0; }      // (a piece that crosses the car, the windscreen's surround say, gives only what's right out on the door)
+    out[k].push(tri[0], tri[1], tri[2]);
+    if (k !== 'body') { const b = box[k] || (box[k] = new THREE.Box3()); for (const i of tri) b.expandByPoint(P(i, A)); } }
   for (const k in box) { const p = doors[k], b = box[k].translate(_e70Neg.copy(p.position).negate()); if (p.userData.box) p.userData.box.union(b); else p.userData.box = b; }      // (where the door is, round its hinge: for knocking it off)
   for (const k in out) { if (!out[k].length) continue; const sub = new THREE.BufferGeometry(); for (const a in g.attributes) sub.setAttribute(a, g.attributes[a]); sub.setIndex(out[k]);
     const m = new THREE.Mesh(sub, o.material); m.matrixAutoUpdate = false; m.frustumCulled = false;
@@ -4296,6 +4316,21 @@ function lookSheetOn() { try { return LKUI.on || CRE.on; } catch (_) { return fa
 function fpSet(on) { FPS.on = !!on; try { localStorage.setItem('wfy.fp', on ? '1' : '0'); } catch (_) {} const b = document.getElementById('fpbtn'); if (b) b.querySelector('.mlbl').textContent = 'First person: ' + (on ? 'on' : 'off');
   try { if (VIEW.for === activeName && activeName !== 'foot') fpVehView(); if (RIDE.v) RIDE.fpv = undefined; } catch (_) {}      // (in a vehicle: switch now, not when you next get in)
 }
+// the camera behind you against the machines parked round you: how far along the ray it first goes into one's box (null: it doesn't).
+// It only looked out for walls and the ground, so getting out of the cotton picker left it inside the picker's body, and all you
+// saw was the machine's dark insides. A box you're standing in (climbing on, or right up against it) doesn't count
+function vehCamHit(o, d, far) {
+  let best = null; if (typeof VEH === 'undefined') return null;
+  for (const v of Object.values(VEH)) {
+    if (v.kind !== 'ground' || v.name === activeName) continue; const b = vehicleOBB(v); if (!b || Math.hypot(b.cx - o.x, b.cz - o.z) > far + b.hl + b.hw) continue;
+    const rx = o.x - b.cx, rz = o.z - b.cz, cy = (b.bottom + b.top) / 2;
+    let t0 = 0, t1 = far, ok = true;
+    for (const [p, dd, h] of [[rx * b.fx + rz * b.fz, d.x * b.fx + d.z * b.fz, b.hl + 0.25], [rx * b.lx + rz * b.lz, d.x * b.lx + d.z * b.lz, b.hw + 0.25], [o.y - cy, d.y, (b.top - b.bottom) / 2 + 0.25]]) {
+      if (Math.abs(dd) < 1e-6) { if (Math.abs(p) > h) { ok = false; break; } continue; }
+      let ta = (-h - p) / dd, tb = (h - p) / dd; if (ta > tb) { const t = ta; ta = tb; tb = t; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) { ok = false; break; } }
+    if (ok && t0 > 0 && (best === null || t0 < best)) best = t0; }
+  return best;
+}
 function footCam(dt) {
   if (RIDE.v) return;                                            // riding in a mate's car: rideCam, after their car has moved
   if (typeof bpCam === 'function' && bpCam(dt)) return;          // under the bar, or spotting: the camera up in the corner of Dima's room
@@ -4323,12 +4358,12 @@ function footCam(dt) {
   const pivot = _v1.set(F.pos.x, F.pos.y + 1.5, F.pos.z);
   const desired = _v2.set(pivot.x - Math.sin(camYawF) * cp * dist, pivot.y + sp * dist, pivot.z - Math.cos(camYawF) * cp * dist);
   const dir = _v3.copy(desired).sub(pivot); const full = dir.length(); dir.normalize();
-  const hit = castHit(pivot, dir, full + 0.4);
-  if (hit) desired.copy(pivot).addScaledVector(dir, Math.max(0.7, hit.distance - 0.35));
+  const hit = castHit(pivot, dir, full + 0.4), vh = inSeq ? null : vehCamHit(pivot, dir, full + 0.4), hd = Math.min(hit ? hit.distance : Infinity, vh === null ? Infinity : vh);
+  if (hd < Infinity) desired.copy(pivot).addScaledVector(dir, Math.max(0.7, hd - 0.35));
   const gg = groundAt(desired.x, desired.z, desired.y + 2, -1e9);
   if (desired.y < gg + 0.35) desired.y = gg + 0.35;
   gsCamClamp(desired, pivot);
-  if (!camInit) { camPos.copy(desired); camInit = true; } else camPos.lerp(desired, 1 - Math.exp(-(hit ? 18 : inSeq ? 4 : 10) * dt));
+  if (!camInit) { camPos.copy(desired); camInit = true; } else camPos.lerp(desired, 1 - Math.exp(-(hd < Infinity ? 18 : inSeq ? 4 : 10) * dt));
   lookTarget.set(F.pos.x, F.pos.y + 1.45, F.pos.z);
   lookAt.lerp(lookTarget, 1 - Math.exp(-14 * dt));
   camera.position.copy(camPos);
@@ -11358,7 +11393,10 @@ function dmgMeshes(name) {
 // cut every triangle into four, `level` times (non-indexed; position, normal, uv)
 function dmgSubdiv(g, level) {
   const names = ['position', 'normal', 'uv'].filter(n => g.attributes[n]);
-  let A = names.map(n => ({ n, s: g.attributes[n].itemSize, a: Array.from(g.attributes[n].array) }));
+  // read through the accessors, not the raw array: the packed models (the 9RX, the picker, the BMW) store their corners as 16-bit
+  // integers scaled back by the accessor; read raw they came out tens of kilometres away, and a blown-up machine filled the sky
+  const rd = at => { const s = at.itemSize, n = at.count, a = new Array(n * s); for (let i = 0; i < n; i++) { a[i * s] = at.getX(i); if (s > 1) a[i * s + 1] = at.getY(i); if (s > 2) a[i * s + 2] = at.getZ(i); if (s > 3) a[i * s + 3] = at.getW(i); } return a; };
+  let A = names.map(n => ({ n, s: g.attributes[n].itemSize, a: rd(g.attributes[n]) }));
   const mid = (arr, s, i, j) => { const o = []; for (let k = 0; k < s; k++) o.push((arr[i * s + k] + arr[j * s + k]) * 0.5); return o; };
   for (let L = 0; L < level; L++) {
     const nt = A[0].a.length / A[0].s / 3, out = A.map(q => ({ n: q.n, s: q.s, a: [] }));
@@ -11892,7 +11930,7 @@ function wpnCam(dt) {
   if (Math.abs(camera.fov - WPN.fovNow) > 0.01) { camera.fov = WPN.fovNow; camera.updateProjectionMatrix(); WPN.fovMod = true; }
   let back = WPN.scope ? -0.25 : fpIn ? -0.05 : 2.3, side = WPN.scope || fpIn ? 0 : 0.62;
   const desired = _w4.copy(pivot).addScaledVector(f, -back).addScaledVector(right, side); desired.y += WPN.scope ? 0.05 : fpIn ? 0 : 0.25;
-  const dv = desired.clone().sub(pivot), L = dv.length(); dv.normalize(); const hit = castHit(pivot, dv, L + 0.3); if (hit) desired.copy(pivot).addScaledVector(dv, Math.max(0.3, hit.distance - 0.25));
+  const dv = desired.clone().sub(pivot), L = dv.length(); dv.normalize(); const hit = castHit(pivot, dv, L + 0.3), vh = fpIn ? null : vehCamHit(pivot, dv, L + 0.3), hd = Math.min(hit ? hit.distance : Infinity, vh === null ? Infinity : vh); if (hd < Infinity) desired.copy(pivot).addScaledVector(dv, Math.max(0.3, hd - 0.25)); WPN.camClose = !fpIn && hd - 0.25 < 0.9;      // (walls, and the machines parked round you; backed right up against one, the camera's in your head, so you're hidden and you aim past it)
   if (fpIn) camera.position.copy(desired); else { camPos.lerp(desired, 1 - Math.exp(-22 * dt)); camera.position.copy(camPos); }
   if (camShake > 0) camera.position.addScaledVector(_w2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 0.2 * camShake);
   lookAt.copy(camera.position).addScaledVector(f, 30); camera.lookAt(lookAt);
@@ -11905,7 +11943,7 @@ function wpnCam(dt) {
   set(P.shL, 'x', two ? -1.45 + pit * 0.9 : 0.05); set(P.shL, 'z', two ? -0.55 : 0.32); set(P.elL, 'x', two ? -0.55 : -0.25);
   set(P.head, 'x', pit * 0.5); set(P.torso, 'y', two ? 0.15 : 0);
   if (P.can) P.can.visible = false;
-  const hide = WPN.scope; if (hide !== !!WPN.hidFarmer) { DAZZA.root.visible = !hide; WPN.hidFarmer = hide; }
+  const hide = WPN.scope || !!WPN.camClose; if (hide !== !!WPN.hidFarmer) { DAZZA.root.visible = !hide; WPN.hidFarmer = hide; }
   if (WPN.cur === 'minigun') { const g = WPN.cache.g; if (g) g.children[0].rotation.z += WPN.spin * dt * 40; }
 }
 function wpnStep(dt) {
@@ -21067,7 +21105,7 @@ window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: () => exApply
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); renderer.render(scene, camera); bubDom(); } };
 Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, dmgRammed, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
-Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
+Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, camYawSet: y => { camYawF = y; }, vehicleOBB, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 load().catch(e => console.error(e));
 </script>
 </body>
