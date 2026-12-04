@@ -4316,6 +4316,21 @@ function lookSheetOn() { try { return LKUI.on || CRE.on; } catch (_) { return fa
 function fpSet(on) { FPS.on = !!on; try { localStorage.setItem('wfy.fp', on ? '1' : '0'); } catch (_) {} const b = document.getElementById('fpbtn'); if (b) b.querySelector('.mlbl').textContent = 'First person: ' + (on ? 'on' : 'off');
   try { if (VIEW.for === activeName && activeName !== 'foot') fpVehView(); if (RIDE.v) RIDE.fpv = undefined; } catch (_) {}      // (in a vehicle: switch now, not when you next get in)
 }
+// the camera behind you against the machines parked round you: how far along the ray it first goes into one's box (null: it doesn't).
+// It only looked out for walls and the ground, so getting out of the cotton picker left it inside the picker's body, and all you
+// saw was the machine's dark insides. A box you're standing in (climbing on, or right up against it) doesn't count
+function vehCamHit(o, d, far) {
+  let best = null; if (typeof VEH === 'undefined') return null;
+  for (const v of Object.values(VEH)) {
+    if (v.kind !== 'ground' || v.name === activeName) continue; const b = vehicleOBB(v); if (!b || Math.hypot(b.cx - o.x, b.cz - o.z) > far + b.hl + b.hw) continue;
+    const rx = o.x - b.cx, rz = o.z - b.cz, cy = (b.bottom + b.top) / 2;
+    let t0 = 0, t1 = far, ok = true;
+    for (const [p, dd, h] of [[rx * b.fx + rz * b.fz, d.x * b.fx + d.z * b.fz, b.hl + 0.25], [rx * b.lx + rz * b.lz, d.x * b.lx + d.z * b.lz, b.hw + 0.25], [o.y - cy, d.y, (b.top - b.bottom) / 2 + 0.25]]) {
+      if (Math.abs(dd) < 1e-6) { if (Math.abs(p) > h) { ok = false; break; } continue; }
+      let ta = (-h - p) / dd, tb = (h - p) / dd; if (ta > tb) { const t = ta; ta = tb; tb = t; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) { ok = false; break; } }
+    if (ok && t0 > 0 && (best === null || t0 < best)) best = t0; }
+  return best;
+}
 function footCam(dt) {
   if (RIDE.v) return;                                            // riding in a mate's car: rideCam, after their car has moved
   if (typeof bpCam === 'function' && bpCam(dt)) return;          // under the bar, or spotting: the camera up in the corner of Dima's room
@@ -4343,12 +4358,12 @@ function footCam(dt) {
   const pivot = _v1.set(F.pos.x, F.pos.y + 1.5, F.pos.z);
   const desired = _v2.set(pivot.x - Math.sin(camYawF) * cp * dist, pivot.y + sp * dist, pivot.z - Math.cos(camYawF) * cp * dist);
   const dir = _v3.copy(desired).sub(pivot); const full = dir.length(); dir.normalize();
-  const hit = castHit(pivot, dir, full + 0.4);
-  if (hit) desired.copy(pivot).addScaledVector(dir, Math.max(0.7, hit.distance - 0.35));
+  const hit = castHit(pivot, dir, full + 0.4), vh = inSeq ? null : vehCamHit(pivot, dir, full + 0.4), hd = Math.min(hit ? hit.distance : Infinity, vh === null ? Infinity : vh);
+  if (hd < Infinity) desired.copy(pivot).addScaledVector(dir, Math.max(0.7, hd - 0.35));
   const gg = groundAt(desired.x, desired.z, desired.y + 2, -1e9);
   if (desired.y < gg + 0.35) desired.y = gg + 0.35;
   gsCamClamp(desired, pivot);
-  if (!camInit) { camPos.copy(desired); camInit = true; } else camPos.lerp(desired, 1 - Math.exp(-(hit ? 18 : inSeq ? 4 : 10) * dt));
+  if (!camInit) { camPos.copy(desired); camInit = true; } else camPos.lerp(desired, 1 - Math.exp(-(hd < Infinity ? 18 : inSeq ? 4 : 10) * dt));
   lookTarget.set(F.pos.x, F.pos.y + 1.45, F.pos.z);
   lookAt.lerp(lookTarget, 1 - Math.exp(-14 * dt));
   camera.position.copy(camPos);
@@ -11912,7 +11927,7 @@ function wpnCam(dt) {
   if (Math.abs(camera.fov - WPN.fovNow) > 0.01) { camera.fov = WPN.fovNow; camera.updateProjectionMatrix(); WPN.fovMod = true; }
   let back = WPN.scope ? -0.25 : fpIn ? -0.05 : 2.3, side = WPN.scope || fpIn ? 0 : 0.62;
   const desired = _w4.copy(pivot).addScaledVector(f, -back).addScaledVector(right, side); desired.y += WPN.scope ? 0.05 : fpIn ? 0 : 0.25;
-  const dv = desired.clone().sub(pivot), L = dv.length(); dv.normalize(); const hit = castHit(pivot, dv, L + 0.3); if (hit) desired.copy(pivot).addScaledVector(dv, Math.max(0.3, hit.distance - 0.25));
+  const dv = desired.clone().sub(pivot), L = dv.length(); dv.normalize(); const hit = castHit(pivot, dv, L + 0.3), vh = fpIn ? null : vehCamHit(pivot, dv, L + 0.3), hd = Math.min(hit ? hit.distance : Infinity, vh === null ? Infinity : vh); if (hd < Infinity) desired.copy(pivot).addScaledVector(dv, Math.max(0.3, hd - 0.25)); WPN.camClose = !fpIn && hd - 0.25 < 0.9;      // (walls, and the machines parked round you; backed right up against one, the camera's in your head, so you're hidden and you aim past it)
   if (fpIn) camera.position.copy(desired); else { camPos.lerp(desired, 1 - Math.exp(-22 * dt)); camera.position.copy(camPos); }
   if (camShake > 0) camera.position.addScaledVector(_w2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 0.2 * camShake);
   lookAt.copy(camera.position).addScaledVector(f, 30); camera.lookAt(lookAt);
@@ -11925,7 +11940,7 @@ function wpnCam(dt) {
   set(P.shL, 'x', two ? -1.45 + pit * 0.9 : 0.05); set(P.shL, 'z', two ? -0.55 : 0.32); set(P.elL, 'x', two ? -0.55 : -0.25);
   set(P.head, 'x', pit * 0.5); set(P.torso, 'y', two ? 0.15 : 0);
   if (P.can) P.can.visible = false;
-  const hide = WPN.scope; if (hide !== !!WPN.hidFarmer) { DAZZA.root.visible = !hide; WPN.hidFarmer = hide; }
+  const hide = WPN.scope || !!WPN.camClose; if (hide !== !!WPN.hidFarmer) { DAZZA.root.visible = !hide; WPN.hidFarmer = hide; }
   if (WPN.cur === 'minigun') { const g = WPN.cache.g; if (g) g.children[0].rotation.z += WPN.spin * dt * 40; }
 }
 function wpnStep(dt) {
@@ -21087,7 +21102,7 @@ window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: () => exApply
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); renderer.render(scene, camera); bubDom(); } };
 Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, dmgRammed, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
-Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
+Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, camYawSet: y => { camYawF = y; }, vehicleOBB, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 load().catch(e => console.error(e));
 </script>
 </body>
