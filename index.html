@@ -11393,7 +11393,10 @@ function dmgMeshes(name) {
 // cut every triangle into four, `level` times (non-indexed; position, normal, uv)
 function dmgSubdiv(g, level) {
   const names = ['position', 'normal', 'uv'].filter(n => g.attributes[n]);
-  let A = names.map(n => ({ n, s: g.attributes[n].itemSize, a: Array.from(g.attributes[n].array) }));
+  // read through the accessors, not the raw array: the packed models (the 9RX, the picker, the BMW) store their corners as 16-bit
+  // integers scaled back by the accessor; read raw they came out tens of kilometres away, and a blown-up machine filled the sky
+  const rd = at => { const s = at.itemSize, n = at.count, a = new Array(n * s); for (let i = 0; i < n; i++) { a[i * s] = at.getX(i); if (s > 1) a[i * s + 1] = at.getY(i); if (s > 2) a[i * s + 2] = at.getZ(i); if (s > 3) a[i * s + 3] = at.getW(i); } return a; };
+  let A = names.map(n => ({ n, s: g.attributes[n].itemSize, a: rd(g.attributes[n]) }));
   const mid = (arr, s, i, j) => { const o = []; for (let k = 0; k < s; k++) o.push((arr[i * s + k] + arr[j * s + k]) * 0.5); return o; };
   for (let L = 0; L < level; L++) {
     const nt = A[0].a.length / A[0].s / 3, out = A.map(q => ({ n: q.n, s: q.s, a: [] }));
