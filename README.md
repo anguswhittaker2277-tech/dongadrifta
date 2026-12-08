@@ -100,6 +100,15 @@ The BMW is an E70 X5, from the Sketchfab model ["1999 BMW X5"](https://sketchfab
 (an E70 despite the name), converted to `e70.glb` with its driver figure and its own wheels taken out. The paint is matched to
 the owner's own car, the interior is mirrored to right-hand drive, and the 20" Style 214 wheels and tyres are made in the game.
 
+## Tilly and Holly (Angus's and Matt's dogs)
+
+Both dogs are the model ["Benny, the Rottweiler"](https://opengameart.org/content/benny-the-rottweiler) by **umask007**
+(OpenGameArt), licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). `dog.glb` is that model exported from its
+Blender file with just its sitting idle and run (its camera, lights, other clips and spare UV maps taken out), and `dog-coat.jpg` is
+its painted fur. In the game each dog's fur is repainted (Tilly black, Holly blue brindle), Holly is made smaller and stockier with
+shorter legs, and the standing, trotting, lying, head, jaw and tail movement is posed on its bones. These adapted files are shared
+under the same CC BY-SA 3.0 licence.
+
 ## The cotton picker
 
 The John Deere CP690 / 7760 round-module cotton picker (`cp690.glb`) is from the Farming Simulator 25 mod
