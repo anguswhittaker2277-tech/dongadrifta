@@ -6095,7 +6095,7 @@ const ACT = { more: false, for: '' };
 function updateActions() {
   let items = [];
   if (activeName === 'foot') {
-    rideActions(items); ladderActions(items); npcActions(items); mmActions(items); mhActions(items); saActions(items); bbActions(items); bpActions(items); mtActions(items); agActions(items);
+    rideActions(items); ladderActions(items); npcActions(items); mmActions(items); mhActions(items); saActions(items); bbActions(items); bpActions(items); mtActions(items); agActions(items); petActions(items);
     if ((F.mode === 'walk' || F.mode === 'air') && !seqBusy()) {
       const jk = mpJackable(); if (jk) items.push({ id: 'jack:' + jk.v.name, label: 'Pull ' + jk.p.name + ' out', cls: 'neg' });
       if (wpnLockerNear()) items.push({ id: 'locker', label: wpnMmLockerNear() ? 'Open Madman\u2019s gun locker' : 'Open the gun locker', cls: 'warn' });
@@ -6148,7 +6148,7 @@ function updateActions() {
   // keep the right-hand column short: the essentials up front, everything else behind a ⋯ button
   if (activeName !== ACT.for) { ACT.for = activeName; ACT.more = false; }
   const fun = activeName === 'dirtbike' || activeName === 'trophy';
-  const pri = it => /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
+  const pri = it => /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|pet):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
   if (items.length > 3) { const keep = items.filter(pri), rest = items.filter(it => !pri(it));
     if (rest.length) items = ACT.more ? [...keep, { id: 'more', label: '\u2715', cls: 'more' }, ...rest] : [...keep, { id: 'more', label: '\u22ef', cls: 'more' }]; }
   const key = JSON.stringify(items); if (key === actKey) return; actKey = key;
@@ -6177,6 +6177,7 @@ function doAction(id) {
   else if (id.startsWith('bp:')) bpAct(id);
   else if (id.startsWith('mt:')) mtAct(id);
   else if (id.startsWith('ag:')) agAct(id);
+  else if (id.startsWith('pet:')) petAct(id);
   else if (id === 'radio') radioCycle();
   else if (id === 'locker') wpnOpenLocker();
   else if (id === 'mxgo') mxGo(true);
@@ -6516,7 +6517,7 @@ function updateWorld(dt) {
   camShake = Math.max(0, camShake - dt * 1.6);
   if (crashBigT > 0) { crashBigT -= dt; if (crashBigT <= 0) $('crashbig').classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
-  hudStep(dt); npcStep(dt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt); mpStep(dt); rideStep(dt);
+  hudStep(dt); npcStep(dt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); petStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt); mpStep(dt); rideStep(dt);
   trialUpdate(dt); huntUpdate(dt); updateFogForHeight();
   updateFX(dt); updateSay(dt); updateActions(); updateHud(); audioUpdate(dt);
   if ((mmFrame++ % 3) === 0) { drawMinimap(); if (CHAT.open && CHAT.map) drawMinimap(CHAT.map, CHAT.R); }
@@ -16812,6 +16813,10 @@ const MATT_L = {
   storm: ["Uh oh. That's Madman's angry walk.", "Madman! It was the welds! Blame the welds!", "Right. Glasses off. Science time.", "Mate, put the tinnie down and let's talk about this like engineers.", "He's coming. Somebody hold my soldering iron."],
   ko: ['I think I saw the square root of minus one.', "Ugh... I can hear colours..."],
   win2: ['Ha! Physics, mate.'],
+  // Holly, his Staffy
+  petPat: ['Holly reckons she runs this shed. She’s not wrong.', 'Careful, she’ll lean on you till you fall over.'],
+  petIdle: ['Holly, out from under the bench. That’s where the sparks land.', 'Holly, drop it. That’s a fan belt, not a chew toy.'],
+  petPigs: ['Holly’s heard the pigs. She’ll be useless for an hour now.'],
   bye: ['Catch ya!', 'Hooroo! Mind the swarf.', "See ya! Come back when you've got something broken."],
 };
 // the shed's own frame: u along the ridge, v across (the back wall is v = -16.2; the lean-to and the open side are past v = 2.4)
@@ -17874,6 +17879,10 @@ const AG_L = {
   mixOff: ['No worries. Flush the lines and we’ll mix later.'],
   mixLeave: ['Oi, where are you going? We’re halfway through a batch!'],
   mixLeft: ['You walked off mid-batch? That’s a whole tank wasted.', 'Well, that batch is ruined. You can’t just leave a mix sitting.'],
+  // Tilly, his black Lab
+  petPat: ['She’ll let you do that all day. Don’t believe the eyes, she’s been fed.', 'That’s Tilly. Better at finding pigs than the drone, and she doesn’t need charging.'],
+  petIdle: ['Tilly, leave it! Sorry. She’s found something dead again.', 'Good girl, Tilly. Stay out of the chem shed.'],
+  petPigs: ['Tilly’s heard pigs. Easy, girl.'],
   hurt: ['Ow! Mate!', 'Steady on!', 'What was that for?', 'Hey! Not cool!'],
   angry: ['Right, you want to go? I’ve been training for this. Sort of.', 'Okay. Now I’m focused.'],
   ko: ['I’m fine. I’m fine. Is it Tuesday?', 'Ugh. That’s going in the spreadsheet.'],
@@ -19843,6 +19852,150 @@ function mmDogPose(d, dt) {
   M.tail.rotation.z = wag; lr(M.tail, 'x', d.st === 'stand' ? -0.5 : d.st === 'sit' ? -1.9 : -1.4);
 }
 
+/* ================================================================
+   THE OTHER DOGS: Angus's black Lab, Tilly, and Matt's blue-brindle Staffy, Holly. Each sticks with her owner: follows him along
+   the way he walked (so she never cuts through a wall), lies or sits beside him when he stops, has a sniff about now and then,
+   and comes over to you when you're hanging round. Pat her (the button). She barks at pigs, at you if her owner's squaring up to
+   you, and when something goes bang close by; she stands over him if he's knocked out. Not pig dogs: they don't hunt, and
+   nothing you fire at them hurts them (bullets and blasts go straight past).
+   ================================================================ */
+const PET_DEF = [
+  { id: 'tilly', name: 'Tilly', owner: 'ag', breed: 'lab', scale: 1.0, sc: [1, 1, 1], bark: 1, rate: 1.03, eye: 0x2e1c0e, collar: 0x6a4b2c,
+    coat: { base: 0x2d2d31, dark: 0x17171a, belly: 0x313136, muzzle: 0x232327, stripe: false } },
+  { id: 'holly', name: 'Holly', owner: 'mt', breed: 'staffy', scale: 0.8, sc: [0.88, 0.7, 0.8],      // (low and stocky: wide, short in the leg)
+    bark: 0, rate: 1.14, eye: 0xc0882c, collar: 0xec8fae,
+    coat: { base: 0x72645b, dark: 0x30251f, belly: 0x655a52, muzzle: 0x7a7472, stripe: true } }];
+// the same bones as the pig dogs (so they pose and run the same), dressed as a Lab or a Staffy
+function buildPetDog(def) {
+  const C = def.coat, K = 0xff0000, seed = Math.random() * 50, root = new THREE.Group(), lab = def.breed === 'lab'; root.rotation.order = 'YXZ'; root.userData.noWreck = true;
+  const cm = parts => new THREE.Mesh(dogCoat(mergeGeometries(parts), C, seed), FAMAT);
+  const body = faGroup(root, [0, 0.47, 0], cm(lab
+    ? [faP('sph2', K, [0, 0.0, 0.15], [0.135, 0.165, 0.18]), faP('sph2', K, [0, 0.012, -0.01], [0.128, 0.142, 0.3]), faP('sph2', K, [0, 0.025, -0.18], [0.12, 0.125, 0.15]), faP('sph2', K, [0, -0.06, 0.12], [0.1, 0.09, 0.16])]
+    : [faP('sph2', K, [0, -0.01, 0.15], [0.155, 0.175, 0.17]), faP('sph2', K, [0, 0.01, 0.0], [0.135, 0.135, 0.23]), faP('sph2', K, [0, 0.02, -0.17], [0.125, 0.125, 0.125]), faP('sph2', K, [0, -0.08, 0.13], [0.11, 0.08, 0.12])]));
+  const neck = faGroup(body, [0, 0.07, 0.3], cm([faP('sph2', K, [0, 0.04, 0.03], lab ? [0.08, 0.11, 0.1] : [0.098, 0.1, 0.098], [-0.5, 0, 0])]));
+  // the collar: a plain brown one with a tag on Tilly, Holly's pink one
+  neck.add(new THREE.Mesh(mergeGeometries([faP('cyl', def.collar, [0, 0.03, 0.03], lab ? [0.085, 0.024, 0.092] : [0.103, 0.036, 0.103], [-0.5, 0, 0]), faP('cyl', 0xc9a24a, [0, -0.045, 0.1], [0.016, 0.006, 0.016], [Math.PI / 2 - 0.5, 0, 0])]), FAMAT));
+  const head = faGroup(neck, [0, 0.12, 0.07], cm(lab
+    ? [faP('sph2', K, [0, 0.028, 0.005], [0.082, 0.076, 0.102]), faP('sph2', K, [0, -0.006, 0.05], [0.064, 0.056, 0.07])]
+    : [faP('sph2', K, [0, 0.03, -0.005], [0.094, 0.082, 0.09]), faP('sph2', K, [0.048, -0.008, 0.03], [0.05, 0.054, 0.058]), faP('sph2', K, [-0.048, -0.008, 0.03], [0.05, 0.054, 0.058])]));
+  const eye = (x) => [faP('sph', def.eye, [x, 0.045, lab ? 0.066 : 0.072], [0.012, 0.012, 0.01]), faP('sph', 0x050403, [x * 1.04, 0.045, lab ? 0.075 : 0.081], [0.005, 0.006, 0.004])];
+  head.add(new THREE.Mesh(mergeGeometries(lab
+    ? [faP('cyt2', C.muzzle, [0, -0.004, 0.112], [0.05, 0.13, 0.044], [Math.PI / 2, 0, 0]), faP('sph', 0x0b0a0a, [0, 0.012, 0.183], [0.025, 0.02, 0.016]), ...eye(0.037), ...eye(-0.037),
+       faP('box', C.dark, [0.079, -0.012, -0.004], [0.011, 0.088, 0.058], [0.16, 0, 0.1]), faP('box', C.dark, [-0.079, -0.012, -0.004], [0.011, 0.088, 0.058], [0.16, 0, -0.1])]      // (drop ears, flat to the head)
+    : [faP('cyt2', C.muzzle, [0, -0.01, 0.09], [0.056, 0.08, 0.048], [Math.PI / 2, 0, 0]), faP('sph', 0x3c3a40, [0, 0.004, 0.135], [0.027, 0.02, 0.016]), ...eye(0.043), ...eye(-0.043),
+       faP('box', C.base, [0.072, 0.082, -0.02], [0.046, 0.01, 0.04], [0.6, 0, -0.9]), faP('box', C.base, [-0.072, 0.082, -0.02], [0.046, 0.01, 0.04], [0.6, 0, 0.9])]), FAMAT));      // (rose ears, folded back)
+  const jaw = faGroup(head, [0, -0.03, 0.06], new THREE.Mesh(mergeGeometries([faP('box', C.muzzle, [0, -0.01, lab ? 0.055 : 0.04], lab ? [0.054, 0.017, 0.1] : [0.07, 0.02, 0.07]), faP('box', 0xc96a73, [0, 0.003, 0.05], [0.032, 0.006, lab ? 0.075 : 0.055])]), FAMAT));
+  const tail = faGroup(body, [0, 0.06, -0.3], new THREE.Mesh(mergeGeometries([lab ? faP('cyt', C.base, [0, 0.14, 0], [0.03, 0.3, 0.03]) : faP('cyt', C.base, [0, 0.1, 0], [0.017, 0.2, 0.017])]), FAMAT));      // (a Lab's otter tail; a Staffy's short whip)
+  const upG = mergeGeometries([faP('cyt2', K, [0, -0.1, 0], lab ? [0.046, 0.21, 0.054] : [0.055, 0.21, 0.06])]); dogCoat(upG, C, seed, true);
+  const loG = mergeGeometries([faP('cyl', K, [0, -0.1, 0], lab ? [0.025, 0.2, 0.027] : [0.03, 0.2, 0.032]), faP('sph', C.dark, [0, -0.205, 0.02], [0.032, 0.021, 0.042])]); dogCoat(loG, C, seed, true);
+  const legs = [[0.075, 0.2, 1], [-0.075, 0.2, 1], [0.075, -0.22, 0], [-0.075, -0.22, 0]].map(([x, z, front]) => {
+    const L = faGroup(root, [x, 0.43, z], new THREE.Mesh(upG, FAMAT)); L.lower = faGroup(L, [0, -0.205, 0], new THREE.Mesh(loG, FAMAT)); L.front = !!front; return L; });
+  root.traverse(o => { if (o.isMesh) o.userData.noWreck = true; });
+  return { root, body, neck, head, jaw, tail, legs };
+}
+const PET = { list: [] };
+const petOwner = p => p.def.owner === 'ag' ? AG.n : MT.n;
+function petMake(def) {
+  const M = buildPetDog(def); M.root.scale.set(...def.sc); if (def.breed === 'staffy') M.head.scale.set(0.96, 1.2, 1.05); scene.add(M.root);      // (her head back to its own shape after the squash)
+  return { def, M, i: def.bark, name: def.name, pos: new THREE.Vector3(), yaw: 0, st: 'lie', t: Math.random() * 30, wag: 0, alert: 0, barkN: 0, barkT: 0, barkPh: 0, barkCD: 0, look: 0, pant: Math.random() * 6,
+    spd: 0, trail: [], home: null, task: 'settle', taskT: 6 + Math.random() * 8, gy: 0, placed: false, patT: 0, stuck: 0, own: new THREE.Vector3(), ownSpd: 0, sayT: 40 + Math.random() * 60, pigSaid: 0 };
+}
+// a spot beside him she can get to: the clear side, a bit back from where he's facing
+function petSpot(p, n, r = 1.4) {
+  const o = _w1.set(n.pos.x, n.pos.y + 0.35, n.pos.z);
+  for (const a of [1.9, -1.9, 2.6, -2.6, 1.2, -1.2, Math.PI]) { const h = n.yaw + a * (p.def.id === 'holly' ? -1 : 1), d = _w2.set(Math.sin(h), 0, Math.cos(h));
+    if (!castHit(o, d, r + 0.3)) return new THREE.Vector3(n.pos.x + d.x * r, n.pos.y, n.pos.z + d.z * r); }
+  return n.pos.clone();
+}
+function petBark(p, tier) {
+  if (p.barkCD > 0 || typeof AU === 'undefined' || !AU.buf) return;
+  const S_ = MM_BARKS[p.i], pool = (tier === 2 ? S_.two.concat(S_.one) : S_.one).filter(k => AU.buf[k]); if (!pool.length) return;
+  const k = pool[Math.floor(Math.random() * pool.length)], rate = p.def.rate * (0.95 + Math.random() * 0.1);
+  sfx(k, _w4.copy(p.pos).setY(p.pos.y + 0.5), tier === 2 ? 1 : tier === 1 ? 0.75 : 0.5, rate, 14); p.barkPh = 0.2; p.barkCD = AU.buf[k].duration / rate + 0.35 + Math.random() * (tier === 2 ? 0.4 : 1.5);
+}
+function petSay(p, k) { if (p.def.owner === 'ag') agSay(k); else mtSay(k); }
+function petStep(dt) {
+  for (const def of PET_DEF) if (!PET.list.some(p => p.def === def) && (def.owner === 'ag' ? AG.n : MT.n)) PET.list.push(petMake(def));
+  for (const p of PET.list) petOne(p, dt);
+}
+function petOne(p, dt) {
+  const n = petOwner(p), M = p.M; if (!n || !n.root) { M.root.visible = false; return; }
+  M.root.visible = n.root.visible; p.t += dt;      // (the game hides people a long way from you: she goes with him, but keeps up)
+  if ((n.st === 'drive' || n.veh) && p.placed) { M.root.visible = true; p.st = 'lie'; p.spd = 0; p.trail.length = 0; p.home = null; mmDogPose(p, dt); return; }      // (he's off in a machine: she waits where she is)
+  p.wag = Math.max(0, p.wag - dt); p.alert = Math.max(0, p.alert - dt); p.barkPh = Math.max(0, p.barkPh - dt); p.barkCD = Math.max(0, p.barkCD - dt); p.patT = Math.max(0, p.patT - dt);
+  const op = n.pos, me = activeName === 'foot' && F.dead <= 0 ? F.pos : null, dMe = me ? Math.hypot(me.x - p.pos.x, me.z - p.pos.z) : 99;
+  // how fast he's going (measured, so it works whatever he's up to)
+  if (!p.placed) p.own.copy(op); p.ownSpd += (Math.hypot(op.x - p.own.x, op.z - p.own.z) / Math.max(dt, 1e-3) - p.ownSpd) * Math.min(1, dt * 4); p.own.copy(op);
+  // first time, or a long way off and out of sight (he drove off, or got put back): she turns up at his side
+  const dO = Math.hypot(op.x - p.pos.x, op.z - p.pos.z);
+  if (!p.placed || (dO > 40 && faCamD(p.pos) > 25 && faCamD(op) > 18)) { const s = petSpot(p, n); p.pos.copy(s); p.gy = groundAt(s.x, s.z, s.y + 1.5, s.y); p.pos.y = p.gy; p.yaw = n.yaw; p.trail.length = 0; p.home = s; p.placed = true; p.task = 'settle'; }
+  // the way he went
+  const last = p.trail[p.trail.length - 1]; if (!last || Math.hypot(op.x - last.x, op.z - last.z) > 0.6) { p.trail.push(op.clone()); if (p.trail.length > 80) p.trail.shift(); }
+  // what's going on round her
+  const alive = npcAlive(n), squaring = alive && n.angry && dMe < 25, pigNear = FA.pigs.some(a => a.st !== 'down' && a.st !== 'tumble' && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 30);
+  if (pigNear || squaring) p.alert = Math.max(p.alert, 1.5);
+  for (const b of WPN.booms) if (b.t < 0.06 && b.p.distanceTo(p.pos) < 30) p.alert = 4;
+  if (p.alert > 0 && p.barkCD <= 0 && Math.random() < dt * (p.alert > 2.5 ? 2.5 : 1.2)) petBark(p, p.alert > 2.5 || squaring ? 2 : 1);
+  if (pigNear && alive && dMe < 25 && performance.now() - p.pigSaid > 120000) { p.pigSaid = performance.now(); petSay(p, 'petPigs'); }
+  // where to go
+  let goal = null, sp = 0, face = null;
+  if (!alive) { goal = p.home && p.task === 'guard' ? p.home : (p.task = 'guard', p.home = petSpot(p, n, 0.9)); sp = 3.2; face = op; if (Math.random() < dt * 0.25 && AU.buf && AU.buf.mm_whine) sfx('mm_whine', _w4.copy(p.pos), 0.4, p.def.rate, 8); }      // he's down: she stands over him
+  else if (p.patT > 0) { face = me || op; }
+  else if (squaring) { face = me; p.task = 'settle'; }
+  else if (p.ownSpd > 0.45 || dO > 3.4) {      // he's off: after him, along the way he went, never right under his feet
+    while (p.trail.length > 1 && Math.hypot(p.trail[0].x - p.pos.x, p.trail[0].z - p.pos.z) < 0.7) p.trail.shift();
+    if (dO > 1.7) { goal = p.trail.length ? p.trail[0] : op; sp = dO > 10 ? 6.5 : dO > 4.5 ? 3.8 : 2.4; }
+    p.home = null; p.task = 'settle'; p.taskT = 5 + Math.random() * 6;
+  } else {      // he's stopped: beside him, a sniff about now and then, over to you if you're about
+    if (p.trail.length > 2) p.trail.splice(0, p.trail.length - 2);
+    if (!p.home) p.home = petSpot(p, n);
+    p.taskT -= dt;
+    if (p.task === 'visit') { if (!me || dMe > 9) { p.task = 'settle'; } else { const fx = Math.sin(F.yaw), fz = Math.cos(F.yaw); goal = _w3.set(me.x + fx * 0.85, me.y, me.z + fz * 0.85); sp = 2.6; face = me; if (Math.hypot(goal.x - p.pos.x, goal.z - p.pos.z) < 0.4) { p.wag = Math.max(p.wag, 0.5); goal = null; } }
+      if (p.taskT <= 0) { p.task = 'settle'; p.taskT = 15 + Math.random() * 20; } }
+    else if (p.task === 'sniff') { goal = p.sniff; sp = 0.9; if (Math.hypot(p.sniff.x - p.pos.x, p.sniff.z - p.pos.z) < 0.35) { goal = null; if (p.taskT > 3.5) p.taskT = 2 + Math.random() * 2; } if (p.taskT <= 0) { p.task = 'settle'; p.taskT = 10 + Math.random() * 18; } }
+    else { goal = p.home; sp = 1.7; if (p.taskT <= 0) {
+      const r = Math.random();
+      if (me && dMe < 8 && r < 0.45) { p.task = 'visit'; p.taskT = 6 + Math.random() * 4; }
+      else if (r < 0.75) { const a = Math.random() * 6.283, d = 1.2 + Math.random() * 2, o = _w1.set(p.home.x, p.home.y + 0.35, p.home.z), dir = _w2.set(Math.sin(a), 0, Math.cos(a));
+        if (!castHit(o, dir, d + 0.3)) { p.sniff = new THREE.Vector3(p.home.x + dir.x * d, p.home.y, p.home.z + dir.z * d); p.task = 'sniff'; p.taskT = 8; } else p.taskT = 3; }
+      else p.taskT = 12 + Math.random() * 14; } }
+    // now and then he says something to her (when you're about to hear it)
+    p.sayT -= dt; if (p.sayT <= 0 && me && dMe < 12 && n.st === 'home' && !n.lineT) { p.sayT = 100 + Math.random() * 80; petSay(p, 'petIdle'); p.wag = 2.5; face = op; }
+  }
+  // walking: straight for the goal, round anything in the way (the trail's always clear: he walked it)
+  if (goal) { const dx = goal.x - p.pos.x, dz = goal.z - p.pos.z, L = Math.hypot(dx, dz);
+    if (L > 0.3) { let h = Math.atan2(dx, dz), moved = false; const step = Math.min(L, sp * dt), o = _w1.set(p.pos.x, p.pos.y + 0.3, p.pos.z);
+      for (const off of [0, 0.5, -0.5, 1.1, -1.1]) { const hh = h + off, d = _w2.set(Math.sin(hh), 0, Math.cos(hh)); if (castHit(o, d, step + 0.25)) continue; p.pos.x += d.x * step; p.pos.z += d.z * step; h = hh; moved = true; break; }
+      if (moved) { p.yaw += faAng(h - p.yaw) * Math.min(1, dt * 9); p.spd = step / dt; p.stuck = 0; }
+      else { p.spd = 0; p.stuck += dt; if (p.stuck > 1.5) { p.stuck = 0; if (p.trail.length > 1 && goal === p.trail[0]) { p.pos.x = goal.x; p.pos.z = goal.z; p.trail.shift(); } else { p.home = null; p.task = 'settle'; } } } }      // (stuck: a hop to his next footstep)
+    else p.spd = 0; }
+  else p.spd = 0;
+  if (!goal && face) p.yaw += faAng(Math.atan2(face.x - p.pos.x, face.z - p.pos.z) - p.yaw) * Math.min(1, dt * 5);
+  p.gT = (p.gT || 0) - dt; if (p.gT <= 0) { p.gT = 0.15; p.gy = groundAt(p.pos.x, p.pos.z, p.pos.y + 1.5, p.pos.y); } p.pos.y += (p.gy - p.pos.y) * Math.min(1, dt * 12);
+  M.root.position.copy(p.pos); M.root.rotation.set(0, p.yaw, 0);
+  // posture: up and about when moving or on edge, sitting for a pat or near you, otherwise sitting or flat out
+  p.st = p.spd > 0.3 || p.alert > 0 || squaring || !alive ? 'stand' : p.patT > 0 || p.task === 'visit' || p.wag > 0 ? 'sit' : (p.t % 50 < 30 ? 'lie' : 'sit');
+  // her head: toward you if you're close (or whatever's going on), else toward him
+  const lk = face || (dMe < 5 ? me : null); let aim = 0; if (lk) aim = faAng(Math.atan2(lk.x - p.pos.x, lk.z - p.pos.z) - p.yaw); p.look = THREE.MathUtils.clamp(aim, -1.1, 1.1);
+  if (dMe < 3 && p.alert <= 0 && !squaring) p.wag = Math.max(p.wag, 0.3);
+  mmDogPose(p, dt);
+  if (p.task === 'sniff' && !goal && p.spd < 0.3) { M.neck.rotation.x += 0.75; M.head.rotation.x += 0.35; M.head.rotation.y += Math.sin(p.t * 3) * 0.3; }      // (nose down)
+  if (p.patT > 0) { M.head.rotation.z = Math.sin(p.t * 2.2) * 0.25; M.jaw.rotation.x = 0.35; }      // (happy: head tilt, tongue out)
+  else M.head.rotation.z *= 0.9;
+  if (p.spd > 0.3) { p.gal = (p.gal || 0) + dt * (5 + p.spd * 1.8); const A = Math.min(0.85, 0.32 + p.spd * 0.09), trot = p.spd < 4.5;      // trot (diagonal pairs) at a walk, gallop when she's running
+    M.legs.forEach((Lg, k) => { const ph = trot ? (k === 0 || k === 3 ? 0 : Math.PI) : (Lg.front ? 0 : Math.PI) + (k % 2) * 0.5; Lg.rotation.x = Math.sin(p.gal + ph) * A; Lg.lower.rotation.x = Math.max(0, Math.sin(p.gal + ph - 1)) * A; });
+    M.body.position.y = 0.47 + Math.abs(Math.sin(p.gal)) * (trot ? 0.015 : 0.04); }
+}
+// patting her
+function petNear() { if (activeName !== 'foot' || F.dead > 0 || F.mode !== 'walk') return null; let best = null, bd = 1.9; for (const p of PET.list) { if (!p.M.root.visible) continue; const d = Math.hypot(F.pos.x - p.pos.x, F.pos.z - p.pos.z); if (d < bd) { bd = d; best = p; } } return best; }
+function petActions(items) { const p = petNear(); if (p && !seqBusy()) items.push({ id: 'pet:' + p.def.id, label: 'Pat ' + p.name, cls: 'warn' }); }
+function petAct(id) {
+  const p = PET.list.find(q => 'pet:' + q.def.id === id); if (!p) return;
+  p.patT = 4; p.wag = 4.5; p.alert = 0; p.task = 'visit'; p.taskT = 6;
+  if (AU.buf && AU.buf.mm_pant) sfx('mm_pant', _w4.copy(p.pos).setY(p.pos.y + 0.4), 0.5, p.def.rate, 6);
+  const n = petOwner(p); if (n && npcAlive(n) && Math.hypot(n.pos.x - p.pos.x, n.pos.z - p.pos.z) < 12 && !(p.patSaid > performance.now() - 45000)) { p.patSaid = performance.now(); petSay(p, 'petPat'); }
+}
+
 /* ---------- sounds: dog barks from real recordings (CC0, embedded as base64 in MM_BARK_B64) ----------
    Decoded once through the game's audio context into AudioBuffers, played through the usual spatial sfx path.
    Tank gets the deep ones, Dusty the sharper ones; a different take each time, with a small pitch wobble. */
@@ -21105,7 +21258,7 @@ window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: () => exApply
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); renderer.render(scene, camera); bubDom(); } };
 Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, dmgRammed, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
-Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, camYawSet: y => { camYawF = y; }, vehicleOBB, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
+Object.assign(window.__game, { PET, petAct, agGo, mtGo, agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, camYawSet: y => { camYawF = y; }, vehicleOBB, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 load().catch(e => console.error(e));
 </script>
 </body>
