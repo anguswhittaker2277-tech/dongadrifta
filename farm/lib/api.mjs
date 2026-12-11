@@ -1,13 +1,12 @@
 // HTTP API, shared by the Netlify function and the local dev server.
 import {
-  currentUser, login, sessionCookie, clearCookie, setupNeeded, addUser, removeUser, loadUsers, changePassword,
+  currentUser, login, sessionCookie, setupCodeOk, clearCookie, setupNeeded, addUser, removeUser, loadUsers, changePassword,
 } from "./auth.mjs";
 import {
   FIELDS, getSeasons, saveSeason, getRecords, createRecords, updateRecord, completeRecord, deleteRecord,
   acceptProposal, rejectProposal, getProposal, saveFile, getFile,
 } from "./records.mjs";
 import { runChat, describeChatError } from "./chat.mjs";
-import { env } from "./store.mjs";
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -44,16 +43,15 @@ export async function handle(req) {
     if (a === "setup" && m === "POST") {
       if (!(await setupNeeded())) throw new HttpError(400, "Setup is already done");
       const d = await body(req);
-      const code = env("SETUP_CODE");
-      if (!code || d.code !== code) throw new HttpError(403, "Wrong setup code");
+      if (!setupCodeOk(d.code)) throw new HttpError(403, "Wrong setup code");
       const u = await addUser({ ...d, role: "admin" });
-      return json({ user: u }, 200, { "set-cookie": sessionCookie(u, secure) });
+      return json({ user: u }, 200, { "set-cookie": await sessionCookie(u, secure) });
     }
     if (a === "login" && m === "POST") {
       const d = await body(req);
       const u = await login(d.email, d.password);
       if (!u) throw new HttpError(401, "Wrong email or password");
-      return json({ user: u }, 200, { "set-cookie": sessionCookie(u, secure) });
+      return json({ user: u }, 200, { "set-cookie": await sessionCookie(u, secure) });
     }
     if (a === "logout" && m === "POST") return json({ ok: true }, 200, { "set-cookie": clearCookie() });
 

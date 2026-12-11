@@ -5,11 +5,28 @@ import { store, updateJSON, env } from "./store.mjs";
 const COOKIE = "farm_session";
 const SESSION_DAYS = 30;
 
-function secret() {
-  const s = env("SESSION_SECRET");
-  if (s) return s;
-  if (typeof globalThis.Netlify !== "undefined") throw new Error("SESSION_SECRET is not set on Netlify");
-  return "local-dev-only-secret";
+// Session signing key: SESSION_SECRET if set, otherwise a random key made once and kept in storage.
+let _secret;
+async function secret() {
+  if (_secret) return _secret;
+  const fromEnv = env("SESSION_SECRET");
+  if (fromEnv) return (_secret = fromEnv);
+  const s = await store();
+  const cur = await s.getJSON("secret.json");
+  if (cur) return (_secret = cur.data.key);
+  const key = crypto.randomBytes(32).toString("base64url");
+  const res = await s.setJSON("secret.json", { key }, { onlyIfNew: true });
+  if (res && res.modified === false) return (_secret = (await s.getJSON("secret.json")).data.key);
+  return (_secret = key);
+}
+
+// First-time setup code: SETUP_CODE if set, otherwise the code given to Angus (only its hash is kept here).
+const SETUP_CODE_SHA256 = "c92b0e2b539cea0bb7475e46fe15a041b9768abc63e26eaf0f7a4891489db95f";
+export function setupCodeOk(code) {
+  const fromEnv = env("SETUP_CODE");
+  if (fromEnv) return code === fromEnv;
+  const h = crypto.createHash("sha256").update(String(code || "")).digest("hex");
+  return crypto.timingSafeEqual(Buffer.from(h), Buffer.from(SETUP_CODE_SHA256));
 }
 
 export function hashPassword(pw) {
@@ -25,16 +42,16 @@ function checkPassword(pw, stored) {
   return crypto.timingSafeEqual(hash, Buffer.from(hashHex, "hex"));
 }
 
-function sign(payload) {
+async function sign(payload) {
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const mac = crypto.createHmac("sha256", secret()).update(body).digest("base64url");
+  const mac = crypto.createHmac("sha256", await secret()).update(body).digest("base64url");
   return `${body}.${mac}`;
 }
 
-function verify(token) {
+async function verify(token) {
   const [body, mac] = (token || "").split(".");
   if (!body || !mac) return null;
-  const expected = crypto.createHmac("sha256", secret()).update(body).digest("base64url");
+  const expected = crypto.createHmac("sha256", await secret()).update(body).digest("base64url");
   if (mac.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(expected))) return null;
   const p = JSON.parse(Buffer.from(body, "base64url").toString());
   return p.exp > Date.now() ? p : null;
@@ -51,14 +68,14 @@ const publicUser = (u) => ({ email: u.email, name: u.name, role: u.role });
 export async function currentUser(req) {
   const cookie = req.headers.get("cookie") || "";
   const m = cookie.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
-  const p = m && verify(decodeURIComponent(m[1]));
+  const p = m && (await verify(decodeURIComponent(m[1])));
   if (!p) return null;
   const u = (await loadUsers()).find((x) => x.email === p.email);
   return u ? publicUser(u) : null; // removed users are locked out straight away
 }
 
-export function sessionCookie(user, secure) {
-  const token = sign({ email: user.email, exp: Date.now() + SESSION_DAYS * 864e5 });
+export async function sessionCookie(user, secure) {
+  const token = await sign({ email: user.email, exp: Date.now() + SESSION_DAYS * 864e5 });
   return `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure ? "; Secure" : ""}`;
 }
 

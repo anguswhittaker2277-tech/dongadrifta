@@ -38,11 +38,10 @@ SETUP_CODE=pick-one ANTHROPIC_API_KEY=... node dev-server.mjs
 ## Putting it on Netlify (free plan)
 
 1. Create a Netlify site from this repo with **base directory** `farm`.
-2. In **Site configuration → Environment variables**, add (scope: Functions):
-   - `ANTHROPIC_API_KEY`: a Claude API key from console.anthropic.com
-   - `SESSION_SECRET`: a long random string (keeps logins safe)
-   - `SETUP_CODE`: a one-off code used to create the first admin login
-3. Deploy, open the site, and create the admin login with the setup code. Add staff logins from the ⋯ menu.
+2. In **Site configuration → Environment variables**, add `ANTHROPIC_API_KEY` (a Claude API key from console.anthropic.com, scope: Functions), then redeploy.
+3. Open the site and create the admin login with the setup code Angus was given. Add staff logins from the ⋯ menu.
+
+Optional: `SETUP_CODE` overrides the built-in setup code, and `SESSION_SECRET` overrides the login signing key that is otherwise generated once and kept in Blobs.
 
 Data lives in Netlify Blobs (store `farm`): `users.json`, `seasons.json`, `records/<season>.json`, `proposals/`, `convos/` and `files/`.
 
