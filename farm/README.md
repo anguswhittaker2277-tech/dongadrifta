@@ -12,6 +12,15 @@ A small site that replaces Agworld for keeping field records: a satellite map of
 
 Not yet: automatic Gmail pickup (Stage 2), the John Deere connection (Stage 3), Agworld history import (waiting on the export), yield and ginning.
 
+## On an iPhone
+
+- Open the site in Safari, tap **Share → Add to Home Screen**. It then opens full-screen like an app.
+- Bottom tabs: Map, Fields, Drafts, Ask / rec, More.
+- Tap a field for its records; drag the sheet up for everything, down to peek or close.
+- **📍 Where am I?** uses GPS to open the field you're standing in.
+- With no signal it shows the last copy the phone saw (marked "No signal"); saving waits until you're back in range.
+- Photos of recs are shrunk on the phone before uploading.
+
 ## Where things are
 
 | Path | What |

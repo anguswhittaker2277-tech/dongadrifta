@@ -19,12 +19,21 @@ const state = {
 };
 
 // ---------- API ----------
+const isPhone = () => matchMedia("(max-width: 860px)").matches;
+
 async function api(path, opts = {}) {
-  const res = await fetch(`/api/${path}`, {
-    ...opts,
-    headers: opts.body && !(opts.body instanceof FormData) ? { "content-type": "application/json", ...(opts.headers || {}) } : opts.headers,
-    body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body,
-  });
+  let res;
+  try {
+    res = await fetch(`/api/${path}`, {
+      ...opts,
+      headers: opts.body && !(opts.body instanceof FormData) ? { "content-type": "application/json", ...(opts.headers || {}) } : opts.headers,
+      body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body,
+    });
+  } catch {
+    setOffline(true);
+    throw new Error(navigator.onLine ? "Couldn't reach the server. Try again in a moment." : "No signal. Saving works again once you're back in range.");
+  }
+  setOffline(res.headers.get("x-offline-copy") === "1");
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== "login" && path !== "setup") { showAuth(false); throw new Error(data.error || "Please log in"); }
   if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
@@ -124,20 +133,22 @@ function initMap() {
 
   const tools = document.createElement("div");
   tools.className = "map-tools";
-  tools.innerHTML = `<button class="btn small" data-zoom="Wingfield">Wingfield</button><button class="btn small" data-zoom="Wilona">Wilona</button><button class="btn small" data-zoom="me" title="Show where I am">📍</button>`;
+  tools.innerHTML = `<button class="btn small" data-zoom="Wingfield">Wingfield</button><button class="btn small" data-zoom="Wilona">Wilona</button><button class="btn small locate" data-zoom="me" title="Which field am I in?">📍<span class="only-mobile-inline"> Where am I?</span></button>`;
   $(".map-wrap").appendChild(tools);
   tools.addEventListener("click", (e) => {
-    const z = e.target.dataset.zoom;
+    const z = e.target.closest("button")?.dataset.zoom;
     if (!z) return;
     if (z === "me") return locateMe();
     zoomTo(state.fields.filter((f) => f.aggregation === z));
   });
 
-  map.on("zoomend", () => $(".map-wrap").classList.toggle("far", map.getZoom() < 13));
+  const setFar = () => $(".map-wrap").classList.toggle("far", map.getZoom() < (isPhone() ? 14 : 13));
+  map.on("zoomend", setFar);
   map.on("moveend", () => { const c = map.getCenter(); localStorage.setItem("mapView", JSON.stringify([c.lat, c.lng, map.getZoom()])); });
   const saved = JSON.parse(localStorage.getItem("mapView") || "null");
   if (saved) map.setView([saved[0], saved[1]], saved[2]);
   else zoomTo(state.fields.filter((f) => f.aggregation === "Wingfield"));
+  setFar();
 }
 
 function zoomTo(fields) {
@@ -147,13 +158,44 @@ function zoomTo(fields) {
 }
 
 let meMarker;
+// ray casting on [lng, lat] rings
+function inRing(x, y, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function inPolygon(x, y, rings) { return inRing(x, y, rings[0]) && !rings.slice(1).some((h) => inRing(x, y, h)); }
+function fieldAt(lat, lng) {
+  for (const f of state.fields) {
+    if (f.placeholder || !f.geometry) continue;
+    const g = f.geometry;
+    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    if (polys.some((rings) => inPolygon(lng, lat, rings))) return f;
+  }
+  return null;
+}
+
 function locateMe() {
   if (!navigator.geolocation) return toast("This device can't share its location");
+  toast("Finding you…", 8000);
   navigator.geolocation.getCurrentPosition((pos) => {
-    const ll = [pos.coords.latitude, pos.coords.longitude];
-    if (meMarker) meMarker.setLatLng(ll); else meMarker = L.circleMarker(ll, { radius: 8, color: "#fff", weight: 3, fillColor: "#1e88e5", fillOpacity: 1 }).addTo(map);
-    map.setView(ll, Math.max(map.getZoom(), 15));
-  }, () => toast("Couldn't get your location"));
+    const { latitude: lat, longitude: lng } = pos.coords;
+    const ll = [lat, lng];
+    if (meMarker) meMarker.setLatLng(ll); else meMarker = L.circleMarker(ll, { radius: 9, color: "#fff", weight: 3, fillColor: "#1e88e5", fillOpacity: 1, interactive: false }).addTo(map);
+    const f = fieldAt(lat, lng);
+    if (f) {
+      toast(`You're in ${fieldName(f)}`);
+      selectField(f.id, { pan: false });
+    } else {
+      toast("You're not inside any field boundary");
+    }
+    map.setView(ll, Math.max(map.getZoom(), 15), { animate: false });
+    keepVisible(L.latLng(ll));
+  }, (err) => toast(err.code === 1 ? "Location is turned off for this site. iPhone: Settings → Privacy → Location Services → Safari Websites." : "Couldn't get your location"),
+  { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
 }
 
 function fieldStyle(f) {
@@ -224,11 +266,13 @@ function renderSidebar() {
   const n = draftsFor().length;
   $("#draftCount").textContent = n;
   $("#draftCount").classList.toggle("zero", n === 0);
+  $("#tabDraftCount").textContent = n;
+  $("#tabDraftCount").classList.toggle("hidden", n === 0);
 }
 
 $("#fieldList").addEventListener("click", (e) => {
   const row = e.target.closest(".field-row");
-  if (row) { selectField(row.dataset.id, { pan: true }); $("#sidebar").classList.remove("open"); }
+  if (row) { if (isPhone()) setTab("map"); selectField(row.dataset.id, { pan: true }); }
 });
 $("#fieldSearch").addEventListener("input", (e) => { state.search = e.target.value; renderSidebar(); });
 $("#aggTabs").addEventListener("click", (e) => {
@@ -239,7 +283,6 @@ $("#aggTabs").addEventListener("click", (e) => {
   renderSidebar();
   if (agg !== "all") zoomTo(state.fields.filter((f) => f.aggregation === agg));
 });
-$("#sidebarToggle").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
 
 // ---------- field panel ----------
 function selectField(id, { pan }) {
@@ -249,9 +292,23 @@ function selectField(id, { pan }) {
   const f = state.fieldById.get(id);
   layerById.get(id).setStyle(fieldStyle(f));
   layerById.get(id).bringToFront();
-  if (pan) map.fitBounds(layerById.get(id).getBounds(), { padding: [60, 60], maxZoom: 16 });
   renderSidebar();
   renderPanel();
+  map.invalidateSize();
+  const bounds = layerById.get(id).getBounds();
+  if (pan) {
+    if (isPhone()) map.fitBounds(bounds, { paddingTopLeft: [20, 70], paddingBottomRight: [20, sheetPx() + 20], maxZoom: 16 });
+    else map.fitBounds(bounds, { padding: [60, 60], maxZoom: 16 });
+  } else keepVisible(bounds.getCenter());
+}
+
+// on a phone, nudge the map so a point isn't hidden under the sheet
+function keepVisible(latlng) {
+  if (!isPhone()) return;
+  const pt = map.latLngToContainerPoint(latlng);
+  const h = map.getSize().y;
+  const visibleBottom = h - sheetPx();
+  if (pt.y > visibleBottom - 30 || pt.y < 60) map.panBy([0, pt.y - (60 + visibleBottom) / 2]);
 }
 
 function closePanel() {
@@ -259,7 +316,9 @@ function closePanel() {
   state.selectedFieldId = null;
   if (prev) layerById.get(prev).setStyle(fieldStyle(state.fieldById.get(prev)));
   $("#panel").classList.add("hidden");
+  $("#panel").dataset.field = "";
   renderSidebar();
+  map?.invalidateSize();
 }
 
 function recordHtml(r) {
@@ -326,13 +385,17 @@ function renderPanel() {
   const admin = state.user.role === "admin";
   const aliases = [f.opsName && `Ops: ${f.opsName}`, f.agworldNames?.length && `Agworld: ${f.agworldNames.join(", ")}`].filter(Boolean).join(" · ");
   const season = state.seasons.find((s) => s.id === state.seasonId);
+  const scrollTop = panel.dataset.field === f.id ? ($(".panel-scroll", panel)?.scrollTop || 0) : 0;
+  const wasOpen = !panel.classList.contains("hidden");
   panel.innerHTML = `
+    <div class="sheet-grab" aria-hidden="true"></div>
     <div class="panel-head">
       <button class="icon-btn close" data-act="close" aria-label="Close">✕</button>
       <h2><span class="swatch" style="background:${cropColour(p?.crop) || "transparent"}"></span>${esc(fieldName(f))}</h2>
       <div class="sub">${fmtNum(f.areaHa)} ha${f.placeholder ? " · placeholder, no real boundary" : ""}${aliases ? " · " + esc(aliases) : ""}</div>
       <div class="crop-line">${p ? `<b>${esc(p.crop)}</b>${p.variety ? " · " + esc(p.variety) : ""} · planted ${fmtDate(p.date)}` : `<span class="muted">No crop recorded for ${esc(season?.name || "this season")}</span>`}</div>
     </div>
+    <div class="panel-scroll">
     <div class="actions">
       <button class="btn small" data-act="add" data-type="spray-draft">+ Spray rec</button>
       ${admin ? `<button class="btn small" data-act="add" data-type="spray-actual">+ Spray done</button>
@@ -348,9 +411,75 @@ function renderPanel() {
     <div class="section">
       <h3>${esc(season?.name || "Season")} records (${done.length})</h3>
       ${done.length ? done.map(recordHtml).join("") : '<div class="empty">Nothing recorded yet this season.</div>'}
+    </div>
     </div>`;
   panel.classList.remove("hidden");
+  $(".panel-scroll", panel).scrollTop = scrollTop;
+  if (!wasOpen) setSheet("half");
+  else if (panel.dataset.field !== f.id && panel.classList.contains("peek")) setSheet("half");
+  panel.dataset.field = f.id;
 }
+
+// ---------- bottom sheet (phones) ----------
+let sheetState = "half";
+function sheetHeights() {
+  const H = $(".main").clientHeight;
+  const head = $("#panel .panel-head");
+  const peek = Math.min(H * 0.4, (head ? head.offsetHeight : 90) + 22);
+  return { peek, half: Math.round(H * 0.5), full: H - 8, H };
+}
+function sheetPx() {
+  if (!isPhone() || $("#panel").classList.contains("hidden")) return 0;
+  return $("#panel").getBoundingClientRect().height;
+}
+function setSheet(which) {
+  const panel = $("#panel");
+  if (!isPhone()) { panel.style.removeProperty("--sheet-h"); return; }
+  sheetState = which;
+  panel.style.setProperty("--sheet-h", sheetHeights()[which] + "px");
+  panel.classList.toggle("peek", which === "peek");
+}
+(function sheetDrag() {
+  const panel = $("#panel");
+  let startY = 0, startH = 0, lastY = 0, lastT = 0, v = 0, dragging = false, moved = false;
+  panel.addEventListener("pointerdown", (e) => {
+    if (!isPhone() || !e.target.closest(".sheet-grab, .panel-head") || e.target.closest("button")) return;
+    dragging = true; moved = false;
+    startY = lastY = e.clientY; lastT = e.timeStamp; v = 0;
+    startH = panel.getBoundingClientRect().height;
+    panel.setPointerCapture(e.pointerId);
+  });
+  panel.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dy = e.clientY - startY;
+    if (Math.abs(dy) > 4) { moved = true; panel.classList.add("dragging"); }
+    if (!moved) return;
+    const { full } = sheetHeights();
+    panel.style.setProperty("--sheet-h", Math.max(60, Math.min(full, startH - dy)) + "px");
+    const dt = e.timeStamp - lastT;
+    if (dt > 0) v = (e.clientY - lastY) / dt; // px/ms, + is downwards
+    lastY = e.clientY; lastT = e.timeStamp;
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    panel.classList.remove("dragging");
+    if (!moved) { // a tap on the handle/header cycles peek -> half -> full
+      setSheet(sheetState === "peek" ? "half" : sheetState === "half" ? "full" : "half");
+      return;
+    }
+    const h = panel.getBoundingClientRect().height;
+    const hs = sheetHeights();
+    if (h < hs.peek - 40 || (v > 1.2 && sheetState === "peek")) return closePanel();
+    let target;
+    if (v > 0.6) target = h > hs.half ? "half" : "peek";
+    else if (v < -0.6) target = h < hs.half ? "half" : "full";
+    else target = ["peek", "half", "full"].reduce((a, b) => (Math.abs(hs[b] - h) < Math.abs(hs[a] - h) ? b : a));
+    setSheet(target);
+  };
+  panel.addEventListener("pointerup", end);
+  panel.addEventListener("pointercancel", end);
+})();
 
 $("#panel").addEventListener("click", async (e) => {
   const b = e.target.closest("button");
@@ -359,7 +488,7 @@ $("#panel").addEventListener("click", async (e) => {
   const rec = state.records.find((r) => r.id === b.dataset.id);
   if (act === "close") return closePanel();
   if (act === "add") return openRecordForm({ kind: b.dataset.type, fieldIds: [state.selectedFieldId] });
-  if (act === "ask") { openChat(); $("#chatText").value = `What's been done on ${fieldName(state.fieldById.get(state.selectedFieldId))} this season?`; $("#chatText").focus(); return; }
+  if (act === "ask") { openChat(); $("#chatText").value = `What's been done on ${fieldName(state.fieldById.get(state.selectedFieldId))} this season?`; return; }
   if (act === "complete" && rec) return openCompleteForm(rec);
   if (act === "edit" && rec) return openRecordForm({ record: rec });
   if (act === "delete" && rec) {
@@ -479,7 +608,7 @@ function openRecordForm({ kind, fieldIds = [], record }) {
       if (!ids.length) throw new Error("Tick at least one field");
       const file = fd.get("file");
       if (file && file.size) {
-        const up = new FormData(); up.append("file", file);
+        const up = new FormData(); up.append("file", await shrinkImage(file));
         const { file: saved } = await api("files", { method: "POST", body: up });
         data.files = [{ key: saved.key, name: saved.name }];
       }
@@ -514,7 +643,8 @@ function openCompleteForm(rec) {
 }
 
 // ---------- drafts list ----------
-$("#draftsBtn").addEventListener("click", () => {
+$("#draftsBtn").addEventListener("click", () => openDrafts());
+function openDrafts() {
   const drafts = draftsFor().sort((a, b) => a.date.localeCompare(b.date));
   const groups = new Map();
   for (const d of drafts) { const k = d.recId || d.id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); }
@@ -529,23 +659,42 @@ $("#draftsBtn").addEventListener("click", () => {
   }
   html += `<div class="btns"><button class="btn" value="cancel">Close</button></div>`;
   openModal(html, async () => {});
-});
+}
 modalForm.addEventListener("click", (e) => {
   const id = e.target.dataset?.goto;
-  if (id) { modal.close(); selectField(id, { pan: true }); }
+  if (id) { modal.close(); if (isPhone()) setTab("map"); selectField(id, { pan: true }); }
 });
 
 // ---------- menu, admin ----------
 $("#menuBtn").addEventListener("click", (e) => { e.stopPropagation(); $("#menuList").classList.toggle("hidden"); });
 document.addEventListener("click", () => $("#menuList").classList.add("hidden"));
-$("#menuList").addEventListener("click", async (e) => {
-  const act = e.target.dataset.action;
-  if (act === "logout") { await api("logout", { method: "POST" }); location.reload(); }
+$("#menuList").addEventListener("click", (e) => menuAction(e.target.dataset.action));
+async function menuAction(act) {
+  if (act === "logout") {
+    await api("logout", { method: "POST" }).catch(() => {});
+    localStorage.removeItem("conversationId");
+    if (window.caches) await caches.delete("farm-v1").catch(() => {});
+    location.reload();
+  }
   if (act === "password") openModal(`<h2>Change password</h2><label>New password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><p class="error"></p><div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary">Save</button></div>`,
     async (fd) => { await api("password", { method: "POST", body: { password: fd.get("password") } }); toast("Password changed"); });
   if (act === "users") openUsers();
   if (act === "seasons") openSeasons();
-});
+  if (act === "install") $("#installTip").classList.remove("hidden");
+}
+
+function openMore() {
+  const admin = state.user.role === "admin";
+  openModal(`<div class="action-sheet">
+    <p class="muted">${esc(state.user.name)} · ${admin ? "admin" : "staff"}</p>
+    ${admin ? `<button value="users">👥 Logins</button><button value="seasons">📅 Seasons</button>` : ""}
+    <button value="password">🔑 Change password</button>
+    ${!navigator.standalone ? `<button value="install">📲 Add to Home Screen</button>` : ""}
+    <button value="logout">↩︎ Log out</button>
+  </div>
+  <div class="btns"><button class="btn" value="cancel" formnovalidate>Close</button></div>`,
+  async (fd, v) => { setTimeout(() => menuAction(v), 0); });
+}
 
 async function openUsers() {
   const { users } = await api("users");
@@ -615,9 +764,16 @@ async function loadRecords() {
 }
 
 // ---------- chat ----------
-function openChat() { $("#chat").classList.remove("hidden"); setTimeout(() => $("#chatText").focus(), 50); }
-$("#chatBtn").addEventListener("click", () => $("#chat").classList.contains("hidden") ? openChat() : $("#chat").classList.add("hidden"));
-$("#chatClose").addEventListener("click", () => $("#chat").classList.add("hidden"));
+function openChat() {
+  $("#chat").classList.remove("hidden");
+  markTab("chat");
+  // on a phone, don't pop the keyboard up over everything straight away
+  if (!isPhone()) setTimeout(() => $("#chatText").focus(), 50);
+  $("#chatLog").scrollTop = $("#chatLog").scrollHeight;
+}
+function closeChat() { $("#chat").classList.add("hidden"); markTab(baseTab); }
+$("#chatBtn").addEventListener("click", () => $("#chat").classList.contains("hidden") ? openChat() : closeChat());
+$("#chatClose").addEventListener("click", closeChat);
 $("#newChatBtn").addEventListener("click", () => {
   state.conversationId = null;
   localStorage.removeItem("conversationId");
@@ -635,7 +791,7 @@ async function addChatFiles(files) {
     state.pendingFiles.push(entry);
     renderFiles();
     try {
-      const fd = new FormData(); fd.append("file", file);
+      const fd = new FormData(); fd.append("file", await shrinkImage(file));
       const { file: saved } = await api("files", { method: "POST", body: fd });
       entry.key = saved.key; entry.uploading = false;
     } catch (err) {
@@ -783,6 +939,72 @@ $("#chatForm").addEventListener("submit", async (e) => {
   }
 });
 
+// ---------- tabs (phones) ----------
+let baseTab = "map";
+function markTab(t) { $$("#tabbar button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t)); }
+function setTab(t) {
+  if (t === "map" || t === "fields") {
+    baseTab = t;
+    $("#sidebar").classList.toggle("open", t === "fields");
+    $("#chat").classList.add("hidden");
+    if (modal.open) modal.close();
+    markTab(t);
+  } else if (t === "chat") openChat();
+  else if (t === "drafts") { markTab("drafts"); openDrafts(); }
+  else if (t === "more") { markTab("more"); openMore(); }
+}
+$("#tabbar").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setTab(b.dataset.tab); });
+modal.addEventListener("close", () => markTab($("#chat").classList.contains("hidden") ? baseTab : "chat"));
+
+// ---------- phone niceties ----------
+// keep the layout the height of what's actually visible (iOS keyboard, Safari bars)
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    document.documentElement.style.setProperty("--app-h", vv.height + "px");
+    const kb = window.innerHeight - vv.height > 140;
+    document.body.classList.toggle("kb-open", kb);
+    if (kb) { window.scrollTo(0, 0); $("#chatLog").scrollTop = $("#chatLog").scrollHeight; }
+    if (!$("#panel").classList.contains("hidden")) setSheet(sheetState);
+    map?.invalidateSize();
+  };
+  vv.addEventListener("resize", fit);
+  fit();
+}
+window.addEventListener("orientationchange", () => setTimeout(() => { map?.invalidateSize(); setSheet(sheetState); }, 300));
+
+// phone photos are big; shrink before uploading (keeps under the 4 MB limit, faster on 3G)
+async function shrinkImage(file) {
+  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const max = 2000, scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size < 1.5e6) return file;
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+    return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch { return file; }
+}
+
+function setOffline(off) {
+  const pill = $("#offlinePill");
+  pill.textContent = navigator.onLine ? "Saved copy" : "No signal";
+  pill.classList.toggle("hidden", !off && navigator.onLine);
+}
+window.addEventListener("online", () => { setOffline(false); if (state.user) loadRecords().catch(() => {}); });
+window.addEventListener("offline", () => setOffline(true));
+
+function maybeInstallTip() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (!ios || navigator.standalone || localStorage.getItem("installTipDone")) return;
+  setTimeout(() => $("#installTip").classList.remove("hidden"), 1500);
+}
+$("#installTipClose").addEventListener("click", () => { $("#installTip").classList.add("hidden"); localStorage.setItem("installTipDone", "1"); });
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
 // ---------- start ----------
 async function start() {
   document.body.classList.toggle("is-admin", state.user.role === "admin");
@@ -796,6 +1018,7 @@ async function start() {
     await loadSeasons();
     state.records = (await api(`records?season=${encodeURIComponent(state.seasonId)}`)).records;
     initMap();
+    maybeInstallTip();
   } else {
     await loadSeasons();
   }
