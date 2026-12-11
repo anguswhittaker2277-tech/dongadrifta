@@ -18,7 +18,7 @@ Not yet: automatic Gmail pickup (Stage 2), the John Deere connection (Stage 3), 
 - Bottom tabs: Map, Fields, Drafts, Ask / rec, More.
 - Tap a field for its records; drag the sheet up for everything, down to peek or close.
 - Map colours come from each season's **crop plan** (More → Crop plan): tick fields, type the crop, Apply. Colours can be changed under More → Crop colours. A planting record overrides the plan for that field.
-- **📍 Where am I?** uses GPS to open the field you're standing in.
+- The black **arrow** button (bottom right) uses GPS to open the field you're standing in; the coloured square below it turns NDVI on and off.
 - With no signal it shows the last copy the phone saw (marked "No signal"); saving waits until you're back in range.
 - Photos of recs are shrunk on the phone before uploading.
 

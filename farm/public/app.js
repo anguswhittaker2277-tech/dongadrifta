@@ -144,7 +144,7 @@ function initMap() {
 
   const tools = document.createElement("div");
   tools.className = "map-tools";
-  tools.innerHTML = `<button class="btn small" data-zoom="Wingfield" title="Wingfield Aggregation">Wingfield</button><button class="btn small" data-zoom="Killowen" title="Killowen Aggregation">Killowen</button><button class="btn small locate" data-zoom="me" title="Which field am I in?">📍<span class="only-mobile-inline"> Where am I?</span></button>`;
+  tools.innerHTML = `<button class="btn small" data-zoom="Wingfield" title="Wingfield Aggregation">Wingfield</button><button class="btn small" data-zoom="Killowen" title="Killowen Aggregation">Killowen</button>`;
   $(".map-wrap").appendChild(tools);
   tools.addEventListener("click", (e) => {
     const z = e.target.closest("button")?.dataset.zoom;
@@ -189,6 +189,7 @@ function fieldAt(lat, lng) {
   return null;
 }
 
+$("#locateBtn").addEventListener("click", () => locateMe());
 function locateMe() {
   if (!navigator.geolocation) return toast("This device can't share its location");
   toast("Finding you…", 8000);
@@ -196,6 +197,7 @@ function locateMe() {
     const { latitude: lat, longitude: lng } = pos.coords;
     const ll = [lat, lng];
     if (meMarker) meMarker.setLatLng(ll); else meMarker = L.circleMarker(ll, { radius: 9, color: "#fff", weight: 3, fillColor: "#1e88e5", fillOpacity: 1, interactive: false }).addTo(map);
+    $("#locateBtn").classList.add("active");
     const f = fieldAt(lat, lng);
     if (f) {
       toast(`You're in ${fieldName(f)}`);
@@ -343,6 +345,7 @@ function closePanel() {
   if (prev) layerById.get(prev).setStyle(fieldStyle(state.fieldById.get(prev)));
   $("#panel").classList.add("hidden");
   $("#panel").dataset.field = "";
+  liftCornerButtons(0);
   renderSidebar();
   map?.invalidateSize();
 }
@@ -448,6 +451,16 @@ function renderPanel() {
   renderHealth(f);
 }
 
+// keep the locate/NDVI buttons just above the field sheet on phones (hidden when the sheet is full)
+function liftCornerButtons(px) {
+  const el = $("#cornerBtns");
+  if (!isPhone() || px === 0) { el.style.bottom = ""; el.classList.remove("hidden", "row"); return; }
+  if (px < 0) { el.classList.add("hidden"); return; }
+  el.classList.remove("hidden");
+  el.classList.add("row"); // side by side, so they stay clear of the NDVI date strip
+  el.style.bottom = px + 12 + "px";
+}
+
 // ---------- bottom sheet (phones) ----------
 let sheetState = "half";
 function sheetHeights() {
@@ -465,6 +478,7 @@ function setSheet(which) {
   if (!isPhone()) { panel.style.removeProperty("--sheet-h"); return; }
   sheetState = which;
   panel.style.setProperty("--sheet-h", sheetHeights()[which] + "px");
+  liftCornerButtons(which === "full" ? -1 : sheetHeights()[which]);
   panel.classList.toggle("peek", which === "peek");
 }
 (function sheetDrag() {
