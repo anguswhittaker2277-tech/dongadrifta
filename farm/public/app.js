@@ -133,7 +133,7 @@ function initMap() {
 
   const tools = document.createElement("div");
   tools.className = "map-tools";
-  tools.innerHTML = `<button class="btn small" data-zoom="Wingfield">Wingfield</button><button class="btn small" data-zoom="Wilona">Wilona</button><button class="btn small locate" data-zoom="me" title="Which field am I in?">📍<span class="only-mobile-inline"> Where am I?</span></button>`;
+  tools.innerHTML = `<button class="btn small" data-zoom="Wingfield" title="Wingfield Aggregation">Wingfield</button><button class="btn small" data-zoom="Killowen" title="Killowen Aggregation">Killowen</button><button class="btn small locate" data-zoom="me" title="Which field am I in?">📍<span class="only-mobile-inline"> Where am I?</span></button>`;
   $(".map-wrap").appendChild(tools);
   tools.addEventListener("click", (e) => {
     const z = e.target.closest("button")?.dataset.zoom;
@@ -241,8 +241,14 @@ function renderSidebar() {
     if (!byFarm.has(f.farm)) byFarm.set(f.farm, []);
     byFarm.get(f.farm).push(f);
   }
-  let html = "";
+  let html = "", lastAgg = null;
   for (const [farm, fields] of byFarm) {
+    const agg = fields[0].aggregation;
+    if (agg !== lastAgg) {
+      const aggHa = state.fields.filter((f) => f.aggregation === agg && !f.placeholder).reduce((t, f) => t + (f.areaHa || 0), 0);
+      html += `<div class="agg-head"><span>${esc(agg)} Aggregation</span><span>${fmtNum(Math.round(aggHa))} ha</span></div>`;
+      lastAgg = agg;
+    }
     const ha = fields.reduce((s, f) => s + (f.placeholder ? 0 : f.areaHa || 0), 0);
     html += `<div class="farm-head"><span>${esc(farm)}</span><span>${ha ? fmtNum(Math.round(ha)) + " ha" : ""}</span></div>`;
     for (const f of fields) {
@@ -945,7 +951,7 @@ $("#chatForm").addEventListener("submit", async (e) => {
 });
 
 // ---------- NDVI (free Sentinel-2 imagery, processed on the server) ----------
-const NDVI_AGGS = ["Wingfield", "Wilona"];
+const NDVI_AGGS = ["Wingfield", "Killowen"];
 const RAMP = [[0, [165, 0, 38]], [0.15, [215, 48, 39]], [0.25, [244, 109, 67]], [0.35, [253, 174, 97]], [0.45, [254, 224, 139]], [0.55, [217, 239, 139]], [0.65, [166, 217, 106]], [0.75, [102, 189, 99]], [0.85, [26, 152, 80]], [1, [0, 104, 55]]];
 const ABS_MIN = 0.05, ABS_MAX = 0.9; // absolute scale, like Agworld/Satamap's single colour scale
 const ndvi = {
@@ -1087,11 +1093,11 @@ async function ndviShow(date) {
     if (!s || s.farmCloud > 60) s = [...list].reverse().find((x) => x.date <= date && x.processed && x.farmCloud <= 20) || s;
     if (!s) { ndvi.overlays[agg]?.remove(); delete ndvi.overlays[agg]; delete ndvi.data[agg]; continue; }
     await loadOverlay(agg, s);
-    captions.push(`${agg} ${fmtDate(s.date)}${s.farmCloud > 5 ? ` (${s.farmCloud}% cloud)` : ""}`);
+    captions.push(`${agg} Agg. ${fmtDate(s.date)}${s.farmCloud > 5 ? ` (${s.farmCloud}% cloud)` : ""}`);
   }
   if (date !== ndvi.date) return;
-  const same = captions.length === 2 && captions.every((c) => c.replace(/^\S+ /, "") === captions[0].replace(/^\S+ /, ""));
-  $("#ndviCaption").textContent = !captions.length ? "No image for this date." : `Sentinel-2 satellite, 10 m · ${same ? "both farms " + captions[0].replace(/^\S+ /, "") : captions.join(" · ")}`;
+  const same = captions.length === 2 && captions.every((c) => c.replace(/^\S+ Agg\. /, "") === captions[0].replace(/^\S+ Agg\. /, ""));
+  $("#ndviCaption").textContent = !captions.length ? "No image for this date." : `Sentinel-2 satellite, 10 m · ${same ? "both aggregations " + captions[0].replace(/^\S+ Agg\. /, "") : captions.join(" · ")}`;
   refreshMap();
   if (state.selectedFieldId) renderHealth(state.fieldById.get(state.selectedFieldId));
   // scroll the chosen chip into view

@@ -18,10 +18,10 @@ OUT = ROOT / "data" / "fields.json"
 
 AGGREGATION = {
     "Wingfield": "Wingfield",
-    "Wilona": "Wilona",
-    "Killowen": "Wilona",
-    "Moolaba": "Wilona",
-    "Whiteacres": "Wilona",
+    "Wilona": "Killowen",      # aggregation renamed "Killowen Aggregation" by Angus, 11 Dec 2026
+    "Killowen": "Killowen",
+    "Moolaba": "Killowen",
+    "Whiteacres": "Killowen",
 }
 
 # (farm, field) -> Agworld field name(s). Confirmed by Angus, 11 Dec 2026.

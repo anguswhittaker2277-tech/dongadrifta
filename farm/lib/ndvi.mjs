@@ -14,7 +14,7 @@ const COLLECTION = "sentinel-2-c1-l2a";
 // Sentinel-2 grid tiles covering each aggregation (MGRS)
 const AGGS = {
   Wingfield: { tile: "55/J/EF", epsg: "+proj=utm +zone=55 +south +datum=WGS84 +units=m +no_defs" },
-  Wilona: { tile: "55/H/EE", epsg: "+proj=utm +zone=55 +south +datum=WGS84 +units=m +no_defs" },
+  Killowen: { tile: "55/H/EE", epsg: "+proj=utm +zone=55 +south +datum=WGS84 +units=m +no_defs" },
 };
 export const NDVI_AGGS = Object.keys(AGGS);
 const OUT_M = 5;          // output pixel size, metres (bilinear from 10 m)

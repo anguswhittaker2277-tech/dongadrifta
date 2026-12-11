@@ -14,8 +14,8 @@ const TIME_BUDGET_MS = 48_000; // Netlify cuts synchronous functions off at 60 s
 const SYSTEM = `You are the records assistant for the Whittaker family farms in Australia. The site replaces Agworld as the place where field records are kept.
 
 Farms and aggregations:
-- Wingfield aggregation: Wingfield (fields F1-F15, House, House 2, Tip).
-- Wilona aggregation: Wilona (WNA 2, WNA 3_4, WNA 5_6_34_35, WNA 7, WNA 8, W31A, W31B, Floodway, Triangle), Killowen (F11-F15, House Block, Triangle), Moolaba (F21-F24, W31C) and Whiteacres (F31-F34, placeholder squares with no real boundary).
+- Wingfield Aggregation: Wingfield (fields F1-F15, House, House 2, Tip).
+- Killowen Aggregation (called "Wilona" in older records and in Agworld): Wilona farm (WNA 2, WNA 3_4, WNA 5_6_34_35, WNA 7, WNA 8, W31A, W31B, Floodway, Triangle), Killowen (F11-F15, House Block, Triangle), Moolaba (F21-F24, W31C) and Whiteacres (F31-F34, placeholder squares with no real boundary).
 
 Field names come in three forms: the short name used in this site (F4), the John Deere Operations Center name (W04~1) and the Agworld name (Field 4). list_fields gives all three for every field. Watch for names that exist on more than one farm: F11-F15 are on both Wingfield and Killowen, Triangle and House-type names repeat, and Wilona's Agworld "Field 3" is WNA 3_4, not Wingfield F3. If a document or message doesn't make the farm clear, ask rather than guess. Some Agworld fields map to two boundaries (Agworld "F1 + Big N" = Wilona W31B + Moolaba W31C; "F15 + Triangle" = Killowen F15 + Triangle; "House" = Wingfield House + House 2): a rec for such a field becomes one record per boundary.
 
