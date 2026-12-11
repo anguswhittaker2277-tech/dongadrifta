@@ -21,6 +21,14 @@ Not yet: automatic Gmail pickup (Stage 2), the John Deere connection (Stage 3), 
 - With no signal it shows the last copy the phone saw (marked "No signal"); saving waits until you're back in range.
 - Photos of recs are shrunk on the phone before uploading.
 
+## NDVI (crop health)
+
+- Tap **🌿 NDVI** at the top. Pick a date along the strip; ☀️ means clear over the farm, ☁️ shows how much cloud.
+- Colours are on one fixed scale (red = bare or weak, dark green = dense canopy). **Contrast** stretches each field on its own so weak patches stand out.
+- Tap a spot in a field for the NDVI right there. Each field's panel shows its average and a line through the season.
+- Imagery: Sentinel-2 L2A (Collection 1) from the free AWS Registry of Open Data, 10 m pixels, a pass every few days. Cloud and shadow are masked using the satellite's own scene classification.
+- Each pass is processed once on the server (about 1 second per farm) and kept, so it's quick after that. A daily job (`netlify/functions/ndvi-daily.mjs`) processes new passes.
+
 ## Where things are
 
 | Path | What |

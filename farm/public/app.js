@@ -122,7 +122,7 @@ function initMap() {
 
   for (const f of state.fields) {
     const layer = L.geoJSON(f.geometry, { style: () => fieldStyle(f) });
-    layer.on("click", () => selectField(f.id, { pan: false }));
+    layer.on("click", (e) => { selectField(f.id, { pan: false }); if (ndvi.on) ndviTapValue(e.latlng, f); });
     layer.addTo(map);
     layerById.set(f.id, layer);
     const label = L.tooltip({ permanent: true, direction: "center", className: "field-label", interactive: false })
@@ -202,6 +202,7 @@ function fieldStyle(f) {
   const p = seasonCrop(f.id);
   const col = cropColour(p?.crop);
   const selected = state.selectedFieldId === f.id;
+  if (ndvi.on) return { color: selected ? "#ffeb3b" : "#ffffff", weight: selected ? 4 : 1.5, dashArray: f.placeholder ? "5 5" : null, fillOpacity: 0, fillColor: "#000" };
   return {
     color: selected ? "#ffeb3b" : draftsFor(f.id).length ? "#f2c94c" : "#ffffff",
     weight: selected ? 4 : 2,
@@ -212,6 +213,7 @@ function fieldStyle(f) {
 }
 
 function labelHtml(f) {
+  if (ndvi.on) { const v = ndviMean(f.id); return `${esc(f.name)}${v !== null ? `<small>${v.toFixed(2)}</small>` : ""}`; }
   const p = seasonCrop(f.id);
   return `${esc(f.name)}${p ? `<small>${esc(p.crop)}</small>` : ""}`;
 }
@@ -404,6 +406,7 @@ function renderPanel() {
       <button class="btn small" data-act="add" data-type="note">+ Note</button>
       <button class="btn small" data-act="ask">💬 Ask about ${esc(f.name)}</button>
     </div>
+    <div class="section" id="healthSection" hidden></div>
     <div class="section">
       <h3>Draft recs waiting (${drafts.length})</h3>
       ${drafts.length ? drafts.map(recordHtml).join("") : '<div class="empty">None.</div>'}
@@ -418,6 +421,7 @@ function renderPanel() {
   if (!wasOpen) setSheet("half");
   else if (panel.dataset.field !== f.id && panel.classList.contains("peek")) setSheet("half");
   panel.dataset.field = f.id;
+  renderHealth(f);
 }
 
 // ---------- bottom sheet (phones) ----------
@@ -754,6 +758,7 @@ $("#seasonSelect").addEventListener("change", async (e) => {
   state.seasonId = e.target.value;
   localStorage.setItem("seasonId", state.seasonId);
   await loadRecords();
+  if (ndvi.on) ndviLoad();
 });
 
 async function loadRecords() {
@@ -938,6 +943,288 @@ $("#chatForm").addEventListener("submit", async (e) => {
     $("#chatSend").disabled = false;
   }
 });
+
+// ---------- NDVI (free Sentinel-2 imagery, processed on the server) ----------
+const NDVI_AGGS = ["Wingfield", "Wilona"];
+const RAMP = [[0, [165, 0, 38]], [0.15, [215, 48, 39]], [0.25, [244, 109, 67]], [0.35, [253, 174, 97]], [0.45, [254, 224, 139]], [0.55, [217, 239, 139]], [0.65, [166, 217, 106]], [0.75, [102, 189, 99]], [0.85, [26, 152, 80]], [1, [0, 104, 55]]];
+const ABS_MIN = 0.05, ABS_MAX = 0.9; // absolute scale, like Agworld/Satamap's single colour scale
+const ndvi = {
+  on: false, contrast: false, scenes: {}, rec: {}, overlays: {}, data: {}, date: null, busy: new Set(), loadedFor: null, gen: 0,
+};
+$("#ndviRamp").style.background = `linear-gradient(90deg, ${RAMP.map(([t, c]) => `rgb(${c}) ${t * 100}%`).join(", ")})`;
+const decodeNdvi = (b) => -0.2 + ((b - 2) / 253) * 1.2;
+function rampColour(t) {
+  t = Math.max(0, Math.min(1, t));
+  for (let i = 1; i < RAMP.length; i++) {
+    if (t <= RAMP[i][0]) {
+      const [t0, c0] = RAMP[i - 1], [t1, c1] = RAMP[i], k = (t - t0) / (t1 - t0);
+      return [0, 1, 2].map((j) => Math.round(c0[j] + (c1[j] - c0[j]) * k));
+    }
+  }
+  return RAMP[RAMP.length - 1][1];
+}
+const RAMP_LUT = Array.from({ length: 256 }, (_, i) => rampColour(i / 255));
+
+function seasonRange() {
+  const s = state.seasons.find((x) => x.id === state.seasonId);
+  const today = new Date().toISOString().slice(0, 10);
+  const to = s && s.end < today ? s.end : today;
+  let from = s?.start || to;
+  // cap at ~7 months so the catalogue stays quick
+  const min = new Date(Date.parse(to) - 210 * 86400e3).toISOString().slice(0, 10);
+  if (from < min) from = min;
+  return { from, to };
+}
+
+$("#ndviBtn").addEventListener("click", () => setNdvi(!ndvi.on));
+$("#ndviContrast").addEventListener("change", (e) => { ndvi.contrast = e.target.checked; for (const agg of NDVI_AGGS) drawOverlay(agg); });
+
+function setNdvi(on) {
+  ndvi.on = on;
+  $("#ndviBtn").setAttribute("aria-pressed", on);
+  $("#ndviBar").classList.toggle("hidden", !on);
+  if (on) {
+    if (!map.getPane("ndvi")) { map.createPane("ndvi"); map.getPane("ndvi").style.zIndex = 350; map.getPane("ndvi").classList.add("ndvi-pane"); }
+    ndviLoad();
+  } else {
+    for (const o of Object.values(ndvi.overlays)) o.remove();
+    ndvi.overlays = {};
+  }
+  refreshMap();
+  if (state.selectedFieldId) renderPanel();
+}
+
+async function ndviLoad() {
+  const gen = ++ndvi.gen;
+  const { from, to } = seasonRange();
+  ndvi.loadedFor = state.seasonId;
+  $("#ndviDates").innerHTML = '<span class="muted" style="font-size:13px;padding:4px">Checking satellite passes…</span>';
+  $("#ndviCaption").textContent = "";
+  try {
+    const lists = await Promise.all(NDVI_AGGS.map((agg) => api(`ndvi/scenes?agg=${agg}&from=${from}&to=${to}`)));
+    if (gen !== ndvi.gen) return;
+    NDVI_AGGS.forEach((agg, i) => { ndvi.scenes[agg] = lists[i].scenes; });
+  } catch (err) { $("#ndviDates").innerHTML = `<span class="error">${esc(err.message)}</span>`; return; }
+  renderNdviDates();
+  // show the newest clear image we already have straight away, then fill in newer passes
+  const best = bestDate();
+  if (best) await ndviShow(best);
+  await ndviFill(gen, 4);
+  if (gen === ndvi.gen && !ndvi.date) { const b = bestDate(); if (b) ndviShow(b); else $("#ndviCaption").textContent = "No clear image yet this season."; }
+  // then quietly work back through the rest of the season (each pass is only processed once, ever)
+  await ndviFill(gen, Infinity);
+}
+
+// process the newest likely-clear passes we haven't looked at yet, a couple at a time
+async function ndviFill(gen, wantPerAgg) {
+  const jobs = [];
+  for (const agg of NDVI_AGGS) {
+    const sc = ndvi.scenes[agg] || [];
+    const clear = sc.filter((s) => s.processed && s.farmCloud <= 30).length;
+    const todo = sc.filter((s) => !s.processed && s.tileCloud <= 70).reverse().slice(0, Math.max(0, wantPerAgg - clear) + 2);
+    for (const s of todo) jobs.push([agg, s]);
+  }
+  jobs.sort((a, b) => b[1].date.localeCompare(a[1].date));
+  const worker = async () => {
+    while (jobs.length) {
+      if (gen !== ndvi.gen) return;
+      const [agg, s] = jobs.shift();
+      await ndviProcess(agg, s);
+    }
+  };
+  await Promise.all([worker(), worker()]);
+}
+
+async function ndviProcess(agg, s) {
+  ndvi.busy.add(s.date); renderNdviDates();
+  try {
+    const { scene } = await api("ndvi/process", { method: "POST", body: { agg, id: s.id } });
+    const list = ndvi.scenes[agg];
+    if (scene.noCoverage) list.splice(list.indexOf(s), 1);
+    else { s.processed = true; s.farmCloud = scene.farmCloud; ndvi.rec[s.id] = scene; }
+    return scene;
+  } catch (err) { console.warn(err); return null; }
+  finally { ndvi.busy.delete(s.date); renderNdviDates(); }
+}
+
+function dateGroups() {
+  const by = new Map();
+  for (const agg of NDVI_AGGS) for (const s of ndvi.scenes[agg] || []) {
+    if (!by.has(s.date)) by.set(s.date, []);
+    by.get(s.date).push({ agg, ...s });
+  }
+  return [...by.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+}
+function bestDate() {
+  for (const [date, list] of dateGroups()) if (list.some((s) => s.processed && s.farmCloud <= 20)) return date;
+  for (const [date, list] of dateGroups()) if (list.some((s) => s.processed && s.farmCloud <= 60)) return date;
+  return null;
+}
+
+function renderNdviDates() {
+  const groups = dateGroups().filter(([d, list]) => list.some((s) => s.processed ? s.farmCloud <= 80 : s.tileCloud <= 70));
+  if (!groups.length) { $("#ndviDates").innerHTML = '<span class="muted" style="font-size:13px;padding:4px">No satellite passes found for this season.</span>'; return; }
+  $("#ndviDates").innerHTML = groups.map(([d, list]) => {
+    const done = list.filter((s) => s.processed);
+    const cloud = done.length ? Math.max(...done.map((s) => s.farmCloud)) : null;
+    const sub = cloud === null ? "…" : cloud <= 5 ? "☀️ clear" : `☁️ ${cloud}%`;
+    const short = new Date(d + "T00:00:00").toLocaleDateString("en-AU", { day: "numeric", month: "short" });
+    return `<button type="button" data-date="${d}" class="${d === ndvi.date ? "on" : ""} ${ndvi.busy.has(d) ? "busy" : ""}">${short}<small>${sub}</small></button>`;
+  }).join("");
+}
+$("#ndviDates").addEventListener("click", (e) => { const b = e.target.closest("button[data-date]"); if (b) ndviShow(b.dataset.date); });
+
+// For each aggregation show the scene on that date, or its most recent clear one before it.
+async function ndviShow(date) {
+  ndvi.date = date;
+  renderNdviDates();
+  const captions = [];
+  for (const agg of NDVI_AGGS) {
+    const list = ndvi.scenes[agg] || [];
+    let s = list.find((x) => x.date === date);
+    if (s && !s.processed) await ndviProcess(agg, s);
+    s = list.find((x) => x.date === date && x.processed);
+    if (!s || s.farmCloud > 60) s = [...list].reverse().find((x) => x.date <= date && x.processed && x.farmCloud <= 20) || s;
+    if (!s) { ndvi.overlays[agg]?.remove(); delete ndvi.overlays[agg]; delete ndvi.data[agg]; continue; }
+    await loadOverlay(agg, s);
+    captions.push(`${agg} ${fmtDate(s.date)}${s.farmCloud > 5 ? ` (${s.farmCloud}% cloud)` : ""}`);
+  }
+  if (date !== ndvi.date) return;
+  const same = captions.length === 2 && captions.every((c) => c.replace(/^\S+ /, "") === captions[0].replace(/^\S+ /, ""));
+  $("#ndviCaption").textContent = !captions.length ? "No image for this date." : `Sentinel-2 satellite, 10 m · ${same ? "both farms " + captions[0].replace(/^\S+ /, "") : captions.join(" · ")}`;
+  refreshMap();
+  if (state.selectedFieldId) renderHealth(state.fieldById.get(state.selectedFieldId));
+  // scroll the chosen chip into view
+  $(`#ndviDates button[data-date="${date}"]`)?.scrollIntoView({ inline: "nearest", block: "nearest" });
+}
+
+async function loadOverlay(agg, s) {
+  if (ndvi.data[agg]?.id === s.id) return drawOverlay(agg);
+  let rec = ndvi.rec[s.id];
+  if (!rec) { rec = (await api("ndvi/process", { method: "POST", body: { agg, id: s.id } })).scene; ndvi.rec[s.id] = rec; }
+  const res = await fetch(`/api/ndvi/img/${agg}/${s.id}.png`);
+  if (!res.ok) return;
+  const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const c = document.createElement("canvas");
+  c.width = bmp.width; c.height = bmp.height;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(bmp, 0, 0);
+  const px = ctx.getImageData(0, 0, c.width, c.height).data;
+  const vals = new Uint8Array(c.width * c.height);
+  for (let i = 0; i < vals.length; i++) vals[i] = px[i * 4];
+  ndvi.data[agg] = { id: s.id, date: s.date, rec, w: c.width, h: c.height, vals, fieldMask: null };
+  drawOverlay(agg);
+}
+
+function rasterMask(agg) {
+  const d = ndvi.data[agg];
+  if (d.fieldMask) return d.fieldMask;
+  const [[S, Wl], [N, E]] = d.rec.bounds;
+  const fields = state.fields.filter((f) => f.aggregation === agg && !f.placeholder && f.geometry);
+  const mask = new Uint16Array(d.w * d.h);
+  const dLon = (E - Wl) / d.w, dLat = (N - S) / d.h;
+  fields.forEach((f, fi) => {
+    const rings = f.geometry.type === "Polygon" ? f.geometry.coordinates : f.geometry.coordinates.flat();
+    for (let row = 0; row < d.h; row++) {
+      const lat = N - (row + 0.5) * dLat, xs = [];
+      for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [x1, y1] = ring[i], [x2, y2] = ring[j];
+        if ((y1 > lat) !== (y2 > lat)) xs.push(x1 + ((lat - y1) / (y2 - y1)) * (x2 - x1));
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const c0 = Math.max(0, Math.ceil((xs[k] - Wl) / dLon - 0.5)), c1 = Math.min(d.w - 1, Math.floor((xs[k + 1] - Wl) / dLon - 0.5));
+        for (let cc = c0; cc <= c1; cc++) mask[row * d.w + cc] = fi + 1;
+      }
+    }
+  });
+  d.fieldMask = { mask, n: fields.length };
+  return d.fieldMask;
+}
+
+function drawOverlay(agg) {
+  const d = ndvi.data[agg];
+  if (!d || !ndvi.on) return;
+  const out = new ImageData(d.w, d.h);
+  const o = out.data;
+  // byte value -> colour
+  let lut = (b) => RAMP_LUT[Math.round(Math.max(0, Math.min(1, (decodeNdvi(b) - ABS_MIN) / (ABS_MAX - ABS_MIN))) * 255)];
+  let perField = null;
+  if (ndvi.contrast) {
+    // stretch each field between its own 5th and 95th percentile, so weak patches stand out
+    const { mask, n } = rasterMask(agg);
+    const hist = Array.from({ length: n }, () => new Uint32Array(256));
+    for (let i = 0; i < d.vals.length; i++) if (d.vals[i] >= 2 && mask[i]) hist[mask[i] - 1][d.vals[i]]++;
+    perField = hist.map((h) => {
+      const tot = h.reduce((a, b) => a + b, 0);
+      if (!tot) return [2, 255];
+      let acc = 0, lo = 2, hi = 255;
+      for (let v = 0; v < 256; v++) { acc += h[v]; if (acc >= tot * 0.05) { lo = v; break; } }
+      acc = 0;
+      for (let v = 255; v >= 0; v--) { acc += h[v]; if (acc >= tot * 0.05) { hi = v; break; } }
+      return [lo, Math.max(hi, lo + 4)];
+    });
+    const m = mask;
+    lut = (b, i) => { const r = perField[m[i] - 1]; return r ? RAMP_LUT[Math.round(Math.max(0, Math.min(1, (b - r[0]) / (r[1] - r[0]))) * 255)] : RAMP_LUT[0]; };
+  }
+  for (let i = 0; i < d.vals.length; i++) {
+    const b = d.vals[i];
+    if (b === 0) continue;
+    const j = i * 4;
+    if (b === 1) { o[j] = o[j + 1] = o[j + 2] = 235; o[j + 3] = 200; continue; } // cloud
+    const c = perField ? lut(b, i) : lut(b);
+    o[j] = c[0]; o[j + 1] = c[1]; o[j + 2] = c[2]; o[j + 3] = 235;
+  }
+  const c = document.createElement("canvas");
+  c.width = d.w; c.height = d.h;
+  c.getContext("2d").putImageData(out, 0, 0);
+  const url = c.toDataURL("image/png");
+  if (ndvi.overlays[agg]) ndvi.overlays[agg].setUrl(url).setBounds(d.rec.bounds);
+  else ndvi.overlays[agg] = L.imageOverlay(url, d.rec.bounds, { pane: "ndvi", interactive: false }).addTo(map);
+}
+
+function ndviMean(fieldId) {
+  const f = state.fieldById.get(fieldId);
+  const d = f && ndvi.data[f.aggregation];
+  const st = d?.rec.fields?.[fieldId];
+  return st && st.mean !== null ? st.mean : null;
+}
+
+function ndviTapValue(latlng, f) {
+  const d = ndvi.data[f.aggregation];
+  if (!d) return;
+  const [[S, W], [N, E]] = d.rec.bounds;
+  const col = Math.floor(((latlng.lng - W) / (E - W)) * d.w), row = Math.floor(((N - latlng.lat) / (N - S)) * d.h);
+  if (col < 0 || row < 0 || col >= d.w || row >= d.h) return;
+  const b = d.vals[row * d.w + col];
+  const mean = ndviMean(f.id);
+  if (b === 1) toast("Cloud over this spot on that date");
+  else if (b >= 2) toast(`NDVI here ${decodeNdvi(b).toFixed(2)}${mean !== null ? ` · ${f.name} average ${mean.toFixed(2)}` : ""}`);
+}
+
+async function renderHealth(f) {
+  const el = $("#healthSection");
+  if (!el || f.placeholder) return;
+  const { from, to } = seasonRange();
+  let hist = [];
+  try { hist = (await api(`ndvi/field?fieldId=${encodeURIComponent(f.id)}&from=${from}&to=${to}`)).history; } catch { return; }
+  if (state.selectedFieldId !== f.id) return;
+  const pts = hist.filter((h) => h.mean !== null && h.cloud <= 30);
+  if (!pts.length && !ndvi.on) { el.hidden = true; return; }
+  const shown = ndvi.on ? ndvi.data[f.aggregation]?.rec.fields?.[f.id] : null;
+  const showDate = ndvi.on ? ndvi.data[f.aggregation]?.date : null;
+  const last = shown && shown.mean !== null ? { mean: shown.mean, date: showDate } : pts[pts.length - 1];
+  let svg = "";
+  if (pts.length >= 2) {
+    const t0 = Date.parse(pts[0].date), t1 = Date.parse(pts[pts.length - 1].date) || t0 + 1;
+    const xs = (d) => 4 + ((Date.parse(d) - t0) / Math.max(1, t1 - t0)) * 192, ys = (v) => 40 - Math.max(0, Math.min(1, v)) * 36;
+    const line = pts.map((p) => `${xs(p.date).toFixed(1)},${ys(p.mean).toFixed(1)}`).join(" ");
+    svg = `<svg viewBox="0 0 200 44" preserveAspectRatio="none" aria-label="NDVI through the season"><polyline points="${line}" fill="none" stroke="#2e7d32" stroke-width="2" vector-effect="non-scaling-stroke"/>${pts.map((p) => `<circle cx="${xs(p.date).toFixed(1)}" cy="${ys(p.mean).toFixed(1)}" r="2" fill="#2e7d32"/>`).join("")}</svg>`;
+  }
+  el.hidden = false;
+  el.innerHTML = `<h3>Crop health (NDVI)</h3>${last ? `<div class="health"><span class="val" style="color:rgb(${rampColour((last.mean - ABS_MIN) / (ABS_MAX - ABS_MIN))})">${last.mean.toFixed(2)}</span>${svg}</div>
+    <div class="health-meta">Field average on ${fmtDate(last.date)}${pts.length >= 2 ? ` · ${pts.length} clear images this season` : ""}${!ndvi.on ? ' · tap <b>🌿 NDVI</b> to see the map' : ""}</div>` : `<div class="empty">No clear satellite image for this field yet.</div>`}`;
+}
 
 // ---------- tabs (phones) ----------
 let baseTab = "map";

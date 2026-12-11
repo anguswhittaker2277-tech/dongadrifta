@@ -7,6 +7,7 @@ import {
   acceptProposal, rejectProposal, getProposal, saveFile, getFile,
 } from "./records.mjs";
 import { runChat, describeChatError } from "./chat.mjs";
+import { NDVI_AGGS, listScenes, processScene, fieldHistory, getImage } from "./ndvi.mjs";
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -119,6 +120,31 @@ export async function handle(req) {
       if (m === "GET" && !c) return json({ proposal: await getProposal(b) });
       if (c === "accept" && m === "POST") return json(await acceptProposal(b, user));
       if (c === "discard" && m === "POST") return json({ proposal: await rejectProposal(b, user) });
+    }
+
+    // ----- NDVI (free Sentinel-2 imagery) -----
+    if (a === "ndvi") {
+      requireUser(user);
+      const q = url.searchParams;
+      const dateOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
+      if (b === "scenes" && m === "GET") {
+        if (!NDVI_AGGS.includes(q.get("agg")) || !dateOk(q.get("from")) || !dateOk(q.get("to"))) throw new HttpError(400, "Bad request");
+        return json({ scenes: await listScenes(q.get("agg"), q.get("from"), q.get("to")) });
+      }
+      if (b === "process" && m === "POST") {
+        const { agg, id } = await body(req);
+        if (!NDVI_AGGS.includes(agg) || !/^[\w-]+$/.test(id || "")) throw new HttpError(400, "Bad request");
+        return json({ scene: await processScene(agg, id) });
+      }
+      if (b === "field" && m === "GET") {
+        if (!dateOk(q.get("from")) || !dateOk(q.get("to"))) throw new HttpError(400, "Bad request");
+        return json({ history: await fieldHistory(q.get("fieldId"), q.get("from"), q.get("to")) });
+      }
+      if (b === "img" && m === "GET" && c && parts[3]) {
+        const img = await getImage(c, parts[3].replace(/\.png$/, ""));
+        if (!img) throw new HttpError(404, "Not processed yet");
+        return new Response(img.data, { headers: { "content-type": "image/png", "cache-control": "private, max-age=31536000, immutable" } });
+      }
     }
 
     // ----- files -----
