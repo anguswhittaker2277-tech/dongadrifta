@@ -1,0 +1,254 @@
+// Fields, seasons, records, proposals and uploaded files.
+import crypto from "node:crypto";
+import fieldsData from "../data/fields.json" with { type: "json" };
+import { store, updateJSON } from "./store.mjs";
+
+export const FIELDS = fieldsData.fields;
+const FIELD_BY_ID = new Map(FIELDS.map((f) => [f.id, f]));
+export const fieldById = (id) => FIELD_BY_ID.get(id);
+export const fieldLabel = (f) => (f ? `${f.farm} ${f.name}` : "unknown field");
+
+export const RECORD_TYPES = ["spray", "fertiliser", "planting", "note"];
+export const newId = (p) => `${p}_${Date.now().toString(36)}${crypto.randomBytes(4).toString("hex")}`;
+const today = () => new Date().toISOString().slice(0, 10);
+
+// ---------- seasons ----------
+// Placeholder names until Agworld's own season names are confirmed; an admin can rename them in the app.
+const DEFAULT_SEASONS = [
+  { id: "s2024w", name: "2024 Winter", start: "2024-04-01", end: "2024-09-30" },
+  { id: "s2024s", name: "2024/25 Summer", start: "2024-08-01", end: "2025-06-30" },
+  { id: "s2025w", name: "2025 Winter", start: "2025-04-01", end: "2025-09-30" },
+  { id: "s2025s", name: "2025/26 Summer", start: "2025-08-01", end: "2026-06-30" },
+  { id: "s2026w", name: "2026 Winter", start: "2026-04-01", end: "2026-09-30" },
+  { id: "s2026s", name: "2026/27 Summer", start: "2026-08-01", end: "2027-06-30" },
+];
+
+export async function getSeasons() {
+  const s = await store();
+  const r = await s.getJSON("seasons.json");
+  return r ? r.data.seasons : DEFAULT_SEASONS;
+}
+
+export async function saveSeason(season) {
+  const clean = {
+    id: season.id || newId("s"),
+    name: String(season.name || "").trim(),
+    start: String(season.start || ""),
+    end: String(season.end || ""),
+  };
+  if (!clean.name) throw new Error("Season needs a name");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean.start) || !/^\d{4}-\d{2}-\d{2}$/.test(clean.end)) throw new Error("Season needs start and end dates");
+  return updateJSON("seasons.json", { seasons: DEFAULT_SEASONS }, (doc) => {
+    const i = doc.seasons.findIndex((x) => x.id === clean.id);
+    if (i >= 0) doc.seasons[i] = clean; else doc.seasons.push(clean);
+    doc.seasons.sort((a, b) => a.start.localeCompare(b.start) || a.name.localeCompare(b.name));
+    return clean;
+  });
+}
+
+// ---------- records ----------
+const num = (v) => (v === "" || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
+const str = (v, max = 2000) => (v === null || v === undefined ? "" : String(v).slice(0, max).trim());
+const date = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "");
+
+function cleanProducts(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((p) => ({ name: str(p.name, 200), rate: num(p.rate), unit: str(p.unit, 30), total: num(p.total), totalUnit: str(p.totalUnit, 30) }))
+    .filter((p) => p.name);
+}
+
+function cleanActual(a) {
+  if (!a) return null;
+  return {
+    date: date(a.date),
+    areaHa: num(a.areaHa),
+    operator: str(a.operator, 200),
+    rig: str(a.rig, 200),
+    waterRate: num(a.waterRate),
+    products: cleanProducts(a.products),
+    weather: str(a.weather, 500),
+    notes: str(a.notes),
+    source: str(a.source, 200),
+  };
+}
+
+// Whitelists what a record may hold, from forms, chat proposals or imports.
+export function cleanRecord(r) {
+  const type = RECORD_TYPES.includes(r.type) ? r.type : null;
+  if (!type) throw new Error(`Unknown record type "${r.type}"`);
+  if (!fieldById(r.fieldId)) throw new Error(`Unknown field id "${r.fieldId}"`);
+  if (!r.seasonId) throw new Error("Record needs a season");
+  const status = type === "spray" && r.status === "draft" ? "draft" : "actual";
+  return {
+    type,
+    status,
+    fieldId: r.fieldId,
+    seasonId: String(r.seasonId),
+    recId: str(r.recId, 80) || null,
+    date: date(r.date) || today(),
+    // planting
+    crop: str(r.crop, 100),
+    variety: str(r.variety, 100),
+    rate: num(r.rate),
+    rateUnit: str(r.rateUnit, 30),
+    // spray / fertiliser
+    products: cleanProducts(r.products),
+    waterRate: num(r.waterRate),
+    target: str(r.target, 300),
+    agronomist: str(r.agronomist, 200),
+    recNumber: str(r.recNumber, 100),
+    method: str(r.method, 200),
+    areaHa: num(r.areaHa),
+    operator: str(r.operator, 200),
+    rig: str(r.rig, 200),
+    weather: str(r.weather, 500),
+    actual: status === "actual" && type === "spray" ? cleanActual(r.actual) : null,
+    notes: str(r.notes, 5000),
+    files: Array.isArray(r.files) ? r.files.filter((f) => f && f.key).map((f) => ({ key: str(f.key, 200), name: str(f.name, 200) })) : [],
+    source: { kind: str(r.source?.kind, 30) || "manual", detail: str(r.source?.detail, 300) },
+  };
+}
+
+const seasonKey = (seasonId) => `records/${seasonId}.json`;
+
+export async function getRecords(seasonId) {
+  const s = await store();
+  const r = await s.getJSON(seasonKey(seasonId));
+  return r ? r.data.records : [];
+}
+
+export async function createRecords(list, user) {
+  const now = new Date().toISOString();
+  const cleaned = list.map((r) => ({ ...cleanRecord(r), id: newId("r"), createdBy: user.name, createdAt: now }));
+  const bySeason = Map.groupBy ? Map.groupBy(cleaned, (r) => r.seasonId) : groupBy(cleaned, (r) => r.seasonId);
+  for (const [seasonId, recs] of bySeason) {
+    await updateJSON(seasonKey(seasonId), { records: [] }, (doc) => { doc.records.push(...recs); });
+  }
+  return cleaned;
+}
+
+function groupBy(list, fn) {
+  const m = new Map();
+  for (const x of list) { const k = fn(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+  return m;
+}
+
+export async function updateRecord(seasonId, id, changes, user) {
+  return updateJSON(seasonKey(seasonId), { records: [] }, (doc) => {
+    const i = doc.records.findIndex((r) => r.id === id);
+    if (i < 0) throw new Error("Record not found");
+    const old = doc.records[i];
+    const merged = cleanRecord({ ...old, ...changes, seasonId: old.seasonId });
+    doc.records[i] = {
+      ...old, ...merged, id: old.id, createdBy: old.createdBy, createdAt: old.createdAt,
+      updatedBy: user.name, updatedAt: new Date().toISOString(),
+      history: [...(old.history || []), { at: new Date().toISOString(), by: user.name, before: strip(old) }].slice(-20),
+    };
+    return doc.records[i];
+  });
+}
+
+// Draft spray rec -> actual, using the numbers from the rig (or typed in).
+export async function completeRecord(seasonId, id, actual, user) {
+  return updateJSON(seasonKey(seasonId), { records: [] }, (doc) => {
+    const r = doc.records.find((x) => x.id === id);
+    if (!r) throw new Error("Record not found");
+    if (r.type !== "spray" || r.status !== "draft") throw new Error("Only draft spray recs can be marked complete");
+    const a = cleanActual(actual);
+    if (!a.date) throw new Error("Enter the date it was sprayed");
+    if (!a.products.length) a.products = r.products;
+    if (a.waterRate === null) a.waterRate = r.waterRate;
+    if (a.areaHa === null) a.areaHa = r.areaHa ?? fieldById(r.fieldId)?.areaHa ?? null;
+    r.history = [...(r.history || []), { at: new Date().toISOString(), by: user.name, before: strip(r) }].slice(-20);
+    r.status = "actual";
+    r.actual = a;
+    r.completedBy = user.name;
+    r.completedAt = new Date().toISOString();
+    return r;
+  });
+}
+
+export async function deleteRecord(seasonId, id) {
+  return updateJSON(seasonKey(seasonId), { records: [] }, (doc) => {
+    const n = doc.records.length;
+    doc.records = doc.records.filter((r) => r.id !== id);
+    if (doc.records.length === n) throw new Error("Record not found");
+  });
+}
+
+function strip(r) {
+  const { history, ...rest } = r;
+  return rest;
+}
+
+// ---------- proposals (what the chat wants to save, waiting for a tap) ----------
+export async function saveProposal(p) {
+  const s = await store();
+  await s.setJSON(`proposals/${p.id}.json`, p);
+  return p;
+}
+
+export async function getProposal(id) {
+  const s = await store();
+  const r = await s.getJSON(`proposals/${id}.json`);
+  return r ? r.data : null;
+}
+
+// Which records in a proposal need an admin to accept them: only new spray drafts don't.
+export function proposalNeedsAdmin(p) {
+  if (p.kind === "update") return true;
+  return p.records.some((r) => !(r.type === "spray" && r.status === "draft"));
+}
+
+export async function acceptProposal(id, user) {
+  const p = await getProposal(id);
+  if (!p) throw new Error("Proposal not found");
+  if (p.state !== "pending") throw new Error(`Already ${p.state}`);
+  if (proposalNeedsAdmin(p) && user.role !== "admin") throw new Error("Only an admin can approve this");
+  let result;
+  if (p.kind === "update") {
+    result = [];
+    for (const u of p.updates) {
+      result.push(u.complete
+        ? await completeRecord(u.seasonId, u.recordId, u.complete, user)
+        : await updateRecord(u.seasonId, u.recordId, u.changes, user));
+    }
+  } else {
+    result = await createRecords(p.records, user);
+  }
+  p.state = "accepted";
+  p.decidedBy = user.name;
+  p.decidedAt = new Date().toISOString();
+  await saveProposal(p);
+  return { proposal: p, records: result };
+}
+
+export async function rejectProposal(id, user) {
+  const p = await getProposal(id);
+  if (!p) throw new Error("Proposal not found");
+  if (p.state !== "pending") throw new Error(`Already ${p.state}`);
+  p.state = "discarded";
+  p.decidedBy = user.name;
+  p.decidedAt = new Date().toISOString();
+  await saveProposal(p);
+  return p;
+}
+
+// ---------- files (rec PDFs, photos) ----------
+const ALLOWED = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"];
+
+export async function saveFile(name, type, buf, user) {
+  if (!ALLOWED.includes(type)) throw new Error("Only PDFs and photos (PNG, JPEG, WebP, GIF) can be uploaded");
+  if (buf.byteLength > 4 * 1024 * 1024) throw new Error("File is over 4 MB");
+  const key = `files/${newId("f")}`;
+  const s = await store();
+  await s.setBinary(key, buf, { name: str(name, 200), type, uploadedBy: user.name, uploadedAt: new Date().toISOString() });
+  return { key, name, type };
+}
+
+export async function getFile(key) {
+  if (!/^files\/f_[a-z0-9]+$/.test(key)) return null;
+  const s = await store();
+  return s.getBinary(key);
+}

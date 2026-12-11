@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Whittaker Farm Records</title>
+  <meta name="theme-color" content="#1f4d2b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Farm Records">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Login / first-time setup -->
+  <div id="auth" class="auth hidden">
+    <form id="authForm" class="auth-card">
+      <h1>Whittaker Farm Records</h1>
+      <p id="authIntro" class="muted">Log in to see the farm maps and records.</p>
+      <label id="setupCodeRow" class="hidden">Setup code<input name="code" autocomplete="off"></label>
+      <label id="setupNameRow" class="hidden">Your name<input name="name" autocomplete="name"></label>
+      <label>Email<input name="email" type="email" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required minlength="8"></label>
+      <p id="authError" class="error"></p>
+      <button class="btn primary wide" id="authBtn">Log in</button>
+    </form>
+  </div>
+
+  <div id="app" class="app hidden">
+    <header class="topbar">
+            <div class="brand">Whittaker Farms</div>
+      <select id="seasonSelect" aria-label="Season"></select>
+      <div class="spacer"></div>
+      <span class="offline-pill hidden" id="offlinePill">Offline</span>
+      <button class="btn ghost hide-mobile" id="draftsBtn">Drafts <span id="draftCount" class="pill">0</span></button>
+      <button class="btn accent hide-mobile" id="chatBtn">💬 <span class="hide-small">Ask / add rec</span></button>
+      <div class="menu hide-mobile">
+        <button class="icon-btn" id="menuBtn" aria-label="Menu">⋯</button>
+        <div class="menu-list hidden" id="menuList">
+          <div class="menu-user" id="menuUser"></div>
+          <button data-action="users" class="admin-only">Logins</button>
+          <button data-action="seasons" class="admin-only">Seasons</button>
+          <button data-action="password">Change password</button>
+          <button data-action="logout">Log out</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="main">
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-head">
+          <input id="fieldSearch" type="search" placeholder="Find a field (F4, W04, Field 4…)">
+          <div class="seg" id="aggTabs">
+            <button data-agg="all" class="on">All</button>
+            <button data-agg="Wingfield" title="Wingfield Aggregation">Wingfield Agg.</button>
+            <button data-agg="Killowen" title="Killowen Aggregation">Killowen Agg.</button>
+          </div>
+        </div>
+        <div class="field-list" id="fieldList"></div>
+        <div class="legend" id="legend"></div>
+      </aside>
+
+      <div class="map-wrap"><div id="map"></div>
+        <button class="ndvi-thumb" id="ndviBtn" aria-pressed="false" title="Crop health (NDVI) from free Sentinel-2 satellite imagery"><span>NDVI</span></button>
+        <div class="ndvi-bar hidden" id="ndviBar">
+          <div class="ndvi-dates" id="ndviDates"></div>
+          <div class="ndvi-foot">
+            <div class="ndvi-legend"><span>Low</span><i class="ramp" id="ndviRamp"></i><span>High</span></div>
+            <label class="ndvi-contrast"><input type="checkbox" id="ndviContrast"> Contrast</label>
+          </div>
+          <div class="ndvi-caption" id="ndviCaption"></div>
+        </div>
+      </div>
+
+      <section class="panel hidden" id="panel" aria-live="polite"></section>
+
+      <section class="chat hidden" id="chat">
+        <div class="chat-head">
+          <strong>Ask or add a rec</strong>
+          <div class="spacer"></div>
+          <button class="btn small ghost" id="newChatBtn">New chat</button>
+          <button class="icon-btn" id="chatClose" aria-label="Close chat">✕</button>
+        </div>
+        <div class="chat-log" id="chatLog">
+          <div class="chat-hint">
+            <p><strong>Ask about your records</strong>, e.g. “What went on Wingfield F4 this season?” or “How much Roundup did we use on the Killowen Aggregation?”</p>
+            <p><strong>Attach a spray rec</strong> with 📎 (PDF, or take a photo) and I'll line it up against the right fields as drafts. Nothing saves until you tap <em>Save</em>.</p>
+          </div>
+        </div>
+        <div class="chat-files" id="chatFiles"></div>
+        <form class="chat-input" id="chatForm">
+          <label class="icon-btn attach" title="Attach a PDF or photo">📎<input type="file" id="chatFile" accept="application/pdf,image/*" multiple hidden></label>
+          <textarea id="chatText" rows="1" enterkeyhint="send" placeholder="Ask, or attach a rec…"></textarea>
+          <button class="btn primary" id="chatSend">Send</button>
+        </form>
+        <div class="drop-hint hidden" id="dropHint">Drop the PDF here</div>
+      </section>
+    </div>
+
+    <nav class="tabbar" id="tabbar" aria-label="Sections">
+      <button data-tab="map" class="on"><span class="ti">🗺️</span>Map</button>
+      <button data-tab="fields"><span class="ti">📋</span>Fields</button>
+      <button data-tab="drafts"><span class="ti">💧<i class="tab-badge hidden" id="tabDraftCount">0</i></span>Drafts</button>
+      <button data-tab="chat"><span class="ti">💬</span>Ask / rec</button>
+      <button data-tab="more"><span class="ti">⋯</span>More</button>
+    </nav>
+  </div>
+
+  <div class="install-tip hidden" id="installTip">
+    <span>Add this to your Home Screen: tap <b>Share</b> <span aria-hidden="true">⎙</span> then <b>Add to Home Screen</b>.</span>
+    <button class="icon-btn" id="installTipClose" aria-label="Dismiss">✕</button>
+  </div>
+
+  <dialog id="modal"><form method="dialog" id="modalForm" class="modal"></form></dialog>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
