@@ -24,4 +24,18 @@ html = html.replace(/(href|src)="\/(?!\/)/g, '$1="').replace('<link rel="manifes
   .replace('<script src="app.js" type="module"></script>', '<script src="preview-api.js"></script>\n  <script src="app.js" type="module"></script>');
 fs.writeFileSync(path.join(out, "index.html"), html);
 // app.js registers a service worker, which a preview frame refuses (already caught); nothing else to change
-console.log("preview built in", out);
+
+// Single-file version (one HTML document with everything inlined): some phones' Claude viewers can't load
+// an artifact's extra files, so this is the one that gets published.
+const read = (f) => fs.readFileSync(path.join(out, f), "utf8");
+const safeJs = (js) => js.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--");
+let one = html
+  .replace('<link rel="stylesheet" href="vendor/leaflet/leaflet.css">', () => `<style>${read("vendor/leaflet/leaflet.css").replace(/url\(images\/[^)]+\)/g, "none")}</style>`)
+  .replace('<link rel="stylesheet" href="styles.css">', () => `<style>${read("styles.css")}</style>`)
+  .replace('<script src="vendor/leaflet/leaflet.js"></script>', () => `<script>${safeJs(read("vendor/leaflet/leaflet.js"))}</script>`)
+  .replace('<script src="preview-api.js"></script>', () => `<script>${safeJs(read("preview-api.js"))}</script>`)
+  .replace('<script src="app.js" type="module"></script>', () => `<script type="module">${safeJs(read("app.js"))}</script>`)
+  .replace(/<link rel="(icon|apple-touch-icon)"[^>]*>\n?/g, "");
+fs.writeFileSync(path.join(out, "single.html"), one);
+const left = one.match(/(src|href)="(?!https?:|#|data:|mailto:|tel:|\/api)[^"]+"/g) || [];
+console.log("preview built in", out, "| single.html", Math.round(one.length / 1024), "KB | file references left:", left.join(" ") || "none");
