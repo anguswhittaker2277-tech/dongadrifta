@@ -310,7 +310,7 @@ export async function runChat({ conversationId, text, fileKeys, view, user }, em
   const started = Date.now();
   const apiKey = env("ANTHROPIC_API_KEY");
   if (!apiKey) {
-    emit({ type: "error", message: "The chat isn't switched on yet: ANTHROPIC_API_KEY needs to be added as a secret in Cloudflare (Workers → whittaker-farm-records → Settings → Variables and secrets)." });
+    emit({ type: "error", message: "The chat isn't switched on yet: ANTHROPIC_API_KEY needs to be added as a secret in Cloudflare (Workers → dongadrifta → Settings → Variables and secrets)." });
     return;
   }
   const client = new Anthropic({ apiKey });

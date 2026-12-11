@@ -65,7 +65,7 @@ This runs Cloudflare's own runtime locally with a local copy of the database in 
 Cloudflare deploys automatically from GitHub whenever code is pushed (Workers Builds). One-off setup in the Cloudflare dashboard:
 
 1. **Workers & Pages → Create → Import a repository**, connect GitHub and pick this repo.
-2. Project name `whittaker-farm-records`, **root directory** `farm`, deploy command `npx wrangler deploy` (no build command).
+2. Project name `dongadrifta` (must match `name` in `wrangler.jsonc`), **root directory** `farm`, deploy command `npx wrangler deploy` (no build command).
 3. Set the **production branch** to the branch that holds this code.
 4. The first deploy creates the D1 database `whittaker-farm-records` by itself.
 5. **Settings → Variables and secrets → Add → Secret:** `ANTHROPIC_API_KEY` (from console.anthropic.com). Secrets aren't stored in the repo and survive later deploys.
