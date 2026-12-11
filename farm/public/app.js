@@ -153,7 +153,8 @@ function initMap() {
     zoomTo(state.fields.filter((f) => f.aggregation === z));
   });
 
-  const setFar = () => $(".map-wrap").classList.toggle("far", map.getZoom() < (isPhone() ? 14 : 13));
+  // names show at every normal zoom; smaller when zoomed out, hidden only when the whole district is in view
+  const setFar = () => { const z = map.getZoom(); $(".map-wrap").classList.toggle("far", z < 12); $(".map-wrap").classList.toggle("mid", z >= 12 && z < 14); };
   map.on("zoomend", setFar);
   map.on("moveend", () => { const c = map.getCenter(); localStorage.setItem("mapView", JSON.stringify([c.lat, c.lng, map.getZoom()])); });
   const saved = JSON.parse(localStorage.getItem("mapView") || "null");
@@ -236,6 +237,14 @@ function refreshMap() {
   for (const f of state.fields) {
     layerById.get(f.id).setStyle(fieldStyle(f));
     labelById.get(f.id).setContent(labelHtml(f));
+  }
+  // if nothing has a crop this season, say so (otherwise the fields just look blank)
+  const none = !ndvi.on && !state.fields.some((f) => seasonCrop(f.id));
+  const tip = $("#noCropTip");
+  tip.classList.toggle("hidden", !none);
+  if (none) {
+    const season = state.seasons.find((s) => s.id === state.seasonId);
+    tip.innerHTML = `No crops set for ${esc(season?.name || "this season")} yet, so fields aren't coloured.${state.user?.role === "admin" ? ' <button class="link-btn" data-act="setcrops">Set crops</button>' : ""}`;
   }
 }
 
@@ -786,6 +795,7 @@ function openSeasons() {
 }
 
 // ---------- crop plan (which crop is in which field; colours the map) ----------
+$("#noCropTip").addEventListener("click", (e) => { if (e.target.dataset.act === "setcrops") openCropPlan([]); });
 $("#legend").addEventListener("click", (e) => { if (e.target.dataset.legend === "plan") openCropPlan([]); });
 
 function openCropPlan(preselect) {
