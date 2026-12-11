@@ -82,6 +82,15 @@ def r2(x):
     return round(x, 2) if x is not None else None
 
 
+# Agworld fields that are now part of a bigger field (see RETIRED in build_fields.py):
+# their records go on the field they're part of, marked with the old name.
+FORMER = {}
+for _f in FIELDS:
+    for _n in _f.get("formerNames") or []:
+        _farm, _name = _n.split(" ", 1)
+        FORMER[(_farm, _name)] = _f
+
+
 def build_field_index():
     """(Agworld farm, Agworld field) -> [app fields], biggest first."""
     idx = collections.defaultdict(list)
@@ -92,6 +101,8 @@ def build_field_index():
                     idx[(agw_farm, n)].append(f)
     for v in idx.values():
         v.sort(key=lambda f: -(f.get("areaHa") or 0))
+    for k, f in FORMER.items():
+        idx.setdefault(k, [f])
     return idx
 
 
@@ -149,6 +160,9 @@ def main(actuals_path, rotation_path, out_path, report_path=None):
         date = day(first["date"])
         season = first["season"]
         note_bits = []
+        if (farm, field) in FORMER:
+            label = f.get("agworldNames", [f["name"]])[0] if f.get("agworldNames") else f["name"]
+            note_bits.append(f"Agworld field {farm} {field}, now part of {f['farm']} {label}.")
         if not season:
             season = pick_season(date, rotation.get((farm, field), {}), first["crop"])
             guessed.append((farm, field, date, first["activity_name"], season, first["season_note"]))
@@ -209,9 +223,13 @@ def main(actuals_path, rotation_path, out_path, report_path=None):
 
     # crop plan from the rotation grid
     cropplan = collections.defaultdict(dict)
-    for (farm, field), seasons in rotation.items():
+    # current fields first; an old field only fills a season its new field has no crop for
+    order = sorted(rotation.items(), key=lambda kv: kv[0] in FORMER)
+    for (farm, field), seasons in order:
         for f in idx.get((farm, field), []):
             for sname, cell in seasons.items():
+                if (farm, field) in FORMER and f["id"] in cropplan[SEASON_ID[sname]]:
+                    continue
                 m = re.match(r"^(.*?)(?:\s*\((.*)\))?$", str(cell).strip())
                 crop, variety = m.group(1).strip(), (m.group(2) or "").strip()
                 cropplan[SEASON_ID[sname]][f["id"]] = {"crop": crop, "variety": variety or None}

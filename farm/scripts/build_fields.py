@@ -47,6 +47,27 @@ MERGES = [
 ]
 
 
+# Agworld fields that were joined into bigger Wilona fields from the 2027 Winter Crop on
+# (Angus, 11 Dec 2026, with before/after screenshots; the JD job names on the Sept 2026
+# sprays agree: F31 "W31A", F32 "WNA 2", F33 "WNA 3_4", F34 "WNA 5_6,34_35").
+# The Whiteacres placeholder squares go; their records live on the field they're now part of.
+RETIRED = {
+    ("Whiteacres", "F31"): ("Wilona", "W31A"),
+    ("Whiteacres", "F32"): ("Wilona", "WNA 2"),
+    ("Whiteacres", "F33"): ("Wilona", "WNA 3_4"),
+    ("Whiteacres", "F34"): ("Wilona", "WNA 5_6_34_35"),
+}
+
+
+def retire_fields(fields):
+    for (farm, name), (tfarm, tname) in RETIRED.items():
+        old = next(x for x in fields if x["farm"] == farm and x["name"] == name)
+        new = next(x for x in fields if x["farm"] == tfarm and x["name"] == tname)
+        new.setdefault("mergedIds", []).append(old["id"])
+        new.setdefault("formerNames", []).append(f"{farm} {name}")
+        fields.remove(old)
+
+
 def merge_fields(fields):
     from shapely.geometry import shape, mapping
     from shapely.ops import unary_union
@@ -140,6 +161,7 @@ def main():
         return (x["aggregation"] != "Wingfield", x["farm"], 0 if m else 1, int(m.group(1)) if m else 0, x["name"])
 
     merge_fields(fields)
+    retire_fields(fields)
     add_placeholders(fields)
     fields.sort(key=sort_key)
     ids = [x["id"] for x in fields]

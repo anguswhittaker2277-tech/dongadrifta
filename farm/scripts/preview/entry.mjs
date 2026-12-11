@@ -7,7 +7,7 @@ import { store, updateJSON, resetPreview } from "./store.mjs";
 import { saveFile, createRecords, setCropPlan, importData } from "../../lib/records.mjs";
 // the farm's real records when the preview is built with PREVIEW_IMPORT=<import file>, otherwise null
 import REAL from "preview-import-data";
-const SEED_VERSION = REAL ? "real-1" : "sample-1";
+const SEED_VERSION = REAL ? "real-2" : "sample-1";
 
 const realFetch = window.fetch.bind(window);
 const ME = { name: "Sample data", email: "angus@preview.local", role: "admin" };

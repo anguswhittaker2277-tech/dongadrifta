@@ -279,7 +279,7 @@ function fieldMatches(f) {
   if (state.agg !== "all" && f.aggregation !== state.agg) return false;
   const q = state.search.trim().toLowerCase();
   if (!q) return true;
-  const hay = [f.name, shortLabel(f), f.farm, f.opsName, ...(f.agworldNames || []), seasonCrop(f.id)?.crop || ""].join(" ").toLowerCase();
+  const hay = [f.name, shortLabel(f), f.farm, f.opsName, ...(f.agworldNames || []), ...(f.formerNames || []), seasonCrop(f.id)?.crop || ""].join(" ").toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
 
@@ -450,7 +450,7 @@ function renderPanel() {
   const p = seasonCrop(f.id);
   const admin = state.user.role === "admin";
   const lbl = shortLabel(f);
-  const aliases = [lbl !== f.name && `Site: ${f.name}`, f.opsName && `Ops: ${f.opsName}`, f.agworldNames?.length && !(f.agworldNames.length === 1 && f.agworldNames[0] === lbl) && `Agworld: ${f.agworldNames.join(", ")}`].filter(Boolean).join(" · ");
+  const aliases = [lbl !== f.name && `Site: ${f.name}`, f.opsName && `Ops: ${f.opsName}`, f.agworldNames?.length && !(f.agworldNames.length === 1 && f.agworldNames[0] === lbl) && `Agworld: ${f.agworldNames.join(", ")}`, f.formerNames?.length && `includes old ${f.formerNames.join(", ")}`].filter(Boolean).join(" · ");
   const season = state.seasons.find((s) => s.id === state.seasonId);
   const scrollTop = panel.dataset.field === f.id ? ($(".panel-scroll", panel)?.scrollTop || 0) : 0;
   const wasOpen = !panel.classList.contains("hidden");
