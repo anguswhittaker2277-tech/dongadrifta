@@ -11,7 +11,12 @@ const swap = { "./auth.mjs": "auth.mjs", "./store.mjs": "store.mjs", "./chat.mjs
 await build({
   entryPoints: [path.join(root, "scripts/preview/entry.mjs")], bundle: true, format: "iife", minify: true, target: "safari15",
   outfile: path.join(out, "preview-api.js"),
-  plugins: [{ name: "swap", setup(b) {
+  plugins: [{ name: "import-data", setup(b) {
+    // PREVIEW_IMPORT=<file made by scripts/import_agworld.py> puts real records in the preview
+    b.onResolve({ filter: /^preview-import-data$/ }, () => ({ path: "preview-import-data", namespace: "pvdata" }));
+    b.onLoad({ filter: /.*/, namespace: "pvdata" }, () => ({ loader: "json",
+      contents: process.env.PREVIEW_IMPORT ? fs.readFileSync(process.env.PREVIEW_IMPORT, "utf8") : "null" }));
+  } }, { name: "swap", setup(b) {
     b.onResolve({ filter: /^(\.\/(auth|store|chat|ndvi)\.mjs|node:crypto)$/ }, (a) => {
       if (a.importer.includes("scripts/preview")) return; // the preview's own files import the real ones by other paths
       return { path: path.join(root, "scripts/preview", swap[a.path]) };

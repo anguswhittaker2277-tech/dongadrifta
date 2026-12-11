@@ -20,14 +20,16 @@ export const farmToday = () => FARM_DAY.format(new Date());
 const today = farmToday;
 
 // ---------- seasons ----------
-// Placeholder names until Agworld's own season names are confirmed; an admin can rename them in the app.
+// Agworld's own season names (from the Agworld export, 11 Dec 2026): winter crops run the
+// calendar year, summer/cotton seasons July to June. An admin can rename or add seasons in the app.
 const DEFAULT_SEASONS = [
-  { id: "s2024w", name: "2024 Winter", start: "2024-04-01", end: "2024-09-30" },
-  { id: "s2024s", name: "2024/25 Summer", start: "2024-08-01", end: "2025-06-30" },
-  { id: "s2025w", name: "2025 Winter", start: "2025-04-01", end: "2025-09-30" },
-  { id: "s2025s", name: "2025/26 Summer", start: "2025-08-01", end: "2026-06-30" },
-  { id: "s2026w", name: "2026 Winter", start: "2026-04-01", end: "2026-09-30" },
-  { id: "s2026s", name: "2026/27 Summer", start: "2026-08-01", end: "2027-06-30" },
+  { id: "s2024w", name: "2024 Winter Crop", start: "2024-01-01", end: "2024-12-31" },
+  { id: "s2024s", name: "24/25 Summer", start: "2024-07-01", end: "2025-06-30" },
+  { id: "s2025w", name: "2025 Winter Crop", start: "2025-01-01", end: "2025-12-31" },
+  { id: "s2025s", name: "25-26 Cotton Season", start: "2025-07-01", end: "2026-06-30" },
+  { id: "s2026w", name: "2026 Winter Crop", start: "2026-01-01", end: "2026-12-31" },
+  { id: "s2026s", name: "26/27 Summer Crop", start: "2026-07-01", end: "2027-06-30" },
+  { id: "s2027w", name: "2027 Winter Crop", start: "2027-01-01", end: "2027-12-31" },
 ];
 
 export async function getSeasons() {
@@ -61,7 +63,7 @@ const date = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "
 function cleanProducts(list) {
   if (!Array.isArray(list)) return [];
   return list
-    .map((p) => ({ name: str(p.name, 200), rate: num(p.rate), unit: str(p.unit, 30), total: num(p.total), totalUnit: str(p.totalUnit, 30) }))
+    .map((p) => ({ name: str(p.name, 200), rate: num(p.rate), unit: str(p.unit, 30), total: num(p.total), totalUnit: str(p.totalUnit, 30), cost: num(p.cost) }))
     .filter((p) => p.name);
 }
 
@@ -107,6 +109,7 @@ export function cleanRecord(r) {
     recNumber: str(r.recNumber, 100),
     method: str(r.method, 200),
     areaHa: num(r.areaHa),
+    cost: num(r.cost), // AUD, as recorded (Agworld jobs often show $0 where no price was entered)
     operator: str(r.operator, 200),
     rig: str(r.rig, 200),
     weather: str(r.weather, 500),
@@ -135,6 +138,46 @@ export async function createRecords(list, user) {
   return cleaned;
 }
 
+// Load an import file (made by scripts/import_agworld.py). Safe to run twice: a record whose
+// source (e.g. "agworld" + activity id + field) is already there is skipped, and the crop plan
+// only fills fields that have no crop set yet, so nothing typed in the app is overwritten.
+export async function importData(doc, user) {
+  if (!doc || doc.kind !== "farm-records-import") throw new Error("That isn't an import file from this site");
+  const result = { seasons: 0, records: 0, skipped: 0, cropplan: 0, errors: [] };
+  const known = new Set((await getSeasons()).map((x) => x.id));
+  for (const season of doc.seasons || []) { await saveSeason(season); result.seasons++; known.add(season.id); }
+  const now = new Date().toISOString();
+  for (const [seasonId, list] of Object.entries(doc.records || {})) {
+    if (!known.has(seasonId)) { result.errors.push(`Unknown season ${seasonId}`); continue; }
+    const clean = [];
+    for (const r of list) {
+      try { clean.push({ ...cleanRecord({ ...r, seasonId }), id: newId("r"), createdBy: str(r.createdBy, 100) || user.name, createdAt: now, importedBy: user.name }); }
+      catch (e) { result.errors.push(e.message); }
+    }
+    await updateJSON(seasonKey(seasonId), { records: [] }, (d) => {
+      const have = new Set(d.records.filter((x) => x.source?.kind && x.source.kind !== "manual" && x.source.detail).map((x) => `${x.source.kind}|${x.source.detail}`));
+      for (const r of clean) {
+        const k = `${r.source.kind}|${r.source.detail}`;
+        if (r.source.kind !== "manual" && r.source.detail && have.has(k)) { result.skipped++; continue; }
+        have.add(k); d.records.push(r); result.records++;
+      }
+    });
+  }
+  for (const [seasonId, plan] of Object.entries(doc.cropplan || {})) {
+    if (!known.has(seasonId)) continue;
+    await updateJSON(`cropplan/${seasonId}.json`, { plan: {} }, (d) => {
+      for (const [raw, v] of Object.entries(plan)) {
+        const id = canonicalFieldId(raw);
+        if (!fieldById(id) || d.plan[id] || !v?.crop) continue;
+        d.plan[id] = { crop: str(v.crop, 60), variety: str(v.variety, 80) || null, by: "Agworld import", at: now };
+        result.cropplan++;
+      }
+    });
+  }
+  result.errors = result.errors.slice(0, 20);
+  return result;
+}
+
 function groupBy(list, fn) {
   const m = new Map();
   for (const x of list) { const k = fn(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
@@ -147,6 +190,11 @@ export async function updateRecord(seasonId, id, changes, user) {
     if (i < 0) throw new Error("Record not found");
     const old = doc.records[i];
     const merged = cleanRecord({ ...old, ...changes, seasonId: old.seasonId });
+    // the edit form only has name/rate/unit: keep the total used and cost from the record it replaces
+    for (const p of merged.products) {
+      const was = (old.products || []).find((x) => x.name === p.name);
+      if (was) for (const k of ["total", "totalUnit", "cost"]) if ((p[k] === null || p[k] === "") && was[k] != null) p[k] = was[k];
+    }
     doc.records[i] = {
       ...old, ...merged, id: old.id, createdBy: old.createdBy, createdAt: old.createdAt,
       updatedBy: user.name, updatedAt: new Date().toISOString(),

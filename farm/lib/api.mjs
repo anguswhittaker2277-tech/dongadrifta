@@ -4,7 +4,7 @@ import {
 } from "./auth.mjs";
 import {
   FIELDS, getSeasons, saveSeason, getRecords, createRecords, updateRecord, completeRecord, deleteRecord,
-  acceptProposal, rejectProposal, getProposal, saveFile, getFile, getCropPlan, setCropPlan, getCropColours, setCropColours, getFieldNames, setFieldName,
+  acceptProposal, rejectProposal, getProposal, saveFile, getFile, getCropPlan, setCropPlan, getCropColours, setCropColours, getFieldNames, setFieldName, importData,
 } from "./records.mjs";
 import { runChat, describeChatError } from "./chat.mjs";
 import { store } from "./store.mjs";
@@ -189,6 +189,12 @@ export async function handle(req) {
         if (!img) throw new HttpError(404, "Not processed yet");
         return new Response(img.data, { headers: { "content-type": "image/png", "cache-control": "private, max-age=31536000, immutable" } });
       }
+    }
+
+    // ----- import (admin): the phone sends an import file in small pieces -----
+    if (a === "import" && m === "POST") {
+      requireAdmin(user);
+      return json(await importData(await body(req), user));
     }
 
     // ----- backup (admin): the phone fetches these and builds a ZIP -----

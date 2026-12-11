@@ -4,7 +4,10 @@ import { Buffer } from "buffer";
 globalThis.Buffer ||= Buffer;
 import { handle } from "../../lib/api.mjs";
 import { store, updateJSON, resetPreview } from "./store.mjs";
-import { saveFile, createRecords, setCropPlan } from "../../lib/records.mjs";
+import { saveFile, createRecords, setCropPlan, importData } from "../../lib/records.mjs";
+// the farm's real records when the preview is built with PREVIEW_IMPORT=<import file>, otherwise null
+import REAL from "preview-import-data";
+const SEED_VERSION = REAL ? "real-1" : "sample-1";
 
 const realFetch = window.fetch.bind(window);
 const ME = { name: "Sample data", email: "angus@preview.local", role: "admin" };
@@ -24,11 +27,16 @@ function fakePdf(lines) {
 
 async function seed() {
   const s = await store();
-  if (await s.getJSON("preview/seeded.json")) return;
-  await setCropPlan("s2026s", [F.F4, F.F6, F.F8], "Cotton", "", ME);
+  const done = await s.getJSON("preview/seeded.json");
+  if (done && done.data.version === SEED_VERSION) return;
+  if (done) resetPreview(); // built with different data: start again
+  if (REAL) await importData(REAL, { name: "Agworld import" });
+  else await setCropPlan("s2026s", [F.F4, F.F6, F.F8], "Cotton", "", ME);
   await createRecords([
-    { type: "planting", seasonId: "s2026s", fieldId: F.F4, date: "2026-10-20", crop: "Cotton", variety: "Sample variety", rate: 12, rateUnit: "seeds/m", notes: "Sample record for the preview" },
-    { type: "note", seasonId: "s2026s", fieldId: F.F6, date: "2026-12-08", notes: "Sample note: patchy emergence on the western end" },
+    ...(REAL ? [] : [
+      { type: "planting", seasonId: "s2026s", fieldId: F.F4, date: "2026-10-20", crop: "Cotton", variety: "Sample variety", rate: 12, rateUnit: "seeds/m", notes: "Sample record for the preview" },
+      { type: "note", seasonId: "s2026s", fieldId: F.F6, date: "2026-12-08", notes: "Sample note: patchy emergence on the western end" },
+    ]),
     ...[F.F4, F.F6, F.F8].map((fieldId) => ({ type: "spray", status: "draft", seasonId: "s2026s", fieldId, recId: "sample-1001", date: "2026-12-12", recNumber: "1001",
       agronomist: "Sample agronomist", target: "Sample target pest", waterRate: 100, products: [{ name: "Sample product A", rate: 0.5, unit: "L/ha" }, { name: "Sample wetter", rate: 0.2, unit: "L/100L" }], notes: "Sample draft rec" })),
   ], ME);
@@ -42,7 +50,7 @@ async function seed() {
       d.items.unshift({ id: `m_preview${i}`, messageId: `preview-${i}`, from: e.from, subject: e.subject, sentAt: "", receivedAt: new Date(Date.now() - (i + 1) * 3600e3).toISOString(), files: [f], skipped: [], state: "new" });
     });
   }
-  await s.setJSON("preview/seeded.json", { at: new Date().toISOString() });
+  await s.setJSON("preview/seeded.json", { at: new Date().toISOString(), version: SEED_VERSION });
 }
 const ready = seed().catch((e) => console.error("preview seed failed", e));
 
@@ -62,8 +70,8 @@ window.fetch = async (input, init = {}) => {
 function banner() {
   const b = document.createElement("div");
   b.id = "previewBanner";
-  b.innerHTML = '<span>Preview · sample data</span><button type="button" id="pvReset">Reset</button><button type="button" id="pvHide" aria-label="Hide">✕</button>';
-  b.title = "Nothing here reaches the farm site. Reset puts the sample data back.";
+  b.innerHTML = '<span>Preview · ' + (REAL ? 'your Agworld data' : 'sample data') + '</span><button type="button" id="pvReset">Reset</button><button type="button" id="pvHide" aria-label="Hide">✕</button>';
+  b.title = "Nothing here reaches the farm site. Reset puts the starting data back.";
   b.style.cssText = "position:fixed;left:10px;top:calc(env(safe-area-inset-top) + 104px);white-space:nowrap;z-index:2000;background:#1f4d2b;color:#fff;font:13px/1.3 system-ui,sans-serif;padding:6px 8px 6px 12px;border-radius:18px;box-shadow:0 2px 8px rgba(0,0,0,.3);display:flex;gap:8px;align-items:center;max-width:calc(100vw - 24px)";
   for (const btn of b.querySelectorAll("button")) btn.style.cssText = "background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:12px;padding:4px 10px;font:inherit;min-height:28px";
   document.body.appendChild(b);

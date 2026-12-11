@@ -68,6 +68,43 @@ def merge_fields(fields):
             fields.remove(x)
 
 
+# Agworld fields with records in the last 2-3 seasons but no Ops boundary: a 1 ha square
+# beside the farm so the records have somewhere to live (Angus, 11 Dec 2026:
+# "placeholders if they have data"). (farm, name, Agworld ha, anchor field, slot)
+EXTRA_PLACEHOLDERS = [
+    ("Killowen", "Field 16", 46.68, "House Block", 1),
+    ("Killowen", "Field 17", None, "House Block", 2),
+    ("Wingfield", "Channels", 40.0, "House", 1),
+    ("Wingfield", "Scheme", 75.0, "House", 2),
+]
+
+
+def _points(g):
+    def walk(c):
+        if isinstance(c[0], (int, float)):
+            yield c
+        else:
+            for x in c:
+                yield from walk(x)
+    return list(walk(g["coordinates"]))
+
+
+def add_placeholders(fields):
+    for farm, name, ha, anchor, slot in EXTRA_PLACEHOLDERS:
+        a = next(x for x in fields if x["farm"] == farm and x["name"] == anchor)
+        # just outside the farm's east edge, level with the anchor field, so labels don't pile up
+        east = max(pt[0] for x in fields if x["farm"] == farm and not x.get("placeholder") for pt in _points(x["geometry"]))
+        lat, lon = a["centroid"][0] - 0.004 * (slot - 1), east + 0.0015
+        d = 0.00045  # about 50 m: a 100 m square
+        ring = [[lon - d, lat - d], [lon + d, lat - d], [lon + d, lat + d], [lon - d, lat + d], [lon - d, lat - d]]
+        fields.append({
+            "id": f"placeholder-{slug(farm)}-{slug(name)}", "farm": farm, "aggregation": AGGREGATION[farm],
+            "name": name, "opsName": "", "opsFieldId": None, "agworldNames": [name], "areaHa": ha,
+            "placeholder": True, "centroid": [round(lat, 7), round(lon, 7)],
+            "geometry": {"type": "Polygon", "coordinates": [[[round(x, 7), round(y, 7)] for x, y in ring]]},
+        })
+
+
 def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
@@ -103,6 +140,7 @@ def main():
         return (x["aggregation"] != "Wingfield", x["farm"], 0 if m else 1, int(m.group(1)) if m else 0, x["name"])
 
     merge_fields(fields)
+    add_placeholders(fields)
     fields.sort(key=sort_key)
     ids = [x["id"] for x in fields]
     assert len(ids) == len(set(ids)), "duplicate field ids"

@@ -414,6 +414,7 @@ function recordHtml(r) {
     if (r.method) bits.push(esc(r.method));
     if (r.areaHa !== null) bits.push(`${fmtNum(r.areaHa)} ha`);
     if (r.operator) bits.push(esc(r.operator));
+    if (r.cost) bits.push(`$${r.cost.toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
     if (bits.length) lines.push(bits.join(" · "));
     if (r.target) lines.push(`<span class="k">Target</span> ${esc(r.target)}`);
     if (r.agronomist || r.recNumber) lines.push(`<span class="k">Rec</span> ${esc(r.agronomist)}${r.recNumber ? " #" + esc(r.recNumber) : ""}`);
@@ -425,6 +426,7 @@ function recordHtml(r) {
     r.createdBy ? `Added by ${esc(r.createdBy)}` : "",
     r.completedBy ? `marked done by ${esc(r.completedBy)}` : "",
     r.source?.kind === "pdf" || r.source?.kind === "chat" ? '<span class="badge chat">via chat</span>' : "",
+    r.source?.kind === "agworld" ? '<span class="badge agworld">from Agworld</span>' : "",
   ].filter(Boolean).join(" · ");
   const btns = [];
   if (isDraft && admin) btns.push(`<button class="btn small primary" data-act="complete" data-id="${r.id}">Mark sprayed</button>`);
@@ -780,6 +782,7 @@ async function menuAction(act) {
   if (act === "cropcolours") openCropColours();
   if (act === "install") $("#installTip").classList.remove("hidden");
   if (act === "backup") downloadBackup();
+  if (act === "import") openImport();
   if (act === "email") openEmailSetup();
 }
 
@@ -787,7 +790,7 @@ function openMore() {
   const admin = state.user.role === "admin";
   openModal(`<div class="action-sheet">
     <p class="muted">${esc(state.user.name)} · ${admin ? "admin" : "staff"}</p>
-    ${admin ? `<button value="cropplan">🌾 Crop plan (map colours)</button><button value="cropcolours">🎨 Crop colours</button><button value="users">👥 Logins</button><button value="seasons">📅 Seasons</button><button value="email">📧 Gmail rec pickup</button><button value="backup">💾 Download backup</button>` : ""}
+    ${admin ? `<button value="cropplan">🌾 Crop plan (map colours)</button><button value="cropcolours">🎨 Crop colours</button><button value="users">👥 Logins</button><button value="seasons">📅 Seasons</button><button value="email">📧 Gmail rec pickup</button><button value="backup">💾 Download backup</button><button value="import">📥 Import data file</button>` : ""}
     <button value="password">🔑 Change password</button>
     ${!navigator.standalone ? `<button value="install">📲 Add to Home Screen</button>` : ""}
     <button value="logout">↩︎ Log out</button>
@@ -817,6 +820,66 @@ async function openUsers() {
       toast("Login added");
     }
     setTimeout(openUsers, 0);
+  });
+}
+
+// ---------- import: an import file such as the Agworld history (made by scripts/import_agworld.py) ----------
+function openImport() {
+  state.importDoc = null;
+  openModal(`<h2>Import data file</h2>
+    <p>Loads an import file, e.g. your Agworld history. Safe to run twice: records already here are skipped, and crops you've set aren't overwritten.</p>
+    <label>Import file (.json)<input name="file" type="file" accept=".json,application/json" required></label>
+    <div id="importSummary" class="muted"></div>
+    <p class="error"></p>
+    <div class="btns"><button class="btn" value="cancel" formnovalidate>Close</button><button class="btn primary" value="go" id="importGo" disabled>Import</button></div>`,
+  async () => {
+    const doc = state.importDoc;
+    if (!doc) throw new Error("Choose a file first");
+    const sum = $("#importSummary");
+    const total = { seasons: 0, records: 0, skipped: 0, cropplan: 0, errors: [] };
+    const add = (r) => { for (const k of ["seasons", "records", "skipped", "cropplan"]) total[k] += r[k]; total.errors.push(...r.errors); };
+    const base = { kind: doc.kind, version: doc.version };
+    // small pieces so each request stays well inside the server's time limit
+    sum.textContent = "Adding seasons…";
+    add(await api("import", { method: "POST", body: { ...base, seasons: doc.seasons || [] } }));
+    const jobs = [];
+    for (const [sid, list] of Object.entries(doc.records || {})) for (let i = 0; i < list.length; i += 40) jobs.push({ sid, list: list.slice(i, i + 40) });
+    const all = jobs.reduce((t, x) => t + x.list.length, 0);
+    let done = 0;
+    for (const j of jobs) {
+      sum.textContent = `Adding records… ${done} of ${all}`;
+      add(await api("import", { method: "POST", body: { ...base, records: { [j.sid]: j.list } } }));
+      done += j.list.length;
+    }
+    sum.textContent = "Adding crop plan…";
+    for (const [sid, plan] of Object.entries(doc.cropplan || {})) {
+      add(await api("import", { method: "POST", body: { ...base, cropplan: { [sid]: plan } } }));
+    }
+    state.importDoc = null;
+    await loadSeasons();
+    await loadRecords();
+    toast(`Imported ${total.records} records`);
+    setTimeout(() => openModal(`<h2>Import finished</h2>
+      <ul><li>${total.records} records added</li><li>${total.skipped} skipped (already here)</li><li>Crop plan filled for ${total.cropplan} field-seasons</li><li>${total.seasons} seasons added or renamed</li></ul>
+      ${total.errors.length ? `<p class="error">Problems:<br>${total.errors.slice(0, 10).map(esc).join("<br>")}</p>` : ""}
+      <div class="btns"><button class="btn primary" value="cancel">Done</button></div>`, async () => {}), 0);
+  });
+  $("input[name=file]", modalForm).addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    const sum = $("#importSummary");
+    state.importDoc = null;
+    $("#importGo").disabled = true;
+    if (!f) { sum.textContent = ""; return; }
+    try {
+      const doc = JSON.parse(await f.text());
+      if (doc.kind !== "farm-records-import") throw new Error("That isn't an import file from this site");
+      const n = Object.values(doc.records || {}).reduce((t, l) => t + l.length, 0);
+      const names = new Map((doc.seasons || []).map((s) => [s.id, s.name]));
+      sum.innerHTML = `<b>${n} records</b> from ${esc(doc.source || "the file")}<br>` +
+        Object.entries(doc.records || {}).map(([sid, l]) => `${esc(names.get(sid) || sid)}: ${l.length}`).join(" · ");
+      state.importDoc = doc;
+      $("#importGo").disabled = false;
+    } catch (err) { sum.innerHTML = `<span class="error">${esc(err.message)}</span>`; }
   });
 }
 
