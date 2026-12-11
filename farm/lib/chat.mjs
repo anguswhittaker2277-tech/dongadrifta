@@ -8,7 +8,7 @@ import {
 
 const MODEL = "claude-opus-5-5";
 const MAX_TURNS = 8;
-const TIME_BUDGET_MS = 48_000; // Netlify cuts synchronous functions off at 60 s
+const TIME_BUDGET_MS = 90_000; // keep one question to a sensible length
 
 // Frozen: the system prompt and tool list must not change between turns of a conversation.
 const SYSTEM = `You are the records assistant for the Whittaker family farms in Australia. The site replaces Agworld as the place where field records are kept.
@@ -287,7 +287,7 @@ async function buildUserContent({ text, fileKeys, view, user }) {
     const f = await getFile(key);
     if (!f) continue;
     const type = f.metadata.type;
-    const data = f.data.toString("base64");
+    const data = Buffer.from(f.data).toString("base64");
     if (type === "application/pdf") content.push({ type: "document", source: { type: "base64", media_type: type, data }, title: f.metadata.name });
     else content.push({ type: "image", source: { type: "base64", media_type: type, data } });
     files.push({ key, name: f.metadata.name, type });
@@ -310,7 +310,7 @@ export async function runChat({ conversationId, text, fileKeys, view, user }, em
   const started = Date.now();
   const apiKey = env("ANTHROPIC_API_KEY");
   if (!apiKey) {
-    emit({ type: "error", message: "The chat isn't switched on yet: ANTHROPIC_API_KEY needs to be added in Netlify." });
+    emit({ type: "error", message: "The chat isn't switched on yet: ANTHROPIC_API_KEY needs to be added as a secret in Cloudflare (Workers → whittaker-farm-records → Settings → Variables and secrets)." });
     return;
   }
   const client = new Anthropic({ apiKey });
@@ -386,7 +386,7 @@ export async function runChat({ conversationId, text, fileKeys, view, user }, em
 }
 
 export function describeChatError(err) {
-  if (err instanceof Anthropic.AuthenticationError) return "The Claude API key in Netlify isn't valid.";
+  if (err instanceof Anthropic.AuthenticationError) return "The Claude API key in Cloudflare isn't valid.";
   if (err instanceof Anthropic.PermissionDeniedError) return "The Claude API key doesn't have access to this model.";
   if (err instanceof Anthropic.RateLimitError) return "Too many requests to Claude just now. Wait a minute and try again.";
   if (err instanceof Anthropic.BadRequestError) return `Claude rejected the request: ${err.message}`;

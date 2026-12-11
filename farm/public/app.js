@@ -102,6 +102,19 @@ function lighten(hex, k) {
 const draftsFor = (fieldId) => state.records.filter((r) => r.type === "spray" && r.status === "draft" && (!fieldId || r.fieldId === fieldId));
 
 // ---------- auth ----------
+// Passwords are stretched here on the phone (PBKDF2, 210,000 rounds, salted with the email) and only
+// the result is sent. The server stores a salted hash of that. Keep these numbers in step with lib/auth.mjs.
+async function passwordKey(email, password, isNew) {
+  password = String(password || "");
+  if (isNew && password.length < 8) throw new Error("Password must be at least 8 characters");
+  if (!crypto.subtle) throw new Error("This page needs a secure (https) connection");
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const salt = enc.encode("whittaker-farm-records:" + String(email || "").trim().toLowerCase());
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 210000 }, base, 256));
+  return btoa(String.fromCharCode(...bits)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 let setupMode = false;
 function showAuth(setup) {
   setupMode = setup;
@@ -109,7 +122,7 @@ function showAuth(setup) {
   $("#auth").classList.remove("hidden");
   $("#setupCodeRow").classList.toggle("hidden", !setup);
   $("#setupNameRow").classList.toggle("hidden", !setup);
-  $("#authIntro").textContent = setup ? "First-time setup: create the admin login. You need the setup code from Netlify." : "Log in to see the farm maps and records.";
+  $("#authIntro").textContent = setup ? "First-time setup: create the admin login. You need the setup code you were given." : "Log in to see the farm maps and records.";
   $("#authBtn").textContent = setup ? "Create admin login" : "Log in";
   $("#authForm [name=password]").autocomplete = setup ? "new-password" : "current-password";
 }
@@ -120,8 +133,8 @@ $("#authForm").addEventListener("submit", async (e) => {
   $("#authError").textContent = "";
   try {
     const d = setupMode
-      ? await api("setup", { method: "POST", body: { code: f.get("code"), name: f.get("name"), email: f.get("email"), password: f.get("password") } })
-      : await api("login", { method: "POST", body: { email: f.get("email"), password: f.get("password") } });
+      ? await api("setup", { method: "POST", body: { code: f.get("code"), name: f.get("name"), email: f.get("email"), passwordKey: await passwordKey(f.get("email"), f.get("password"), true) } })
+      : await api("login", { method: "POST", body: { email: f.get("email"), passwordKey: await passwordKey(f.get("email"), f.get("password")) } });
     state.user = d.user;
     e.target.reset();
     await start();
@@ -742,7 +755,7 @@ async function menuAction(act) {
     location.reload();
   }
   if (act === "password") openModal(`<h2>Change password</h2><label>New password<input name="password" type="password" minlength="8" required autocomplete="new-password"></label><p class="error"></p><div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary">Save</button></div>`,
-    async (fd) => { await api("password", { method: "POST", body: { password: fd.get("password") } }); toast("Password changed"); });
+    async (fd) => { await api("password", { method: "POST", body: { passwordKey: await passwordKey(state.user.email, fd.get("password"), true) } }); toast("Password changed"); });
   if (act === "users") openUsers();
   if (act === "seasons") openSeasons();
   if (act === "cropplan") openCropPlan([]);
@@ -780,7 +793,7 @@ async function openUsers() {
       if (!confirm(`Remove ${email}? They'll be logged out straight away.`)) return true;
       await api(`users/${encodeURIComponent(email)}`, { method: "DELETE" });
     } else {
-      await api("users", { method: "POST", body: { name: fd.get("name"), email: fd.get("email"), password: fd.get("password"), role: fd.get("role") } });
+      await api("users", { method: "POST", body: { name: fd.get("name"), email: fd.get("email"), passwordKey: await passwordKey(fd.get("email"), fd.get("password"), true), role: fd.get("role") } });
       toast("Login added");
     }
     setTimeout(openUsers, 0);
@@ -1159,9 +1172,16 @@ async function ndviLoad() {
   $("#ndviDates").innerHTML = '<span class="muted" style="font-size:13px;padding:4px">Checking satellite passes…</span>';
   $("#ndviCaption").textContent = "";
   try {
-    const lists = await Promise.all(NDVI_AGGS.map((agg) => api(`ndvi/scenes?agg=${agg}&from=${from}&to=${to}`)));
+    // the server looks up satellite passes a batch at a time (free-plan limit), so ask until it's done
+    await Promise.all(NDVI_AGGS.map(async (agg) => {
+      for (let round = 0; round < 8; round++) {
+        const r = await api(`ndvi/scenes?agg=${agg}&from=${from}&to=${to}`);
+        if (gen !== ndvi.gen) return;
+        ndvi.scenes[agg] = r.scenes;
+        if (!r.more) break;
+      }
+    }));
     if (gen !== ndvi.gen) return;
-    NDVI_AGGS.forEach((agg, i) => { ndvi.scenes[agg] = lists[i].scenes; });
   } catch (err) { $("#ndviDates").innerHTML = `<span class="error">${esc(err.message)}</span>`; return; }
   renderNdviDates();
   // show the newest clear image we already have straight away, then fill in newer passes
@@ -1196,13 +1216,24 @@ async function ndviFill(gen, wantPerAgg) {
 async function ndviProcess(agg, s) {
   ndvi.busy.add(s.date); renderNdviDates();
   try {
-    const { scene } = await api("ndvi/process", { method: "POST", body: { agg, id: s.id } });
+    const scene = await processOnThisDevice(agg, s);
     const list = ndvi.scenes[agg];
     if (scene.noCoverage) list.splice(list.indexOf(s), 1);
     else { s.processed = true; s.farmCloud = scene.farmCloud; ndvi.rec[s.id] = scene; }
     return scene;
   } catch (err) { console.warn(err); return null; }
   finally { ndvi.busy.delete(s.date); renderNdviDates(); }
+}
+
+// Each pass is processed once, on whichever phone or computer opens it first, then shared via the server.
+let ndviLib;
+async function processOnThisDevice(agg, s) {
+  const known = (await api(`ndvi/result?agg=${agg}&id=${encodeURIComponent(s.id)}`)).scene;
+  if (known) return known;
+  ndviLib ||= import("./ndvi-process.js");
+  const { processScene } = await ndviLib;
+  const { rec, png } = await processScene(s, state.fields.filter((f) => f.aggregation === agg));
+  return (await api("ndvi/result", { method: "POST", body: { agg, id: s.id, rec, png } })).scene;
 }
 
 function dateGroups() {
@@ -1260,7 +1291,8 @@ async function ndviShow(date) {
 async function loadOverlay(agg, s) {
   if (ndvi.data[agg]?.id === s.id) return drawOverlay(agg);
   let rec = ndvi.rec[s.id];
-  if (!rec) { rec = (await api("ndvi/process", { method: "POST", body: { agg, id: s.id } })).scene; ndvi.rec[s.id] = rec; }
+  if (!rec) { rec = await processOnThisDevice(agg, s); ndvi.rec[s.id] = rec; }
+  if (!rec || rec.noCoverage) return;
   const res = await fetch(`/api/ndvi/img/${agg}/${s.id}.png`);
   if (!res.ok) return;
   const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });

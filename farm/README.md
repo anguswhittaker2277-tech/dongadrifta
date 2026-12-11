@@ -28,7 +28,8 @@ Not yet: automatic Gmail pickup (Stage 2), the John Deere connection (Stage 3), 
 - Colours follow Satamap's vegetation index scale as shown in Agworld: white (bare) → yellow → orange → brown → bright green → dark green → blue → navy → magenta → purple → red → dark red (densest). Breaks were matched by eye to Agworld's 7 Dec 2026 image of Wingfield F4/F6/F8; Satamap's index isn't identical to NDVI, so expect close, not exact. **Contrast** stretches each field on its own so weak patches stand out.
 - Tap a spot in a field for the NDVI right there. Each field's panel shows its average and a line through the season.
 - Imagery: Sentinel-2 L2A (Collection 1) from the free AWS Registry of Open Data, 10 m pixels, a pass every few days. Cloud and shadow are masked using the satellite's own scene classification.
-- Each pass is processed once on the server (about 1 second per farm) and kept, so it's quick after that. A daily job (`netlify/functions/ndvi-daily.mjs`) processes new passes.
+- Each pass is processed **once, on whichever phone or computer opens it first** (`public/ndvi-process.js`, about 1 second per farm), then saved on the server so everyone else gets it instantly. A brand-new season takes about 15 seconds to show its first image. This runs on the phone because Cloudflare's free plan allows only about 10 ms of server CPU per request.
+- There's no daily background job any more: new passes are picked up the next time someone opens NDVI.
 
 ## Where things are
 
@@ -39,9 +40,12 @@ Not yet: automatic Gmail pickup (Stage 2), the John Deere connection (Stage 3), 
 | `lib/records.mjs` | Fields, seasons, records, proposals, files |
 | `lib/chat.mjs` | The chat: prompt, tools and Claude calls |
 | `lib/auth.mjs` | Logins and sessions |
-| `lib/store.mjs` | Storage: Netlify Blobs online, `.data/` folder locally |
+| `lib/store.mjs` | Storage: one key/value table in Cloudflare D1 |
+| `lib/ndvi.mjs` | Satellite pass list and stored NDVI results |
+| `public/ndvi-process.js` | NDVI processing (runs on the phone) |
+| `public/vendor/ndvi-lib.js` | geotiff + proj4 bundle, rebuilt with `npm run build:ndvi-lib` |
 | `data/fields.json` | Field boundaries and names, built by `scripts/build_fields.py` from the Ops export |
-| `netlify/functions/api.mjs` | The Netlify function that serves `/api/*` |
+| `worker.mjs`, `wrangler.jsonc` | Cloudflare Worker entry and config |
 
 Field ↔ Agworld name links confirmed by Angus are in `scripts/build_fields.py` (`CONFIRMED`). After a new Ops export, replace the source GeoJSON and run `python3 scripts/build_fields.py`.
 
@@ -49,21 +53,31 @@ Field ↔ Agworld name links confirmed by Angus are in `scripts/build_fields.py`
 
 ```sh
 npm install
-SETUP_CODE=pick-one ANTHROPIC_API_KEY=... node dev-server.mjs
-# open http://localhost:8888 and use the setup code to create the first admin
+echo "ANTHROPIC_API_KEY=..." > .dev.vars   # optional, for the chat
+npm run dev
+# open http://127.0.0.1:8787 and use the setup code to create the first admin
 ```
 
-## Putting it on Netlify (free plan)
+This runs Cloudflare's own runtime locally with a local copy of the database in `.wrangler/`.
 
-1. Create a Netlify site from this repo with **base directory** `farm`.
-2. In **Site configuration → Environment variables**, add `ANTHROPIC_API_KEY` (a Claude API key from console.anthropic.com, scope: Functions), then redeploy.
-3. Open the site and create the admin login with the setup code Angus was given. Add staff logins from the ⋯ menu.
+## Hosting: Cloudflare Workers (free plan)
 
-Optional: `SETUP_CODE` overrides the built-in setup code, and `SESSION_SECRET` overrides the login signing key that is otherwise generated once and kept in Blobs.
+Cloudflare deploys automatically from GitHub whenever code is pushed (Workers Builds). One-off setup in the Cloudflare dashboard:
 
-Data lives in Netlify Blobs (store `farm`): `users.json`, `seasons.json`, `records/<season>.json`, `proposals/`, `convos/` and `files/`.
+1. **Workers & Pages → Create → Import a repository**, connect GitHub and pick this repo.
+2. Project name `whittaker-farm-records`, **root directory** `farm`, deploy command `npx wrangler deploy` (no build command).
+3. Set the **production branch** to the branch that holds this code.
+4. The first deploy creates the D1 database `whittaker-farm-records` by itself.
+5. **Settings → Variables and secrets → Add → Secret:** `ANTHROPIC_API_KEY` (from console.anthropic.com). Secrets aren't stored in the repo and survive later deploys.
+6. Open the `*.workers.dev` address it gives you and create the admin login with the setup code Angus was given.
+
+Optional secrets: `SETUP_CODE` overrides the built-in setup code; `SESSION_SECRET` overrides the login signing key that is otherwise generated once and kept in the database.
+
+Data lives in D1, table `kv`: `users.json`, `seasons.json`, `records/<season>.json`, `proposals/`, `convos/`, `files/`, `cropplan/`, `ndvi/`. Files over 1 MB are stored in parts (`key#001`, …).
+
+Passwords: the browser stretches them with PBKDF2 (210,000 rounds) and sends only the result; the server keeps a salted hash of that. Logins made on the old Netlify site don't carry over.
 
 ## Costs
 
-- **Netlify:** the free plan's 300 credits a month should cover this; each chat message uses a fraction of a credit of function time.
+- **Cloudflare:** free plan. 100,000 API requests a day, 500 MB of database, deploys don't cost anything. Static files (the page itself, map code) don't count towards the request limit.
 - **Claude API:** pay per use. A question costs a cent or two; reading a rec PDF a few cents. Not yet measured on real recs.

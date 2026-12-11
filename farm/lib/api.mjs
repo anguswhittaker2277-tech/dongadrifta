@@ -1,4 +1,4 @@
-// HTTP API, shared by the Netlify function and the local dev server.
+// HTTP API (runs as a Cloudflare Worker; see worker.mjs).
 import {
   currentUser, login, sessionCookie, setupCodeOk, clearCookie, setupNeeded, addUser, removeUser, loadUsers, changePassword,
 } from "./auth.mjs";
@@ -7,7 +7,7 @@ import {
   acceptProposal, rejectProposal, getProposal, saveFile, getFile, getCropPlan, setCropPlan, getCropColours, setCropColours, getFieldNames, setFieldName,
 } from "./records.mjs";
 import { runChat, describeChatError } from "./chat.mjs";
-import { NDVI_AGGS, listScenes, processScene, fieldHistory, getImage } from "./ndvi.mjs";
+import { NDVI_AGGS, listScenes, saveResult, getResult, fieldHistory, getImage } from "./ndvi.mjs";
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -50,7 +50,7 @@ export async function handle(req) {
     }
     if (a === "login" && m === "POST") {
       const d = await body(req);
-      const u = await login(d.email, d.password);
+      const u = await login(d.email, d.passwordKey);
       if (!u) throw new HttpError(401, "Wrong email or password");
       return json({ user: u }, 200, { "set-cookie": await sessionCookie(u, secure) });
     }
@@ -61,7 +61,7 @@ export async function handle(req) {
     if (a === "password" && m === "POST") {
       requireUser(user);
       const d = await body(req);
-      await changePassword(user.email, d.password);
+      await changePassword(user.email, d.passwordKey);
       return json({ ok: true });
     }
 
@@ -150,12 +150,15 @@ export async function handle(req) {
       const dateOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
       if (b === "scenes" && m === "GET") {
         if (!NDVI_AGGS.includes(q.get("agg")) || !dateOk(q.get("from")) || !dateOk(q.get("to"))) throw new HttpError(400, "Bad request");
-        return json({ scenes: await listScenes(q.get("agg"), q.get("from"), q.get("to")) });
+        return json(await listScenes(q.get("agg"), q.get("from"), q.get("to")));
       }
-      if (b === "process" && m === "POST") {
-        const { agg, id } = await body(req);
-        if (!NDVI_AGGS.includes(agg) || !/^[\w-]+$/.test(id || "")) throw new HttpError(400, "Bad request");
-        return json({ scene: await processScene(agg, id) });
+      if (b === "result" && m === "GET") {
+        if (!NDVI_AGGS.includes(q.get("agg"))) throw new HttpError(400, "Bad request");
+        return json({ scene: await getResult(q.get("agg"), q.get("id")) });
+      }
+      if (b === "result" && m === "POST") {
+        const d = await body(req);
+        return json({ scene: await saveResult(d.agg, d.id, d.rec, d.png) });
       }
       if (b === "field" && m === "GET") {
         if (!dateOk(q.get("from")) || !dateOk(q.get("to"))) throw new HttpError(400, "Bad request");

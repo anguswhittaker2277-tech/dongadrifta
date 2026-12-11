@@ -1,4 +1,8 @@
-// Logins: users are kept in users.json with scrypt-hashed passwords; sessions are signed cookies.
+// Logins: users are kept in users.json; sessions are signed cookies.
+// Passwords: the phone/browser stretches the password with PBKDF2 (210,000 rounds, salted with the
+// email) and sends only that key. The server stores a salted SHA-256 of the key. This keeps the slow
+// part off the server (Cloudflare's free plan allows ~10 ms of CPU per request) while a leaked
+// users.json is as hard to crack as normal server-side PBKDF2.
 import crypto from "node:crypto";
 import { store, updateJSON, env } from "./store.mjs";
 
@@ -29,16 +33,19 @@ export function setupCodeOk(code) {
   return crypto.timingSafeEqual(Buffer.from(h), Buffer.from(SETUP_CODE_SHA256));
 }
 
-export function hashPassword(pw) {
+const KEY_RE = /^[A-Za-z0-9_-]{43}$/; // 32-byte PBKDF2 output, base64url
+function checkKeyFormat(key) { if (!KEY_RE.test(String(key || ""))) throw new Error("Please refresh the page and try again"); }
+
+export function hashPassword(key) {
   const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(pw, salt, 64);
-  return `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
+  const hash = crypto.createHash("sha256").update(salt).update(String(key)).digest();
+  return `k1$${salt.toString("hex")}$${hash.toString("hex")}`;
 }
 
-function checkPassword(pw, stored) {
-  const [, saltHex, hashHex] = (stored || "").split("$");
-  if (!saltHex || !hashHex) return false;
-  const hash = crypto.scryptSync(pw, Buffer.from(saltHex, "hex"), 64);
+function checkPassword(key, stored) {
+  const [kind, saltHex, hashHex] = (stored || "").split("$");
+  if (kind !== "k1" || !saltHex || !hashHex || !KEY_RE.test(key)) return false;
+  const hash = crypto.createHash("sha256").update(Buffer.from(saltHex, "hex")).update(key).digest();
   return crypto.timingSafeEqual(hash, Buffer.from(hashHex, "hex"));
 }
 
@@ -83,9 +90,9 @@ export function clearCookie() {
   return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
-export async function login(email, password) {
+export async function login(email, passwordKey) {
   const u = (await loadUsers()).find((x) => x.email === String(email || "").trim().toLowerCase());
-  if (!u || !checkPassword(String(password || ""), u.passwordHash)) return null;
+  if (!u || !checkPassword(String(passwordKey || ""), u.passwordHash)) return null;
   return publicUser(u);
 }
 
@@ -93,15 +100,15 @@ export async function setupNeeded() {
   return (await loadUsers()).length === 0;
 }
 
-export async function addUser({ email, name, password, role }) {
+export async function addUser({ email, name, passwordKey, role }) {
   email = String(email || "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw new Error("Enter a valid email");
   if (!name) throw new Error("Enter a name");
-  if (!password || String(password).length < 8) throw new Error("Password must be at least 8 characters");
+  checkKeyFormat(passwordKey); // the 8-character minimum is checked on the phone before it's stretched
   if (!["admin", "staff"].includes(role)) throw new Error("Role must be admin or staff");
   return updateJSON("users.json", { users: [] }, (doc) => {
     if (doc.users.some((u) => u.email === email)) throw new Error("That email already has a login");
-    doc.users.push({ email, name: String(name).trim(), role, passwordHash: hashPassword(String(password)), createdAt: new Date().toISOString() });
+    doc.users.push({ email, name: String(name).trim(), role, passwordHash: hashPassword(passwordKey), createdAt: new Date().toISOString() });
     return { email, name, role };
   });
 }
@@ -113,11 +120,11 @@ export async function removeUser(email, byEmail) {
   });
 }
 
-export async function changePassword(email, password) {
-  if (!password || String(password).length < 8) throw new Error("Password must be at least 8 characters");
+export async function changePassword(email, passwordKey) {
+  checkKeyFormat(passwordKey);
   return updateJSON("users.json", { users: [] }, (doc) => {
     const u = doc.users.find((x) => x.email === email);
     if (!u) throw new Error("No such user");
-    u.passwordHash = hashPassword(String(password));
+    u.passwordHash = hashPassword(passwordKey);
   });
 }
