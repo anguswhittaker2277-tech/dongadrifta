@@ -25,7 +25,7 @@ Not yet: automatic Gmail pickup (Stage 2), the John Deere connection (Stage 3), 
 ## NDVI (crop health)
 
 - Tap the **NDVI** square in the bottom-right corner of the map (same place as Agworld). Pick a date along the strip; ☀️ means clear over the farm, ☁️ shows how much cloud.
-- Colours are on one fixed scale (red = bare or weak, dark green = dense canopy). **Contrast** stretches each field on its own so weak patches stand out.
+- Colours follow Satamap's vegetation index scale as shown in Agworld: white (bare) → yellow → orange → brown → bright green → dark green → blue → navy → magenta → purple → red → dark red (densest). Breaks were matched by eye to Agworld's 7 Dec 2026 image of Wingfield F4/F6/F8; Satamap's index isn't identical to NDVI, so expect close, not exact. **Contrast** stretches each field on its own so weak patches stand out.
 - Tap a spot in a field for the NDVI right there. Each field's panel shows its average and a line through the season.
 - Imagery: Sentinel-2 L2A (Collection 1) from the free AWS Registry of Open Data, 10 m pixels, a pass every few days. Cloud and shadow are masked using the satellite's own scene classification.
 - Each pass is processed once on the server (about 1 second per farm) and kept, so it's quick after that. A daily job (`netlify/functions/ndvi-daily.mjs`) processes new passes.

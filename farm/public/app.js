@@ -215,7 +215,7 @@ function fieldStyle(f) {
   const p = seasonCrop(f.id);
   const col = cropColour(p?.crop);
   const selected = state.selectedFieldId === f.id;
-  if (ndvi.on) return { color: selected ? "#ffeb3b" : "#ffffff", weight: selected ? 4 : 1.5, dashArray: f.placeholder ? "5 5" : null, fillOpacity: 0, fillColor: "#000" };
+  if (ndvi.on) return { color: selected ? "#ffeb3b" : "#000000", weight: selected ? 4 : 3, opacity: 1, dashArray: f.placeholder ? "5 5" : null, fillOpacity: 0, fillColor: "#000" };
   const hasDraft = draftsFor(f.id).length > 0;
   return {
     color: selected ? "#ffeb3b" : hasDraft ? "#ffb300" : col ? lighten(col, 0.55) : "rgba(255,255,255,.85)",
@@ -453,12 +453,13 @@ function renderPanel() {
 
 // keep the locate/NDVI buttons just above the field sheet on phones (hidden when the sheet is full)
 function liftCornerButtons(px) {
-  const el = $("#cornerBtns");
-  if (!isPhone() || px === 0) { el.style.bottom = ""; el.classList.remove("hidden", "row"); return; }
-  if (px < 0) { el.classList.add("hidden"); return; }
-  el.classList.remove("hidden");
+  const el = $("#cornerBtns"), lg = $("#ndviLegend");
+  if (!isPhone() || px === 0) { el.style.bottom = lg.style.bottom = lg.style.right = ""; el.classList.remove("hidden", "row"); lg.classList.remove("lifted-off"); return; }
+  if (px < 0) { el.classList.add("hidden"); lg.classList.add("lifted-off"); return; }
+  el.classList.remove("hidden"); lg.classList.remove("lifted-off");
   el.classList.add("row"); // side by side, so they stay clear of the NDVI date strip
-  el.style.bottom = px + 12 + "px";
+  el.style.bottom = lg.style.bottom = px + 12 + "px";
+  lg.style.right = "146px";
 }
 
 // ---------- bottom sheet (phones) ----------
@@ -1050,24 +1051,35 @@ $("#chatForm").addEventListener("submit", async (e) => {
 
 // ---------- NDVI (free Sentinel-2 imagery, processed on the server) ----------
 const NDVI_AGGS = ["Wingfield", "Killowen"];
-const RAMP = [[0, [165, 0, 38]], [0.15, [215, 48, 39]], [0.25, [244, 109, 67]], [0.35, [253, 174, 97]], [0.45, [254, 224, 139]], [0.55, [217, 239, 139]], [0.65, [166, 217, 106]], [0.75, [102, 189, 99]], [0.85, [26, 152, 80]], [1, [0, 104, 55]]];
-const ABS_MIN = 0.05, ABS_MAX = 0.9; // absolute scale, like Agworld/Satamap's single colour scale
 const ndvi = {
   on: false, contrast: false, scenes: {}, rec: {}, overlays: {}, data: {}, date: null, busy: new Set(), loadedFor: null, gen: 0,
 };
-$("#ndviRamp").style.background = `linear-gradient(90deg, ${RAMP.map(([t, c]) => `rgb(${c}) ${t * 100}%`).join(", ")})`;
 const decodeNdvi = (b) => -0.2 + ((b - 2) / 253) * 1.2;
-function rampColour(t) {
-  t = Math.max(0, Math.min(1, t));
-  for (let i = 1; i < RAMP.length; i++) {
-    if (t <= RAMP[i][0]) {
-      const [t0, c0] = RAMP[i - 1], [t1, c1] = RAMP[i], k = (t - t0) / (t1 - t0);
+// Colour scale modelled on Satamap's vegetation index legend in Agworld (low -> high):
+// white, light yellow, orange, brown, bright green, dark green, blue, navy, magenta, purple, red, dark red.
+// Satamap's SVI is its own index, not NDVI, so these breaks were matched by eye against the
+// same 7 Dec 2026 pass over Wingfield F4/F6/F8. Bare ground fades from grey to white.
+const NDVI_CLASSES = [
+  [0.20, [255, 255, 255]], [0.25, [240, 244, 140]], [0.30, [255, 165, 0]], [0.35, [130, 84, 0]],
+  [0.47, [20, 235, 20]], [0.55, [0, 100, 0]], [0.62, [0, 165, 255]], [0.69, [0, 0, 139]],
+  [0.76, [255, 0, 255]], [0.83, [106, 0, 128]], [0.90, [255, 0, 0]], [9, [107, 0, 0]],
+];
+// stops for smooth blending between classes (mid-points of each class), like the Satamap imagery
+const NDVI_STOPS = [[-0.2, [150, 150, 150]], [0.05, [170, 170, 170]], [0.16, [255, 255, 255]], [0.225, [240, 244, 140]], [0.275, [255, 165, 0]], [0.325, [130, 84, 0]],
+  [0.38, [60, 170, 10]], [0.45, [20, 235, 20]], [0.54, [0, 100, 0]], [0.585, [0, 165, 255]], [0.655, [0, 0, 139]], [0.725, [255, 0, 255]], [0.795, [106, 0, 128]], [0.865, [255, 0, 0]], [0.93, [107, 0, 0]]];
+function ndviColour(v) {
+  if (v <= NDVI_STOPS[0][0]) return NDVI_STOPS[0][1];
+  for (let i = 1; i < NDVI_STOPS.length; i++) {
+    if (v <= NDVI_STOPS[i][0]) {
+      const [t0, c0] = NDVI_STOPS[i - 1], [t1, c1] = NDVI_STOPS[i], k = (v - t0) / (t1 - t0);
       return [0, 1, 2].map((j) => Math.round(c0[j] + (c1[j] - c0[j]) * k));
     }
   }
-  return RAMP[RAMP.length - 1][1];
+  return NDVI_STOPS[NDVI_STOPS.length - 1][1];
 }
-const RAMP_LUT = Array.from({ length: 256 }, (_, i) => rampColour(i / 255));
+const BYTE_LUT = Array.from({ length: 256 }, (_, b) => ndviColour(-0.2 + ((b - 2) / 253) * 1.2)); // stored byte -> colour
+const CONTRAST_LUT = Array.from({ length: 256 }, (_, i) => ndviColour(0.16 + (i / 255) * (0.93 - 0.16))); // 0..255 -> whole scale
+$("#ndviSwatches").innerHTML = NDVI_CLASSES.map(([, c]) => `<i style="background:rgb(${c})"></i>`).join("");
 
 function seasonRange() {
   const s = state.seasons.find((x) => x.id === state.seasonId);
@@ -1083,10 +1095,17 @@ function seasonRange() {
 $("#ndviBtn").addEventListener("click", () => setNdvi(!ndvi.on));
 $("#ndviContrast").addEventListener("change", (e) => { ndvi.contrast = e.target.checked; for (const agg of NDVI_AGGS) drawOverlay(agg); });
 
+let ndviBtnArt = null;
+const MAP_THUMB = '<svg viewBox="0 0 60 60" preserveAspectRatio="none" aria-hidden="true"><rect width="60" height="60" fill="#55673f"/><path d="M0 18 22 8l16 14-12 18L0 34z" fill="#7d8a5a"/><path d="M38 22 60 14v24L44 46z" fill="#3f5232"/><path d="M0 34l26 6 18 6 16-8v22H0z" fill="#8a7b5c"/><path d="M8 0c6 12 2 26 12 38s20 14 24 22" stroke="#d8d2c0" stroke-width="2" fill="none"/></svg>';
 function setNdvi(on) {
   ndvi.on = on;
   $("#ndviBtn").setAttribute("aria-pressed", on);
   $("#ndviBar").classList.toggle("hidden", !on);
+  $("#ndviLegend").classList.toggle("hidden", !on);
+  // like Agworld, the corner square shows the view you'd switch to
+  if (!ndviBtnArt) ndviBtnArt = $("#ndviBtn").innerHTML;
+  $("#ndviBtn").innerHTML = on ? MAP_THUMB : ndviBtnArt;
+  $("#ndviBtn").setAttribute("aria-label", on ? "Back to the normal map" : "Crop health (NDVI)");
   if (on) {
     if (!map.getPane("ndvi")) { map.createPane("ndvi"); map.getPane("ndvi").style.zIndex = 350; map.getPane("ndvi").classList.add("ndvi-pane"); }
     ndviLoad();
@@ -1195,6 +1214,7 @@ async function ndviShow(date) {
   }
   if (date !== ndvi.date) return;
   const same = captions.length === 2 && captions.every((c) => c.replace(/^\S+ Agg\. /, "") === captions[0].replace(/^\S+ Agg\. /, ""));
+  $("#ndviLegendDate").textContent = captions.length ? "· " + new Date(date + "T00:00:00").toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : "";
   $("#ndviCaption").textContent = !captions.length ? "No image for this date." : `Sentinel-2 satellite, 10 m · ${same ? "both aggregations " + captions[0].replace(/^\S+ Agg\. /, "") : captions.join(" · ")}`;
   refreshMap();
   if (state.selectedFieldId) renderHealth(state.fieldById.get(state.selectedFieldId));
@@ -1252,7 +1272,7 @@ function drawOverlay(agg) {
   const out = new ImageData(d.w, d.h);
   const o = out.data;
   // byte value -> colour
-  let lut = (b) => RAMP_LUT[Math.round(Math.max(0, Math.min(1, (decodeNdvi(b) - ABS_MIN) / (ABS_MAX - ABS_MIN))) * 255)];
+  let lut = (b) => BYTE_LUT[b];
   let perField = null;
   if (ndvi.contrast) {
     // stretch each field between its own 5th and 95th percentile, so weak patches stand out
@@ -1269,15 +1289,15 @@ function drawOverlay(agg) {
       return [lo, Math.max(hi, lo + 4)];
     });
     const m = mask;
-    lut = (b, i) => { const r = perField[m[i] - 1]; return r ? RAMP_LUT[Math.round(Math.max(0, Math.min(1, (b - r[0]) / (r[1] - r[0]))) * 255)] : RAMP_LUT[0]; };
+    lut = (b, i) => { const r = perField[m[i] - 1]; return r ? CONTRAST_LUT[Math.round(Math.max(0, Math.min(1, (b - r[0]) / (r[1] - r[0]))) * 255)] : CONTRAST_LUT[0]; };
   }
   for (let i = 0; i < d.vals.length; i++) {
     const b = d.vals[i];
     if (b === 0) continue;
     const j = i * 4;
-    if (b === 1) { o[j] = o[j + 1] = o[j + 2] = 235; o[j + 3] = 200; continue; } // cloud
+    if (b === 1) { o[j] = o[j + 1] = o[j + 2] = 200; o[j + 3] = 230; continue; } // cloud
     const c = perField ? lut(b, i) : lut(b);
-    o[j] = c[0]; o[j + 1] = c[1]; o[j + 2] = c[2]; o[j + 3] = 235;
+    o[j] = c[0]; o[j + 1] = c[1]; o[j + 2] = c[2]; o[j + 3] = 255;
   }
   const c = document.createElement("canvas");
   c.width = d.w; c.height = d.h;
@@ -1326,7 +1346,7 @@ async function renderHealth(f) {
     svg = `<svg viewBox="0 0 200 44" preserveAspectRatio="none" aria-label="NDVI through the season"><polyline points="${line}" fill="none" stroke="#2e7d32" stroke-width="2" vector-effect="non-scaling-stroke"/>${pts.map((p) => `<circle cx="${xs(p.date).toFixed(1)}" cy="${ys(p.mean).toFixed(1)}" r="2" fill="#2e7d32"/>`).join("")}</svg>`;
   }
   el.hidden = false;
-  el.innerHTML = `<h3>Crop health (NDVI)</h3>${last ? `<div class="health"><span class="val" style="color:rgb(${rampColour((last.mean - ABS_MIN) / (ABS_MAX - ABS_MIN))})">${last.mean.toFixed(2)}</span>${svg}</div>
+  el.innerHTML = `<h3>Crop health (NDVI)</h3>${last ? `<div class="health"><span class="val" style="color:rgb(${ndviColour(last.mean)});text-shadow:0 0 1px #000">${last.mean.toFixed(2)}</span>${svg}</div>
     <div class="health-meta">Field average on ${fmtDate(last.date)}${pts.length >= 2 ? ` · ${pts.length} clear images this season` : ""}${!ndvi.on ? ' · tap the <b>NDVI</b> square on the map to see it' : ""}</div>` : `<div class="empty">No clear satellite image for this field yet.</div>`}`;
 }
 
