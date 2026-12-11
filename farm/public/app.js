@@ -57,7 +57,7 @@ function toast(msg, ms = 3000) {
 // ---------- formatting ----------
 // soft, Agworld-style defaults; an admin can change any of them (More → Crop colours)
 const CROP_COLOURS = {
-  cotton: "#f7f7f2", wheat: "#7fdcc6", barley: "#a8e6cf", chickpea: "#b8d98a", chickpeas: "#b8d98a",
+  cotton: "#f06fa8", wheat: "#7fdcc6", barley: "#a8e6cf", chickpea: "#b8d98a", chickpeas: "#b8d98a",
   faba: "#6cc48a", "faba bean": "#6cc48a", "faba beans": "#6cc48a", canola: "#ffe873", sorghum: "#e8927c",
   corn: "#ffb37a", maize: "#ffb37a", mungbean: "#5fc9b8", mungbeans: "#5fc9b8", oats: "#cfe8b8",
   sunflower: "#ffd25c", fallow: "#e9ddb0", pasture: "#9ccc65",
@@ -242,12 +242,11 @@ function fieldStyle(f) {
   const col = cropColour(p?.crop);
   const selected = state.selectedFieldId === f.id;
   if (ndvi.on) return { color: selected ? "#ffeb3b" : "#000000", weight: selected ? 4 : 3, opacity: 1, dashArray: f.placeholder ? "5 5" : null, fillOpacity: 0, fillColor: "#000" };
-  const hasDraft = draftsFor(f.id).length > 0;
   return {
-    color: selected ? "#ffeb3b" : hasDraft ? "#ffb300" : col ? lighten(col, 0.55) : "rgba(255,255,255,.85)",
-    weight: selected ? 4 : hasDraft ? 2.5 : 1.5,
+    color: selected ? "#ffeb3b" : col ? lighten(col, 0.55) : "rgba(255,255,255,.85)",
+    weight: selected ? 4 : 1.5,
     opacity: 1,
-    dashArray: f.placeholder ? "5 5" : hasDraft && !selected ? "6 4" : null,
+    dashArray: f.placeholder ? "5 5" : null,
     fillColor: col || "#ffffff",
     fillOpacity: col ? 0.55 : 0.06,
   };
@@ -256,7 +255,8 @@ function fieldStyle(f) {
 function labelHtml(f) {
   if (sharedLabelHidden(f)) return "";
   if (ndvi.on) { const v = ndviMean(f.id); return `${esc(shortLabel(f))}${v !== null ? `<small>${v.toFixed(2)}</small>` : ""}`; }
-  return esc(shortLabel(f));
+  // a draft rec waiting: a small drop after the name (an outline made the fields look messy)
+  return esc(shortLabel(f)) + (draftsFor(f.id).length ? ' <span class="draft-dot" title="Draft rec waiting">💧</span>' : "");
 }
 
 function refreshMap() {
@@ -323,7 +323,7 @@ function renderSidebar() {
   const crops = [...haByCrop.entries()].sort((a, b) => b[1] - a[1]);
   const edit = state.user.role === "admin" ? '<button class="link-btn" data-legend="plan">Edit crops</button>' : "";
   $("#legend").innerHTML = crops.length
-    ? crops.map(([c, ha]) => `<span><i class="swatch" style="background:${cropColour(c)}"></i>${esc(c)} <b>${fmtNum(Math.round(ha))} ha</b></span>`).join("") + '<span><i class="swatch" style="background:transparent;border:2px dashed #ffb300"></i>draft rec</span>' + edit
+    ? crops.map(([c, ha]) => `<span><i class="swatch" style="background:${cropColour(c)}"></i>${esc(c)} <b>${fmtNum(Math.round(ha))} ha</b></span>`).join("") + '<span>💧 draft rec</span>' + edit
     : `<span>No crops set for this season yet.</span>${edit}`;
 
   const n = draftsFor().length + state.inbox.length;
