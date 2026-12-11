@@ -1,0 +1,179 @@
+// HTTP API, shared by the Netlify function and the local dev server.
+import {
+  currentUser, login, sessionCookie, clearCookie, setupNeeded, addUser, removeUser, loadUsers, changePassword,
+} from "./auth.mjs";
+import {
+  FIELDS, getSeasons, saveSeason, getRecords, createRecords, updateRecord, completeRecord, deleteRecord,
+  acceptProposal, rejectProposal, getProposal, saveFile, getFile,
+} from "./records.mjs";
+import { runChat, describeChatError } from "./chat.mjs";
+import { env } from "./store.mjs";
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+const json = (data, status = 200, headers = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
+
+function requireUser(user) { if (!user) throw new HttpError(401, "Please log in"); return user; }
+function requireAdmin(user) { requireUser(user); if (user.role !== "admin") throw new HttpError(403, "Only an admin can do that"); return user; }
+
+async function body(req) {
+  try { return await req.json(); } catch { throw new HttpError(400, "Bad request body"); }
+}
+
+export async function handle(req) {
+  const url = new URL(req.url);
+  const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
+  const [a, b, c] = parts;
+  const m = req.method;
+  const secure = url.protocol === "https:";
+
+  // Simple CSRF guard: state-changing requests must come from this site.
+  if (m !== "GET" && m !== "HEAD") {
+    const origin = req.headers.get("origin");
+    if (origin && origin !== url.origin) return json({ error: "Bad origin" }, 403);
+  }
+
+  try {
+    // ----- auth -----
+    if (a === "status" && m === "GET") {
+      return json({ setupNeeded: await setupNeeded(), user: await currentUser(req) });
+    }
+    if (a === "setup" && m === "POST") {
+      if (!(await setupNeeded())) throw new HttpError(400, "Setup is already done");
+      const d = await body(req);
+      const code = env("SETUP_CODE");
+      if (!code || d.code !== code) throw new HttpError(403, "Wrong setup code");
+      const u = await addUser({ ...d, role: "admin" });
+      return json({ user: u }, 200, { "set-cookie": sessionCookie(u, secure) });
+    }
+    if (a === "login" && m === "POST") {
+      const d = await body(req);
+      const u = await login(d.email, d.password);
+      if (!u) throw new HttpError(401, "Wrong email or password");
+      return json({ user: u }, 200, { "set-cookie": sessionCookie(u, secure) });
+    }
+    if (a === "logout" && m === "POST") return json({ ok: true }, 200, { "set-cookie": clearCookie() });
+
+    const user = await currentUser(req);
+
+    if (a === "password" && m === "POST") {
+      requireUser(user);
+      const d = await body(req);
+      await changePassword(user.email, d.password);
+      return json({ ok: true });
+    }
+
+    // ----- users (admin) -----
+    if (a === "users") {
+      requireAdmin(user);
+      if (m === "GET") return json({ users: (await loadUsers()).map(({ passwordHash, ...u }) => u) });
+      if (m === "POST") return json({ user: await addUser(await body(req)) });
+      if (m === "DELETE" && b) { await removeUser(decodeURIComponent(b), user.email); return json({ ok: true }); }
+    }
+
+    // ----- fields & seasons -----
+    if (a === "fields" && m === "GET") { requireUser(user); return json({ fields: FIELDS }); }
+    if (a === "seasons") {
+      if (m === "GET") { requireUser(user); return json({ seasons: await getSeasons() }); }
+      if (m === "POST") { requireAdmin(user); return json({ season: await saveSeason(await body(req)) }); }
+    }
+
+    // ----- records -----
+    if (a === "records") {
+      requireUser(user);
+      if (m === "GET" && !b) {
+        const season = url.searchParams.get("season");
+        if (!season) throw new HttpError(400, "season is required");
+        return json({ records: await getRecords(season) });
+      }
+      if (m === "POST" && !b) {
+        const d = await body(req);
+        const list = Array.isArray(d.records) ? d.records : [d];
+        // Staff can add notes and draft spray recs; everything else is admin only.
+        if (user.role !== "admin" && list.some((r) => !(r.type === "note" || (r.type === "spray" && r.status === "draft")))) {
+          throw new HttpError(403, "Only an admin can add that kind of record");
+        }
+        return json({ records: await createRecords(list, user) });
+      }
+      if (b && c === "complete" && m === "POST") {
+        requireAdmin(user);
+        const d = await body(req);
+        return json({ record: await completeRecord(d.seasonId, b, d.actual, user) });
+      }
+      if (b && m === "PUT") {
+        requireAdmin(user);
+        const d = await body(req);
+        return json({ record: await updateRecord(d.seasonId, b, d.changes, user) });
+      }
+      if (b && m === "DELETE") {
+        requireAdmin(user);
+        await deleteRecord(url.searchParams.get("season"), b);
+        return json({ ok: true });
+      }
+    }
+
+    // ----- proposals from the chat -----
+    if (a === "proposals" && b) {
+      requireUser(user);
+      if (m === "GET" && !c) return json({ proposal: await getProposal(b) });
+      if (c === "accept" && m === "POST") return json(await acceptProposal(b, user));
+      if (c === "discard" && m === "POST") return json({ proposal: await rejectProposal(b, user) });
+    }
+
+    // ----- files -----
+    if (a === "files") {
+      requireUser(user);
+      if (m === "POST" && !b) {
+        const form = await req.formData();
+        const file = form.get("file");
+        if (!file || typeof file === "string") throw new HttpError(400, "No file");
+        return json({ file: await saveFile(file.name, file.type, await file.arrayBuffer(), user) });
+      }
+      if (m === "GET" && b) {
+        const f = await getFile(`files/${b}`);
+        if (!f) throw new HttpError(404, "File not found");
+        const name = (f.metadata.name || "file").replace(/["\r\n]/g, "");
+        return new Response(f.data, {
+          headers: {
+            "content-type": f.metadata.type || "application/octet-stream",
+            "content-disposition": `inline; filename="${name}"`,
+            "cache-control": "private, max-age=3600",
+            "x-content-type-options": "nosniff",
+          },
+        });
+      }
+    }
+
+    // ----- chat (streams newline-delimited JSON) -----
+    if (a === "chat" && m === "POST") {
+      requireUser(user);
+      const d = await body(req);
+      const enc = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const emit = (ev) => controller.enqueue(enc.encode(JSON.stringify(ev) + "\n"));
+          try {
+            await runChat({ conversationId: d.conversationId, text: String(d.text || "").slice(0, 20000), fileKeys: d.fileKeys, view: d.view, user }, emit);
+          } catch (err) {
+            console.error("chat failed", err);
+            emit({ type: "error", message: describeChatError(err) });
+          }
+          emit({ type: "done" });
+          controller.close();
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
+    }
+
+    throw new HttpError(404, "Not found");
+  } catch (err) {
+    if (err instanceof HttpError) return json({ error: err.message }, err.status);
+    const msg = err?.message || "Server error";
+    // Validation errors from records/auth are plain Errors with a human message.
+    console.error(err);
+    return json({ error: msg }, 400);
+  }
+}

@@ -1,0 +1,52 @@
+# Whittaker Farm Records
+
+A small site that replaces Agworld for keeping field records: a satellite map of the farms, records per field and season, draft spray recs that become actuals once sprayed, and a chat that answers questions and reads rec PDFs.
+
+## What's in Stage 1
+
+- **Map**: all 43 fields from the JD Ops Centre export (11 Dec 2026), coloured by the crop planted that season. Wingfield and Wilona aggregation buttons, a field search that knows Ops and Agworld names, and a 📍 button to show where you are.
+- **Records per field and season**: plantings, fertiliser, sprays and notes, with PDFs or photos attached.
+- **Draft → actual**: a spray rec is saved as a *draft* (yellow). **Mark sprayed** turns it into an actual with what the rig really did (date, area, rates, operator, rig, weather). The rec's planned numbers are kept alongside.
+- **Chat**: ask questions about the records, or drop in a rec PDF or photo. The chat only *proposes*: it shows a card, and nothing is saved until someone taps **Save**.
+- **Logins**: admins can do everything. Staff can view, add notes and save draft recs, but can't approve, edit or delete.
+
+Not yet: automatic Gmail pickup (Stage 2), the John Deere connection (Stage 3), Agworld history import (waiting on the export), yield and ginning.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `public/` | The web page (plain HTML, CSS and JS, with Leaflet in `public/vendor/`) |
+| `lib/api.mjs` | All `/api/*` routes |
+| `lib/records.mjs` | Fields, seasons, records, proposals, files |
+| `lib/chat.mjs` | The chat: prompt, tools and Claude calls |
+| `lib/auth.mjs` | Logins and sessions |
+| `lib/store.mjs` | Storage: Netlify Blobs online, `.data/` folder locally |
+| `data/fields.json` | Field boundaries and names, built by `scripts/build_fields.py` from the Ops export |
+| `netlify/functions/api.mjs` | The Netlify function that serves `/api/*` |
+
+Field ↔ Agworld name links confirmed by Angus are in `scripts/build_fields.py` (`CONFIRMED`). After a new Ops export, replace the source GeoJSON and run `python3 scripts/build_fields.py`.
+
+## Running it locally
+
+```sh
+npm install
+SETUP_CODE=pick-one ANTHROPIC_API_KEY=... node dev-server.mjs
+# open http://localhost:8888 and use the setup code to create the first admin
+```
+
+## Putting it on Netlify (free plan)
+
+1. Create a Netlify site from this repo with **base directory** `farm`.
+2. In **Site configuration → Environment variables**, add (scope: Functions):
+   - `ANTHROPIC_API_KEY`: a Claude API key from console.anthropic.com
+   - `SESSION_SECRET`: a long random string (keeps logins safe)
+   - `SETUP_CODE`: a one-off code used to create the first admin login
+3. Deploy, open the site, and create the admin login with the setup code. Add staff logins from the ⋯ menu.
+
+Data lives in Netlify Blobs (store `farm`): `users.json`, `seasons.json`, `records/<season>.json`, `proposals/`, `convos/` and `files/`.
+
+## Costs
+
+- **Netlify:** the free plan's 300 credits a month should cover this; each chat message uses a fraction of a credit of function time.
+- **Claude API:** pay per use. A question costs a cent or two; reading a rec PDF a few cents. Not yet measured on real recs.
