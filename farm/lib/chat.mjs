@@ -3,7 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { store, env } from "./store.mjs";
 import {
-  FIELDS, fieldById, fieldLabel, getSeasons, getRecords, saveProposal, proposalNeedsAdmin, getFile, newId, RECORD_TYPES, getCropPlan,
+  FIELDS, fieldById, fieldLabel, getSeasons, getRecords, saveProposal, proposalNeedsAdmin, getFile, newId, RECORD_TYPES, getCropPlan, getFieldNames,
 } from "./records.mjs";
 
 const MODEL = "claude-opus-5-5";
@@ -187,7 +187,11 @@ async function runTool(name, input, ctx) {
   const seasons = await getSeasons();
   const seasonIds = new Set(seasons.map((s) => s.id));
 
-  if (name === "list_fields") return { fields: FIELDS.map(fieldSummary) };
+  if (name === "list_fields") {
+    const names = await getFieldNames();
+    // map_label is the name people see on the map (the Agworld name unless renamed)
+    return { fields: FIELDS.map((f) => ({ ...fieldSummary(f), map_label: names[f.id] || f.agworldNames?.[0] || f.name })) };
+  }
 
   if (name === "list_seasons") {
     const t = new Date().toISOString().slice(0, 10);

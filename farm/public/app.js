@@ -16,6 +16,7 @@ const state = {
   conversationId: localStorage.getItem("conversationId") || null,
   pendingFiles: [],
   chatBusy: false,
+  labels: {},        // admin renames for map labels: fieldId -> name
   plan: {},          // crop plan for the season on screen: fieldId -> {crop, variety}
   cropColours: {},   // admin-chosen colours: crop (lower case) -> #rrggbb
 };
@@ -75,7 +76,15 @@ function fmtDate(d) {
   return dt.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
 }
 const fmtNum = (n) => (n === null || n === undefined || n === "" ? "" : Number(n).toLocaleString("en-AU", { maximumFractionDigits: 2 }));
-const fieldName = (f) => (f ? `${f.farm} ${f.name}` : "Unknown field");
+// map name: an admin's rename, else the Agworld name, else the short name
+const shortLabel = (f) => state.labels[f.id] || f.agworldNames?.[0] || f.name;
+const fieldName = (f) => (f ? `${f.farm} ${shortLabel(f)}` : "Unknown field");
+// fields that share one Agworld name (e.g. House + House 2) get one label, on the bigger piece
+function sharedLabelHidden(f) {
+  if (state.labels[f.id] || !f.agworldNames?.[0]) return false;
+  const same = state.fields.filter((g) => !state.labels[g.id] && g.aggregation === f.aggregation && g.agworldNames?.[0] === f.agworldNames[0]);
+  return same.length > 1 && same.reduce((a, b) => ((b.areaHa || 0) > (a.areaHa || 0) ? b : a)).id !== f.id;
+}
 const prodLine = (p) => `${esc(p.name)}${p.rate !== null && p.rate !== undefined ? ` <b>${fmtNum(p.rate)}</b> ${esc(p.unit || "")}` : ""}`;
 
 // the crop in a field this season: the latest planting record, otherwise the crop plan
@@ -229,8 +238,9 @@ function fieldStyle(f) {
 }
 
 function labelHtml(f) {
-  if (ndvi.on) { const v = ndviMean(f.id); return `${esc(f.name)}${v !== null ? `<small>${v.toFixed(2)}</small>` : ""}`; }
-  return esc(f.name);
+  if (sharedLabelHidden(f)) return "";
+  if (ndvi.on) { const v = ndviMean(f.id); return `${esc(shortLabel(f))}${v !== null ? `<small>${v.toFixed(2)}</small>` : ""}`; }
+  return esc(shortLabel(f));
 }
 
 function refreshMap() {
@@ -253,7 +263,7 @@ function fieldMatches(f) {
   if (state.agg !== "all" && f.aggregation !== state.agg) return false;
   const q = state.search.trim().toLowerCase();
   if (!q) return true;
-  const hay = [f.name, f.farm, f.opsName, ...(f.agworldNames || []), seasonCrop(f.id)?.crop || ""].join(" ").toLowerCase();
+  const hay = [f.name, shortLabel(f), f.farm, f.opsName, ...(f.agworldNames || []), seasonCrop(f.id)?.crop || ""].join(" ").toLowerCase();
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
 
@@ -279,7 +289,7 @@ function renderSidebar() {
       const col = cropColour(p?.crop);
       html += `<div class="field-row ${state.selectedFieldId === f.id ? "on" : ""}" data-id="${esc(f.id)}">
         <span class="swatch" style="background:${col || "transparent"}"></span>
-        <span class="name">${esc(f.name)}</span>
+        <span class="name">${esc(shortLabel(f))}</span>
         <span class="crop">${p ? esc(p.crop + (p.variety ? " · " + p.variety : "")) : f.placeholder ? "placeholder" : ""}</span>
         ${draftsFor(f.id).length ? '<span class="draft-dot" title="Draft spray rec waiting"></span>' : ""}
         <span class="ha">${fmtNum(f.areaHa)} ha</span>
@@ -421,7 +431,8 @@ function renderPanel() {
   const done = recs.filter((r) => r.status !== "draft").sort((a, b) => (b.actual?.date || b.date).localeCompare(a.actual?.date || a.date));
   const p = seasonCrop(f.id);
   const admin = state.user.role === "admin";
-  const aliases = [f.opsName && `Ops: ${f.opsName}`, f.agworldNames?.length && `Agworld: ${f.agworldNames.join(", ")}`].filter(Boolean).join(" · ");
+  const lbl = shortLabel(f);
+  const aliases = [lbl !== f.name && `Site: ${f.name}`, f.opsName && `Ops: ${f.opsName}`, f.agworldNames?.length && !(f.agworldNames.length === 1 && f.agworldNames[0] === lbl) && `Agworld: ${f.agworldNames.join(", ")}`].filter(Boolean).join(" · ");
   const season = state.seasons.find((s) => s.id === state.seasonId);
   const scrollTop = panel.dataset.field === f.id ? ($(".panel-scroll", panel)?.scrollTop || 0) : 0;
   const wasOpen = !panel.classList.contains("hidden");
@@ -430,7 +441,7 @@ function renderPanel() {
     <div class="panel-head">
       <button class="icon-btn close" data-act="close" aria-label="Close">✕</button>
       <h2><span class="swatch" style="background:${cropColour(p?.crop) || "transparent"}"></span>${esc(fieldName(f))}</h2>
-      <div class="sub">${fmtNum(f.areaHa)} ha${f.placeholder ? " · placeholder, no real boundary" : ""}${aliases ? " · " + esc(aliases) : ""}</div>
+      <div class="sub">${fmtNum(f.areaHa)} ha${f.placeholder ? " · placeholder, no real boundary" : ""}${aliases ? " · " + esc(aliases) : ""}${admin ? ' · <button class="link-btn" data-act="rename">Rename</button>' : ""}</div>
       <div class="crop-line">${p ? `<b>${esc(p.crop)}</b>${p.variety ? " · " + esc(p.variety) : ""}${p.planned ? ' <span class="muted">· crop plan</span>' : ` · planted ${fmtDate(p.date)}`}` : `<span class="muted">No crop set for ${esc(season?.name || "this season")}</span>`}${admin ? ` <button class="link-btn" data-act="setcrop">${p ? "Change" : "Set crop"}</button>` : ""}</div>
     </div>
     <div class="panel-scroll">
@@ -440,7 +451,7 @@ function renderPanel() {
       <button class="btn small" data-act="add" data-type="fertiliser">+ Fertiliser</button>
       <button class="btn small" data-act="add" data-type="planting">+ Planting</button>` : ""}
       <button class="btn small" data-act="add" data-type="note">+ Note</button>
-      <button class="btn small" data-act="ask">💬 Ask about ${esc(f.name)}</button>
+      <button class="btn small" data-act="ask">💬 Ask about ${esc(shortLabel(f))}</button>
     </div>
     <div class="section" id="healthSection" hidden></div>
     <div class="section">
@@ -540,6 +551,7 @@ $("#panel").addEventListener("click", async (e) => {
   const rec = state.records.find((r) => r.id === b.dataset.id);
   if (act === "close") return closePanel();
   if (act === "setcrop") return openCropPlan([state.selectedFieldId]);
+  if (act === "rename") return openRename(state.fieldById.get(state.selectedFieldId));
   if (act === "add") return openRecordForm({ kind: b.dataset.type, fieldIds: [state.selectedFieldId] });
   if (act === "ask") { openChat(); $("#chatText").value = `What's been done on ${fieldName(state.fieldById.get(state.selectedFieldId))} this season?`; return; }
   if (act === "complete" && rec) return openCompleteForm(rec);
@@ -794,6 +806,19 @@ function openSeasons() {
   });
 }
 
+function openRename(f) {
+  const def = f.agworldNames?.[0] || f.name;
+  openModal(`<h2>Rename ${esc(fieldName(f))}</h2>
+    <p class="muted">The name shown on the map and in lists. Leave blank to go back to <b>${esc(def)}</b>${f.agworldNames?.[0] ? " (the Agworld name)" : ""}. Ops (${esc(f.opsName || "-")}) and Agworld names still work in search and chat.</p>
+    <label>Name<input name="label" value="${esc(state.labels[f.id] || "")}" placeholder="${esc(def)}" maxlength="40"></label>
+    <p class="error"></p><div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
+  async (fd) => {
+    state.labels = (await api("fieldnames", { method: "PUT", body: { fieldId: f.id, label: fd.get("label") } })).names;
+    refreshMap(); renderSidebar(); renderPanel();
+    toast("Renamed");
+  });
+}
+
 // ---------- crop plan (which crop is in which field; colours the map) ----------
 $("#noCropTip").addEventListener("click", (e) => { if (e.target.dataset.act === "setcrops") openCropPlan([]); });
 $("#legend").addEventListener("click", (e) => { if (e.target.dataset.legend === "plan") openCropPlan([]); });
@@ -811,7 +836,7 @@ function openCropPlan(preselect) {
     if (f.farm !== lastFarm) { html += `<div class="farm-head"><span>${esc(f.farm)}</span></div>`; lastFarm = f.farm; }
     const p = seasonCrop(f.id);
     html += `<label class="plan-row"><input type="checkbox" name="fieldIds" value="${esc(f.id)}" ${preselect.includes(f.id) ? "checked" : ""}>
-      <span class="swatch" style="background:${cropColour(p?.crop) || "transparent"}"></span><span class="name">${esc(f.name)}</span>
+      <span class="swatch" style="background:${cropColour(p?.crop) || "transparent"}"></span><span class="name">${esc(shortLabel(f))}</span>
       <span class="crop">${p ? esc(p.crop + (p.variety ? " · " + p.variety : "")) + (p.planned ? "" : " (planted)") : "-"}</span><span class="ha">${fmtNum(f.areaHa)} ha</span></label>`;
   }
   html += `</div>${datalists()}<p class="error"></p>
@@ -1333,7 +1358,7 @@ function ndviTapValue(latlng, f) {
   const b = d.vals[row * d.w + col];
   const mean = ndviMean(f.id);
   if (b === 1) toast("Cloud over this spot on that date");
-  else if (b >= 2) toast(`NDVI here ${decodeNdvi(b).toFixed(2)}${mean !== null ? ` · ${f.name} average ${mean.toFixed(2)}` : ""}`);
+  else if (b >= 2) toast(`NDVI here ${decodeNdvi(b).toFixed(2)}${mean !== null ? ` · ${shortLabel(f)} average ${mean.toFixed(2)}` : ""}`);
 }
 
 async function renderHealth(f) {
@@ -1433,8 +1458,9 @@ async function start() {
   $("#auth").classList.add("hidden");
   $("#app").classList.remove("hidden");
   if (!map) {
-    const [{ fields }, { colours }] = await Promise.all([api("fields"), api("cropcolours")]);
+    const [{ fields }, { colours }, { names }] = await Promise.all([api("fields"), api("cropcolours"), api("fieldnames")]);
     state.cropColours = colours;
+    state.labels = names;
     state.fields = fields;
     state.fieldById = new Map(fields.map((f) => [f.id, f]));
     await loadSeasons();

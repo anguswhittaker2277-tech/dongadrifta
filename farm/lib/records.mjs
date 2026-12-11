@@ -289,3 +289,18 @@ export async function setCropColours(colours) {
   await s.setJSON("cropcolours.json", { colours: clean });
   return clean;
 }
+
+// ---------- names shown on the map (admin can rename; default is the Agworld name) ----------
+export async function getFieldNames() {
+  const s = await store();
+  return (await s.getJSON("fieldnames.json"))?.data.names || {};
+}
+
+export async function setFieldName(fieldId, label) {
+  if (!fieldById(fieldId)) throw new Error("Unknown field");
+  label = String(label || "").trim().slice(0, 40);
+  return updateJSON("fieldnames.json", { names: {} }, (d) => {
+    if (label) d.names[fieldId] = label; else delete d.names[fieldId];
+    return d.names;
+  });
+}

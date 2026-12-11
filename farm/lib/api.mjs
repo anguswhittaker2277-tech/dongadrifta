@@ -4,7 +4,7 @@ import {
 } from "./auth.mjs";
 import {
   FIELDS, getSeasons, saveSeason, getRecords, createRecords, updateRecord, completeRecord, deleteRecord,
-  acceptProposal, rejectProposal, getProposal, saveFile, getFile, getCropPlan, setCropPlan, getCropColours, setCropColours,
+  acceptProposal, rejectProposal, getProposal, saveFile, getFile, getCropPlan, setCropPlan, getCropColours, setCropColours, getFieldNames, setFieldName,
 } from "./records.mjs";
 import { runChat, describeChatError } from "./chat.mjs";
 import { NDVI_AGGS, listScenes, processScene, fieldHistory, getImage } from "./ndvi.mjs";
@@ -131,6 +131,11 @@ export async function handle(req) {
         const d = await body(req);
         return json({ plan: await setCropPlan(d.seasonId, d.fieldIds, d.crop, d.variety, user) });
       }
+    }
+    if (a === "fieldnames") {
+      requireUser(user);
+      if (m === "GET") return json({ names: await getFieldNames() });
+      if (m === "PUT") { requireAdmin(user); const d = await body(req); return json({ names: await setFieldName(d.fieldId, d.label) }); }
     }
     if (a === "cropcolours") {
       requireUser(user);
