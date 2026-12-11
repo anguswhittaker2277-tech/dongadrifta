@@ -1229,7 +1229,7 @@ async function renderHealth(f) {
   }
   el.hidden = false;
   el.innerHTML = `<h3>Crop health (NDVI)</h3>${last ? `<div class="health"><span class="val" style="color:rgb(${rampColour((last.mean - ABS_MIN) / (ABS_MAX - ABS_MIN))})">${last.mean.toFixed(2)}</span>${svg}</div>
-    <div class="health-meta">Field average on ${fmtDate(last.date)}${pts.length >= 2 ? ` · ${pts.length} clear images this season` : ""}${!ndvi.on ? ' · tap <b>🌿 NDVI</b> to see the map' : ""}</div>` : `<div class="empty">No clear satellite image for this field yet.</div>`}`;
+    <div class="health-meta">Field average on ${fmtDate(last.date)}${pts.length >= 2 ? ` · ${pts.length} clear images this season` : ""}${!ndvi.on ? ' · tap the <b>NDVI</b> square on the map to see it' : ""}</div>` : `<div class="empty">No clear satellite image for this field yet.</div>`}`;
 }
 
 // ---------- tabs (phones) ----------
