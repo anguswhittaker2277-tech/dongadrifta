@@ -7,6 +7,8 @@ import {
   acceptProposal, rejectProposal, getProposal, saveFile, getFile, getCropPlan, setCropPlan, getCropColours, setCropColours, getFieldNames, setFieldName,
 } from "./records.mjs";
 import { runChat, describeChatError } from "./chat.mjs";
+import { store } from "./store.mjs";
+import { getInboxSettings, newInboxToken, receiveEmail, listInbox, setInboxState } from "./inbox.mjs";
 import { NDVI_AGGS, listScenes, saveResult, getResult, fieldHistory, getImage } from "./ndvi.mjs";
 
 class HttpError extends Error {
@@ -56,7 +58,25 @@ export async function handle(req) {
     }
     if (a === "logout" && m === "POST") return json({ ok: true }, 200, { "set-cookie": clearCookie() });
 
+    // ----- recs sent in by the Gmail pickup script (uses its own pickup code, not a login) -----
+    if (a === "inbox" && !b && m === "POST") {
+      const r = await receiveEmail(req);
+      return json(r.body, r.status);
+    }
+
     const user = await currentUser(req);
+
+    if (a === "inbox") {
+      requireUser(user);
+      if (!b && m === "GET") return json({ items: await listInbox() });
+      if (b === "settings" && m === "GET") { requireAdmin(user); return json(await getInboxSettings()); }
+      if (b === "token" && m === "POST") { requireAdmin(user); return json({ token: await newInboxToken(user) }); }
+      if (b && c === "state" && m === "POST") {
+        const d = await body(req);
+        if (d.state === "dismissed") requireAdmin(user);
+        return json({ item: await setInboxState(b, d.state, user) });
+      }
+    }
 
     if (a === "password" && m === "POST") {
       requireUser(user);
@@ -169,6 +189,21 @@ export async function handle(req) {
         if (!img) throw new HttpError(404, "Not processed yet");
         return new Response(img.data, { headers: { "content-type": "image/png", "cache-control": "private, max-age=31536000, immutable" } });
       }
+    }
+
+    // ----- backup (admin): the phone fetches these and builds a ZIP -----
+    if (a === "backup" && m === "GET") {
+      requireAdmin(user);
+      const s = await store();
+      if (b === "data") {
+        // NDVI results and the satellite list can be rebuilt, the login signing key must never leave
+        // built as text so a big backup isn't parsed and re-encoded on the server; logins go in without password hashes
+        const docs = await s.dumpJSON(["secret.json", "ndvi/", "users.json"]);
+        const users = (await loadUsers()).map(({ passwordHash, ...u }) => u);
+        const head = JSON.stringify({ exportedAt: new Date().toISOString(), exportedBy: user.email, users });
+        return new Response(head.slice(0, -1) + ',"docs":' + docs + "}", { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+      }
+      if (b === "files") return json({ files: await s.listBinary("files/") });
     }
 
     // ----- files -----

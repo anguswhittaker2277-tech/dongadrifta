@@ -31,6 +31,17 @@ Not yet: automatic Gmail pickup (Stage 2), the John Deere connection (Stage 3), 
 - Each pass is processed **once, on whichever phone or computer opens it first** (`public/ndvi-process.js`, about 1 second per farm), then saved on the server so everyone else gets it instantly. A brand-new season takes about 15 seconds to show its first image. This runs on the phone because Cloudflare's free plan allows only about 10 ms of server CPU per request.
 - There's no daily background job any more: new passes are picked up the next time someone opens NDVI.
 
+## Recs from Gmail (Stage 2)
+
+- **More → 📧 Gmail rec pickup** (admin) makes a small Google Apps Script with a private pickup code. Paste it into script.google.com, run `setup` once, and approve Gmail access.
+- Every 15 minutes it sends PDFs and photos from emails labelled **Farm recs** to `/api/inbox`, then labels them **Farm recs/sent**. A Gmail filter on the agronomist's address can add the label automatically.
+- Emails wait under **Drafts → From email**. **Read & draft** sends the PDF to the chat, which proposes draft spray recs; nothing is saved until someone taps Save. An email only leaves the list once the chat has actually answered.
+- Making a new script switches the old pickup code off. Only a hash of the code is stored.
+
+## Backup
+
+**More → 💾 Download backup** (admin) builds a ZIP on the phone or computer: every season, record, crop plan, chat proposal and setting as JSON, plus all rec PDFs and photos. Password hashes, the login signing key and NDVI images (which rebuild from the free satellite data) are left out.
+
 ## Where things are
 
 | Path | What |
@@ -41,6 +52,7 @@ Not yet: automatic Gmail pickup (Stage 2), the John Deere connection (Stage 3), 
 | `lib/chat.mjs` | The chat: prompt, tools and Claude calls |
 | `lib/auth.mjs` | Logins and sessions |
 | `lib/store.mjs` | Storage: one key/value table in Cloudflare D1 |
+| `lib/inbox.mjs` | Recs sent in by the Gmail pickup script |
 | `lib/ndvi.mjs` | Satellite pass list and stored NDVI results |
 | `public/ndvi-process.js` | NDVI processing (runs on the phone) |
 | `public/vendor/ndvi-lib.js` | geotiff + proj4 bundle, rebuilt with `npm run build:ndvi-lib` |

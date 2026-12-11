@@ -1,5 +1,7 @@
 // Whittaker Farm Records - front end. Plain JS, no build step.
 const $ = (s, el = document) => el.querySelector(s);
+// today's date on this device (not UTC: in NSW, UTC is still "yesterday" until 10 or 11 am)
+function localDay(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -15,6 +17,7 @@ const state = {
   search: "",
   conversationId: localStorage.getItem("conversationId") || null,
   pendingFiles: [],
+  inbox: [],
   chatBusy: false,
   labels: {},        // admin renames for map labels: fieldId -> name
   plan: {},          // crop plan for the season on screen: fieldId -> {crop, variety}
@@ -323,7 +326,7 @@ function renderSidebar() {
     ? crops.map(([c, ha]) => `<span><i class="swatch" style="background:${cropColour(c)}"></i>${esc(c)} <b>${fmtNum(Math.round(ha))} ha</b></span>`).join("") + '<span><i class="swatch" style="background:transparent;border:2px dashed #ffb300"></i>draft rec</span>' + edit
     : `<span>No crops set for this season yet.</span>${edit}`;
 
-  const n = draftsFor().length;
+  const n = draftsFor().length + state.inbox.length;
   $("#draftCount").textContent = n;
   $("#draftCount").classList.toggle("zero", n === 0);
   $("#tabDraftCount").textContent = n;
@@ -635,7 +638,7 @@ function openRecordForm({ kind, fieldIds = [], record }) {
   const editing = !!record;
   if (editing) kind = record.type === "spray" ? (record.status === "draft" ? "spray-draft" : "spray-actual") : record.type;
   const r = record || {};
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   const titles = { "spray-draft": "Spray rec (draft)", "spray-actual": "Spray done", fertiliser: "Fertiliser", planting: "Planting", note: "Note" };
   const a = r.actual || {};
   let body = "";
@@ -700,7 +703,7 @@ function openRecordForm({ kind, fieldIds = [], record }) {
 
 function openCompleteForm(rec) {
   const f = state.fieldById.get(rec.fieldId);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   openModal(`
     <h2>Mark sprayed: ${esc(fieldName(f))}</h2>
     <p class="muted">Rec from ${fmtDate(rec.date)}${rec.agronomist ? " by " + esc(rec.agronomist) : ""}. Change anything the rig did differently.</p>
@@ -727,7 +730,16 @@ function openDrafts() {
   const groups = new Map();
   for (const d of drafts) { const k = d.recId || d.id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d); }
   const season = state.seasons.find((s) => s.id === state.seasonId);
-  let html = `<h2>Draft spray recs, ${esc(season?.name || "")}</h2>`;
+  let html = "";
+  if (state.inbox.length) {
+    html += `<h2>📧 From email (${state.inbox.length})</h2><p class="muted">Picked up from Gmail. Tap <b>Read &amp; draft</b>: the chat reads it and shows what it found, and nothing is saved until you tap Save.</p>`;
+    for (const m of state.inbox) {
+      html += `<div class="rec mail"><div class="rec-top"><span class="rec-type">${esc(m.subject || "(no subject)")}</span></div>
+        <div class="rec-body"><span class="k">From</span> ${esc(m.from)}<br><span class="k">Received</span> ${esc(new Date(m.receivedAt).toLocaleString())}<br>${m.files.map((f) => `<a href="/api/${esc(f.key)}" target="_blank" rel="noopener">📄 ${esc(f.name)}</a>`).join("<br>")}</div>
+        <div class="rec-btns"><button type="button" class="btn small primary" data-mailread="${esc(m.id)}">Read &amp; draft</button>${state.user.role === "admin" ? `<button type="button" class="btn small" data-maildismiss="${esc(m.id)}">Not a rec</button>` : ""}</div></div>`;
+    }
+  }
+  html += `<h2>Draft spray recs, ${esc(season?.name || "")}</h2>`;
   if (!drafts.length) html += '<p class="muted">No drafts waiting. Drop a rec PDF into the chat, or add one from a field.</p>';
   for (const recs of groups.values()) {
     const r0 = recs[0];
@@ -738,7 +750,13 @@ function openDrafts() {
   html += `<div class="btns"><button class="btn" value="cancel">Close</button></div>`;
   openModal(html, async () => {});
 }
-modalForm.addEventListener("click", (e) => {
+modalForm.addEventListener("click", async (e) => {
+  const read = e.target.dataset?.mailread, dismiss = e.target.dataset?.maildismiss;
+  if (read) return readEmailRec(read);
+  if (dismiss) {
+    try { await api(`inbox/${encodeURIComponent(dismiss)}/state`, { method: "POST", body: { state: "dismissed" } }); } catch (err) { return toast(err.message); }
+    state.inbox = state.inbox.filter((x) => x.id !== dismiss); renderSidebar(); openDrafts(); return;
+  }
   const id = e.target.dataset?.goto;
   if (id) { modal.close(); if (isPhone()) setTab("map"); selectField(id, { pan: true }); }
 });
@@ -761,13 +779,15 @@ async function menuAction(act) {
   if (act === "cropplan") openCropPlan([]);
   if (act === "cropcolours") openCropColours();
   if (act === "install") $("#installTip").classList.remove("hidden");
+  if (act === "backup") downloadBackup();
+  if (act === "email") openEmailSetup();
 }
 
 function openMore() {
   const admin = state.user.role === "admin";
   openModal(`<div class="action-sheet">
     <p class="muted">${esc(state.user.name)} · ${admin ? "admin" : "staff"}</p>
-    ${admin ? `<button value="cropplan">🌾 Crop plan (map colours)</button><button value="cropcolours">🎨 Crop colours</button><button value="users">👥 Logins</button><button value="seasons">📅 Seasons</button>` : ""}
+    ${admin ? `<button value="cropplan">🌾 Crop plan (map colours)</button><button value="cropcolours">🎨 Crop colours</button><button value="users">👥 Logins</button><button value="seasons">📅 Seasons</button><button value="email">📧 Gmail rec pickup</button><button value="backup">💾 Download backup</button>` : ""}
     <button value="password">🔑 Change password</button>
     ${!navigator.standalone ? `<button value="install">📲 Add to Home Screen</button>` : ""}
     <button value="logout">↩︎ Log out</button>
@@ -798,6 +818,64 @@ async function openUsers() {
     }
     setTimeout(openUsers, 0);
   });
+}
+
+// ---------- backup: every record, season, crop plan, rec PDF and photo in one ZIP, built on this device ----------
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function zipStore(entries) { // [{name, data: Uint8Array}] -> Blob (no compression; PDFs and photos are compressed already)
+  const enc = new TextEncoder(), parts = [], central = [];
+  let off = 0;
+  const now = new Date(), dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  for (const e of entries) {
+    const name = enc.encode(e.name), crc = crc32(e.data), n = e.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(10, dosTime, true); h.setUint16(12, dosDate, true);
+    h.setUint32(14, crc, true); h.setUint32(18, n, true); h.setUint32(22, n, true); h.setUint16(26, name.length, true);
+    parts.push(h.buffer, name, e.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(12, dosTime, true); c.setUint16(14, dosDate, true);
+    c.setUint32(16, crc, true); c.setUint32(20, n, true); c.setUint32(24, n, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(c.buffer, name);
+    off += 30 + name.length + n;
+  }
+  const cSize = central.reduce((t, x) => t + x.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, cSize, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, end.buffer], { type: "application/zip" });
+}
+const safeName = (s) => String(s || "file").replace(/[^\w.\- ]+/g, "_").slice(0, 80);
+async function downloadBackup() {
+  const enc = new TextEncoder(), entries = [];
+  try {
+    toast("Gathering records…");
+    const res = await fetch("/api/backup/data", { cache: "no-store" });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Backup failed");
+    const data = await res.json();
+    const day = localDay();
+    entries.push({ name: "README.txt", data: enc.encode(`Whittaker farm records backup\nMade ${new Date().toLocaleString()} by ${data.exportedBy}\n\n` +
+      `data/   every season, record, crop plan, chat proposal and setting, as JSON (open in any text editor)\n` +
+      `files/  rec PDFs and photos, named <file id> <original name>\nall.json  the same data in one file\n\nLogin passwords are not included. NDVI images are not included (they rebuild from the free satellite data).\n`) });
+    entries.push({ name: "all.json", data: enc.encode(JSON.stringify(data, null, 1)) });
+    entries.push({ name: "data/users.json", data: enc.encode(JSON.stringify(data.users, null, 1)) });
+    for (const [key, doc] of Object.entries(data.docs)) entries.push({ name: "data/" + key, data: enc.encode(JSON.stringify(doc, null, 1)) });
+    const { files } = await api("backup/files");
+    let i = 0;
+    for (const f of files) {
+      toast(`Adding files ${++i} of ${files.length}…`);
+      const r = await fetch("/api/" + f.key);
+      if (!r.ok) continue;
+      entries.push({ name: `files/${f.key.split("/").pop()} ${safeName(f.name)}`, data: new Uint8Array(await r.arrayBuffer()) });
+    }
+    const blob = zipStore(entries);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `farm-records-backup-${day}.zip`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast(`Backup ready: ${Object.keys(data.docs).length} data files, ${files.length} PDFs/photos (${(blob.size / 1048576).toFixed(1)} MB)`);
+  } catch (err) { toast(err.message || "Backup failed"); }
 }
 
 function openSeasons() {
@@ -897,7 +975,7 @@ function openCropColours() {
 // ---------- seasons & records ----------
 async function loadSeasons() {
   state.seasons = (await api("seasons")).seasons;
-  const t = new Date().toISOString().slice(0, 10);
+  const t = localDay();
   if (!state.seasons.some((s) => s.id === state.seasonId)) {
     const current = state.seasons.filter((s) => s.start <= t && t <= s.end).sort((a, b) => b.start.localeCompare(a.start))[0];
     state.seasonId = (current || state.seasons[state.seasons.length - 1])?.id;
@@ -911,6 +989,94 @@ $("#seasonSelect").addEventListener("change", async (e) => {
   await loadRecords();
   if (ndvi.on) ndviLoad();
 });
+
+// ---------- recs picked up from Gmail ----------
+async function loadInbox() {
+  try { state.inbox = (await api("inbox")).items; } catch { return; }
+  renderSidebar();
+}
+async function readEmailRec(id) {
+  const m = state.inbox.find((x) => x.id === id);
+  if (!m) return;
+  if (state.chatBusy) return toast("Wait for the chat to finish");
+  modal.close();
+  openChat();
+  state.pendingFiles = m.files.map((f) => ({ key: f.key, name: f.name, type: f.type }));
+  renderFiles();
+  chatText.value = `This came by email from ${m.from}, subject "${m.subject}". If it's a spray rec, read it and propose draft spray recs for the right fields and season. If it isn't a spray rec, tell me what it is.`;
+  // only take it off the list once the chat has actually read it (not if the chat failed)
+  state.chatOnDone = async (ok) => {
+    if (!ok) return toast("That email is still waiting under Drafts");
+    try { await api(`inbox/${encodeURIComponent(id)}/state`, { method: "POST", body: { state: "drafted" } }); } catch {}
+    state.inbox = state.inbox.filter((x) => x.id !== id);
+    renderSidebar();
+  };
+  $("#chatForm").requestSubmit();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && state.user) loadInbox(); });
+
+async function openEmailSetup() {
+  const st = await api("inbox/settings");
+  openModal(`<h2>📧 Pick up recs from Gmail</h2>
+    <p>A small script in your Gmail sends recs here every 15 minutes. They wait under <b>Drafts → From email</b> until someone taps <b>Read &amp; draft</b>, and nothing is saved until you tap Save.</p>
+    <p class="muted">${st.configured ? `Set up ${esc(new Date(st.createdAt).toLocaleDateString())} by ${esc(st.createdBy)}. ${st.lastReceivedAt ? "Last email received " + esc(new Date(st.lastReceivedAt).toLocaleString()) + "." : "No emails received yet."}` : "Not set up yet."}</p>
+    <ol class="steps">
+      <li><b>Gmail filter:</b> in Gmail (on a computer) search <code>from:your agronomist's address has:attachment</code>, then <i>Create filter → Apply the label</i> → new label <code>Farm recs</code>. You can also add that label to any email by hand.</li>
+      <li><b>Script:</b> go to <code>script.google.com</code> → New project, delete what's there, and paste the script from the button below.</li>
+      <li>Choose <code>setup</code> in the function list and press <b>Run</b>. Approve the Gmail access it asks for (it's your own script). It then checks every 15 minutes, and labels emails it has sent <code>Farm recs/sent</code>.</li>
+    </ol>
+    <p class="muted">Making a new script code switches the old one off straight away.</p>
+    <pre id="scriptBox" class="script-box hidden"></pre>
+    <p class="error"></p>
+    <div class="btns"><button class="btn" value="cancel" formnovalidate>Close</button><button class="btn" value="copy" type="submit" id="copyScript" disabled>Copy script</button><button class="btn primary" value="make">${st.configured ? "Make a new script" : "Make the script"}</button></div>`,
+  async (fd, v) => {
+    if (v === "copy") {
+      try { await navigator.clipboard.writeText($("#scriptBox").textContent); toast("Script copied"); } catch { toast("Couldn't copy: select the text and copy it"); }
+      return true;
+    }
+    if (st.configured && !confirm("Make a new script? The one already in Gmail will stop working until you paste the new one.")) return true;
+    const { token } = await api("inbox/token", { method: "POST" });
+    $("#scriptBox").textContent = gmailScript(location.origin + "/api/inbox", token);
+    $("#scriptBox").classList.remove("hidden");
+    $("#copyScript").disabled = false;
+    return true;
+  });
+}
+function gmailScript(url, token) {
+  return `// Whittaker farm records: sends spray rec PDFs from Gmail to the farm site.
+// Emails labelled "Farm recs" are sent once, then labelled "Farm recs/sent".
+const SITE = ${JSON.stringify(url)};
+const CODE = ${JSON.stringify(token)}; // keep this private
+const LABEL = "Farm recs", DONE = "Farm recs/sent";
+
+function setup() {
+  ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("checkRecs").timeBased().everyMinutes(15).create();
+  GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL);
+  checkRecs();
+}
+
+function checkRecs() {
+  const label = GmailApp.getUserLabelByName(LABEL);
+  if (!label) return;
+  const done = GmailApp.getUserLabelByName(DONE) || GmailApp.createLabel(DONE);
+  for (const thread of label.getThreads(0, 30)) {
+    if (thread.getLabels().some((l) => l.getName() === DONE)) continue;
+    let ok = true;
+    for (const msg of thread.getMessages()) {
+      const files = msg.getAttachments({ includeInlineImages: false })
+        .filter((a) => /^(application\\/pdf|image\\/(png|jpeg|webp|gif))$/.test(a.getContentType()));
+      if (!files.length) continue;
+      const payload = { from: msg.getFrom(), subject: msg.getSubject(), date: msg.getDate().toISOString(), messageId: msg.getId() };
+      files.forEach((a, i) => { payload["file" + i] = a.copyBlob().setName(a.getName()); });
+      const res = UrlFetchApp.fetch(SITE, { method: "post", payload, headers: { "x-inbox-token": CODE }, muteHttpExceptions: true });
+      if (res.getResponseCode() !== 200) { ok = false; console.log(res.getResponseCode() + " " + res.getContentText()); }
+    }
+    if (ok) thread.addLabel(done);
+  }
+}
+`;
+}
 
 async function loadRecords() {
   const [r, pl] = await Promise.all([api(`records?season=${encodeURIComponent(state.seasonId)}`), api(`cropplan?season=${encodeURIComponent(state.seasonId)}`)]);
@@ -1052,7 +1218,8 @@ $("#chatForm").addEventListener("submit", async (e) => {
   state.pendingFiles = []; renderFiles();
 
   let botEl = addMsg("bot", `<span class="typing">${files.length ? "Reading the document…" : "Thinking…"}</span>`);
-  let botText = "";
+  let botText = "", failed = false, answered = false;
+  const onDone = state.chatOnDone; state.chatOnDone = null;
   try {
     const res = await fetch("/api/chat", {
       method: "POST",
@@ -1075,25 +1242,27 @@ $("#chatForm").addEventListener("submit", async (e) => {
         if (ev.type === "conversation") { state.conversationId = ev.id; localStorage.setItem("conversationId", ev.id); }
         if (ev.type === "text") {
           if (!botEl) { botEl = addMsg("bot", ""); botText = ""; }
-          botText += ev.text; botEl.innerHTML = md(botText);
+          botText += ev.text; botEl.innerHTML = md(botText); answered = true;
           $("#chatLog").scrollTop = $("#chatLog").scrollHeight;
         }
         if (ev.type === "proposal") {
           if (botEl && !botText) botEl.remove();
-          $("#chatLog").appendChild(renderProposal(ev.proposal));
+          $("#chatLog").appendChild(renderProposal(ev.proposal)); answered = true;
           $("#chatLog").scrollTop = $("#chatLog").scrollHeight;
           botEl = null;
         }
-        if (ev.type === "error") addMsg("err", esc(ev.message));
+        if (ev.type === "error") { addMsg("err", esc(ev.message)); failed = true; }
       }
     }
     if (botEl && !botText) botEl.remove();
   } catch (err) {
+    failed = true;
     if (botEl && !botText) botEl.remove();
     addMsg("err", esc(err.message.includes("network") || err.message.includes("fetch") ? "Lost connection. If you were sending a long document, try again or send “continue”." : err.message));
   } finally {
     state.chatBusy = false;
     $("#chatSend").disabled = false;
+    if (onDone) onDone(answered && !failed);
   }
 });
 
@@ -1131,7 +1300,7 @@ $("#ndviSwatches").innerHTML = NDVI_CLASSES.map(([, c]) => `<i style="background
 
 function seasonRange() {
   const s = state.seasons.find((x) => x.id === state.seasonId);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   const to = s && s.end < today ? s.end : today;
   let from = s?.start || to;
   // cap at ~7 months so the catalogue stays quick
@@ -1504,6 +1673,7 @@ async function start() {
     await loadSeasons();
   }
   await loadRecords();
+  loadInbox();
 }
 
 (async function boot() {

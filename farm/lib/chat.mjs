@@ -3,7 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { store, env } from "./store.mjs";
 import {
-  FIELDS, fieldById, fieldLabel, getSeasons, getRecords, saveProposal, proposalNeedsAdmin, getFile, newId, RECORD_TYPES, getCropPlan, getFieldNames,
+  FIELDS, fieldById, fieldLabel, getSeasons, getRecords, saveProposal, proposalNeedsAdmin, getFile, newId, RECORD_TYPES, getCropPlan, getFieldNames, farmToday,
 } from "./records.mjs";
 
 const MODEL = "claude-opus-5-5";
@@ -194,7 +194,7 @@ async function runTool(name, input, ctx) {
   }
 
   if (name === "list_seasons") {
-    const t = new Date().toISOString().slice(0, 10);
+    const t = farmToday();
     return { today: t, seasons: seasons.map((s) => ({ ...s, contains_today: s.start <= t && t <= s.end })) };
   }
 
@@ -296,7 +296,7 @@ async function buildUserContent({ text, fileKeys, view, user }) {
   const season = seasons.find((s) => s.id === view?.seasonId);
   const field = view?.fieldId ? fieldById(view.fieldId) : null;
   const ctxLines = [
-    `today: ${new Date().toISOString().slice(0, 10)}`,
+    `today: ${farmToday()}`,
     `user: ${user.name} (${user.role})`,
     season ? `season on screen: ${season.name} (id ${season.id})` : null,
     field ? `field open on screen: ${fieldLabel(field)} (id ${field.id})` : null,

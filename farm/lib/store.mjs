@@ -76,6 +76,22 @@ class D1Store {
     const r = await this.db.prepare("SELECT key FROM kv WHERE key >= ? AND key < ? AND instr(key, '#') = 0 ORDER BY key").bind(prefix, prefix + "￿").all();
     return r.results.map((x) => x.key);
   }
+  // Backup: every JSON document as one JSON object string, built without parsing (keeps CPU low).
+  async dumpJSON(skip = []) {
+    await this.init();
+    const r = await this.db.prepare("SELECT key, value FROM kv WHERE meta IS NULL AND instr(key, '#') = 0 ORDER BY key").all();
+    const parts = [];
+    for (const row of r.results) {
+      if (skip.some((x) => row.key === x || (x.endsWith("/") && row.key.startsWith(x)))) continue;
+      parts.push(JSON.stringify(row.key) + ":" + dec.decode(u8(row.value)));
+    }
+    return "{" + parts.join(",") + "}";
+  }
+  async listBinary(prefix) {
+    await this.init();
+    const r = await this.db.prepare("SELECT key, meta, length(value) AS n FROM kv WHERE key >= ? AND key < ? AND instr(key, '#') = 0 AND meta IS NOT NULL ORDER BY key").bind(prefix, prefix + "\uffff").all();
+    return r.results.map((x) => { const { _parts, ...m } = JSON.parse(x.meta); return { key: x.key, ...m }; });
+  }
   async delete(key) {
     await this.init();
     await this.db.batch([

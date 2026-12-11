@@ -14,7 +14,10 @@ export const fieldLabel = (f) => (f ? `${f.farm} ${f.name}` : "unknown field");
 
 export const RECORD_TYPES = ["spray", "fertiliser", "planting", "note"];
 export const newId = (p) => `${p}_${Date.now().toString(36)}${crypto.randomBytes(4).toString("hex")}`;
-const today = () => new Date().toISOString().slice(0, 10);
+// today on the farm (NSW time, daylight saving included), not UTC
+const FARM_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit" });
+export const farmToday = () => FARM_DAY.format(new Date());
+const today = farmToday;
 
 // ---------- seasons ----------
 // Placeholder names until Agworld's own season names are confirmed; an admin can rename them in the app.
