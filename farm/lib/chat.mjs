@@ -3,7 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { store, env } from "./store.mjs";
 import {
-  FIELDS, fieldById, fieldLabel, getSeasons, getRecords, saveProposal, proposalNeedsAdmin, getFile, newId, RECORD_TYPES,
+  FIELDS, fieldById, fieldLabel, getSeasons, getRecords, saveProposal, proposalNeedsAdmin, getFile, newId, RECORD_TYPES, getCropPlan,
 } from "./records.mjs";
 
 const MODEL = "claude-opus-5-5";
@@ -90,7 +90,7 @@ const TOOLS = [
   },
   {
     name: "get_records",
-    description: "Get the records saved for one season, optionally filtered by fields, types and status.",
+    description: "Get the records saved for one season, optionally filtered by fields, types and status. Also returns crop_plan: the crop and variety assigned to each field for that season (this is what colours the map, even before a planting record exists).",
     input_schema: {
       type: "object",
       properties: {
@@ -200,7 +200,10 @@ async function runTool(name, input, ctx) {
     if (Array.isArray(input.field_ids) && input.field_ids.length) recs = recs.filter((r) => input.field_ids.includes(r.fieldId));
     if (Array.isArray(input.types) && input.types.length) recs = recs.filter((r) => input.types.includes(r.type));
     if (input.status) recs = recs.filter((r) => r.status === input.status);
-    return { count: recs.length, records: recs.map(compactRecord) };
+    let plan = await getCropPlan(input.season_id);
+    if (Array.isArray(input.field_ids) && input.field_ids.length) plan = Object.fromEntries(Object.entries(plan).filter(([id]) => input.field_ids.includes(id)));
+    const crop_plan = Object.entries(plan).map(([id, p]) => ({ field_id: id, field: fieldLabel(fieldById(id)), crop: p.crop, variety: p.variety }));
+    return { count: recs.length, records: recs.map(compactRecord), crop_plan };
   }
 
   if (name === "propose_new_records") {

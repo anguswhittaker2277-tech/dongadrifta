@@ -252,3 +252,40 @@ export async function getFile(key) {
   const s = await store();
   return s.getBinary(key);
 }
+
+// ---------- crop plan: which crop is in which field each season (drives the map colours, like Agworld) ----------
+export async function getCropPlan(seasonId) {
+  const s = await store();
+  return (await s.getJSON(`cropplan/${seasonId}.json`))?.data.plan || {};
+}
+
+export async function setCropPlan(seasonId, fieldIds, crop, variety, user) {
+  const seasons = await getSeasons();
+  if (!seasons.some((x) => x.id === seasonId)) throw new Error("Unknown season");
+  if (!Array.isArray(fieldIds) || !fieldIds.length || fieldIds.some((id) => !fieldById(id))) throw new Error("Pick at least one field");
+  crop = String(crop || "").trim().slice(0, 60);
+  variety = String(variety || "").trim().slice(0, 80);
+  return updateJSON(`cropplan/${seasonId}.json`, { plan: {} }, (d) => {
+    for (const id of fieldIds) {
+      if (!crop) delete d.plan[id];
+      else d.plan[id] = { crop, variety: variety || null, by: user.name, at: new Date().toISOString() };
+    }
+    return d.plan;
+  });
+}
+
+export async function getCropColours() {
+  const s = await store();
+  return (await s.getJSON("cropcolours.json"))?.data.colours || {};
+}
+
+export async function setCropColours(colours) {
+  const clean = {};
+  for (const [k, v] of Object.entries(colours || {})) {
+    const key = String(k).trim().toLowerCase().slice(0, 60);
+    if (key && /^#[0-9a-f]{6}$/i.test(v)) clean[key] = v.toLowerCase();
+  }
+  const s = await store();
+  await s.setJSON("cropcolours.json", { colours: clean });
+  return clean;
+}

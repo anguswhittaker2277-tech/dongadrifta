@@ -4,7 +4,7 @@ import {
 } from "./auth.mjs";
 import {
   FIELDS, getSeasons, saveSeason, getRecords, createRecords, updateRecord, completeRecord, deleteRecord,
-  acceptProposal, rejectProposal, getProposal, saveFile, getFile,
+  acceptProposal, rejectProposal, getProposal, saveFile, getFile, getCropPlan, setCropPlan, getCropColours, setCropColours,
 } from "./records.mjs";
 import { runChat, describeChatError } from "./chat.mjs";
 import { NDVI_AGGS, listScenes, processScene, fieldHistory, getImage } from "./ndvi.mjs";
@@ -120,6 +120,22 @@ export async function handle(req) {
       if (m === "GET" && !c) return json({ proposal: await getProposal(b) });
       if (c === "accept" && m === "POST") return json(await acceptProposal(b, user));
       if (c === "discard" && m === "POST") return json({ proposal: await rejectProposal(b, user) });
+    }
+
+    // ----- crop plan & colours -----
+    if (a === "cropplan") {
+      requireUser(user);
+      if (m === "GET") return json({ plan: await getCropPlan(url.searchParams.get("season") || "") });
+      if (m === "PUT") {
+        requireAdmin(user);
+        const d = await body(req);
+        return json({ plan: await setCropPlan(d.seasonId, d.fieldIds, d.crop, d.variety, user) });
+      }
+    }
+    if (a === "cropcolours") {
+      requireUser(user);
+      if (m === "GET") return json({ colours: await getCropColours() });
+      if (m === "PUT") { requireAdmin(user); return json({ colours: await setCropColours((await body(req)).colours) }); }
     }
 
     // ----- NDVI (free Sentinel-2 imagery) -----

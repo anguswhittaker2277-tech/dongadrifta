@@ -16,6 +16,8 @@ const state = {
   conversationId: localStorage.getItem("conversationId") || null,
   pendingFiles: [],
   chatBusy: false,
+  plan: {},          // crop plan for the season on screen: fieldId -> {crop, variety}
+  cropColours: {},   // admin-chosen colours: crop (lower case) -> #rrggbb
 };
 
 // ---------- API ----------
@@ -49,15 +51,17 @@ function toast(msg, ms = 3000) {
 }
 
 // ---------- formatting ----------
+// soft, Agworld-style defaults; an admin can change any of them (More → Crop colours)
 const CROP_COLOURS = {
-  cotton: "#f4f1e8", wheat: "#f2c94c", barley: "#e8a33d", chickpea: "#9ccc65", chickpeas: "#9ccc65",
-  faba: "#4caf50", "faba bean": "#4caf50", "faba beans": "#4caf50", canola: "#fff176", sorghum: "#c0392b",
-  corn: "#ff8a65", maize: "#ff8a65", mungbean: "#26a69a", mungbeans: "#26a69a", oats: "#d7ccc8",
-  sunflower: "#ffca28", fallow: "#8d6e63", pasture: "#7cb342",
+  cotton: "#f7f7f2", wheat: "#7fdcc6", barley: "#a8e6cf", chickpea: "#b8d98a", chickpeas: "#b8d98a",
+  faba: "#6cc48a", "faba bean": "#6cc48a", "faba beans": "#6cc48a", canola: "#ffe873", sorghum: "#e8927c",
+  corn: "#ffb37a", maize: "#ffb37a", mungbean: "#5fc9b8", mungbeans: "#5fc9b8", oats: "#cfe8b8",
+  sunflower: "#ffd25c", fallow: "#e9ddb0", pasture: "#9ccc65",
 };
 function cropColour(crop) {
   if (!crop) return null;
   const k = crop.trim().toLowerCase();
+  if (state.cropColours[k]) return state.cropColours[k];
   if (CROP_COLOURS[k]) return CROP_COLOURS[k];
   for (const [name, col] of Object.entries(CROP_COLOURS)) if (k.includes(name)) return col;
   let h = 0; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) % 360;
@@ -74,10 +78,17 @@ const fmtNum = (n) => (n === null || n === undefined || n === "" ? "" : Number(n
 const fieldName = (f) => (f ? `${f.farm} ${f.name}` : "Unknown field");
 const prodLine = (p) => `${esc(p.name)}${p.rate !== null && p.rate !== undefined ? ` <b>${fmtNum(p.rate)}</b> ${esc(p.unit || "")}` : ""}`;
 
+// the crop in a field this season: the latest planting record, otherwise the crop plan
 function seasonCrop(fieldId) {
   const plantings = state.records.filter((r) => r.fieldId === fieldId && r.type === "planting" && r.crop);
   plantings.sort((a, b) => b.date.localeCompare(a.date));
-  return plantings[0] || null;
+  if (plantings[0]) return plantings[0];
+  const pl = state.plan[fieldId];
+  return pl ? { crop: pl.crop, variety: pl.variety, planned: true } : null;
+}
+function lighten(hex, k) {
+  const n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k));
+  return `rgb(${c.join(",")})`;
 }
 const draftsFor = (fieldId) => state.records.filter((r) => r.type === "spray" && r.status === "draft" && (!fieldId || r.fieldId === fieldId));
 
@@ -203,19 +214,20 @@ function fieldStyle(f) {
   const col = cropColour(p?.crop);
   const selected = state.selectedFieldId === f.id;
   if (ndvi.on) return { color: selected ? "#ffeb3b" : "#ffffff", weight: selected ? 4 : 1.5, dashArray: f.placeholder ? "5 5" : null, fillOpacity: 0, fillColor: "#000" };
+  const hasDraft = draftsFor(f.id).length > 0;
   return {
-    color: selected ? "#ffeb3b" : draftsFor(f.id).length ? "#f2c94c" : "#ffffff",
-    weight: selected ? 4 : 2,
-    dashArray: f.placeholder ? "5 5" : null,
-    fillColor: col || "#4aa3ff",
-    fillOpacity: col ? 0.45 : 0.12,
+    color: selected ? "#ffeb3b" : hasDraft ? "#ffb300" : col ? lighten(col, 0.55) : "rgba(255,255,255,.85)",
+    weight: selected ? 4 : hasDraft ? 2.5 : 1.5,
+    opacity: 1,
+    dashArray: f.placeholder ? "5 5" : hasDraft && !selected ? "6 4" : null,
+    fillColor: col || "#ffffff",
+    fillOpacity: col ? 0.55 : 0.06,
   };
 }
 
 function labelHtml(f) {
   if (ndvi.on) { const v = ndviMean(f.id); return `${esc(f.name)}${v !== null ? `<small>${v.toFixed(2)}</small>` : ""}`; }
-  const p = seasonCrop(f.id);
-  return `${esc(f.name)}${p ? `<small>${esc(p.crop)}</small>` : ""}`;
+  return esc(f.name);
 }
 
 function refreshMap() {
@@ -265,11 +277,17 @@ function renderSidebar() {
   }
   list.innerHTML = html || '<p class="empty" style="padding:12px">No fields match.</p>';
 
-  // legend: crops in this season
-  const crops = [...new Set(state.records.filter((r) => r.type === "planting" && r.crop).map((r) => r.crop))];
+  // legend: crops this season with their hectares, like Agworld's crop summary
+  const haByCrop = new Map();
+  for (const f of state.fields) {
+    const p = seasonCrop(f.id);
+    if (p) haByCrop.set(p.crop, (haByCrop.get(p.crop) || 0) + (f.areaHa || 0));
+  }
+  const crops = [...haByCrop.entries()].sort((a, b) => b[1] - a[1]);
+  const edit = state.user.role === "admin" ? '<button class="link-btn" data-legend="plan">Edit crops</button>' : "";
   $("#legend").innerHTML = crops.length
-    ? crops.map((c) => `<span><i class="swatch" style="background:${cropColour(c)}"></i>${esc(c)}</span>`).join("") + '<span><i class="swatch" style="background:transparent;border-color:#f2c94c;border-width:2px"></i>draft rec</span>'
-    : '<span>No crops recorded for this season yet</span>';
+    ? crops.map(([c, ha]) => `<span><i class="swatch" style="background:${cropColour(c)}"></i>${esc(c)} <b>${fmtNum(Math.round(ha))} ha</b></span>`).join("") + '<span><i class="swatch" style="background:transparent;border:2px dashed #ffb300"></i>draft rec</span>' + edit
+    : `<span>No crops set for this season yet.</span>${edit}`;
 
   const n = draftsFor().length;
   $("#draftCount").textContent = n;
@@ -401,7 +419,7 @@ function renderPanel() {
       <button class="icon-btn close" data-act="close" aria-label="Close">✕</button>
       <h2><span class="swatch" style="background:${cropColour(p?.crop) || "transparent"}"></span>${esc(fieldName(f))}</h2>
       <div class="sub">${fmtNum(f.areaHa)} ha${f.placeholder ? " · placeholder, no real boundary" : ""}${aliases ? " · " + esc(aliases) : ""}</div>
-      <div class="crop-line">${p ? `<b>${esc(p.crop)}</b>${p.variety ? " · " + esc(p.variety) : ""} · planted ${fmtDate(p.date)}` : `<span class="muted">No crop recorded for ${esc(season?.name || "this season")}</span>`}</div>
+      <div class="crop-line">${p ? `<b>${esc(p.crop)}</b>${p.variety ? " · " + esc(p.variety) : ""}${p.planned ? ' <span class="muted">· crop plan</span>' : ` · planted ${fmtDate(p.date)}`}` : `<span class="muted">No crop set for ${esc(season?.name || "this season")}</span>`}${admin ? ` <button class="link-btn" data-act="setcrop">${p ? "Change" : "Set crop"}</button>` : ""}</div>
     </div>
     <div class="panel-scroll">
     <div class="actions">
@@ -497,6 +515,7 @@ $("#panel").addEventListener("click", async (e) => {
   const act = b.dataset.act;
   const rec = state.records.find((r) => r.id === b.dataset.id);
   if (act === "close") return closePanel();
+  if (act === "setcrop") return openCropPlan([state.selectedFieldId]);
   if (act === "add") return openRecordForm({ kind: b.dataset.type, fieldIds: [state.selectedFieldId] });
   if (act === "ask") { openChat(); $("#chatText").value = `What's been done on ${fieldName(state.fieldById.get(state.selectedFieldId))} this season?`; return; }
   if (act === "complete" && rec) return openCompleteForm(rec);
@@ -690,6 +709,8 @@ async function menuAction(act) {
     async (fd) => { await api("password", { method: "POST", body: { password: fd.get("password") } }); toast("Password changed"); });
   if (act === "users") openUsers();
   if (act === "seasons") openSeasons();
+  if (act === "cropplan") openCropPlan([]);
+  if (act === "cropcolours") openCropColours();
   if (act === "install") $("#installTip").classList.remove("hidden");
 }
 
@@ -697,7 +718,7 @@ function openMore() {
   const admin = state.user.role === "admin";
   openModal(`<div class="action-sheet">
     <p class="muted">${esc(state.user.name)} · ${admin ? "admin" : "staff"}</p>
-    ${admin ? `<button value="users">👥 Logins</button><button value="seasons">📅 Seasons</button>` : ""}
+    ${admin ? `<button value="cropplan">🌾 Crop plan (map colours)</button><button value="cropcolours">🎨 Crop colours</button><button value="users">👥 Logins</button><button value="seasons">📅 Seasons</button>` : ""}
     <button value="password">🔑 Change password</button>
     ${!navigator.standalone ? `<button value="install">📲 Add to Home Screen</button>` : ""}
     <button value="logout">↩︎ Log out</button>
@@ -749,6 +770,67 @@ function openSeasons() {
   });
 }
 
+// ---------- crop plan (which crop is in which field; colours the map) ----------
+$("#legend").addEventListener("click", (e) => { if (e.target.dataset.legend === "plan") openCropPlan([]); });
+
+function openCropPlan(preselect) {
+  const season = state.seasons.find((s) => s.id === state.seasonId);
+  let html = `<h2>Crop plan, ${esc(season?.name || "")}</h2>
+    <p class="muted">Tick fields, type the crop, tap Apply. This colours the map. A planting record, once entered, takes over.</p>
+    <div class="row"><label>Crop<input name="crop" list="cropList" placeholder="e.g. Cotton, Wheat, Fallow"></label><label>Variety (optional)<input name="variety"></label></div>
+    <div class="plan-tools"><button type="button" class="btn small" data-plan="all">Tick all</button><button type="button" class="btn small" data-plan="none">Untick all</button><button type="button" class="btn small" data-plan="blank">Tick fields with no crop</button></div>
+    <div class="plan-list">`;
+  let lastAgg = null, lastFarm = null;
+  for (const f of state.fields) {
+    if (f.aggregation !== lastAgg) { html += `<div class="agg-head"><span>${esc(f.aggregation)} Aggregation</span></div>`; lastAgg = f.aggregation; lastFarm = null; }
+    if (f.farm !== lastFarm) { html += `<div class="farm-head"><span>${esc(f.farm)}</span></div>`; lastFarm = f.farm; }
+    const p = seasonCrop(f.id);
+    html += `<label class="plan-row"><input type="checkbox" name="fieldIds" value="${esc(f.id)}" ${preselect.includes(f.id) ? "checked" : ""}>
+      <span class="swatch" style="background:${cropColour(p?.crop) || "transparent"}"></span><span class="name">${esc(f.name)}</span>
+      <span class="crop">${p ? esc(p.crop + (p.variety ? " · " + p.variety : "")) + (p.planned ? "" : " (planted)") : "-"}</span><span class="ha">${fmtNum(f.areaHa)} ha</span></label>`;
+  }
+  html += `</div>${datalists()}<p class="error"></p>
+    <div class="btns"><button class="btn" value="cancel" formnovalidate>Close</button><button class="btn" value="clear" formnovalidate>Clear crop</button><button class="btn primary" value="apply">Apply</button></div>`;
+  openModal(html, async (fd, v) => {
+    const fieldIds = fd.getAll("fieldIds");
+    if (!fieldIds.length) throw new Error("Tick at least one field");
+    const crop = v === "clear" ? "" : String(fd.get("crop") || "").trim();
+    if (v !== "clear" && !crop) throw new Error("Type a crop first");
+    const { plan } = await api("cropplan", { method: "PUT", body: { seasonId: state.seasonId, fieldIds, crop, variety: v === "clear" ? "" : fd.get("variety") } });
+    state.plan = plan;
+    refreshMap(); renderSidebar(); if (state.selectedFieldId) renderPanel();
+    toast(v === "clear" ? `Cleared ${fieldIds.length} field${fieldIds.length > 1 ? "s" : ""}` : `${crop} set on ${fieldIds.length} field${fieldIds.length > 1 ? "s" : ""}`);
+    // keep the window open for the next crop, with ticks cleared
+    setTimeout(() => openCropPlan([]), 0);
+  });
+  if (preselect.length) { const p = seasonCrop(preselect[0]); if (p) { modalForm.crop.value = p.crop; modalForm.variety.value = p.variety || ""; } }
+}
+modalForm.addEventListener("click", (e) => {
+  const act = e.target.dataset?.plan;
+  if (!act) return;
+  for (const cb of $$("input[name=fieldIds]", modalForm)) {
+    if (act === "all") cb.checked = true;
+    if (act === "none") cb.checked = false;
+    if (act === "blank") cb.checked = !seasonCrop(cb.value);
+  }
+});
+
+function openCropColours() {
+  const names = new Set(["Cotton", "Wheat", "Barley", "Chickpea", "Faba bean", "Canola", "Sorghum", "Corn", "Mungbean", "Fallow"]);
+  for (const f of state.fields) { const p = seasonCrop(f.id); if (p) names.add(p.crop); }
+  const hex = (c) => { if (/^#[0-9a-f]{6}$/i.test(c)) return c; const m = String(c).match(/\d+/g); return m ? "#" + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, "0")).join("") : "#cccccc"; };
+  openModal(`<h2>Crop colours</h2><p class="muted">Pick the colour for each crop on the map. Match these to Agworld if you like.</p>
+    <div class="colour-list">${[...names].map((n) => `<label class="colour-row"><input type="color" name="c:${esc(n)}" value="${hex(cropColour(n))}"><span>${esc(n)}</span></label>`).join("")}</div>
+    <p class="error"></p><div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn" value="reset" formnovalidate>Reset to defaults</button><button class="btn primary" value="save">Save</button></div>`,
+  async (fd, v) => {
+    const colours = {};
+    if (v !== "reset") for (const [k, val] of fd.entries()) if (k.startsWith("c:")) colours[k.slice(2).toLowerCase()] = val;
+    state.cropColours = (await api("cropcolours", { method: "PUT", body: { colours } })).colours;
+    refreshMap(); renderSidebar(); if (state.selectedFieldId) renderPanel();
+    toast("Colours saved");
+  });
+}
+
 // ---------- seasons & records ----------
 async function loadSeasons() {
   state.seasons = (await api("seasons")).seasons;
@@ -768,7 +850,9 @@ $("#seasonSelect").addEventListener("change", async (e) => {
 });
 
 async function loadRecords() {
-  state.records = (await api(`records?season=${encodeURIComponent(state.seasonId)}`)).records;
+  const [r, pl] = await Promise.all([api(`records?season=${encodeURIComponent(state.seasonId)}`), api(`cropplan?season=${encodeURIComponent(state.seasonId)}`)]);
+  state.records = r.records;
+  state.plan = pl.plan;
   refreshMap();
   renderSidebar();
   if (state.selectedFieldId) renderPanel();
@@ -1305,11 +1389,13 @@ async function start() {
   $("#auth").classList.add("hidden");
   $("#app").classList.remove("hidden");
   if (!map) {
-    const { fields } = await api("fields");
+    const [{ fields }, { colours }] = await Promise.all([api("fields"), api("cropcolours")]);
+    state.cropColours = colours;
     state.fields = fields;
     state.fieldById = new Map(fields.map((f) => [f.id, f]));
     await loadSeasons();
     state.records = (await api(`records?season=${encodeURIComponent(state.seasonId)}`)).records;
+    state.plan = (await api(`cropplan?season=${encodeURIComponent(state.seasonId)}`)).plan;
     initMap();
     maybeInstallTip();
   } else {
