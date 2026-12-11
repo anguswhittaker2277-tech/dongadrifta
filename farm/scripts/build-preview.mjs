@@ -27,6 +27,14 @@ let html = fs.readFileSync(path.join(out, "index.html"), "utf8");
 html = html.replace(/(href|src)="\/(?!\/)/g, '$1="').replace('<link rel="manifest" href="manifest.webmanifest">', "")
   .replace("</title>", '</title>\n  <meta name="claude:search" content="A phone-first farm records app: a map of farm fields coloured by crop, with spray recs, plantings, notes and draft recommendations kept behind each field by season. Tap a field to see and add records, review draft spray recs and recs picked up from email. Preview with sample data.">')
   .replace('<script src="app.js" type="module"></script>', '<script src="preview-api.js"></script>\n  <script src="app.js" type="module"></script>');
+// PREVIEW_SATELLITE=<dir made by scripts/preview-satellite.mjs>: a satellite photo behind the map,
+// since the preview can't load map tiles from outside
+if (process.env.PREVIEW_SATELLITE) {
+  const dir = process.env.PREVIEW_SATELLITE;
+  const sat = JSON.parse(fs.readFileSync(path.join(dir, "satellite.json"), "utf8"))
+    .map((m) => ({ ...m, url: "data:image/jpeg;base64," + fs.readFileSync(path.join(dir, m.file)).toString("base64") }));
+  html = html.replace('<script src="preview-api.js"></script>', () => `<script>window.PREVIEW_SATELLITE=${JSON.stringify(sat)};</script>\n  <script src="preview-api.js"></script>`);
+}
 fs.writeFileSync(path.join(out, "index.html"), html);
 // app.js registers a service worker, which a preview frame refuses (already caught); nothing else to change
 

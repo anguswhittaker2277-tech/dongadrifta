@@ -155,6 +155,10 @@ function initMap() {
     maxZoom: 19, maxNativeZoom: 18,
     attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
   }).addTo(map);
+  // the Claude preview can't load map tiles, so it carries its own satellite photo of each farm
+  for (const s of window.PREVIEW_SATELLITE || []) {
+    L.imageOverlay(s.url, s.bounds, { attribution: `Copernicus Sentinel-2, ${s.date}` }).addTo(map);
+  }
 
   for (const f of state.fields) {
     const layer = L.geoJSON(f.geometry, { style: () => fieldStyle(f) });
