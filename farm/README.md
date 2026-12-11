@@ -4,7 +4,7 @@ A small site that replaces Agworld for keeping field records: a satellite map of
 
 ## What's in Stage 1
 
-- **Map**: all 43 fields from the JD Ops Centre export (11 Dec 2026), coloured by the crop planted that season. Wingfield and Killowen Aggregation buttons, a field search that knows Ops and Agworld names, and a 📍 button to show where you are.
+- **Map**: all 42 fields from the JD Ops Centre export (11 Dec 2026; Killowen F15 + Triangle combined into one), coloured by the crop planted that season. Wingfield and Killowen Aggregation buttons, a field search that knows Ops and Agworld names, and a 📍 button to show where you are.
 - **Records per field and season**: plantings, fertiliser, sprays and notes, with PDFs or photos attached.
 - **Draft → actual**: a spray rec is saved as a *draft* (yellow). **Mark sprayed** turns it into an actual with what the rig really did (date, area, rates, operator, rig, weather). The rec's planned numbers are kept alongside.
 - **Chat**: ask questions about the records, or drop in a rec PDF or photo. The chat only *proposes*: it shows a card, and nothing is saved until someone taps **Save**.

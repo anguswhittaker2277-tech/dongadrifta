@@ -40,6 +40,34 @@ CONFIRMED = {
 }
 
 
+# Boundaries to combine into one field: (farm, [field names]). The first keeps its id;
+# the others' ids are kept in mergedIds so old records still find the field.
+MERGES = [
+    ("Killowen", ["F15", "Triangle"]),  # Agworld "F15 + Triangle"; combined by Angus, 11 Dec 2026
+]
+
+
+def merge_fields(fields):
+    from shapely.geometry import shape, mapping
+    from shapely.ops import unary_union
+    for farm, names in MERGES:
+        parts = [next(x for x in fields if x["farm"] == farm and x["name"] == n) for n in names]
+        keep = parts[0]
+        # tiny buffer out and back in closes slivers between neighbouring boundaries
+        eps = 2e-5  # about 2 m
+        geom = unary_union([shape(x["geometry"]).buffer(eps) for x in parts]).buffer(-eps)
+        keep["geometry"] = mapping(geom)
+        keep["geometry"] = {"type": keep["geometry"]["type"], "coordinates": keep["geometry"]["coordinates"]}
+        keep["areaHa"] = round(sum(x["areaHa"] or 0 for x in parts), 2)
+        keep["opsName"] = " + ".join(x["opsName"] for x in parts if x["opsName"])
+        keep["mergedIds"] = [x["id"] for x in parts[1:]]
+        keep["mergedNames"] = names[1:]
+        c = geom.representative_point() if not geom.centroid.within(geom) else geom.centroid
+        keep["centroid"] = [round(c.y, 7), round(c.x, 7)]
+        for x in parts[1:]:
+            fields.remove(x)
+
+
 def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
@@ -74,6 +102,7 @@ def main():
         m = re.match(r"(?:F|WNA |W)(\d+)", x["name"])
         return (x["aggregation"] != "Wingfield", x["farm"], 0 if m else 1, int(m.group(1)) if m else 0, x["name"])
 
+    merge_fields(fields)
     fields.sort(key=sort_key)
     ids = [x["id"] for x in fields]
     assert len(ids) == len(set(ids)), "duplicate field ids"

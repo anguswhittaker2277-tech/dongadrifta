@@ -26,6 +26,7 @@ const NODATA = new Set([0, 1]);
 export const encode = (v) => 2 + Math.round(((Math.max(NDVI_MIN, Math.min(NDVI_MAX, v)) - NDVI_MIN) / (NDVI_MAX - NDVI_MIN)) * 253);
 export const decode = (b) => NDVI_MIN + ((b - 2) / 253) * (NDVI_MAX - NDVI_MIN);
 
+// v2 storage keys: field boundaries changed (Killowen F15 + Triangle combined), so stats are redone once
 // ---------- geometry ----------
 function ringsOf(geom) {
   if (!geom) return [];
@@ -158,7 +159,7 @@ async function findScene(agg, id) {
 
 export async function getProcessed(agg) {
   const s = await store();
-  return (await s.getJSON(`ndvi/processed/${agg}.json`))?.data || { scenes: {} };
+  return (await s.getJSON(`ndvi/processed2/${agg}.json`))?.data || { scenes: {} };
 }
 
 // ---------- processing ----------
@@ -259,19 +260,19 @@ export async function processScene(agg, id) {
   if (covered < tot * 0.5) {
     // the satellite's swath edge missed the farm on this pass
     const rec = { id, date: sc.date, noCoverage: true, processedAt: new Date().toISOString() };
-    await updateJSON(`ndvi/processed/${agg}.json`, { scenes: {} }, (d) => { d.scenes[id] = rec; });
+    await updateJSON(`ndvi/processed2/${agg}.json`, { scenes: {} }, (d) => { d.scenes[id] = rec; });
     return rec;
   }
   const rec = { id, date: sc.date, tileCloud: sc.tileCloud, farmCloud: Math.round((cl / tot) * 100), coverage: Math.round((covered / tot) * 100), bounds: [[b.s, b.w], [b.n, b.e]], size: [W, H], fields: fieldStats, processedAt: new Date().toISOString() };
 
-  await s.setBinary(`ndvi/img/${agg}/${id}.png`, buf, { contentType: "image/png" });
-  await updateJSON(`ndvi/processed/${agg}.json`, { scenes: {} }, (d) => { d.scenes[id] = rec; });
+  await s.setBinary(`ndvi/img2/${agg}/${id}.png`, buf, { contentType: "image/png" });
+  await updateJSON(`ndvi/processed2/${agg}.json`, { scenes: {} }, (d) => { d.scenes[id] = rec; });
   return rec;
 }
 
 export async function getImage(agg, id) {
   if (!AGGS[agg] || !/^[\w-]+$/.test(id)) return null;
-  return (await store()).getBinary(`ndvi/img/${agg}/${id}.png`);
+  return (await store()).getBinary(`ndvi/img2/${agg}/${id}.png`);
 }
 
 // Per-field NDVI through time (only dates already processed)

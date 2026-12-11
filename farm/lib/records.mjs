@@ -5,7 +5,11 @@ import { store, updateJSON } from "./store.mjs";
 
 export const FIELDS = fieldsData.fields;
 const FIELD_BY_ID = new Map(FIELDS.map((f) => [f.id, f]));
+// fields that were combined (e.g. Killowen F15 + Triangle): old ids still find the combined field
+for (const f of FIELDS) for (const old of f.mergedIds || []) FIELD_BY_ID.set(old, f);
 export const fieldById = (id) => FIELD_BY_ID.get(id);
+export const canonicalFieldId = (id) => FIELD_BY_ID.get(id)?.id || id;
+const remapKeys = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [canonicalFieldId(k), v]));
 export const fieldLabel = (f) => (f ? `${f.farm} ${f.name}` : "unknown field");
 
 export const RECORD_TYPES = ["spray", "fertiliser", "planting", "note"];
@@ -83,7 +87,7 @@ export function cleanRecord(r) {
   return {
     type,
     status,
-    fieldId: r.fieldId,
+    fieldId: canonicalFieldId(r.fieldId),
     seasonId: String(r.seasonId),
     recId: str(r.recId, 80) || null,
     date: date(r.date) || today(),
@@ -115,7 +119,7 @@ const seasonKey = (seasonId) => `records/${seasonId}.json`;
 export async function getRecords(seasonId) {
   const s = await store();
   const r = await s.getJSON(seasonKey(seasonId));
-  return r ? r.data.records : [];
+  return r ? r.data.records.map((x) => (FIELD_BY_ID.get(x.fieldId) && FIELD_BY_ID.get(x.fieldId).id !== x.fieldId ? { ...x, fieldId: canonicalFieldId(x.fieldId) } : x)) : [];
 }
 
 export async function createRecords(list, user) {
@@ -256,7 +260,7 @@ export async function getFile(key) {
 // ---------- crop plan: which crop is in which field each season (drives the map colours, like Agworld) ----------
 export async function getCropPlan(seasonId) {
   const s = await store();
-  return (await s.getJSON(`cropplan/${seasonId}.json`))?.data.plan || {};
+  return remapKeys((await s.getJSON(`cropplan/${seasonId}.json`))?.data.plan || {});
 }
 
 export async function setCropPlan(seasonId, fieldIds, crop, variety, user) {
@@ -266,7 +270,9 @@ export async function setCropPlan(seasonId, fieldIds, crop, variety, user) {
   crop = String(crop || "").trim().slice(0, 60);
   variety = String(variety || "").trim().slice(0, 80);
   return updateJSON(`cropplan/${seasonId}.json`, { plan: {} }, (d) => {
-    for (const id of fieldIds) {
+    for (const raw of fieldIds) {
+      const id = canonicalFieldId(raw);
+      for (const k of Object.keys(d.plan)) if (canonicalFieldId(k) === id && k !== id) delete d.plan[k];
       if (!crop) delete d.plan[id];
       else d.plan[id] = { crop, variety: variety || null, by: user.name, at: new Date().toISOString() };
     }
@@ -293,14 +299,15 @@ export async function setCropColours(colours) {
 // ---------- names shown on the map (admin can rename; default is the Agworld name) ----------
 export async function getFieldNames() {
   const s = await store();
-  return (await s.getJSON("fieldnames.json"))?.data.names || {};
+  return remapKeys((await s.getJSON("fieldnames.json"))?.data.names || {});
 }
 
 export async function setFieldName(fieldId, label) {
   if (!fieldById(fieldId)) throw new Error("Unknown field");
   label = String(label || "").trim().slice(0, 40);
   return updateJSON("fieldnames.json", { names: {} }, (d) => {
-    if (label) d.names[fieldId] = label; else delete d.names[fieldId];
+    const id = canonicalFieldId(fieldId);
+    if (label) d.names[id] = label; else delete d.names[id];
     return d.names;
   });
 }
