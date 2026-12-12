@@ -7,7 +7,8 @@ import { store, updateJSON, resetPreview } from "./store.mjs";
 import { saveFile, createRecords, setCropPlan, importData } from "../../lib/records.mjs";
 // the farm's real records when the preview is built with PREVIEW_IMPORT=<import file>, otherwise null
 import REAL from "preview-import-data";
-const SEED_VERSION = REAL ? "real-2" : "sample-1";
+import { saveGauge, addReading } from "../../lib/rain.mjs";
+const SEED_VERSION = REAL ? "real-3" : "sample-2";
 
 const realFetch = window.fetch.bind(window);
 const ME = { name: "Sample data", email: "angus@preview.local", role: "admin" };
@@ -50,6 +51,10 @@ async function seed() {
       d.items.unshift({ id: `m_preview${i}`, messageId: `preview-${i}`, from: e.from, subject: e.subject, sentAt: "", receivedAt: new Date(Date.now() - (i + 1) * 3600e3).toISOString(), files: [f], skipped: [], state: "new" });
     });
   }
+  // one sample rain gauge so the rain map has something on it (clearly not a real gauge)
+  const g = await saveGauge({ name: "Sample gauge", farm: "Wingfield", lat: -31.3445, lon: 147.8045, notes: "Preview sample, delete me" }, ME);
+  const day = (n) => { const d = new Date(Date.now() + 10 * 3600e3); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  for (const [n, mm] of [[0, 4.5], [2, 12], [5, 0.5]]) await addReading(g.id, day(n), mm, ME);
   await s.setJSON("preview/seeded.json", { at: new Date().toISOString(), version: SEED_VERSION });
 }
 const ready = seed().catch((e) => console.error("preview seed failed", e));

@@ -162,7 +162,7 @@ function initMap() {
 
   for (const f of state.fields) {
     const layer = L.geoJSON(f.geometry, { style: () => fieldStyle(f) });
-    layer.on("click", (e) => { selectField(f.id, { pan: false }); if (ndvi.on) ndviTapValue(e.latlng, f); });
+    layer.on("click", (e) => { if (rainMapTap(e.latlng)) return; selectField(f.id, { pan: false }); if (ndvi.on) ndviTapValue(e.latlng, f); });
     layer.addTo(map);
     layerById.set(f.id, layer);
     const label = L.tooltip({ permanent: true, direction: "center", className: "field-label", interactive: false })
@@ -185,6 +185,7 @@ function initMap() {
   // names show at every normal zoom; smaller when zoomed out, hidden only when the whole district is in view
   const setFar = () => { const z = map.getZoom(); $(".map-wrap").classList.toggle("far", z < 12); $(".map-wrap").classList.toggle("mid", z >= 12 && z < 14); };
   map.on("zoomend", setFar);
+  map.on("click", (e) => rainMapTap(e.latlng));
   map.on("moveend", () => { const c = map.getCenter(); localStorage.setItem("mapView", JSON.stringify([c.lat, c.lng, map.getZoom()])); });
   const saved = JSON.parse(localStorage.getItem("mapView") || "null");
   if (saved) map.setView([saved[0], saved[1]], saved[2]);
@@ -787,6 +788,8 @@ async function menuAction(act) {
   if (act === "install") $("#installTip").classList.remove("hidden");
   if (act === "backup") downloadBackup();
   if (act === "import") openImport();
+  if (act === "rain") openRainEntry();
+  if (act === "rainfeed") openRainFeed();
   if (act === "email") openEmailSetup();
 }
 
@@ -794,7 +797,8 @@ function openMore() {
   const admin = state.user.role === "admin";
   openModal(`<div class="action-sheet">
     <p class="muted">${esc(state.user.name)} · ${admin ? "admin" : "staff"}</p>
-    ${admin ? `<button value="cropplan">🌾 Crop plan (map colours)</button><button value="cropcolours">🎨 Crop colours</button><button value="users">👥 Logins</button><button value="seasons">📅 Seasons</button><button value="email">📧 Gmail rec pickup</button><button value="backup">💾 Download backup</button><button value="import">📥 Import data file</button>` : ""}
+    ${admin ? `<button value="cropplan">🌾 Crop plan (map colours)</button><button value="cropcolours">🎨 Crop colours</button><button value="users">👥 Logins</button><button value="seasons">📅 Seasons</button><button value="email">📧 Gmail rec pickup</button><button value="backup">💾 Download backup</button><button value="import">📥 Import data file</button><button value="rainfeed">📡 Automatic gauge readings</button>` : ""}
+    <button value="rain">🌧️ Enter rain</button>
     <button value="password">🔑 Change password</button>
     ${!navigator.standalone ? `<button value="install">📲 Add to Home Screen</button>` : ""}
     <button value="logout">↩︎ Log out</button>
@@ -1055,6 +1059,7 @@ $("#seasonSelect").addEventListener("change", async (e) => {
   localStorage.setItem("seasonId", state.seasonId);
   await loadRecords();
   if (ndvi.on) ndviLoad();
+  if (rain.on && rain.period === "season") rainLoad().catch(() => {});
 });
 
 // ---------- recs picked up from Gmail ----------
@@ -1382,6 +1387,7 @@ $("#ndviContrast").addEventListener("change", (e) => { ndvi.contrast = e.target.
 let ndviBtnArt = null;
 const MAP_THUMB = '<svg viewBox="0 0 60 60" preserveAspectRatio="none" aria-hidden="true"><rect width="60" height="60" fill="#55673f"/><path d="M0 18 22 8l16 14-12 18L0 34z" fill="#7d8a5a"/><path d="M38 22 60 14v24L44 46z" fill="#3f5232"/><path d="M0 34l26 6 18 6 16-8v22H0z" fill="#8a7b5c"/><path d="M8 0c6 12 2 26 12 38s20 14 24 22" stroke="#d8d2c0" stroke-width="2" fill="none"/></svg>';
 function setNdvi(on) {
+  if (on && rain.on) setRain(false);
   ndvi.on = on;
   $("#ndviBtn").setAttribute("aria-pressed", on);
   $("#ndviBar").classList.toggle("hidden", !on);
@@ -1753,3 +1759,186 @@ async function start() {
     $("#authError").textContent = err.message;
   }
 })();
+
+// ---------- rainfall: your own gauges on the map, read by hand or sent in automatically ----------
+// A day's rain is the 24 hours to 9 am that morning (the Bureau's convention).
+const rain = { on: false, gauges: [], totals: new Map(), period: "1", markers: [], placing: false };
+const RAIN_PERIODS = [["1", "Last 24 h"], ["7", "7 days"], ["30", "30 days"], ["season", "Season"]];
+const RAIN_BTN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 17 15z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 18l-1 2.5M12 18l-1 2.5M16 18l-1 2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+// periods end with tomorrow's rain day, which holds anything an automatic gauge has sent since 9 am
+function rainRange() {
+  const today = localDay();
+  const t = new Date(today + "T12:00:00"); t.setDate(t.getDate() + 1);
+  const to = localDay(t);
+  if (rain.period === "season") {
+    const s = state.seasons.find((x) => x.id === state.seasonId);
+    return { from: s?.start || today, to: s && s.end < to ? s.end : to, today };
+  }
+  const d = new Date(today + "T12:00:00");
+  d.setDate(d.getDate() - (Number(rain.period) - 1));
+  return { from: localDay(d), to, today };
+}
+
+async function rainLoad() {
+  const { from, to } = rainRange();
+  const [g, s] = await Promise.all([api("rain/gauges"), api(`rain/summary?from=${from}&to=${to}`)]);
+  rain.gauges = g.gauges;
+  rain.totals = new Map(s.totals.map((t) => [t.id, t]));
+  rainDraw();
+}
+
+function rainDraw() {
+  for (const m of rain.markers) m.remove();
+  rain.markers = [];
+  $("#rainBar").classList.toggle("hidden", !rain.on);
+  if (!rain.on) return;
+  const admin = state.user.role === "admin";
+  const { from, to } = rainRange();
+  $("#rainBar").innerHTML = `<div class="rain-periods">${RAIN_PERIODS.map(([v, l]) => `<button type="button" data-rp="${v}" class="${rain.period === v ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="rain-foot"><span class="muted">${rain.gauges.length ? ({ "1": "Since 9 am yesterday", "7": "Last 7 days, to now", "30": "Last 30 days, to now", season: "This season, to now" })[rain.period] : "No gauges yet"}</span>
+    <span><button type="button" class="btn small primary" data-rain="enter">Enter rain</button>${admin ? ' <button type="button" class="btn small" data-rain="add">+ Gauge</button>' : ""}</span></div>`;
+  for (const g of rain.gauges) {
+    const t = rain.totals.get(g.id);
+    const mm = t && t.days ? `${fmtNum(t.total)} mm` : "–";
+    const icon = L.divIcon({ className: "rain-pin", html: `<div class="rain-bubble${t && t.total > 0 ? " wet" : ""}"><b>${esc(mm)}</b><small>${esc(g.name)}</small></div>`, iconSize: null, iconAnchor: [0, 0] });
+    // own pane above the field names, so the figures are never covered
+    if (!map.getPane("rain")) { map.createPane("rain"); map.getPane("rain").style.zIndex = 700; }
+    const m = L.marker([g.lat, g.lon], { icon, pane: "rain" }).addTo(map);
+    m.on("click", () => openGauge(g.id));
+    rain.markers.push(m);
+  }
+}
+
+function setRain(on) {
+  rain.on = on;
+  $("#rainBtn").setAttribute("aria-pressed", on);
+  if (on && ndvi.on) setNdvi(false);
+  if (on) rainLoad().catch((e) => toast(e.message)); else { rain.placing = false; rainDraw(); }
+}
+
+$("#rainBtn").addEventListener("click", () => setRain(!rain.on));
+$("#rainBar").addEventListener("click", (e) => {
+  const p = e.target.closest("[data-rp]")?.dataset.rp;
+  if (p) { rain.period = p; rainLoad().catch((err) => toast(err.message)); return; }
+  const act = e.target.closest("[data-rain]")?.dataset.rain;
+  if (act === "enter") openRainEntry();
+  if (act === "add") {
+    rain.placing = true;
+    toast("Tap the map where the gauge is");
+  }
+});
+
+// placing a new gauge: the next tap on the map (fields included) sets where it is
+function rainMapTap(latlng) {
+  if (!rain.placing) return false;
+  rain.placing = false;
+  openGaugeForm({ lat: latlng.lat, lon: latlng.lng });
+  return true;
+}
+
+function openGaugeForm(g) {
+  const farms = [...new Set(state.fields.map((f) => f.farm))];
+  openModal(`<h2>${g.id ? "Edit gauge" : "New rain gauge"}</h2>
+    <label>Name<input name="name" value="${esc(g.name || "")}" placeholder="e.g. House gauge, Field 8 pump" required></label>
+    <label>Farm<select name="farm">${farms.map((f) => `<option ${f === g.farm ? "selected" : ""}>${esc(f)}</option>`).join("")}</select></label>
+    <label>Device id (for automatic readings, optional)<input name="externalId" value="${esc(g.externalId || "")}" placeholder="the gauge's serial or id in its own app"></label>
+    <p class="muted">Location ${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}${g.id ? ' · <button type="button" class="link-btn" id="gaugeHere">use my location</button>' : ""}</p>
+    <p class="error"></p>
+    <div class="btns">${g.id ? '<button class="btn danger" value="delete" formnovalidate>Delete</button>' : ""}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
+  async (fd, v) => {
+    if (v === "delete") {
+      if (!confirm(`Delete ${g.name} and all its readings?`)) return true;
+      await api(`rain/gauges/${encodeURIComponent(g.id)}`, { method: "DELETE" });
+      toast("Gauge deleted");
+    } else {
+      await api("rain/gauges", { method: "POST", body: { ...g, name: fd.get("name"), farm: fd.get("farm"), externalId: fd.get("externalId") } });
+      toast("Gauge saved");
+    }
+    await rainLoad();
+  });
+  $("#gaugeHere")?.addEventListener("click", () => navigator.geolocation?.getCurrentPosition((p) => {
+    g.lat = p.coords.latitude; g.lon = p.coords.longitude;
+    $("#gaugeHere").parentElement.firstChild.textContent = `Location ${g.lat.toFixed(5)}, ${g.lon.toFixed(5)} · `;
+  }, () => toast("Couldn't get your location")));
+}
+
+async function openGauge(id) {
+  const g = rain.gauges.find((x) => x.id === id);
+  if (!g) return;
+  const admin = state.user.role === "admin";
+  const { readings } = await api(`rain/readings/${encodeURIComponent(id)}`);
+  const recent = readings.slice(-60).reverse();
+  const today = localDay();
+  const sum = (days) => { const d = new Date(today + "T12:00:00"); d.setDate(d.getDate() - days + 1); const f = localDay(d); return readings.filter((r) => r.date >= f).reduce((t, r) => t + r.mm, 0); };
+  const year = readings.filter((r) => r.date >= today.slice(0, 4) + "-01-01").reduce((t, r) => t + r.mm, 0);
+  openModal(`<h2>🌧️ ${esc(g.name)}</h2>
+    <p class="muted">${esc(g.farm)}${g.externalId ? ` · device ${esc(g.externalId)}` : ""}</p>
+    <div class="rain-stats"><div><b>${fmtNum(sum(7))}</b> mm<br><small>7 days</small></div><div><b>${fmtNum(sum(30))}</b> mm<br><small>30 days</small></div><div><b>${fmtNum(year)}</b> mm<br><small>since 1 Jan</small></div></div>
+    <div class="row"><label>Date (rain to 9 am)<input name="date" type="date" value="${today}" max="${today}"></label><label>Rain (mm)<input name="mm" type="number" step="0.1" min="0" inputmode="decimal" placeholder="0"></label></div>
+    <p class="error"></p>
+    <div class="btns">${admin ? '<button class="btn" value="edit" formnovalidate>Edit gauge</button>' : ""}<button class="btn" value="cancel" formnovalidate>Close</button><button class="btn primary" value="save">Save reading</button></div>
+    <table class="list-table rain-table"><tr><th>To 9 am</th><th>mm</th><th></th></tr>
+    ${recent.map((r) => `<tr><td>${fmtDate(r.date)}</td><td><b>${fmtNum(r.mm)}</b></td><td class="muted">${r.source === "auto" ? "auto" : esc(r.by || "")}${admin ? ` <button class="link-btn" value="del:${r.date}" formnovalidate>delete</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="3" class="muted">No readings yet</td></tr>'}</table>`,
+  async (fd, v) => {
+    if (v === "edit") { setTimeout(() => openGaugeForm({ ...g }), 0); return; }
+    if (v?.startsWith("del:")) {
+      await api(`rain/readings/${encodeURIComponent(id)}?date=${v.slice(4)}`, { method: "DELETE" });
+    } else {
+      if (fd.get("mm") === "") throw new Error("Enter the rain in mm (0 if none)");
+      await api("rain/readings", { method: "POST", body: { gaugeId: id, date: fd.get("date"), mm: fd.get("mm") } });
+      toast(`${fd.get("mm")} mm saved for ${g.name}`);
+    }
+    await rainLoad();
+    setTimeout(() => openGauge(id), 0);
+  });
+}
+
+// the morning round: one box per gauge
+async function openRainEntry() {
+  if (!rain.gauges.length) await rainLoad().catch(() => {});
+  const today = localDay();
+  if (!rain.gauges.length) {
+    openModal(`<h2>Enter rain</h2><p>No gauges yet. ${state.user.role === "admin" ? "Turn on the rain map (🌧 button) and tap <b>+ Gauge</b>, then tap where the gauge is." : "Ask Angus to add the gauges."}</p><div class="btns"><button class="btn primary" value="cancel">OK</button></div>`, async () => {});
+    return;
+  }
+  openModal(`<h2>Enter rain</h2>
+    <label>Date (rain to 9 am)<input name="date" type="date" value="${today}" max="${today}"></label>
+    ${rain.gauges.map((g) => `<label class="rain-line"><span>${esc(g.name)} <small class="muted">${esc(g.farm)}</small></span><input name="g_${esc(g.id)}" type="number" step="0.1" min="0" inputmode="decimal" placeholder="mm"></label>`).join("")}
+    <p class="muted">Leave a gauge blank to skip it. Enter 0 for a dry gauge.</p>
+    <p class="error"></p>
+    <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary">Save</button></div>`,
+  async (fd) => {
+    let n = 0;
+    for (const g of rain.gauges) {
+      const v = fd.get(`g_${g.id}`);
+      if (v === "" || v === null) continue;
+      await api("rain/readings", { method: "POST", body: { gaugeId: g.id, date: fd.get("date"), mm: v } });
+      n++;
+    }
+    if (!n) throw new Error("Enter at least one gauge");
+    toast(`Saved ${n} reading${n > 1 ? "s" : ""}`);
+    if (rain.on) await rainLoad();
+  });
+}
+
+// admin: the address and code an automatic gauge (or a small script) sends readings to
+async function openRainFeed() {
+  const s = await api("rain/feed");
+  const url = `${location.origin}/api/rain/feed`;
+  openModal(`<h2>Automatic gauge readings</h2>
+    <p>Gauges that can send readings to a web address (directly, or through a small script or their maker's integration) post them here. Each gauge needs its <b>device id</b> set on the map first.</p>
+    <p><b>Address</b><br><code class="script-box">${esc(url)}</code></p>
+    <p><b>Feed code</b>: ${s.configured ? `set up ${fmtDate(s.createdAt?.slice(0, 10))} by ${esc(s.createdBy || "")}${s.lastReceivedAt ? ` · last reading ${new Date(s.lastReceivedAt).toLocaleString("en-AU")}` : " · nothing received yet"}` : "not set up yet"}</p>
+    <div id="feedToken"></div>
+    <p class="muted">Send header <code>x-rain-token</code> with the code and JSON like<br><code>{"gauge":"DEVICE-ID","mm":2.4,"time":"2026-12-12T06:40:00+11:00"}</code><br>Each report adds to that morning's 9 am total. A gauge that reports its own daily total can send <code>"kind":"day","date":"2026-12-12"</code> instead.</p>
+    <p class="error"></p>
+    <div class="btns"><button class="btn" value="cancel" formnovalidate>Close</button><button class="btn primary" value="token">${s.configured ? "Make a new code" : "Make a code"}</button></div>`,
+  async (fd, v) => {
+    if (v !== "token") return;
+    if (s.configured && !confirm("The old code stops working straight away. Make a new one?")) return true;
+    const { token } = await api("rain/feed-token", { method: "POST" });
+    $("#feedToken").innerHTML = `<p><b>New code</b> (shown once, copy it now):</p><code class="script-box">${esc(token)}</code>`;
+    return true;
+  });
+}

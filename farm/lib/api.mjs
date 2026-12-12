@@ -8,6 +8,7 @@ import {
 } from "./records.mjs";
 import { runChat, describeChatError } from "./chat.mjs";
 import { store } from "./store.mjs";
+import { listGauges, saveGauge, deleteGauge, getReadings, addReading, deleteReading, summary, getFeedSettings, newFeedToken, receiveFeed } from "./rain.mjs";
 import { getInboxSettings, newInboxToken, receiveEmail, listInbox, setInboxState } from "./inbox.mjs";
 import { NDVI_AGGS, listScenes, saveResult, getResult, fieldHistory, getImage } from "./ndvi.mjs";
 
@@ -64,7 +65,27 @@ export async function handle(req) {
       return json(r.body, r.status);
     }
 
+    // ----- automatic rain gauge readings (use their own feed code, not a login) -----
+    if (a === "rain" && b === "feed" && m === "POST") {
+      const r = await receiveFeed(req);
+      return json(r.body, r.status);
+    }
+
     const user = await currentUser(req);
+
+    // ----- rain gauges: anyone logged in can see them and enter readings; admins add/remove gauges -----
+    if (a === "rain") {
+      requireUser(user);
+      if (b === "gauges" && !c && m === "GET") return json({ gauges: await listGauges() });
+      if (b === "gauges" && !c && m === "POST") { requireAdmin(user); return json({ gauge: await saveGauge(await body(req), user) }); }
+      if (b === "gauges" && c && m === "DELETE") { requireAdmin(user); await deleteGauge(c); return json({ ok: true }); }
+      if (b === "summary" && m === "GET") return json({ totals: await summary(url.searchParams.get("from"), url.searchParams.get("to")) });
+      if (b === "readings" && c && m === "GET") return json({ readings: await getReadings(c) });
+      if (b === "readings" && m === "POST") { const d = await body(req); return json({ reading: await addReading(d.gaugeId, d.date, d.mm, user) }); }
+      if (b === "readings" && c && m === "DELETE") { requireAdmin(user); await deleteReading(c, url.searchParams.get("date")); return json({ ok: true }); }
+      if (b === "feed" && m === "GET") { requireAdmin(user); return json(await getFeedSettings()); }
+      if (b === "feed-token" && m === "POST") { requireAdmin(user); return json({ token: await newFeedToken(user) }); }
+    }
 
     if (a === "inbox") {
       requireUser(user);
