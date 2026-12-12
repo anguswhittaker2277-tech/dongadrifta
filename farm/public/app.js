@@ -71,8 +71,10 @@ function cropColour(crop) {
   let h = 0; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return `hsl(${h} 60% 60%)`;
 }
-const TYPE_LABEL = { spray: "Spray", fertiliser: "Fertiliser", planting: "Planting", note: "Note" };
-const TYPE_ICON = { spray: "💧", fertiliser: "🌱", planting: "🌾", note: "📝" };
+const TYPE_LABEL = { spray: "Spray", fertiliser: "Fertiliser", planting: "Planting", note: "Note", harvest: "Harvest / gin", document: "Document" };
+const TYPE_ICON = { spray: "💧", fertiliser: "🌱", planting: "🌾", note: "📝", harvest: "🧺", document: "📁" };
+const DOC_CATEGORIES = ["laser levelling", "soil test", "water", "map or plan", "agronomy report", "contract or invoice", "other"];
+const measureText = (m) => `${esc(m.name)} <b>${esc(typeof m.value === "number" ? fmtNum(m.value) : m.value)}</b>${m.unit ? " " + esc(m.unit) : ""}`;
 function fmtDate(d) {
   if (!d) return "";
   const dt = new Date(d + "T00:00:00");
@@ -401,6 +403,12 @@ function recordHtml(r) {
     lines.push(`<b>${esc(r.crop)}</b>${r.variety ? " · " + esc(r.variety) : ""}`);
     if (r.rate !== null) lines.push(`<span class="k">Rate</span> ${fmtNum(r.rate)} ${esc(r.rateUnit)}`);
   }
+  if (r.type === "harvest" || r.type === "document") {
+    if (r.title) lines.push(`<b>${esc(r.title)}</b>`);
+    const bits = [r.type === "document" && r.category, r.crop && `${r.crop}${r.variety ? " · " + r.variety : ""}`, r.provider, r.areaHa !== null && r.areaHa !== undefined && `${fmtNum(r.areaHa)} ha`].filter(Boolean).map(esc);
+    if (bits.length) lines.push(bits.join(" · "));
+    if (r.measures?.length) lines.push(`<span class="measures">${r.measures.map((m) => `<span>${measureText(m)}</span>`).join("")}</span>`);
+  }
   if (r.type === "spray" && !isDraft && r.actual) {
     for (const p of r.actual.products) lines.push(`<span class="prod">${prodLine(p)}</span>`);
     const bits = [];
@@ -430,7 +438,7 @@ function recordHtml(r) {
   const meta = [
     r.createdBy ? `Added by ${esc(r.createdBy)}` : "",
     r.completedBy ? `marked done by ${esc(r.completedBy)}` : "",
-    r.source?.kind === "pdf" || r.source?.kind === "chat" ? '<span class="badge chat">via chat</span>' : "",
+    r.source?.kind === "pdf" || r.source?.kind === "chat" ? '<span class="badge viachat">via chat</span>' : "",
     r.source?.kind === "agworld" ? '<span class="badge agworld">from Agworld</span>' : "",
   ].filter(Boolean).join(" · ");
   const btns = [];
@@ -449,7 +457,7 @@ function renderPanel() {
   const f = state.fieldById.get(state.selectedFieldId);
   if (!f) return;
   const panel = $("#panel");
-  const recs = state.records.filter((r) => r.fieldId === f.id);
+  const recs = state.records.filter((r) => r.fieldId === f.id && r.type !== "document");
   const drafts = recs.filter((r) => r.status === "draft");
   const done = recs.filter((r) => r.status !== "draft").sort((a, b) => (b.actual?.date || b.date).localeCompare(a.actual?.date || a.date));
   const p = seasonCrop(f.id);
@@ -474,6 +482,8 @@ function renderPanel() {
       <button class="btn small" data-act="add" data-type="fertiliser">+ Fertiliser</button>
       <button class="btn small" data-act="add" data-type="planting">+ Planting</button>` : ""}
       <button class="btn small" data-act="add" data-type="note">+ Note</button>
+      <button class="btn small" data-act="add" data-type="document">+ Document</button>
+      ${admin ? '<button class="btn small" data-act="add" data-type="harvest">+ Harvest / gin</button>' : ""}
       <button class="btn small" data-act="ask">💬 Ask about ${esc(shortLabel(f))}</button>
     </div>
     <div class="section" id="healthSection" hidden></div>
@@ -485,6 +495,10 @@ function renderPanel() {
       <h3>${esc(season?.name || "Season")} records (${done.length})</h3>
       ${done.length ? done.map(recordHtml).join("") : '<div class="empty">Nothing recorded yet this season.</div>'}
     </div>
+    <div class="section" id="docSection">
+      <h3>Documents and plans (all seasons)</h3>
+      <div class="empty">Loading…</div>
+    </div>
     </div>`;
   panel.classList.remove("hidden");
   $(".panel-scroll", panel).scrollTop = scrollTop;
@@ -492,6 +506,22 @@ function renderPanel() {
   else if (panel.dataset.field !== f.id && panel.classList.contains("peek")) setSheet("half");
   panel.dataset.field = f.id;
   renderHealth(f);
+  renderDocs(f);
+}
+
+// documents (levelling plans, soil tests…) belong to the field more than the season, so list every season's
+async function renderDocs(f) {
+  const el = () => (state.selectedFieldId === f.id ? $("#docSection") : null);
+  let recs;
+  try { ({ records: recs } = await api(`fields/${encodeURIComponent(f.id)}/documents`)); }
+  catch { recs = state.records.filter((r) => r.fieldId === f.id && r.type === "document"); }
+  state.fieldDocs = recs;
+  const box = el();
+  if (!box) return;
+  const seasonName = (id) => state.seasons.find((s) => s.id === id)?.name || "";
+  box.innerHTML = `<h3>Documents and plans (all seasons, ${recs.length})</h3>${recs.length
+    ? recs.map((r) => recordHtml(r).replace('<span class="rec-date">', `<span class="rec-season">${esc(seasonName(r.seasonId))}</span><span class="rec-date">`)).join("")
+    : '<div class="empty">None yet. Add one with <b>+ Document</b>, or drop it in the chat.</div>'}`;
 }
 
 // keep the locate/NDVI buttons just above the field sheet on phones (hidden when the sheet is full)
@@ -571,7 +601,7 @@ $("#panel").addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   const act = b.dataset.act;
-  const rec = state.records.find((r) => r.id === b.dataset.id);
+  const rec = state.records.find((r) => r.id === b.dataset.id) || (state.fieldDocs || []).find((r) => r.id === b.dataset.id);
   if (act === "close") return closePanel();
   if (act === "setcrop") return openCropPlan([state.selectedFieldId]);
   if (act === "rename") return openRename(state.fieldById.get(state.selectedFieldId));
@@ -614,11 +644,29 @@ function productRows(products, n = 3) {
     <label>${i === 0 ? "Unit" : ""}<input name="p_unit" value="${esc(p.unit || "")}" list="unitList"></label>
     <span></span></div>`).join("") + `<button type="button" class="btn small" data-addprod>+ Another product</button>`;
 }
+function measureRows(list, n = 3) {
+  const rows = [...(list || [])];
+  while (rows.length < n) rows.push({ name: "", value: "", unit: "" });
+  return `<label>Figures</label>` + rows.map((m) => `<div class="row3">
+    <input name="m_name" value="${esc(m.name)}" placeholder="e.g. Micronaire" aria-label="Figure">
+    <input name="m_value" value="${esc(m.value ?? "")}" aria-label="Value">
+    <input name="m_unit" value="${esc(m.unit || "")}" placeholder="unit" aria-label="Unit">
+    <span></span></div>`).join("") + `<button type="button" class="btn small" data-addmeasure>+ Another figure</button>`;
+}
+function readMeasures(fd) {
+  const n = fd.getAll("m_name"), v = fd.getAll("m_value"), u = fd.getAll("m_unit");
+  return n.map((name, i) => ({ name: name.trim(), value: v[i].trim(), unit: u[i].trim() })).filter((m) => m.name && m.value);
+}
 function readProducts(fd) {
   const names = fd.getAll("p_name"), rates = fd.getAll("p_rate"), units = fd.getAll("p_unit");
   return names.map((name, i) => ({ name: name.trim(), rate: rates[i] === "" ? null : Number(rates[i]), unit: units[i].trim() })).filter((p) => p.name);
 }
 modalForm.addEventListener("click", (e) => {
+  if (e.target.matches("[data-addmeasure]")) {
+    const tmp = document.createElement("div");
+    tmp.innerHTML = measureRows([{ name: "", value: "", unit: "" }], 1).replace(/^<label>Figures<\/label>/, "");
+    e.target.before(tmp.firstElementChild);
+  }
   if (e.target.matches("[data-addprod]")) {
     const tmp = document.createElement("div");
     tmp.innerHTML = productRows([{ name: "", rate: "", unit: "" }], 1);
@@ -646,7 +694,7 @@ function openRecordForm({ kind, fieldIds = [], record }) {
   if (editing) kind = record.type === "spray" ? (record.status === "draft" ? "spray-draft" : "spray-actual") : record.type;
   const r = record || {};
   const today = localDay();
-  const titles = { "spray-draft": "Spray rec (draft)", "spray-actual": "Spray done", fertiliser: "Fertiliser", planting: "Planting", note: "Note" };
+  const titles = { "spray-draft": "Spray rec (draft)", "spray-actual": "Spray done", fertiliser: "Fertiliser", planting: "Planting", note: "Note", harvest: "Harvest / gin result", document: "Document" };
   const a = r.actual || {};
   let body = "";
   if (kind === "planting") body = `
@@ -669,21 +717,32 @@ function openRecordForm({ kind, fieldIds = [], record }) {
     <label>Area (ha)<input name="areaHa" type="number" step="any" value="${esc(r.areaHa ?? "")}"></label>
     ${productRows(r.products?.length ? r.products : [{ name: "", rate: "", unit: "kg/ha" }])}`;
   if (kind === "note") body = `<label>Date<input name="date" type="date" value="${esc(r.date || today)}" required></label>`;
+  if (kind === "document") body = `
+    <label>Title<input name="title" value="${esc(r.title)}" placeholder="e.g. Laser levelling design" required></label>
+    <div class="row"><label>Type<select name="category">${DOC_CATEGORIES.map((c) => `<option ${c === (r.category || "other") ? "selected" : ""}>${c}</option>`).join("")}</select></label><label>Date on it<input name="date" type="date" value="${esc(r.date || today)}" required></label></div>
+    <label>From (surveyor, lab, company)<input name="provider" value="${esc(r.provider)}"></label>
+    ${measureRows(r.measures)}`;
+  if (kind === "harvest") body = `
+    <div class="row"><label>Crop<input name="crop" value="${esc(r.crop)}" list="cropList" required></label><label>Variety<input name="variety" value="${esc(r.variety)}"></label></div>
+    <div class="row"><label>Date (ginned / delivered)<input name="date" type="date" value="${esc(r.date || today)}" required></label><label>Area (ha)<input name="areaHa" type="number" step="any" value="${esc(r.areaHa ?? "")}"></label></div>
+    <label>Gin or buyer<input name="provider" value="${esc(r.provider)}"></label>
+    ${measureRows(r.measures?.length ? r.measures : [{ name: "Yield", value: "", unit: "bales/ha" }, { name: "Bales", value: "", unit: "" }, { name: "Lint turnout", value: "", unit: "%" }])}`;
 
   openModal(`
     <h2>${editing ? "Edit " : "New "}${titles[kind]}</h2>
     ${editing ? `<p class="muted">${esc(fieldName(state.fieldById.get(r.fieldId)))}</p>` : fieldPicker(fieldIds)}
     ${body}
-    <label>${kind === "note" ? "Note" : "Notes"}<textarea name="notes" rows="${kind === "note" ? 4 : 2}" ${kind === "note" ? "required" : ""}>${esc(r.notes)}</textarea></label>
-    ${!editing ? `<label>Attach PDF or photo (optional)<input type="file" name="file" accept="application/pdf,image/*"></label>` : ""}
+    <label>${kind === "note" ? "Note" : kind === "document" ? "What's in it" : "Notes"}<textarea name="notes" rows="${kind === "note" ? 4 : 2}" ${kind === "note" ? "required" : ""}>${esc(r.notes)}</textarea></label>
+    ${!editing ? `<label>${kind === "document" ? "File" : "Attach a file (optional)"}<input type="file" name="file" ${kind === "document" ? "required" : ""}></label>` : ""}
     ${datalists()}
     <p class="error"></p>
     <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>`,
   async (fd) => {
     const type = kind.startsWith("spray") ? "spray" : kind;
     const data = { type, status: kind === "spray-draft" ? "draft" : "actual", seasonId: r.seasonId || state.seasonId, notes: fd.get("notes") || "" };
-    for (const k of ["date", "crop", "variety", "rate", "rateUnit", "agronomist", "recNumber", "waterRate", "target", "method", "areaHa"]) if (fd.has(k)) data[k] = fd.get(k);
-    if (kind !== "planting" && kind !== "note") data.products = readProducts(fd);
+    for (const k of ["date", "crop", "variety", "rate", "rateUnit", "agronomist", "recNumber", "waterRate", "target", "method", "areaHa", "title", "category", "provider"]) if (fd.has(k)) data[k] = fd.get(k);
+    if (["spray-draft", "spray-actual", "fertiliser"].includes(kind)) data.products = readProducts(fd);
+    if (kind === "harvest" || kind === "document") data.measures = readMeasures(fd);
     if (kind === "spray-actual") {
       data.actual = { date: fd.get("a_date"), areaHa: fd.get("a_areaHa"), operator: fd.get("a_operator"), rig: fd.get("a_rig"), waterRate: fd.get("a_waterRate"), weather: fd.get("a_weather"), products: data.products };
       data.date = data.date || fd.get("a_date");
@@ -696,8 +755,7 @@ function openRecordForm({ kind, fieldIds = [], record }) {
       if (!ids.length) throw new Error("Tick at least one field");
       const file = fd.get("file");
       if (file && file.size) {
-        const up = new FormData(); up.append("file", await shrinkImage(file));
-        const { file: saved } = await api("files", { method: "POST", body: up });
+        const saved = await uploadFile(file);
         data.files = [{ key: saved.key, name: saved.name }];
       }
       const recId = ids.length > 1 && kind === "spray-draft" ? `rec_${Date.now().toString(36)}` : null;
@@ -1187,8 +1245,7 @@ async function addChatFiles(files) {
     state.pendingFiles.push(entry);
     renderFiles();
     try {
-      const fd = new FormData(); fd.append("file", await shrinkImage(file));
-      const { file: saved } = await api("files", { method: "POST", body: fd });
+      const saved = await uploadFile(file);
       entry.key = saved.key; entry.uploading = false;
     } catch (err) {
       state.pendingFiles.splice(state.pendingFiles.indexOf(entry), 1);
@@ -1234,6 +1291,10 @@ function proposalItem(r) {
   if (r.products?.length) bits.push(r.products.map(prodLine).join(", "));
   if (r.waterRate) bits.push(`${fmtNum(r.waterRate)} L/ha water`);
   if (r.target) bits.push(`target: ${esc(r.target)}`);
+  if (r.title) bits.unshift(`<b>${esc(r.title)}</b>${r.category && r.type === "document" ? ` (${esc(r.category)})` : ""}`);
+  if (r.provider) bits.push(esc(r.provider));
+  if (r.areaHa) bits.push(`${fmtNum(r.areaHa)} ha`);
+  if (r.measures?.length) bits.push(r.measures.map(measureText).join(", "));
   if (r.notes) bits.push(esc(r.notes));
   return `<li><b>${esc(fieldName(f))}</b>: ${type}, ${fmtDate(r.date)}${season ? ` <span class="muted">(${esc(season.name)})</span>` : ""}${bits.length ? "<br>" + bits.join(" · ") : ""}</li>`;
 }
@@ -1256,7 +1317,7 @@ function renderProposal(p, el) {
   el.className = `proposal ${p.state}`;
   const canSave = !p.needsAdmin || state.user.role === "admin";
   const items = p.kind === "update" ? p.updates.map(updateItem) : p.records.map(proposalItem);
-  const files = (p.records?.[0]?.files || []).map((f) => `<a class="file" href="/api/${esc(f.key)}" target="_blank" rel="noopener">📄 ${esc(f.name)}</a>`).join(" ");
+  const files = [...new Map((p.records || []).flatMap((r) => r.files || []).map((f) => [f.key, f])).values()].map((f) => `<a class="file" href="/api/${esc(f.key)}" target="_blank" rel="noopener">📄 ${esc(f.name)}</a>`).join(" ");
   el.innerHTML = `<h4>${esc(p.summary)}</h4><ul>${items.join("")}</ul>${files ? `<div>${files}</div>` : ""}
     ${p.state === "pending"
       ? (canSave
@@ -1693,7 +1754,95 @@ if (window.visualViewport) {
 }
 window.addEventListener("orientationchange", () => setTimeout(() => { map?.invalidateSize(); setSheet(sheetState); }, 300));
 
-// phone photos are big; shrink before uploading (keeps under the 4 MB limit, faster on 3G)
+// Upload any file. Photos are shrunk first; spreadsheets and Word files also send their text,
+// so the chat can read them (the original file is kept as-is).
+async function uploadFile(file) {
+  if (file.size > 10 * 1024 * 1024 && !file.type.startsWith("image/")) throw new Error(`${file.name} is over 10 MB`);
+  const fd = new FormData();
+  fd.append("file", await shrinkImage(file));
+  const ext = file.name.toLowerCase().split(".").pop();
+  if (ext === "xlsx" || ext === "docx") {
+    try { fd.append("text", ext === "xlsx" ? await xlsxToText(file) : await docxToText(file)); }
+    catch (e) { console.warn("couldn't read", file.name, e); }
+  }
+  if (ext === "xls" || ext === "doc") toast(`${file.name} is an old Office format I can't read. It's kept, but save it as .xlsx/.docx or PDF so the chat can read it.`);
+  const { file: saved } = await api("files", { method: "POST", body: fd });
+  return saved;
+}
+
+// ---- tiny readers for .xlsx and .docx (both are zip files of XML) ----
+async function unzip(buf, want) {
+  const dv = new DataView(buf), out = {};
+  let e = buf.byteLength - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("not a zip");
+  let p = dv.getUint32(e + 16, true);
+  const n = dv.getUint16(e + 10, true), dec = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+    const name = dec.decode(new Uint8Array(buf, p + 46, nl));
+    p += 46 + nl + xl + cl;
+    if (!want(name)) continue;
+    const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
+    const data = new Uint8Array(buf, start, size);
+    if (method === 0) out[name] = dec.decode(data);
+    else if (method === 8) out[name] = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+  }
+  return out;
+}
+const xml = (s) => new DOMParser().parseFromString(s, "application/xml");
+const byTag = (node, tag) => [...node.getElementsByTagNameNS("*", tag)];
+
+async function xlsxToText(file) {
+  const z = await unzip(await file.arrayBuffer(), (n) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/.test(n));
+  // which cell styles are dates, so 46175 comes out as 2026-06-02
+  const st = xml(z["xl/styles.xml"] || "<x/>");
+  const customDate = new Set(byTag(st, "numFmt").filter((f) => /[dmy]/i.test((f.getAttribute("formatCode") || "").replace(/"[^"]*"|\[[^\]]*\]/g, ""))).map((f) => f.getAttribute("numFmtId")));
+  const cellXfs = byTag(st, "cellXfs")[0];
+  const dateStyle = cellXfs ? [...cellXfs.children].map((xf) => { const id = Number(xf.getAttribute("numFmtId")); return (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || customDate.has(String(id)); }) : [];
+  const serialDate = (v) => { const d = new Date(Math.round((Number(v) - 25569) * 86400000)); return isNaN(d) ? v : d.toISOString().slice(0, Number(v) % 1 ? 16 : 10).replace("T", " "); };
+  const strings = z["xl/sharedStrings.xml"] ? byTag(xml(z["xl/sharedStrings.xml"]), "si").map((si) => byTag(si, "t").map((t) => t.textContent).join("")) : [];
+  const rels = Object.fromEntries(byTag(xml(z["xl/_rels/workbook.xml.rels"] || "<x/>"), "Relationship").map((r) => [r.getAttribute("Id"), r.getAttribute("Target")]));
+  const sheets = byTag(xml(z["xl/workbook.xml"] || "<x/>"), "sheet").map((s) => {
+    const target = (rels[s.getAttribute("r:id")] || "").replace(/^\/?(xl\/)?/, "");
+    return { name: s.getAttribute("name"), path: "xl/" + target };
+  });
+  const colNum = (ref) => [...ref.replace(/\d+/g, "")].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  const csvCell = (v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  let out = "", total = 0;
+  for (const sh of sheets) {
+    if (!z[sh.path]) continue;
+    const lines = [];
+    for (const row of byTag(xml(z[sh.path]), "row")) {
+      const cells = [];
+      for (const c of byTag(row, "c")) {
+        const t = c.getAttribute("t"), v = byTag(c, "v")[0]?.textContent ?? "";
+        const val = t === "s" ? strings[Number(v)] ?? "" : t === "inlineStr" ? byTag(c, "t").map((x) => x.textContent).join("") : t === "b" ? (v === "1" ? "TRUE" : "FALSE") : (v !== "" && (!t || t === "n") && dateStyle[Number(c.getAttribute("s") || 0)] ? serialDate(v) : v);
+        cells[colNum(c.getAttribute("r") || "A1")] = val;
+      }
+      if (cells.some((x) => x !== undefined && x !== "")) lines.push(Array.from(cells, (x) => csvCell(String(x ?? ""))).join(","));
+      if ((total += lines[lines.length - 1]?.length || 0) > 250_000) break;
+    }
+    out += `### Sheet: ${sh.name}\n${lines.join("\n")}\n\n`;
+  }
+  return out;
+}
+
+async function docxToText(file) {
+  const z = await unzip(await file.arrayBuffer(), (n) => n === "word/document.xml");
+  const body = byTag(xml(z["word/document.xml"] || "<x/>"), "body")[0];
+  if (!body) return "";
+  const para = (p) => byTag(p, "t").map((t) => t.textContent).join("");
+  const lines = [];
+  for (const node of body.children) {
+    if (node.localName === "p") lines.push(para(node));
+    else if (node.localName === "tbl") for (const tr of byTag(node, "tr")) lines.push(byTag(tr, "tc").map((tc) => byTag(tc, "p").map(para).join(" ")).join(" | "));
+  }
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n");
+}
+
+// phone photos are big; shrink before uploading (faster on 3G, and keeps storage down)
 async function shrinkImage(file) {
   if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
   try {

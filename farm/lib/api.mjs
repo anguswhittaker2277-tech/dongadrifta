@@ -4,7 +4,7 @@ import {
 } from "./auth.mjs";
 import {
   FIELDS, getSeasons, saveSeason, getRecords, createRecords, updateRecord, completeRecord, deleteRecord,
-  acceptProposal, rejectProposal, getProposal, saveFile, getFile, getCropPlan, setCropPlan, getCropColours, setCropColours, getFieldNames, setFieldName, importData,
+  acceptProposal, rejectProposal, getProposal, saveFile, getFile, getCropPlan, setCropPlan, getCropColours, setCropColours, getFieldNames, setFieldName, importData, STAFF_TYPES, fileKind,
 } from "./records.mjs";
 import { runChat, describeChatError } from "./chat.mjs";
 import { store } from "./store.mjs";
@@ -115,7 +115,15 @@ export async function handle(req) {
     }
 
     // ----- fields & seasons -----
-    if (a === "fields" && m === "GET") { requireUser(user); return json({ fields: FIELDS }); }
+    if (a === "fields" && m === "GET" && !b) { requireUser(user); return json({ fields: FIELDS }); }
+    // documents filed against a field, from every season (levelling plans etc. outlive a season)
+    if (a === "fields" && m === "GET" && b && c === "documents") {
+      requireUser(user);
+      const out = [];
+      for (const s of await getSeasons()) for (const r of await getRecords(s.id)) if (r.fieldId === b && r.type === "document") out.push(r);
+      out.sort((x, y) => y.date.localeCompare(x.date));
+      return json({ records: out });
+    }
     if (a === "seasons") {
       if (m === "GET") { requireUser(user); return json({ seasons: await getSeasons() }); }
       if (m === "POST") { requireAdmin(user); return json({ season: await saveSeason(await body(req)) }); }
@@ -133,7 +141,7 @@ export async function handle(req) {
         const d = await body(req);
         const list = Array.isArray(d.records) ? d.records : [d];
         // Staff can add notes and draft spray recs; everything else is admin only.
-        if (user.role !== "admin" && list.some((r) => !(r.type === "note" || (r.type === "spray" && r.status === "draft")))) {
+        if (user.role !== "admin" && list.some((r) => !(STAFF_TYPES.includes(r.type) || (r.type === "spray" && r.status === "draft")))) {
           throw new HttpError(403, "Only an admin can add that kind of record");
         }
         return json({ records: await createRecords(list, user) });
@@ -240,16 +248,20 @@ export async function handle(req) {
         const form = await req.formData();
         const file = form.get("file");
         if (!file || typeof file === "string") throw new HttpError(400, "No file");
-        return json({ file: await saveFile(file.name, file.type, await file.arrayBuffer(), user) });
+        const text = form.get("text");
+        return json({ file: await saveFile(file.name, file.type, await file.arrayBuffer(), user, typeof text === "string" ? text : undefined) });
       }
       if (m === "GET" && b) {
         const f = await getFile(`files/${b}`);
         if (!f) throw new HttpError(404, "File not found");
-        const name = (f.metadata.name || "file").replace(/["\r\n]/g, "");
+        const name = (f.metadata.name || "file").replace(/["\r\n\\]/g, "");
+        // only PDFs, photos and plain text open in the browser; everything else downloads
+        const kind = fileKind(f.metadata.type);
+        const inline = kind === "pdf" || kind === "image" || kind === "text";
         return new Response(f.data, {
           headers: {
-            "content-type": f.metadata.type || "application/octet-stream",
-            "content-disposition": `inline; filename="${name}"`,
+            "content-type": inline ? (kind === "text" ? "text/plain; charset=utf-8" : f.metadata.type) : "application/octet-stream",
+            "content-disposition": `${inline ? "inline" : "attachment"}; filename="${name}"`,
             "cache-control": "private, max-age=3600",
             "x-content-type-options": "nosniff",
           },

@@ -12,7 +12,10 @@ export const canonicalFieldId = (id) => FIELD_BY_ID.get(id)?.id || id;
 const remapKeys = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [canonicalFieldId(k), v]));
 export const fieldLabel = (f) => (f ? `${f.farm} ${f.name}` : "unknown field");
 
-export const RECORD_TYPES = ["spray", "fertiliser", "planting", "note"];
+export const RECORD_TYPES = ["spray", "fertiliser", "planting", "note", "harvest", "document"];
+export const DOC_CATEGORIES = ["laser levelling", "soil test", "water", "map or plan", "agronomy report", "contract or invoice", "other"];
+// Record types staff (non-admin) may add; everything else needs the admin.
+export const STAFF_TYPES = ["note", "document"];
 export const newId = (p) => `${p}_${Date.now().toString(36)}${crypto.randomBytes(4).toString("hex")}`;
 // today on the farm (NSW time, daylight saving included), not UTC
 const FARM_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -67,6 +70,16 @@ function cleanProducts(list) {
     .filter((p) => p.name);
 }
 
+// Free-form numbers off a gin sheet, levelling plan, soil test etc: [{name, value, unit}]
+function cleanMeasures(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 60).map((m) => {
+    const raw = m?.value;
+    const n = typeof raw === "number" ? raw : (typeof raw === "string" && /^-?\d+(\.\d+)?$/.test(raw.trim()) ? Number(raw) : null);
+    return { name: str(m?.name, 80), value: n !== null ? n : str(raw, 80), unit: str(m?.unit, 30) };
+  }).filter((m) => m.name && m.value !== "");
+}
+
 function cleanActual(a) {
   if (!a) return null;
   return {
@@ -114,6 +127,11 @@ export function cleanRecord(r) {
     rig: str(r.rig, 200),
     weather: str(r.weather, 500),
     actual: status === "actual" && type === "spray" ? cleanActual(r.actual) : null,
+    // harvest / gin results and filed documents
+    title: str(r.title, 200),
+    category: DOC_CATEGORIES.includes(r.category) ? r.category : (type === "document" ? "other" : ""),
+    provider: str(r.provider, 200),
+    measures: cleanMeasures(r.measures),
     notes: str(r.notes, 5000),
     files: Array.isArray(r.files) ? r.files.filter((f) => f && f.key).map((f) => ({ key: str(f.key, 200), name: str(f.name, 200) })) : [],
     source: { kind: str(r.source?.kind, 30) || "manual", detail: str(r.source?.detail, 300) },
@@ -253,7 +271,7 @@ export async function getProposal(id) {
 // Which records in a proposal need an admin to accept them: only new spray drafts don't.
 export function proposalNeedsAdmin(p) {
   if (p.kind === "update") return true;
-  return p.records.some((r) => !(r.type === "spray" && r.status === "draft"));
+  return p.records.some((r) => !(STAFF_TYPES.includes(r.type) || (r.type === "spray" && r.status === "draft")));
 }
 
 export async function acceptProposal(id, user) {
@@ -290,22 +308,77 @@ export async function rejectProposal(id, user) {
   return p;
 }
 
-// ---------- files (rec PDFs, photos) ----------
-const ALLOWED = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"];
+// ---------- files (recs, photos, gin sheets, levelling plans, anything) ----------
+// Claude can read PDFs and photos directly, and text/CSV as text. Spreadsheets and Word files are
+// turned into text in the browser and that text is kept alongside. Anything else (e.g. a levelling
+// design file) is kept as-is so it can be downloaded, and filed by its name and what the user says.
+const READABLE = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"];
+const TEXT_TYPES = ["text/csv", "text/plain", "text/tab-separated-values", "application/json"];
+const EXT_TYPES = { csv: "text/csv", txt: "text/plain", tsv: "text/tab-separated-values", json: "application/json", pdf: "application/pdf",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
+const OFFICE = [EXT_TYPES.xlsx, EXT_TYPES.docx];
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_TEXT_CHARS = 300_000;
 
-export async function saveFile(name, type, buf, user) {
-  if (!ALLOWED.includes(type)) throw new Error("Only PDFs and photos (PNG, JPEG, WebP, GIF) can be uploaded");
-  if (buf.byteLength > 4 * 1024 * 1024) throw new Error("File is over 4 MB");
+export function fileKind(type) {
+  if (READABLE.includes(type)) return type === "application/pdf" ? "pdf" : "image";
+  if (TEXT_TYPES.includes(type)) return "text";
+  if (OFFICE.includes(type)) return "office";
+  return "other";
+}
+
+function normaliseType(name, type) {
+  const ext = String(name || "").toLowerCase().split(".").pop();
+  if (READABLE.includes(type) || TEXT_TYPES.includes(type) || OFFICE.includes(type)) return type;
+  return EXT_TYPES[ext] || "application/octet-stream";
+}
+
+async function gzip(buf, mode) {
+  const stream = new Blob([buf]).stream().pipeThrough(mode === "in" ? new DecompressionStream("gzip") : new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+export async function saveFile(name, type, buf, user, text) {
+  if (buf.byteLength > MAX_FILE_BYTES) throw new Error("File is over 10 MB. For a big PDF, try saving it smaller or splitting it.");
+  if (!buf.byteLength) throw new Error("That file is empty");
+  type = normaliseType(name, type);
+  const kind = fileKind(type);
   const key = `files/${newId("f")}`;
   const s = await store();
-  await s.setBinary(key, buf, { name: str(name, 200), type, uploadedBy: user.name, uploadedAt: new Date().toISOString() });
-  return { key, name, type };
+  // PDFs, photos and Office files are already compressed; text and unknown files usually shrink a lot
+  const pack = kind === "text" || kind === "other";
+  const data = pack ? await gzip(buf) : buf;
+  const meta = { name: str(name, 200), type, size: buf.byteLength, uploadedBy: user.name, uploadedAt: new Date().toISOString() };
+  if (pack) meta.gz = true;
+  if (typeof text === "string" && text.trim() && kind === "office") {
+    await s.setBinary(`filetext/${key.slice(6)}`, await gzip(new TextEncoder().encode(text.slice(0, MAX_TEXT_CHARS))), { gz: true });
+    meta.hasText = true;
+  }
+  await s.setBinary(key, data, meta);
+  return { key, name, type, kind };
 }
 
 export async function getFile(key) {
   if (!/^files\/f_[a-z0-9]+$/.test(key)) return null;
   const s = await store();
-  return s.getBinary(key);
+  const f = await s.getBinary(key);
+  if (f && f.metadata.gz) f.data = await gzip(f.data, "in");
+  return f;
+}
+
+// The text Claude reads for a file: text files as-is, spreadsheets/Word via the text saved at upload.
+export async function getFileText(key, f) {
+  f = f || await getFile(key);
+  if (!f) return null;
+  const kind = fileKind(f.metadata.type);
+  if (kind === "text") return new TextDecoder().decode(f.data).slice(0, MAX_TEXT_CHARS);
+  if (kind === "office" && f.metadata.hasText) {
+    const s = await store();
+    const t = await s.getBinary(`filetext/${key.slice(6)}`);
+    if (t) return new TextDecoder().decode(await gzip(t.data, "in"));
+  }
+  return null;
 }
 
 // ---------- crop plan: which crop is in which field each season (drives the map colours, like Agworld) ----------
