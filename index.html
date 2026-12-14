@@ -179,7 +179,7 @@ body.c-foot #speedo{display:none}
 #fcard{display:none;flex-direction:column;gap:6px;left:max(16px,env(safe-area-inset-left,0px));width:164px;box-sizing:border-box;
   background:var(--card);border-radius:var(--r1);box-shadow:var(--shadow);padding:10px 12px;pointer-events:none}
 body.c-drone #fcard,body.c-flyer #fcard{display:flex}
-body.c-para #fcard{display:flex}body.c-para #fspdW{display:inline}body.c-para #speedo,body.c-para #brake,body.c-para .gear{display:none}body.c-para .tick.l,body.c-para .tick.rt{display:block}
+body.c-para.armed #lookZone{display:block}body.c-para #fcard{display:flex}body.c-para #fspdW{display:inline}body.c-para #speedo,body.c-para #brake,body.c-para .gear{display:none}body.c-para .tick.l,body.c-para .tick.rt{display:block}
 .f-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .f-alt{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:26px;font-weight:700;letter-spacing:-0.02em}
 .f-unit{font-size:11.5px;font-weight:700;letter-spacing:.08em;color:var(--ink-3)}
@@ -3201,7 +3201,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); keys.add(k);
   if (!collider) return;
   if (k === 'r') resetAll();
-  if (k === 'e' || k === 'f') primaryAction();
+  if (k === 'e' || (k === 'f' && !(activeName === 'para' && typeof wpnArmed === 'function' && wpnArmed()))) primaryAction();      // (F fires a gun up in the paraglider; it doesn't drop you out of it)
   if (k === 't') { const v = activeVeh(); if (v && v.kind === 'air') doAction(v.st.landed ? 'to' : 'land'); else if (activeName === 'foot' && TALK.id) doAction(TALK.id); }
   if (k === 'g') doAction('sport');
   if (k === ' ' && (activeName === 'spray' || activeName === 'duster')) doAction('spray');
@@ -4101,6 +4101,7 @@ function animateFarmer(dt) {
   } else if (F.mode === 'seated') {
     const q = seatedPose(F.seatPose);
     hipL = q.hipL; hipR = q.hipR; kneeL = q.kneeL; kneeR = q.kneeR; shLx = q.shLx; shRx = q.shRx; shLz = 0.18; shRz = -0.18; elL = q.elL; elR = q.elR; torsoX = q.torso; headX = q.head;
+    if (q.torsoY !== undefined) { torsoY = q.torsoY; headY = q.headY; shLz = q.shLz; shRz = q.shRz; }      // (a gun up in the paraglider's harness: turned toward the aim)
     bellyK = 1 + Math.sin(F.t * 1.6) * 0.02;
   } else if (F.mode === 'seq') {
     // getting in or out: stepping legs blend into the seated pose; right arm reaches for the handle
@@ -4931,6 +4932,53 @@ function paraPose(ac) {
 }
 // how he hangs in it: running the wing up, sitting in the harness on the brake handles, legs down for the flare
 function paraPilotPose() {
+  const q = paraPilotPose0();
+  if (typeof wpnArmed !== 'function' || activeName !== 'para' || !wpnArmed()) return q;
+  // a gun up: hands off the brakes, turned in the harness toward where you're aiming, both hands on it (the throwables in the right)
+  const A = VEH.para.st, rel = THREE.MathUtils.clamp(paraAng(camYawF - A.yaw), -PA.yawMax, PA.yawMax), pit = THREE.MathUtils.clamp(camPitchF, PA.pitLo, PA.pitHi);
+  const tw = THREE.MathUtils.clamp(rel, -1.1, 1.1) * 0.8, r = rel - tw, two = WEAPONS[WPN.cur].kind !== 'throw';
+  q.shRx = -1.55 + pit * 0.9; q.elR = -0.08; q.shRz = -0.12 + r * 0.95;
+  q.shLx = two ? -1.45 + pit * 0.9 : -0.4; q.elL = two ? -0.55 : -0.9; q.shLz = two ? -0.55 + r * 0.95 : 0.25;
+  q.torsoY = tw; q.headY = THREE.MathUtils.clamp(r * 0.5, -0.6, 0.6); q.head = pit * 0.5; q.torso = 0.05;
+  return q;
+}
+const paraAng = d => Math.atan2(Math.sin(d), Math.cos(d));
+// the aiming camera in the harness: over his right shoulder, looking where the gun points; the aim turns with the wing, and left alone
+// for a couple of seconds (not firing) it eases back to dead ahead and a little down, so flying about you're always pointed somewhere useful
+const PA = { k: 0, on: false, yaw0: undefined, fov: null, yawMax: 1.9, pitLo: -0.35, pitHi: 1.15, pitRest: 0.3, told: false };
+const _paC = new THREE.Vector3(), _paL = new THREE.Vector3(), _paH = new THREE.Vector3(), _paF = new THREE.Vector3();
+function paraAimView(dt, v) {
+  if (activeName !== 'para' || !v || v.name !== 'para') { PA.k = 0; PA.on = false; PA.yaw0 = undefined; PA.fov = null; return false; }
+  const armed = typeof wpnArmed === 'function' && wpnArmed();
+  PA.k += ((armed ? 1 : 0) - PA.k) * (1 - Math.exp(-(armed ? 7 : 9) * dt)); if (!armed && PA.k < 0.01) { PA.k = 0; PA.on = false; PA.yaw0 = undefined; PA.fov = null; return false; }
+  paraAimCam(dt, v, armed); return true;
+}
+function paraAimCam(dt, ac, armed) {
+  const A = ac.st;
+  if (armed && !PA.on) { PA.on = true; camYawF = A.yaw; camPitchF = PA.pitRest; lookIdleT = 0;
+    if (!PA.told) { PA.told = true; toast('Drag the right side to aim \u00b7 hold FIRE \u00b7 let go of the stick and it holds its height', 3.2); } }
+  if (PA.yaw0 !== undefined) camYawF += paraAng(A.yaw - PA.yaw0); PA.yaw0 = A.yaw;
+  lookIdleT += dt;
+  let rel = paraAng(camYawF - A.yaw);
+  if (lookIdleT > 2.2 && !(WPN.fire || keys.has('f'))) { const k = 1 - Math.exp(-1.4 * dt); rel -= rel * k; camPitchF += (PA.pitRest - camPitchF) * k; }
+  rel = THREE.MathUtils.clamp(rel, -PA.yawMax, PA.yawMax); camYawF = A.yaw + rel; camPitchF = THREE.MathUtils.clamp(camPitchF, PA.pitLo, PA.pitHi);
+  const yaw = camYawF, pit = camPitchF, cp = Math.cos(pit), f = _paF.set(Math.sin(yaw) * cp, -Math.sin(pit), Math.cos(yaw) * cp), rx = -Math.cos(yaw), rz = Math.sin(yaw);
+  DAZZA.head.updateWorldMatrix(true, false); const piv = DAZZA.head.getWorldPosition(_paH); piv.y += 0.12;
+  const scoped = armed && WPN.scope, back = scoped ? -0.3 : 3.4, side = scoped ? 0 : 0.7, up = scoped ? 0 : 0.6;
+  const cam = _paC.set(piv.x - f.x * back + rx * side, piv.y - f.y * back + up, piv.z - f.z * back + rz * side);
+  if (!scoped) { const dv = _paL.copy(cam).sub(piv), L = dv.length(); if (L > 0.1) { dv.normalize(); const h = castHit(piv, dv, L + 0.3); if (h) cam.copy(piv).addScaledVector(dv, Math.max(0.6, h.distance - 0.3)); } }
+  const g = groundAt(cam.x, cam.z, cam.y + 2, -1e9); if (cam.y < g + 0.35) cam.y = g + 0.35;
+  const k = PA.k * PA.k * (3 - 2 * PA.k);          // (eased in and out of the chase camera)
+  const aimLook = _paL.copy(cam).addScaledVector(f, 40);
+  camera.position.lerp(cam, k); aimLook.lerp(lookAt, 1 - k); camera.lookAt(aimLook);
+  if (camShake > 0) camera.position.addScaledVector(_paC.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 0.2 * camShake);
+  const want = VIEW.baseFov + ((scoped ? SCOPE_FOV : 62) - VIEW.baseFov) * k; PA.fov = PA.fov == null ? camera.fov : PA.fov; PA.fov += (want - PA.fov) * Math.min(1, dt * 14);
+  if (Math.abs(camera.fov - PA.fov) > 0.01) { camera.fov = PA.fov; camera.updateProjectionMatrix(); } setNear(scoped ? 0.2 : 0.3);
+  DAZZA.root.visible = !scoped; if (typeof WPN !== 'undefined') WPN.hidFarmer = false;
+  if (ac.model && ac.model.root) ac.model.root.visible = true;
+  F.pos.set(A.pos.x, A.pos.y, A.pos.z);         // (where his shots' sounds come from, and where a fallback muzzle would be)
+}
+function paraPilotPose0() {
   const ac = VEH.para, A = ac && ac.st;
   if (!A || A.wing === undefined) return { hipL: -0.1, hipR: -0.1, kneeL: 0.15, kneeR: 0.15, shLx: -0.7, shRx: -0.7, elL: -1.2, elR: -1.2, torso: 0.05, head: 0 };
   const bl = Math.min(1, A.brkL), br = Math.min(1, A.brkR);
@@ -6570,7 +6618,7 @@ lookZ.addEventListener('pointermove', e => {
   if (e.pointerId !== lookId) return;
   if (MH.pax) { const q = MH.aimQ || (MH.aimQ = [0, 0]), s2 = WPN.scope ? 0.0008 : 0.0058; q[0] += (e.clientX - lkx) * s2; q[1] += (e.clientY - lky) * s2 * 0.7; lkx = e.clientX; lky = e.clientY; lookIdleT = 0; return; }
   // driving: drag anywhere off the controls to swing the camera round the machine; let go and it settles back behind
-  if (activeName !== 'foot') { const v = activeVeh(); if (v && v.kind === 'ground') { PCL.vyaw -= (e.clientX - lkx) * 0.0072; PCL.vyaw = Math.atan2(Math.sin(PCL.vyaw), Math.cos(PCL.vyaw)); PCL.vpitch = THREE.MathUtils.clamp(PCL.vpitch + (e.clientY - lky) * 0.004, -0.3, 0.6); PCL.vT = 0; PCL.touch = true; }
+  if (activeName !== 'foot' && !(activeName === 'para' && wpnArmed())) { const v = activeVeh(); if (v && v.kind === 'ground') { PCL.vyaw -= (e.clientX - lkx) * 0.0072; PCL.vyaw = Math.atan2(Math.sin(PCL.vyaw), Math.cos(PCL.vyaw)); PCL.vpitch = THREE.MathUtils.clamp(PCL.vpitch + (e.clientY - lky) * 0.004, -0.3, 0.6); PCL.vT = 0; PCL.touch = true; }
     lkx = e.clientX; lky = e.clientY; return; }
   const ls = WPN.cur ? (WPN.scope ? 0.0009 : 0.0062) : 0.0075; camYawF -= (e.clientX - lkx) * ls; camPitchF = THREE.MathUtils.clamp(camPitchF + (e.clientY - lky) * ls * 0.68, camPitchLo(), 1.15);
   lkx = e.clientX; lky = e.clientY; lookIdleT = 0;
@@ -6590,7 +6638,7 @@ function pclLook(dx, dy) {
   if (Math.abs(dx) > 300 || Math.abs(dy) > 300) return;            // (a browser's first event after locking can jump)
   lookIdleT = 0; PCL.vT = 0;
   if (MH.pax) { const q = MH.aimQ || (MH.aimQ = [0, 0]), s2 = WPN.scope ? 0.0004 : 0.0028; q[0] += dx * s2; q[1] += dy * s2 * 0.7; return; }
-  if (activeName === 'foot') { const ls = WPN.cur ? (WPN.scope ? 0.0004 : 0.0026) : 0.0032; camYawF -= dx * ls; camPitchF = THREE.MathUtils.clamp(camPitchF + dy * ls * 0.68, camPitchLo(), 1.15); return; }
+  if (activeName === 'foot' || (activeName === 'para' && wpnArmed())) { const ls = WPN.cur ? (WPN.scope ? 0.0004 : 0.0026) : 0.0032; camYawF -= dx * ls; camPitchF = THREE.MathUtils.clamp(camPitchF + dy * ls * 0.68, camPitchLo(), 1.15); return; }
   const v = activeVeh(); if (v && v.kind === 'ground') { PCL.vyaw -= dx * 0.004; PCL.vyaw = Math.atan2(Math.sin(PCL.vyaw), Math.cos(PCL.vyaw)); PCL.vpitch = THREE.MathUtils.clamp(PCL.vpitch + dy * 0.003, -0.3, 0.6); }
 }
 // driving: the look-round settles back behind the machine a second after the mouse stops
@@ -6650,7 +6698,7 @@ function setStickLabels(name) {
 }
 
 const HINTS = {
-  para:    ['<b>Push the stick up</b> (or tap <b>Take off</b>): he runs the wing up and lifts off. Up climbs, <b>let go to hold your height</b>, down cuts the motor and glides. <b>Sideways</b> steers. It flares itself to land.', '<b>W/S</b> climb/glide &middot; <b>A/D</b> steer &middot; <b>T</b> take off/land &middot; <b>Q</b> camera &middot; <b>E</b> get out'],
+  para:    ['<b>Push the stick up</b> (or tap <b>Take off</b>): he runs the wing up and lifts off. Up climbs, <b>let go to hold your height</b>, down cuts the motor and glides. <b>Sideways</b> steers. It flares itself to land. Got a gun? Draw it on the right, <b>drag the right side to aim</b>, hold <b>FIRE</b>.', '<b>W/S</b> climb/glide &middot; <b>A/D</b> steer &middot; <b>T</b> take off/land &middot; <b>Q</b> camera &middot; <b>E</b> get out &middot; mouse aims, click or <b>F</b> fires'],
   ute: ['Madman\u2019s ute. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. Drive off in it and he\u2019ll come after you in whatever he can find.', '<b>W/S</b> gas and brake &middot; <b>A/D</b> steer &middot; <b>Space</b> handbrake'],
   exc:     ['The John Deere 50G excavator, worked like the real one. <b>Left stick</b>: swing the cab round and reach the dipper out or in. <b>Right stick</b>: boom up and down, curl or dump the bucket. <b>The two track levers</b> in the middle drive it: both up to go, both back to back up, one each way to spin round. Dig by curling the bucket into the dirt; dump into the tipper or on the ground. Camera button for the cab and bucket views.', '<b>W A S D</b> drive &middot; <b>I J K L</b> swing and reach &middot; <b>arrow keys</b> boom and bucket &middot; <b>E</b> get out'],
   mack:    ['The Mack grain truck. Order a load at the grain shed for the <b>urea job</b>: open the shed door, <b>reverse into the marked bay</b> without touching anything, stay under 10 km/h in the shed, and tip. Five levels; three stars each.', '<b>W A S D</b> drive &middot; <b>Space</b> brake &middot; <b>E</b> get out'],
@@ -9268,6 +9316,7 @@ function cabGlass(v, hide) {
 }
 function applyView(dt) {
   const view = currentView(), v = activeVeh();
+  if (paraAimView(dt, v)) return;
   cabGlass(v, view === 'cab' && !!v && v.kind === 'ground');
   DAZZA.root.visible = !(view === 'cockpit' || view === 'cab' || (view === 'fpv' && v && !isRemote(v))) && !(typeof WPN !== 'undefined' && WPN.hidFarmer) && !(activeName === 'foot' && F.fp && !lookSheetOn());
   if (v && v.name === 'racer') v.model.root.visible = view !== 'fpv';
@@ -11951,7 +12000,7 @@ function wpnTrace(o, d, far) {
   let best = { t: far, kind: 'none' };
   const h = castHit(o, d, far);
   if (h && h.distance < best.t) { best = { t: h.distance, kind: h.struct ? 'struct' : 'world', part: h.struct || null, n: h.face ? (h.struct ? _w1.copy(h.face.normal) : _w1.copy(h.face.normal).transformDirection(collider.matrixWorld)).clone() : new THREE.Vector3(0, 1, 0) }; }
-  for (const v of Object.values(VEH)) { if ((v === activeVeh() && v.kind === 'ground') || (MH.pax && v.name === 'ute') || v === RIDE.v) continue; if (v.kind === 'air' && v.st.crashed) continue;      // (and not the car you're shooting out of)
+  for (const v of Object.values(VEH)) { if ((v === activeVeh() && (v.kind === 'ground' || v.name === 'para')) || (MH.pax && v.name === 'ute') || v === RIDE.v) continue; if (v.kind === 'air' && v.st.crashed) continue;      // (and not the car you're shooting out of)
     let b = vehicleOBB(v); if (!b && v.name === 'drone') { const p = v.st.pos; b = { cx: p.x, cz: p.z, fx: 1, fz: 0, lx: 0, lz: 1, hl: 0.25, hw: 0.25, bottom: p.y, top: p.y + 0.15 }; } if (!b) continue;
     const t = rayOBB(o, d, b, best.t); if (t !== null && t < best.t && t > 0.3) best = { t, kind: 'veh', v }; }
   for (const a of FA.pigs) { const s = a.s || 1, c = _w2.set(a.pos.x, a.pos.y + (a.st === 'down' ? 0.25 : 0.45) * s, a.pos.z);
@@ -12023,7 +12072,7 @@ function wpnShoot(W) {
   WPN.vmKick = 1;
   let o = camera.position.clone(), aim = camera.getWorldDirection(new THREE.Vector3());
   const muzzle = wpnMuzzle(new THREE.Vector3());
-  if (MH.pax || RIDE.v) { const tgt = wpnTrace(o, aim, W.range).point; aim = tgt.sub(muzzle).normalize(); o = muzzle.clone(); } const n = W.pellets || 1; const spread = W.spread * (WPN.scope ? 0.2 : 1) * (1 + Math.min(1, F.speedH / 4));
+  if (MH.pax || RIDE.v || activeName === 'para') { const tgt = wpnTrace(o, aim, W.range).point; aim = tgt.sub(muzzle).normalize(); o = muzzle.clone(); } const n = W.pellets || 1; const spread = W.spread * (WPN.scope ? 0.2 : 1) * (activeName === 'para' ? 1.15 : 1 + Math.min(1, F.speedH / 4));
   const ends = [];
   for (let k = 0; k < n; k++) {
     const d = aim.clone().add(_w1.set((Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread)).normalize();
@@ -12043,6 +12092,7 @@ function wpnThrow(id) {
   const W = WEAPONS[id], aim = camera.getWorldDirection(new THREE.Vector3()), o = wpnMuzzle(new THREE.Vector3());
   const m = wpnGunModel(id === 'rpg' ? 'rpgR' : id); scene.add(m); m.position.copy(o);
   const v = aim.clone().multiplyScalar(W.speed); if (id !== 'rpg') v.y += 4.5;
+  if (activeName === 'para' && VEH.para.st && !VEH.para.st.landed) v.add(VEH.para.st.vel);      // (let go from the harness, it's already doing the wing's 10-odd m/s)
   const P = { id, m, pos: o.clone(), vel: v, t: 0, fuse: W.fuse || 0, stuck: null, rest: false, spin: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10) };
   if (id === 'rpg') { m.add(new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.25, 8).rotateX(Math.PI / 2), WMAT.olive)); m.lookAt(_w1.copy(o).add(aim)); sfx('g_rocket', o, 1, 1, 20); }
   else sfx('g_throw', o, 0.6, 1, 6);
@@ -12196,7 +12246,12 @@ function wpnBoomStep(dt) {
 }
 
 /* ---------- input, aiming camera, HUD ---------- */
-function wpnArmed() { return !!WPN.cur && activeName === 'foot' && F.dead <= 0; }
+function wpnArmed() { return !!WPN.cur && F.dead <= 0 && (activeName === 'foot' || wpnParaOk()); }
+// flying the paraglider: hands off the brakes (it holds its height when you let go of the stick) and a gun, a throwable, the rocket or the flamer up;
+// the axe stays down (no room to swing it in the harness)
+function wpnParaOk() { const v = VEH.para; return activeName === 'para' && !!v && !!v.st && !v.st.crashed && F.mode === 'seated' && !!WPN.cur && WEAPONS[WPN.cur].kind !== 'melee'; }
+function wpnParaCan() { const v = VEH.para; return activeName === 'para' && !!v && !!v.st && !v.st.crashed && F.mode === 'seated'; }
+function wpnDrawPick() { const ok = i => WPN.owned[i] && !(activeName === 'para' && WEAPONS[i].kind === 'melee'); return WPN.last && ok(WPN.last) ? WPN.last : WPN_ORDER.find(ok); }
 // jobs that need your hands: a gun gets put away while you're on one (and comes back after), and can't be drawn mid-job. The welding,
 // the bench, nailing up the bunks (the PUNCH button is the hammer, and it's not there with a gun out), sitting in the sauna, and the
 // sauna challenge, where the axe is the one tool you can have
@@ -12220,6 +12275,7 @@ function wpnSelect(id) {
   if (id) { const J = wpnJob(); if (J && id !== J.ok) { toast('Not now, you need your hands for ' + J.why, 1.6); return; } }
   if (MH.pax && (!id || WEAPONS[id].kind !== 'gun')) { toast(id ? 'Guns only out the window' : 'Keep it out, mate. We\u2019re huntin\u2019', 1.6); return; }
   if (RIDE.v && id && WEAPONS[id].kind !== 'gun') { toast('Guns only out the window', 1.6); return; }
+  if (activeName === 'para' && id && WEAPONS[id].kind === 'melee') { toast('No room to swing that in the harness', 1.6); return; }
   if (id && !WPN.owned[id]) return; if (id) WPN.last = id; WPN.cur = id; WPN.reloadT = 0; WPN.spin = 0; WPN.scope = false; WPN.fire = false;
   if (id && WEAPONS[id].kind === 'gun' && WPN.mag[id] == null) WPN.mag[id] = 0;
   if (id && WEAPONS[id].kind === 'gun' && !WPN.mag[id]) wpnReload(true);
@@ -12247,8 +12303,8 @@ function wpnSheet() {
 function wpnHud(force) {
   const armed = wpnArmed(), id = WPN.cur, W = id && WEAPONS[id];
   document.body.classList.toggle('armed', armed); document.body.classList.toggle('scoped', armed && WPN.scope);
-  const draw = !armed && activeName === 'foot' && F.dead <= 0 && WPN_ORDER.some(i => WPN.owned[i]) && !wpnJob(); document.body.classList.toggle('candraw', draw);
-  if (draw) { const d = WPN.last && WPN.owned[WPN.last] ? WPN.last : WPN_ORDER.find(i => WPN.owned[i]); if (d !== WPN.drawKey) { WPN.drawKey = d; $('wDrawN').textContent = WEAPONS[d].label; } }
+  const draw = !armed && (activeName === 'foot' || wpnParaCan()) && F.dead <= 0 && !!wpnDrawPick() && !wpnJob(); document.body.classList.toggle('candraw', draw);
+  if (draw) { const d = wpnDrawPick(); if (d !== WPN.drawKey) { WPN.drawKey = d; $('wDrawN').textContent = WEAPONS[d].label; } }
   if (!armed && !force) return;
   if (W) { const a = WPN.ammo[id] || 0, am = W.kind === 'gun' ? (W.reload ? (WPN.mag[id] || 0) + ' / ' + a : String(a)) : W.kind === 'flame' ? Math.ceil(a) + ' s' : W.kind === 'melee' ? '' : String(a);
     const alt = W.scope ? (WPN.scope ? 'UNSCOPE' : 'SCOPE') : (id === 'sticky' && WPN.sticks.length) ? 'BOOM' : '', fl = W.kind === 'throw' ? 'THROW' : W.kind === 'flame' ? 'BURN' : W.kind === 'melee' ? 'SWING' : 'FIRE', key = W.label + am + alt + fl + (WPN.reloadT > 0 ? 'r' : '');
@@ -12257,6 +12313,7 @@ function wpnHud(force) {
 function wpnCam(dt) {
   if (MH.pax) { mhCam(dt); return; }
   if (RIDE.v) return;              // riding along: rideCam (after the car has moved) aims out the window
+  if (activeName === 'para') { WPN.fovMod = false; WPN.fovNow = null; return; }      // in the paraglider's harness: paraAimCam (in applyView, after it's flown) aims, and keeps the zoom
   if (wpnArmed() && WEAPONS[WPN.cur].kind === 'melee') {            // an axe: no aiming down it, the usual camera, carried in the right hand
     if (WPN.fovMod) { camera.fov = 58; camera.updateProjectionMatrix(); WPN.fovMod = false; WPN.fovNow = null; } if (DAZZA.can) DAZZA.can.visible = false; return; }
   if (!wpnArmed()) { if (WPN.fovMod) { camera.fov = 58; camera.updateProjectionMatrix(); WPN.fovMod = false; WPN.fovNow = null; } if (DAZZA.root.visible === false && activeName === 'foot' && WPN.hidFarmer) { DAZZA.root.visible = true; WPN.hidFarmer = false; } return; }
@@ -12311,7 +12368,7 @@ function wpnStep(dt) {
   if (!armed) { WPN.fire = false; WPN.scope = false; WPN.spin = Math.max(0, WPN.spin - dt * 2); WPN.firePrev = false; wpnCam(dt); wpnViewModel(dt); if (WPN.cache && WPN.cache.id && activeName !== 'foot') wpnHold(DAZZA, null, WPN.cache); return; }
   if (WPN.cache.id !== WPN.cur) wpnHold(DAZZA, WPN.cur, WPN.cache);
   wpnCam(dt); WPN.camDone = true;          // the aiming camera before the shot: the shot goes out along what's drawn (the on-foot camera from earlier in the frame can look elsewhere)
-  const id = WPN.cur, W = WEAPONS[id], fire = (WPN.fire || keys.has('f')) && (F.mode === 'walk' || F.mode === 'air' || MH.pax || !!RIDE.v);
+  const id = WPN.cur, W = WEAPONS[id], fire = (WPN.fire || keys.has('f')) && (F.mode === 'walk' || F.mode === 'air' || MH.pax || !!RIDE.v || activeName === 'para');
   WPN.cd -= dt; WPN.throwT = Math.max(0, (WPN.throwT || 0) - dt);
   if (WPN.pend) { WPN.pend.t -= dt; if (WPN.pend.t <= 0) { const p = WPN.pend; WPN.pend = null; wpnThrow(p.id); } }
   if (WPN.reloadT > 0) { WPN.reloadT -= dt; if (WPN.reloadT <= 0) wpnReload(true); }
@@ -12389,7 +12446,7 @@ function wpnSynth() {
   $('wWheel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; wpnSelect(b.dataset.w || null); });
   $('wAlt').addEventListener('click', () => { const W = WEAPONS[WPN.cur]; if (!W) return; if (W.scope) WPN.scope = !WPN.scope; else wpnDetonate(); });
   $('wHolster').addEventListener('click', () => wpnSelect(null));
-  $('wDraw').addEventListener('click', () => { const d = WPN.last && WPN.owned[WPN.last] ? WPN.last : WPN_ORDER.find(i => WPN.owned[i]); if (d) wpnSelect(d); });
+  $('wDraw').addEventListener('click', () => { const d = wpnDrawPick(); if (d) wpnSelect(d); });
   $('wSheet').addEventListener('click', e => { if (e.target.id === 'wSheet' || e.target.id === 'wX') { $('wSheet').classList.remove('show'); return; }
     const c = e.target.closest('.w-card'); if (c) { wpnTake(c.dataset.w); sfx('g_reload', F.pos, 0.5, 1, 5); wpnSheet(); if (!WPN.cur) wpnSelect(c.dataset.w); wpnHud(true); }
     if (e.target.id === 'wAll') { (WPN.lockerSet || WPN_ORDER).forEach(wpnTake); sfx('g_reload', F.pos, 0.6, 1, 5); wpnSheet(); if (!WPN.cur) wpnSelect('rifle'); wpnHud(true); $('wSheet').classList.remove('show'); toast('Loaded up. Tap the weapon name to switch', 2.2); } });
