@@ -2878,16 +2878,67 @@ for (let i = 0; i < 26; i++) {
 }
 let puffAcc = 0;
 // dust kicked up by the rear wheels
-const DUST_TEX = radialTex([226, 210, 184], true);
+/* All the dust in one draw: each puff is a soft billowy blob, facing the camera, drawn by the shader (no texture), a little paler
+   on top where the sun catches it and a little different in colour from the next. Each puff in the pool looks like a sprite to the
+   code that throws them about (s.position, s.scale, s.visible, s.material.opacity). High has a bigger pool, kicks up more, and
+   lets it hang about longer. */
+const DUSTK = HIGH ? { n: 240, rate: 2.4, life: 1.6, grow: 1.35, op: 0.5 } : { n: 80, rate: 1.25, life: 1.2, grow: 1.12, op: 0.6 };
 const dust = [];
-for (let i = 0; i < 45; i++) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: DUST_TEX, transparent: true, depthWrite: false, opacity: 0 }));
-  s.visible = false; scene.add(s); dust.push({ s, life: 0, max: 1, big: 1, vel: new THREE.Vector3() });
+const DUSTR = (() => {
+  const N = DUSTK.n, g = new THREE.InstancedBufferGeometry(), b = new THREE.PlaneGeometry(1, 1);
+  g.index = b.index; g.setAttribute('position', b.attributes.position); g.setAttribute('uv', b.attributes.uv);
+  const P = new Float32Array(N * 3), Z = new Float32Array(N * 3);          // position; size x, size y, opacity
+  const aP = new THREE.InstancedBufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage), aZ = new THREE.InstancedBufferAttribute(Z, 3).setUsage(THREE.DynamicDrawUsage);
+  const sd = new Float32Array(N); for (let i = 0; i < N; i++) sd[i] = Math.random();
+  g.setAttribute('iP', aP); g.setAttribute('iZ', aZ); g.setAttribute('iS', new THREE.InstancedBufferAttribute(sd, 1)); g.instanceCount = 0;
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Color(0xe2d2b8) } }]),
+    vertexShader: `
+      attribute vec3 iP, iZ; attribute float iS; varying vec2 vU; varying float vA, vS;
+      #include <fog_pars_vertex>
+      void main(){
+        float a = iS * 6.2832; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a));
+        vec4 mvPosition = viewMatrix * vec4(iP, 1.0);
+        mvPosition.xy += R * (position.xy * iZ.xy);
+        gl_Position = projectionMatrix * mvPosition;
+        vU = R * position.xy * 2.0; vA = iZ.z; vS = iS;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform vec3 tint; varying vec2 vU; varying float vA, vS;
+      #include <fog_pars_fragment>
+      void main(){
+        vec2 q = vU; float r = length(q);
+        float th = atan(q.y, q.x), k = vS * 17.0;
+        float lobes = 0.13 * sin(th * 3.0 + k) + 0.08 * sin(th * 5.0 - k * 1.7) + 0.05 * sin(th * 8.0 + k * 2.3);   // a lumpy edge
+        float a = vA * (1.0 - smoothstep(0.25, 1.0, r * (1.0 - lobes))) * (0.82 + 0.18 * sin(q.x * 5.0 + k) * sin(q.y * 4.0 - k));
+        if (a < 0.004) discard;
+        vec3 c = tint * (0.86 + 0.16 * vS) * (0.9 + 0.16 * clamp(q.y * 0.6 + 0.5, 0.0, 1.0));
+        gl_FragColor = vec4(c, a);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }` });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 3; scene.add(mesh);
+  return { g, P, Z, aP, aZ, mesh };
+})();
+for (let i = 0; i < DUSTK.n; i++) {
+  const s = { position: new THREE.Vector3(0, -1e4, 0), scale: new THREE.Vector3(1, 1, 1), visible: false, material: { opacity: 0 } };
+  dust.push({ s, life: 0, max: 1, big: 1, vel: new THREE.Vector3() });
+}
+// a light breeze from the west carries it off
+const DUST_WIND = new THREE.Vector3(0.7, 0, 0.15);
+function dustDraw() {
+  const R = DUSTR; let n = 0;
+  for (const p of dust) { if (!p.s.visible || p.life <= 0 || p.s.material.opacity <= 0.003) continue;
+    R.P[n * 3] = p.s.position.x; R.P[n * 3 + 1] = p.s.position.y; R.P[n * 3 + 2] = p.s.position.z;
+    R.Z[n * 3] = p.s.scale.x; R.Z[n * 3 + 1] = p.s.scale.y; R.Z[n * 3 + 2] = p.s.material.opacity; n++; }
+  R.g.instanceCount = n; R.mesh.visible = n > 0;
+  if (n) { R.aP.addUpdateRange(0, n * 3); R.aZ.addUpdateRange(0, n * 3); R.aP.needsUpdate = R.aZ.needsUpdate = true; }
 }
 let dustAcc = 0;
 
 // Mud clods flung off the tyres: ballistic points, all drawn in one call
-const MUD_N = 320;
+const MUD_N = HIGH ? 640 : 320;
 const mudPos = new Float32Array(MUD_N * 3), mudCol = new Float32Array(MUD_N * 3);
 for (let i = 0; i < MUD_N; i++) mudPos[i * 3 + 1] = -1e4;
 const mudGeo = new THREE.BufferGeometry();
@@ -3748,7 +3799,7 @@ function step(dt) {
   const vFn = S.vx * fwd.x + S.vz * fwd.z, vLn = S.vx * side.x + S.vz * side.z;
   const rearSlip = Math.abs(vLn - S.r * (slip ? V.wb * (HND[activeName] || HND.def).fw : 0)) + (handbrake ? Math.abs(vFn) * 0.6 : 0) + (slip && S.wspin && throttle > 0.6 ? 3 : 0);
   const sliding = rearSlip > 2.2 && Math.hypot(S.vx, S.vz) > 2;
-  const dustRate = S.air ? 0 : (sliding ? 10 + rearSlip * 4 : (Math.abs(S.v) > 7 ? (Math.abs(S.v) - 7) * 1.5 : 0)) * (1 - 0.92 * WX.wet);
+  const dustRate = S.air ? 0 : (sliding ? 10 + rearSlip * 4 : (Math.abs(S.v) > 4 ? (Math.abs(S.v) - 4) * 1.2 : 0)) * DUSTK.rate * (1 - 0.92 * WX.wet);
   dustAcc += dt * dustRate;
   while (dustAcc >= 1) {
     dustAcc -= 1;
@@ -3758,6 +3809,7 @@ function step(dt) {
     p.max = sliding ? 1.6 + Math.random() : 1.0 + Math.random() * 0.6; p.life = p.max; p.big = sliding ? 1 : 0.45;
     p.s.position.set(wx, (sideSel > 0 ? hRL : hRR) + 0.3, wz); p.s.visible = true;
     p.vel.set(S.vx * 0.25 + (Math.random() - 0.5) * 1.5, 0.5 + Math.random() * 0.8, S.vz * 0.25 + (Math.random() - 0.5) * 1.5);
+    p.s.position.x += (Math.random() - 0.5) * 0.5; p.s.position.z += (Math.random() - 0.5) * 0.5;
   }
   const rut = !S.air && (sliding || (WX.wet > 0.3 && Math.abs(S.v) > 1));   // wet ground ruts up behind every wheel
   addMark(0, rut, rlx, hRL, rlz); addMark(1, rut && V.trackR > 0.1, rrx, hRR, rrz);
@@ -3773,7 +3825,7 @@ function step(dt) {
     if (isRear && slip && S.wspin && throttle > 0.6 && Math.hypot(S.vx, S.vz) > 0.5) rate += 45;   // wheelspin
     if (!isRear && slip && sliding) rate += 10;
     rate = S.air ? 0 : (rate + (WX.wet > 0.2 && as > 1.5 ? WX.wet * (isRear ? 12 : 5) : 0)) * (1 + 1.5 * WX.wet);
-    mudAcc[k] += dt * rate * big;
+    mudAcc[k] += dt * rate * big * (HIGH ? 1.6 : 1);
     let n = 0;
     while (mudAcc[k] >= 1 && n < 6) {
       mudAcc[k] -= 1; n++;
@@ -6966,15 +7018,16 @@ function updateFX(dt) {
   }
   for (const p of dust) {
     if (p.life <= 0) continue;
-    p.life -= dt;
+    p.life -= dt / DUSTK.life;          // (High lets it hang about longer)
     if (p.life <= 0) { p.s.visible = false; continue; }
     const t = 1 - p.life / p.max;
     p.vel.multiplyScalar(Math.exp(-1.2 * dt));
-    p.s.position.addScaledVector(p.vel, dt);
-    const sc = (0.8 + t * 2.6) * p.big + 0.4; p.s.scale.set(sc, sc * 0.8, 1);
+    p.s.position.addScaledVector(p.vel, dt).addScaledVector(DUST_WIND, dt * t);
+    const sc = ((0.8 + t * 2.6) * p.big + 0.4) * DUSTK.grow; p.s.scale.set(sc, sc * 0.8, 1);
     const near = Math.min(1, Math.max(0, (p.s.position.distanceTo(camera.position) - 2) / 3));
-    p.s.material.opacity = 0.62 * p.big * (1 - t) * Math.min(1, t * 6) * near;
+    p.s.material.opacity = DUSTK.op * p.big * (1 - t) * (1 - t * 0.3) * Math.min(1, t * 6) * near;
   }
+  dustDraw();
   updateMud(dt);
 }
 function updateWorld(dt) {
@@ -7996,7 +8049,7 @@ function buildPaddocks() {
           float lines = smoothstep(0.35, 0.5, abs(fract(u / 0.25) - 0.5));
           float near = 1.0 - smoothstep(0.015, 0.1, fw);
           // straws: short bright flecks lying along the rows, with darker soil showing between them
-          vec2 sq = vec2(u * 14.0, v * 3.0); float straw = step(0.62, noise(floor(sq) + 0.5)) * smoothstep(0.5, 0.2, abs(fract(sq.x) - 0.5));
+          vec2 sq = vec2(u * 14.0, v * 3.0); float straw = step(0.62, noise(floor(sq) + 0.5)) * (1.0 - smoothstep(0.2, 0.5, abs(fract(sq.x) - 0.5)));
           st = mix(st, st * vec3(1.12, 1.1, 1.02), near * straw * 0.7);
           st *= 1.0 - near * 0.16 * smoothstep(0.55, 0.85, noise(vW.xz * 3.1));
           col = mix(st * (1.0 - 0.1 * lines), st * 0.97, smoothstep(0.08, 0.3, fw));
