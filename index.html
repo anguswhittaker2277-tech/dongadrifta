@@ -700,7 +700,7 @@ const GFX = (() => { let v = null; try { v = localStorage.getItem('wfy.gfx'); } 
 const HIGH = GFX.high;
 /* Colour grade, in every material at the very end of its fragment shader (after fog, so the haze matches): a little more colour, a
    touch warmer, a touch more contrast, worked in screen (sRGB) values whatever the render target. On Normal it also rolls the
-   brightest highlights off instead of clipping them flat; on High that's done after the glow pass instead (see GFXH), so the glow
+   brightest highlights off instead of clipping them flat; on High that's done after the glow pass instead (see COMP), so the glow
    still sees what's brighter than white. The scan was flown under cloud, flat and grey: this is most of what makes it read as a
    sunny afternoon. */
 THREE.ShaderChunk.colorspace_pars_fragment += `
@@ -730,7 +730,7 @@ let pixelRatio = DPR;
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = false;
+renderer.shadowMap.enabled = HIGH; renderer.shadowMap.type = THREE.PCFSoftShadowMap;      // (High only: real sun shadows)
 view.appendChild(renderer.domElement);
 // The machines' model files wait until the scan is down: the scan gates play, and on a phone it then gets the whole connection
 // instead of a share of ~25 MB of models fetched at the same time. load() opens the gate (assetsGo) as soon as the scan is in.
@@ -785,9 +785,49 @@ let SKY_MESH = null;
       }` });
   m.color = u.tint.value;                     // (the weather sets material.color, as it did on the old dome)
   SKY_MESH = new THREE.Mesh(g, m); SKY_MESH.frustumCulled = false; SKY_MESH.renderOrder = -2;
-  SKY_MESH.onBeforeRender = () => { u.t.value = performance.now() / 1000;
-    const gl = typeof WX !== 'undefined' && WX.ready ? Math.max(WX.rain, WX.wet * 0.35) : 0; u.cover.value = 0.3 + 0.62 * gl; };
+  SKY_MESH.onBeforeRender = () => { u.t.value = performance.now() / 1000; };   // (the weather sets tint and cover)
   scene.add(SKY_MESH);
+}
+
+/* High: real sun shadows. A 2048 map over ~90 m around where you're looking, moved with the camera in whole texels so the edges
+   don't crawl. The machines, sheds, trees and people cast them; the machines' own paint takes them the usual way. The scan and the
+   paddocks are drawn unlit, so they get ddSun(): it looks the shadow map up itself (a 9-tap soft edge) and also shades the sides of
+   the sheds and banks that face away from the sun, darker in shadow and a touch brighter in the sun. */
+if (HIGH) {
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  const c = sun.shadow.camera; c.left = c.bottom = -45; c.right = c.top = 45; c.near = 1; c.far = 260; c.updateProjectionMatrix();
+}
+const DDSH = { u: { ddShMap: { value: null }, ddShMat: { value: sun.shadow.matrix }, ddShOn: { value: 0 }, ddShTx: { value: 1 / 2048 }, ddSunDir: { value: SUN_DIR } },
+  t: 0, seen: new WeakSet(), C: new THREE.Vector3(), F: new THREE.Vector3(), A: new THREE.Vector3(), B: new THREE.Vector3() };
+const DDSH_GLSL = `
+uniform sampler2D ddShMap; uniform mat4 ddShMat; uniform float ddShOn, ddShTx; uniform vec3 ddSunDir;
+float ddTap(vec2 uv, float z) { return step(z, dot(textureLod(ddShMap, uv, 0.0), vec4(255.0 / 256.0, 255.0 / 65536.0, 255.0 / 16777216.0, 1.0 / 16777216.0))); }
+float ddSun(vec3 w) {
+  vec3 n = normalize(cross(dFdx(w), dFdy(w)));
+  if (dot(n, cameraPosition - w) < 0.0) n = -n;
+  float nl = dot(n, ddSunDir), lit = smoothstep(-0.25, 0.25, nl);
+  if (ddShOn > 0.5 && nl > -0.25) {
+    vec4 sc = ddShMat * vec4(w + n * 0.07, 1.0);
+    vec3 p = sc.xyz / sc.w; vec2 e = min(p.xy, 1.0 - p.xy);
+    if (min(e.x, e.y) > 0.0 && p.z < 1.0) {
+      float z = p.z - 0.0003, d = ddShTx;
+      float s = ddTap(p.xy, z) * 0.2
+        + (ddTap(p.xy + vec2(d, 0.0), z) + ddTap(p.xy - vec2(d, 0.0), z) + ddTap(p.xy + vec2(0.0, d), z) + ddTap(p.xy - vec2(0.0, d), z)) * 0.12
+        + (ddTap(p.xy + vec2(d, d), z) + ddTap(p.xy - vec2(d, d), z) + ddTap(p.xy + vec2(d, -d), z) + ddTap(p.xy - vec2(d, -d), z)) * 0.08;
+      lit *= mix(1.0, s, smoothstep(0.0, 0.06, min(e.x, e.y)));
+    }
+  }
+  return mix(0.68, 1.06, lit);
+}
+`;
+// the scan's tiles (unlit) get ddSun on High
+function ddShadowify(mat) {
+  if (!HIGH) return;
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, DDSH.u);
+    sh.vertexShader = 'varying vec3 ddW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  ddW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 ddW;\n' + DDSH_GLSL + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= ddSun(ddW);');
+  };
 }
 const earth = new THREE.Mesh(new THREE.CircleGeometry(900, 48), new THREE.MeshBasicMaterial({ color: 0x8b7a60 })); earth.material.userData.wet = 1;
 earth.rotation.x = -Math.PI / 2; scene.add(earth);
@@ -2289,8 +2329,21 @@ const CP_WRAP_RGB = { yellow: 0xf1dc2a, pink: 0xf09ab8, green: 0x52d05a, orange:
 let CP_ENV = null;
 function cpEnv() {
   if (CP_ENV) return CP_ENV;
-  const pm = new THREE.PMREMGenerator(renderer); CP_ENV = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
+  const pm = new THREE.PMREMGenerator(renderer); CP_ENV = pm.fromScene(HIGH ? ddSkyEnv() : new RoomEnvironment(), 0.04).texture; pm.dispose();
   return CP_ENV;
+}
+// High: the paint and chrome reflect an outdoor sky (blue above, haze at the horizon, brown dirt below, and the sun) instead of a room
+function ddSkyEnv() {
+  const sc = new THREE.Scene(), g = new THREE.SphereGeometry(50, 48, 24), p = g.attributes.position, col = [];
+  const zen = new THREE.Color(0.13, 0.3, 0.68), hor = HAZE.clone(), dirt = new THREE.Color(0.2, 0.15, 0.1), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 50;
+    if (y >= 0) c.copy(hor).lerp(zen, Math.pow(y, 0.5)); else c.copy(hor).lerp(dirt, Math.min(1, -y * 6));
+    c.multiplyScalar(1.1); col.push(c.r, c.g, c.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  sc.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const sunM = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 11.5, 8.5) }));
+  sunM.position.copy(SUN_DIR).multiplyScalar(45); sc.add(sunM);
+  return sc;
 }
 
 // ---------- tyres and rims (base-game assets in FS, so made here) ----------
@@ -3114,7 +3167,7 @@ addEventListener('unhandledrejection', e => { if (!collider) return; showFatal('
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault();
   // first time: switch to low graphics and reload by ourselves; if it happens again in low graphics, say so
   let n = 0; try { n = +(sessionStorage.getItem('wfy.lost') || 0); sessionStorage.setItem('wfy.lost', String(n + 1)); } catch (_) {}
-  if (!LOWMEM || n < 1) { try { localStorage.setItem('wfy.lowmem', '1'); } catch (_) {} $('loader').classList.remove('done'); $('lmsg').textContent = 'Graphics memory ran out. Restarting in low graphics…'; setTimeout(() => location.reload(), 900); return; }
+  if (!LOWMEM || n < 1) { try { localStorage.setItem('wfy.lowmem', '1'); if (HIGH) localStorage.setItem('wfy.gfx', 'normal'); } catch (_) {} $('loader').classList.remove('done'); $('lmsg').textContent = 'Graphics memory ran out. Restarting in low graphics…'; setTimeout(() => location.reload(), 900); return; }
   showFatal('The phone ran out of graphics memory. Close other tabs or apps and reload.'); });
 
 /* Detect which source axis is up: area-weighted face normals. Ground and roofs
@@ -3228,9 +3281,9 @@ function setupWorld(root, parser) {
     const old = Array.isArray(m.material) ? m.material[0] : m.material;
     const assoc = parser && parser.associations.get(old);
     const tex = assoc && assoc.materials != null ? sceneTextures[texMap ? texMap[assoc.materials] : assoc.materials] : null;
-    const mat = new THREE.MeshBasicMaterial({ map: tex || null, color: 0xffffff }); mat.userData.wet = 1;
+    const mat = new THREE.MeshBasicMaterial({ map: tex || null, color: 0xffffff }); mat.userData.wet = 1; mat.userData.scan = 1; ddShadowify(mat);
     if (mat.map) {
-      const t = mat.map; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      const t = mat.map; t.anisotropy = Math.min(HIGH ? 16 : 4, renderer.capabilities.getMaxAnisotropy());   // (High: sharper gravel and paddock at a glancing angle)
     }
     const pos = g.attributes.position, idx = g.index.array;
     const buckets = new Map(), kept = [], treeAt = new Map(), older = !padFlight(m);
@@ -8063,6 +8116,8 @@ function buildPaddocks() {
         #include <fog_fragment>
       }`,
   });
+  if (HIGH) { Object.assign(mat.uniforms, DDSH.u);
+    mat.fragmentShader = mat.fragmentShader.replace('uniform sampler2D lay;', DDSH_GLSL + '\n      uniform sampler2D lay;').replace('#include <colorspace_fragment>', 'gl_FragColor.rgb *= ddSun(vW);\n        #include <colorspace_fragment>'); }
   PAD.mat = mat;
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = -1; scene.add(m); PAD.mesh = m;
   buildTrees();
@@ -9751,7 +9806,7 @@ function blobStep() {
   for (const name of GROUND) {
     if (n >= B.N) break;
     const v = VEH[name]; if (!v || !v.model || !v.spec || !v.spec.front) continue;
-    const R = v.model.root; if (!R.visible || !R.parent) continue;
+    const R = v.model.root; if (!R || !R.visible || !R.parent) continue;
     R.getWorldQuaternion(B.Q);         // (brings its world matrix up to this frame's position first)
     const sp = v.spec; B.C.set(0, 0, (sp.front - sp.rear) / 2).applyMatrix4(R.matrixWorld);
     const dc = B.C.distanceTo(B.cam); if (dc > 90) continue;
@@ -9768,6 +9823,58 @@ function blobStep() {
     n++;
   }
   B.mesh.count = n; B.mesh.instanceMatrix.needsUpdate = true; B.mesh.instanceColor.needsUpdate = true;
+}
+/* ---------- drawing the frame ----------
+   Normal: straight to the screen. High: through a short chain (once its parts have loaded): the scene with 4x anti-aliasing into a
+   high-range buffer, a soft glow (bloom) off anything brighter than white (the sun, glints off paint and chrome), a gentle roll-off
+   so bright things go creamy instead of clipping flat, then out to the screen. Kept the same size as the canvas as the adaptive
+   resolution steps it up and down. */
+const COMP = { c: null, pr: 0, w: 0, h: 0, v: new THREE.Vector2() };
+if (HIGH) Promise.all(['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'ShaderPass', 'OutputPass'].map(n => import('three/addons/postprocessing/' + n + '.js'))).then(([EC, RP, UB, SP, OP]) => {
+  const sz = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio();
+  const rt = new THREE.WebGLRenderTarget(sz.x * pr, sz.y * pr, { type: THREE.HalfFloatType, samples: 4 });
+  const c = new EC.EffectComposer(renderer, rt);
+  c.addPass(new RP.RenderPass(scene, camera));
+  c.addPass(new UB.UnrealBloomPass(new THREE.Vector2(sz.x, sz.y), 0.32, 0.55, 0.95));
+  c.addPass(new SP.ShaderPass({ uniforms: { tDiffuse: { value: null } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+      void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 s = ddClip(sRGBTransferOETF(vec4(max(c.rgb, vec3(0.0)), 1.0)).rgb);
+        gl_FragColor = vec4(sRGBTransferEOTF(vec4(s, 1.0)).rgb, c.a); }` }));
+  c.addPass(new OP.OutputPass());
+  COMP.c = c;
+}).catch(e => console.warn('High graphics: glow unavailable', e));
+function ddShadowStep(raw) {
+  const D = DDSH;
+  D.t -= raw; if (D.t <= 0) { D.t = 2; ddShadowScan(); }
+  // centre it a little ahead of the camera, snapped to whole texels of the shadow map
+  camera.getWorldDirection(D.F); D.F.y = 0; if (D.F.lengthSq() < 1e-4) D.F.set(0, 0, -1); D.F.normalize();
+  D.C.copy(camera.position).addScaledVector(D.F, 22); D.C.y -= 2;
+  D.A.crossVectors(UPV, SUN_DIR).normalize(); D.B.crossVectors(SUN_DIR, D.A);
+  const tx = 90 / 2048, a = Math.round(D.C.dot(D.A) / tx) * tx, b = Math.round(D.C.dot(D.B) / tx) * tx, l = D.C.dot(SUN_DIR);
+  D.C.copy(D.A).multiplyScalar(a).addScaledVector(D.B, b).addScaledVector(SUN_DIR, l);
+  sun.target.position.copy(D.C); sun.position.copy(D.C).addScaledVector(SUN_DIR, 120);
+  const m = sun.shadow.map; D.u.ddShMap.value = m ? m.texture : null; D.u.ddShOn.value = m ? 1 : 0;
+}
+// who casts and who takes shadows (looked over every couple of seconds, as machines and bits arrive)
+function ddShadowScan() {
+  const D = DDSH;
+  scene.traverse(o => {
+    if (!o.isMesh || D.seen.has(o)) return; D.seen.add(o);
+    if (o === SKY_MESH || o === earth || o === BLOB.mesh || o === DUSTR.mesh || o === PAD.mesh) return;
+    const m = o.material; if (!m) return; const ms = Array.isArray(m) ? m : [m];
+    if (ms.every(x => x.transparent && !x.depthWrite) || ms.some(x => x.isShaderMaterial)) return;   // glass, decals, effects
+    o.castShadow = true;
+    if (ms.some(x => x.isMeshStandardMaterial || x.isMeshLambertMaterial || x.isMeshPhongMaterial)) o.receiveShadow = true;
+  });
+}
+function drawFrame(raw) {
+  if (HIGH && collider) ddShadowStep(raw);
+  const c = COMP.c;
+  if (!c) { renderer.render(scene, camera); return; }
+  const pr = renderer.getPixelRatio(), sz = renderer.getSize(COMP.v);
+  if (pr !== COMP.pr || sz.x !== COMP.w || sz.y !== COMP.h) { COMP.pr = pr; COMP.w = sz.x; COMP.h = sz.y; c.setPixelRatio(pr); c.setSize(sz.x, sz.y); }
+  c.render(raw);
 }
 function frame() {
   const raw = clock.getDelta();
@@ -9790,7 +9897,7 @@ function frame() {
   if (collider && ftAvg > 20 && pixelRatio > PR_MIN) { lowFor += raw; highFor = 0; if (lowFor > 2) { if (PRA.t - PRA.upAt < 15) PRA.cap = Math.min(PRA.cap, pixelRatio - 0.25); pixelRatio = Math.max(PR_MIN, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); lowFor = 0; PRA.downAt = PRA.t; } }
   else { lowFor = 0; if (collider && ftAvg < 12.5 && pixelRatio < Math.min(DPR, PRA.cap) && PRA.t - PRA.downAt > 20) { highFor += raw; if (highFor > 8) { pixelRatio = Math.min(DPR, PRA.cap, pixelRatio + 0.25); renderer.setPixelRatio(pixelRatio); highFor = 0; PRA.upAt = PRA.t; } } else highFor = 0; }
   if (RSZ.want) applyResize();
-  fmxCine(raw); renderer.render(scene, camera); bubDom();
+  fmxCine(raw); drawFrame(raw); bubDom();
   window.__game.fps = 1000 / ftAvg;
 }
 renderer.setAnimationLoop(frame);
@@ -11022,7 +11129,7 @@ function wxStep(dt) {
   const R = WX.rain, W = WX.wet, gloom = Math.max(R, W * 0.35);
   // light, sky, fog, wet surfaces
   sun.intensity = WX_BASE.sun * (1 - 0.6 * gloom); HEMI.intensity = WX_BASE.hemi * (1 - 0.3 * gloom);
-  if (SKY_MESH) SKY_MESH.material.color.setRGB(1 - 0.38 * gloom, 1 - 0.34 * gloom, 1 - 0.3 * gloom);
+  if (SKY_MESH) { SKY_MESH.material.color.setRGB(1 - 0.38 * gloom, 1 - 0.34 * gloom, 1 - 0.3 * gloom); SKY_MESH.material.uniforms.cover.value = 0.3 + 0.62 * gloom; }
   scene.fog.color.copy(WX_BASE.haze).lerp(_wxGrey, gloom * 0.75);
   if (PAD.mat) { PAD.mat.uniforms.fogColor.value.copy(scene.fog.color).convertLinearToSRGB(); if (PAD.mat.uniforms.wet) PAD.mat.uniforms.wet.value = W; }
   if (Math.abs(W - (WX.lastW || 0)) > 0.004 || (W > 0 && (WX.collectT = (WX.collectT || 0) + dt) > 6)) {
@@ -14679,6 +14786,8 @@ function andUI() {
   st.textContent = '*{-webkit-tap-highlight-color:transparent}' +
     '#andRow{display:flex;gap:6px;margin:2px 12px 6px}#andRow button{flex:1;padding:8px 6px;border-radius:10px;border:1.5px solid var(--inset);background:var(--card-2);color:var(--ink);font:700 12px var(--font);cursor:pointer}' +
     '#andRow button.on{border-color:var(--accent)}' +
+    '#gfxRow{display:flex;align-items:center;gap:6px;margin:2px 12px 6px;grid-column:1/-1}#gfxRow span{font:700 12px var(--font);color:var(--ink);opacity:.75;margin-right:2px}' +
+    '#gfxRow button{flex:1;padding:8px 6px;border-radius:10px;border:1.5px solid var(--inset);background:var(--card-2);color:var(--ink);font:700 12px var(--font);cursor:pointer}#gfxRow button.on{border-color:var(--accent)}' +
     // the bottom-centre tip card sat under the Car slide pill; short screens (Android with the address bar showing, ~330 px) also ran
     // the menu off the bottom of the screen
     '#hint{bottom:calc(92px + env(safe-area-inset-bottom,0px))!important}' +
@@ -14692,6 +14801,16 @@ function andUI() {
   const mp = $('menuPanel');
   if (mp) { const fit = () => { if (!mp.classList.contains('show')) return; const top = mp.getBoundingClientRect().top; mp.style.maxHeight = Math.max(160, (window.visualViewport ? visualViewport.height : innerHeight) - top - 22) + 'px'; };
     new MutationObserver(fit).observe(mp, { attributes: true, attributeFilter: ['class'] }); addEventListener('resize', fit); }
+  // Graphics: Normal / High, on every device. Saved, and takes effect on a reload (High builds a different renderer setup).
+  if (mp) {
+    const row = document.createElement('div'); row.id = 'gfxRow';
+    const lab = document.createElement('span'); lab.textContent = 'Graphics';
+    const mk = (txt, v, hi) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.classList.toggle('on', HIGH === hi);
+      b.addEventListener('click', () => { if (HIGH === hi) return; try { localStorage.setItem('wfy.gfx', v); if (hi) localStorage.setItem('wfy.lowmem', '0'); } catch (_) {}
+        toast(hi ? 'High graphics: reloading…' : 'Normal graphics: reloading…', 2); setTimeout(() => location.reload(), 700); }); return b; };
+    row.append(lab, mk('Normal', 'normal', false), mk('High', 'high', true));
+    const help = $('helpbtn'); help ? mp.insertBefore(row, help) : mp.appendChild(row);
+  }
   if (!ANDROID) return;
   const panel = $('menuPanel'); if (panel) {
     const row = document.createElement('div'); row.id = 'andRow';
@@ -21722,7 +21841,7 @@ function mpwSnd(o, pos) { if (!MPW.sim || !MP.on || !MP.host || !pos) return; fo
 window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: () => exApply(), EX_get: () => EX, TK_L_get: () => TK_L, VOX_get: () => VOX, voxSay2: (...a) => voxSay(...a), PCL_get: () => PCL, buildFarmer, LOOK_get: () => LOOK, RIDE, RIDE_SEATS, rideIn, rideOut, rideable, doorSwing, allDoors, enterVehicle, DOFF, doorHit, doorKnock, doorAt, vehDoorList, dmgCrash, wpnVehDamage2: (...a) => wpnVehDamage(...a), saSitDown, startTumble, ladAct, ladNear, ladBase, LAD, DMG, dmgPop, dmgDent, dmgCrash, dentRound, treePush, structImpact, dmgResetAll, HS, hsIn, hsScrub, hsRel, padHeight, TREES, mxGo, MEL, melStart, melTarget, FOOT, homeY, shedFloorAt, HUNT_ST, PICKUPS, WPN, WEAPONS, wpnVehDamage, wpnSelect, wpnTake, wpnBoom, wpnTrace, wpnShoot, wpnDetonate, wpnStartFire, MP, mpStart, mpLeave, mpJack, mpJackable, MX, WX, MOTO, mxHeight, mxIn, wxCycle, FA, faunaScare, faWalk, faTop, IMPL, CULT, TIP, DAZZA, startEmote, DZ, TREES, STRUCTS, BLAST, structImpact, structRay, setView(v) { VIEW.cur = v; VIEW.sel[activeName] = v; VIEW.for = activeName; VIEW.cine = null; viewChanged(); }, viewNow: () => currentView(), VIEW, AU, VOX, voxSay, sndPick, playAt, footstep, sfx: (...a) => sfx(...a), TR, COURSES, TB, PILES, SCRAPES, coverPct, hornStart, hornStop, S, F, VEH, input, drift, DRIFT, clearMarks, ready: false, camera, scene, renderer, keys, THREE, groundAt, castHit, insidePoly, HOME, get boundary() { return boundary; },
   reset: () => resetAll(), setCamYawF: y => { camYawF = y; lookIdleT = 0; }, setCamPitchF: p => { camPitchF = p; }, enter: n => enterVehicle(n), enterNow: n => enterVehicle(n, true), exit: () => exitVehicle(), seq: () => SEQ.phase + (SEQ.dir ? ':' + SEQ.dir : ''), act: id => doAction(id), active: () => activeName,
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
-  sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); renderer.render(scene, camera); bubDom(); } };
+  sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); drawFrame(n / 60); bubDom(); } };
 Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, dmgRammed, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
 Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, camYawSet: y => { camYawF = y; }, vehicleOBB, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 load().catch(e => console.error(e));
