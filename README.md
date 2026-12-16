@@ -161,6 +161,18 @@ so it carries the 50G's bucket scaled up; its steel tracks are drawn in the game
 Simulator shader. Both excavators' arms knock into sheds, silos, tanks, trees and the other machines through the game's
 damage code, the CX350D with 35 tonnes behind it.
 
+## The people
+
+Everyone's body (`people-v1.bin`) is the **MakeHuman** base mesh, male and female, with its shape keys for weight and muscle
+and its skin weights, taken from [MPFB2](https://github.com/makehumancommunity/mpfb2) by the MakeHuman Community
+(makehumancommunity.org), which releases these assets as public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)).
+It was cut down for phones (no textures: clothes, hair, brows, beards, lips and eyes are painted from masks baked into the mesh)
+and skinned to the game's own joints.
+
+The breaking moves (`moves-v1.bin`: Breakdance, Toprock, Floor work, Windmill) are motion capture from the
+**CMU Graphics Lab Motion Capture Database** (subjects 85 and 90), retargeted to those joints and cut into loops.
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
 ## Libraries
 
 Loaded from jsDelivr: [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT),
