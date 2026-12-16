@@ -171,6 +171,8 @@ and skinned to the game's own joints.
 
 The breaking moves (`moves-v1.bin`: Breakdance, Toprock, Floor work, Windmill) are motion capture from the
 **CMU Graphics Lab Motion Capture Database** (subjects 85 and 90), retargeted to those joints and cut into loops.
+The walk and run (`gait-v1.bin`: a stroll, a brisk walk, a long-striding walk, a jog and a run) come from the same database
+(subjects 7, 8, 16 and 35): one step cycle each, made to loop in place and played in step with the ground speed.
 The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 ## Libraries

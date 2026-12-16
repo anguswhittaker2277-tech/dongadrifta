@@ -4488,6 +4488,59 @@ function pplSettle(P, L) {
   if (L >= 1 || --P.mc <= 0) P.mc = 0;
 }
 
+/* Walking and running: motion-captured gait cycles (CMU mocap, gait-v1.bin): a stroll, a brisk walk, a long-striding walk,
+   a jog and a run, each one looping step cycle with the travel taken out. The cycle plays in step with the ground speed
+   (cycles per second = speed / stride), so a planted foot stays put; between speeds the neighbouring cycles blend at the
+   same point in the step. Below a stroll the steps shorten toward standing. */
+const PPL_GK = [[1.50, { walk: 1 }], [1.75, { brisk: 1 }], [2.3, { brisk: 0.55, stride: 0.45 }], [2.75, { brisk: 0.55, stride: 0.45 }], [3.4, { jog: 1 }], [3.7, { jog: 1 }], [5.1, { run: 1 }]];
+const PPL_GW = {}, _pplStand = PPL_BN.map(b => new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, b === 'shL' ? 0.22 : b === 'shR' ? -0.22 : 0)));
+let pplGA = 1;            // (how far the steps reach: below 1 when strolling slower than the slowest cycle)
+fetchLater('gait-v1.bin?v=1').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(ab => {
+  const dv = new DataView(ab); if (dv.getUint32(0, true) !== 0x314d4444) throw new Error('gait: not a moves file');
+  const n = dv.getUint32(4, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, n))), base = 8 + n, clips = {};
+  for (const k in meta.clips) { const c = meta.clips[k]; clips[k] = { n: c.n, d: new Int16Array(ab, base + c.off, c.n * 47), stride: c.stride, dur: c.dur }; }
+  PPL.gt = clips;
+}).catch(e => console.warn('gait', e));
+const pplGScale = P => (P.hipY / HIPY) * (P.root.scale.y || 1);
+// the cycles' weights at speed spn (m/s, scaled to a standard man): fills PPL_GW, returns the blended stride
+function pplGaitMix(spn) {
+  for (const k in PPL_GW) delete PPL_GW[k];
+  const K = PPL_GK; let i = 0; while (i < K.length - 1 && spn > K[i + 1][0]) i++;
+  const w = i === K.length - 1 || spn <= K[0][0] ? 0 : (spn - K[i][0]) / (K[i + 1][0] - K[i][0]);
+  for (const k in K[i][1]) PPL_GW[k] = (PPL_GW[k] || 0) + K[i][1][k] * (1 - w);
+  if (w > 0) for (const k in K[i + 1][1]) PPL_GW[k] = (PPL_GW[k] || 0) + K[i + 1][1][k] * w;
+  let st = 0; for (const k in PPL_GW) st += PPL_GW[k] * PPL.gt[k].stride;
+  pplGA = spn < K[0][0] ? Math.sqrt(Math.max(0.1, spn / K[0][0])) : 1;     // slower than a stroll: shorter, slower steps
+  return st * pplGA;
+}
+// step cycles per second for P at ground speed sp
+function pplGaitRate(P, sp) { if (!PPL.gt) return 0; const sc = pplGScale(P), spn = sp / sc; return spn / pplGaitMix(spn); }
+// the gait at cycle point ph (0..1, 0 = left foot reaching forward) and speed sp onto P, weight k; arms false leaves the arms, torso and head alone
+const _pplG1 = new THREE.Quaternion(), _pplG2 = new THREE.Quaternion();
+function pplGaitSample(M, f, b, out) {
+  const i0 = Math.floor(f) % M.n, i1 = (i0 + 1) % M.n, w = f - Math.floor(f), d = M.d, a = i0 * 47 + b * 4, c = i1 * 47 + b * 4;
+  out.set(d[a], d[a + 1], d[a + 2], d[a + 3]).normalize(); _pplG2.set(d[c], d[c + 1], d[c + 2], d[c + 3]).normalize(); return out.slerp(_pplG2, w);
+}
+function pplGait(P, ph, sp, k, arms) {
+  if (!PPL.gt || k <= 0) return false;
+  pplGaitMix(sp / pplGScale(P)); ph = ph - Math.floor(ph);
+  const A = pplGA, bp = P.body.position;
+  for (let b = 0; b < 11; b++) {
+    if (!arms && b >= 1 && b <= 6) continue;
+    let tot = 0;
+    for (const nm in PPL_GW) { const wt = PPL_GW[nm]; if (wt <= 0) continue; const M = PPL.gt[nm]; tot += wt;
+      if (tot === wt) pplGaitSample(M, ph * M.n, b, _pplQ); else { pplGaitSample(M, ph * M.n, b, _pplQ2); _pplQ.slerp(_pplQ2, wt / tot); } }
+    if (A < 1) { _pplQ2.copy(_pplQ); _pplQ.copy(_pplStand[b]).slerp(_pplQ2, A); }
+    const q = P[PPL_BN[b]].quaternion; if (k >= 1) q.copy(_pplQ); else q.slerp(_pplQ, k);
+  }
+  let x = 0, y = 0, z = 0, tot = 0;
+  for (const nm in PPL_GW) { const wt = PPL_GW[nm]; if (wt <= 0) continue; const M = PPL.gt[nm], f = ph * M.n, i0 = Math.floor(f) % M.n, i1 = (i0 + 1) % M.n, u = f - Math.floor(f), d = M.d, a = i0 * 47 + 44, c = i1 * 47 + 44;
+    x += wt * (d[a] + (d[c] - d[a]) * u); y += wt * (d[a + 1] + (d[c + 1] - d[a + 1]) * u); z += wt * (d[a + 2] + (d[c + 2] - d[a + 2]) * u); tot += wt; }
+  x /= tot * 1000; z /= tot * 1000; y = HIPY + (y / (tot * 1000) - HIPY) * A + (1 - A) * 0.1 + P.hipY - HIPY;      // (shorter steps: the hips ride a touch higher)
+  const kk = k >= 1 ? 1 : k; bp.x += (x - bp.x) * kk; bp.y += (y - bp.y) * kk; bp.z += (z + P.bz - bp.z) * kk;
+  P.mc = 40; return true;
+}
+
 function buildFarmer(look, bare) {
   const L = lookFix(look), M = lookMats(L), pm = (g, m, x, y, z, p) => lookTag(pmesh(g, m, x, y, z, p));
   const fem = L.g === 'f', G = PPL_G[fem ? 'f' : 'm'], lc = G.loc;
@@ -4598,7 +4651,7 @@ DAZZA.root.visible = false;
 const FOOT = { walk: 2.1, run: 4.6, sprint: 7.4, r: 0.32, jumpV: 4.8 };
 const F = {
   pos: new THREE.Vector3(), yaw: 0, vel: new THREE.Vector3(), onGround: true, mode: 'walk',   // walk | air | tumble | down | getup | seated | pilot
-  phase: 0, speedH: 0, t: 0, idleT: 0, act: null, actT: 0, jumpCD: 0, fallY: 0,
+  phase: 0, gph: 0, gw: 0, speedH: 0, t: 0, idleT: 0, act: null, actT: 0, jumpCD: 0, fallY: 0,
   spin: new THREE.Vector3(), q: new THREE.Quaternion(), downT: 0, getupT: 0, squash: 0, seatPose: 'sit',
   sitK: 0, reachK: 0, duckK: 0, climbK: 0, seqSpeed: 0           // getting in / out blend weights
 };
@@ -4628,7 +4681,8 @@ function animateFarmer(dt) {
   if (F.mode === 'walk') {
     if (sp > 0.15) {
       const ph0 = F.phase; F.phase += dt * (2.6 + sp * 1.25);
-      if (F.onGround && Math.floor(F.phase / Math.PI) !== Math.floor(ph0 / Math.PI)) footstep(run > 0.4);
+      if (PPL.gt) { const g0 = F.gph; F.gph += dt * pplGaitRate(P, sp); if (F.onGround && Math.floor(F.gph * 2 - 0.2) !== Math.floor(g0 * 2 - 0.2)) footstep(run > 0.4); }      // (a footfall as each foot lands)
+      else if (F.onGround && Math.floor(F.phase / Math.PI) !== Math.floor(ph0 / Math.PI)) footstep(run > 0.4);
       const spr = THREE.MathUtils.clamp((sp - FOOT.run) / (FOOT.sprint - FOOT.run), 0, 1);
       const s = Math.sin(F.phase), c = Math.cos(F.phase), A = 0.45 + run * 0.5 + spr * 0.28;
       hipL = -s * A; hipR = s * A;
@@ -4697,10 +4751,10 @@ function animateFarmer(dt) {
     shLx = shRx = -0.95; shLz = 0.25; shRz = -0.25; elL = elR = -1.0; headX = -0.12 + Math.sin(F.t * 0.7) * 0.05;
     bellyK = 1 + Math.sin(F.t * 1.6) * 0.02;
   }
-  let fastK = false;
-  if ((F.mode === 'walk' || (F.mode === 'air' && typeof MEL !== 'undefined' && MEL.cur)) && typeof melPose === 'function' && !(typeof WPN !== 'undefined' && WPN.cur)) { const o = melPose(run); if (o) { ({ shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY } = o); if (o.hipL !== undefined) hipL = o.hipL; if (o.hipR !== undefined) hipR = o.hipR; if (o.kneeL !== undefined) kneeL = o.kneeL; if (o.kneeR !== undefined) kneeR = o.kneeR; if (o.headX !== undefined) headX = o.headX; if (o.bodyRz !== undefined) bodyRz = o.bodyRz; if (o.bodyY !== undefined) bodyY = o.bodyY; if (o.bodyX !== undefined) bodyX = o.bodyX; if (o.bodyRy !== undefined) bodyRy = o.bodyRy; fastK = o.fast; } }
-  if (typeof wlDragPose === 'function' && F.mode === 'walk') { const o = wlDragPose(); if (o) { ({ shLx, shRx, shLz, shRz, elL, elR, torsoX } = o); headX = o.headX; } }
-  if (typeof agMixPose === 'function' && F.mode === 'walk') { const o = agMixPose(); if (o) { ({ shLx, shRx, shLz, shRz, elL, elR, torsoX } = o); headX = o.headX; } }      // (a chem container in both hands, or pouring it)
+  let fastK = false, armsBusy = typeof WPN !== 'undefined' && !!WPN.cur, legsBusy = false;
+  if ((F.mode === 'walk' || (F.mode === 'air' && typeof MEL !== 'undefined' && MEL.cur)) && typeof melPose === 'function' && !(typeof WPN !== 'undefined' && WPN.cur)) { const o = melPose(run); if (o) { armsBusy = true; legsBusy = o.hipL !== undefined || o.hipR !== undefined || o.kneeL !== undefined || o.kneeR !== undefined; ({ shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY } = o); if (o.hipL !== undefined) hipL = o.hipL; if (o.hipR !== undefined) hipR = o.hipR; if (o.kneeL !== undefined) kneeL = o.kneeL; if (o.kneeR !== undefined) kneeR = o.kneeR; if (o.headX !== undefined) headX = o.headX; if (o.bodyRz !== undefined) bodyRz = o.bodyRz; if (o.bodyY !== undefined) bodyY = o.bodyY; if (o.bodyX !== undefined) bodyX = o.bodyX; if (o.bodyRy !== undefined) bodyRy = o.bodyRy; fastK = o.fast; } }
+  if (typeof wlDragPose === 'function' && F.mode === 'walk') { const o = wlDragPose(); if (o) { armsBusy = true; ({ shLx, shRx, shLz, shRz, elL, elR, torsoX } = o); headX = o.headX; } }
+  if (typeof agMixPose === 'function' && F.mode === 'walk') { const o = agMixPose(); if (o) { armsBusy = true; ({ shLx, shRx, shLz, shRz, elL, elR, torsoX } = o); headX = o.headX; } }      // (a chem container in both hands, or pouring it)
   const L = 1 - Math.exp(-(F.mode === 'emote' ? 22 : fastK ? 34 : 14) * dt);
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap && pplMocap(P, EM.cur.mocap, EM.t, L)) { F.squash = 0; return; }       // breaking: the motion capture drives every joint
   if (P.mc) pplSettle(P, L);
@@ -4710,6 +4764,10 @@ function animateFarmer(dt) {
   lerpRot(P.elL, 'x', elL); lerpRot(P.elR, 'x', elR);
   lerpRot(P.torso, 'x', torsoX); lerpRot(P.torso, 'y', torsoY); lerpRot(P.body, 'z', bodyRz); lerpRot(P.head, 'x', headX); lerpRot(P.head, 'y', headY); lerpRot(P.body, 'x', bodyX); lerpRot(P.body, 'y', bodyRy);
   P.body.position.y += (P.hipY + bodyY - F.squash * 0.25 - P.body.position.y) * L;
+  // on the move: the motion-captured walk / run takes over (arms left to whatever they're holding)
+  const gOn = !!PPL.gt && F.mode === 'walk' && sp > 0.15 && !legsBusy;      // (a kick or a swing that uses the legs: theirs, not the walk's)
+  F.gw += ((gOn ? 1 : 0) - F.gw) * (1 - Math.exp(-(gOn ? 9 : 7) * dt));
+  F.gArms = !armsBusy; if (F.gw > 0.01) pplGait(P, F.gph, sp, F.gw, F.gArms);
   P.belly.scale.y = 0.95 * bellyK; P.vest.scale.y = 0.95 * bellyK;
   F.squash = Math.max(0, F.squash - dt * 2);
 }
@@ -12041,10 +12099,18 @@ function mpState() {
   else if (v && v.kind === 'air') { const A = v.st; o.ai = [mpC(A.pos.x), mpC(A.pos.y), mpC(A.pos.z), mpR(A.yaw), mpR(A.pitch), mpR(A.roll), mpJ(A.motor || 0), A.landed ? 1 : 0]; }
   const idl = afkIdle(); if (idl >= 60) o.id = Math.floor(idl / 30) * 30;          // idle a minute or more: everyone sees "AFK"
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap) o.mc = [EM.cur.mocap, mpR(EM.t)];          // breaking: which move, and how far in
+  if (F.gw > 0.01) o.gt = mpGaitSnap(F.gph, F.speedH, F.gw, F.gArms);                            // walking / running: where in the step, how fast
   if (LOOKC !== MP.lkSent || MP.clock - (MP.lkT || -9) > 2) { o.lk = LOOKC; MP.lkSent = LOOKC; MP.lkT = MP.clock; }   // your look: when it changes, and every 2 s for anyone new
   return o;
 }
 const mpLerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+// the walk / run cycle as sent ([step point 0..1, speed, weight, arms 1/0]); played back at a point between two updates
+const mpGaitSnap = (ph, sp, w, arms) => [mpR(ph - Math.floor(ph)), mpJ(sp), mpR(w), arms === false ? 0 : 1];
+function mpGaitPlay(P, ga, gb, k) {
+  if (!PPL.gt || !ga) return false; if (!gb) gb = ga;
+  const d = gb[0] - ga[0], ph = ga[0] + (d - Math.round(d)) * k;
+  return pplGait(P, ph, ga[1] + (gb[1] - ga[1]) * k, ga[2] + (gb[2] - ga[2]) * k, !!ga[3]);
+}
 function mpSample(p) {
   const B = p.buf; if (!B.length) return null;
   const rt = MP.clock - p.off - 0.11;           // render a little in the past and interpolate between updates
@@ -12057,7 +12123,7 @@ function mpStep(dt) {
   if (!MP.on) return;
   MP.clock += dt; MP.sendT -= dt; MP.hitCD -= dt;
   // 15 updates a second while anything about you changes; standing still, three (so they know you're still there)
-  if (MP.sendT <= 0) { MP.sendT = 1 / 15; const o = mpState(), sig = JSON.stringify([o.a, o.m, o.c, o.rm, o.r, o.j, o.g, o.ai, o.w, o.id, o.px, o.sq, o.mc]);
+  if (MP.sendT <= 0) { MP.sendT = 1 / 15; const o = mpState(), sig = JSON.stringify([o.a, o.m, o.c, o.rm, o.r, o.j, o.g, o.ai, o.w, o.id, o.px, o.sq, o.mc, o.gt]);
     if (sig !== MP.sig || MP.clock - (MP.sentT || 0) > 0.33) { MP.sig = sig; MP.sentT = MP.clock; mpSend(o, true); } }
   // a guest whose host has gone silent (phone locked, app switched away, signal gone) stops waiting after half a minute
   if (!MP.host && MP.clock - (MP.hostSeen || 0) > 30) { toast('Lost touch with the host', 2.6); mpLeave(true); return; }
@@ -12078,6 +12144,7 @@ function mpStep(dt) {
     P.vest.scale.y = P.belly.scale.y; P.can.visible = !!cur.c; P.remote.visible = !!cur.rm;
     if (cur.mc && PPL.mv) { const ta = A.mc && A.mc[0] === cur.mc[0] ? A.mc[1] : cur.mc[1], tb = Bb && Bb.mc && Bb.mc[0] === cur.mc[0] ? Bb.mc[1] : ta;
       pplMocap(P, cur.mc[0], ta + (tb - ta) * k, 1); } else if (P.mc) pplSettle(P, 1);
+    if (cur.gt && !cur.mc) mpGaitPlay(P, A.gt || cur.gt, Bb && Bb.gt ? Bb.gt : null, k);      // their walk or run, in step
     if (typeof wpnHold === 'function') wpnHold(p.av, cur.w || null, p.gun || (p.gun = {}));
     // what they're driving
     let vn = VEH[cur.a] ? cur.a : null;
@@ -14826,7 +14893,7 @@ function bubPlace(n, B, R) {
 }
 // pose: the same rig as Dazza, driven by simple state rules
 function npcPose(n, dt) {
-  const P = n.P, R = n.root; let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.05, shRx = 0.05, shLz = 0.32, shRz = -0.32, elL = -0.25, elR = -0.85, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78;
+  const P = n.P, R = n.root; let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.05, shRx = 0.05, shLz = 0.32, shRz = -0.32, elL = -0.25, elR = -0.85, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78, gOn = false, gArms = true;
   if (n.st === 'drive' || n.st === 'saSit' || n.st === 'saTub') {
     const v = n.veh, q = seatedPose(v ? v.pose : 'stick'); hipL = q.hipL; hipR = q.hipR; kneeL = q.kneeL; kneeR = q.kneeR; shLx = q.shLx; shRx = q.shRx; shLz = 0.18; shRz = -0.18; elL = q.elL; elR = q.elR; torsoX = q.torso; headX = q.head;
     headY = Math.sin(NPC.t * 0.9 + n.ph) * 0.4; bodyY = 0.78;
@@ -14843,15 +14910,22 @@ function npcPose(n, dt) {
     }
     else if (sp > 0.15) {
       const ph0 = n.ph; n.ph += dt * (2.6 + sp * 1.25); const s = Math.sin(n.ph), c = Math.cos(n.ph), A = 0.45 + run * 0.5;
+      if (PPL.gt) { n.gph = (n.gph || 0) + dt * pplGaitRate(P, sp); gOn = true; }
       hipL = -s * A; hipR = s * A; kneeL = Math.max(0, Math.sin(n.ph - 1.3)) * (0.7 + run * 0.7); kneeR = Math.max(0, Math.sin(n.ph + Math.PI - 1.3)) * (0.7 + run * 0.7);
       shLx = s * (0.45 + run * 0.6); shRx = -s * (0.45 + run * 0.6); elL = elR = -0.3 - run * 0.9; bodyY += Math.abs(c) * (0.035 + run * 0.06); torsoX = 0.05 + run * 0.2; torsoY = -s * 0.12;
     } else { headY = Math.sin(NPC.t * 0.4 + n.ph) * 0.3; }
   }
-  if (n.mm || n.dima || n.matt || n.angus || n.sniper || n.st.startsWith('bb')) { const Q = { hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY }; (n.st === 'bbWatch' || n.st === 'mmWatch' || n.st === 'dmWatch' ? bbWatchPose(n, Q) : n.mm ? mmPoseHook(n, Q, dt) : n.dima ? dmPoseHook(n, Q) : n.matt ? mtPoseHook(n, Q) : n.angus ? agPoseHook(n, Q) : n.sniper ? snPoseHook(n, Q) : bbPoseHook(n, Q)); ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY } = Q); }
+  if (n.mm || n.dima || n.matt || n.angus || n.sniper || n.st.startsWith('bb')) { const Q = { hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY }; (n.st === 'bbWatch' || n.st === 'mmWatch' || n.st === 'dmWatch' ? bbWatchPose(n, Q) : n.mm ? mmPoseHook(n, Q, dt) : n.dima ? dmPoseHook(n, Q) : n.matt ? mtPoseHook(n, Q) : n.angus ? agPoseHook(n, Q) : n.sniper ? snPoseHook(n, Q) : bbPoseHook(n, Q));
+    if (gOn && (Q.hipL !== hipL || Q.hipR !== hipR || Q.kneeL !== kneeL || Q.kneeR !== kneeR)) gOn = false;              // (their own leg pose: no walk cycle over it)
+    if (Q.shLx !== shLx || Q.shRx !== shRx || Q.elL !== elL || Q.elR !== elR || Q.torsoX !== torsoX || Q.headX !== headX) gArms = false;   // (arms busy: leave them be)
+    ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY } = Q); }
   const L = 1 - Math.exp(-14 * dt), lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
   lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.shL, 'x', shLx); lr(P.shR, 'x', shRx); lr(P.shL, 'z', shLz); lr(P.shR, 'z', shRz);
   lr(P.elL, 'x', elL); lr(P.elR, 'x', elR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
   P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L;
+  if (P.mc) pplSettle(P, L);
+  n.gw = (n.gw || 0) + ((gOn ? 1 : 0) - (n.gw || 0)) * (1 - Math.exp(-(gOn ? 9 : 7) * dt)); n.gArms = gArms;
+  if (n.gw > 0.01 && PPL.gt) pplGait(P, n.gph || 0, n.sp, n.gw, gArms);          // walking / running: the motion-captured cycles
   if (n.st !== 'drive') {
     R.position.copy(n.pos); _fe.set(n.tilt, n.yaw, 0, 'YXZ'); R.quaternion.setFromEuler(_fe);
     if (n.tilt < -0.2) R.position.y = n.pos.y + Math.min(0.2, -n.tilt * 0.14);
@@ -16507,6 +16581,7 @@ function tkWalk(dt) {   // towards n.tgt; true when there
 function tkPose(dt) {
   const n = TK.n; if (!n || !n.root.visible) return; const P = n.P;
   let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.05, shRx = 0.05, shLz = 0.25, shRz = -0.25, elL = -0.3, elR = -0.3, torsoX = -0.04, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78;
+  const gOn = !!PPL.gt && n.sp > 0.15; if (gOn) n.gph = (n.gph || 0) + dt * pplGaitRate(P, n.sp);
   if (n.sp > 0.1) { n.ph += dt * (2.6 + n.sp * 1.25); const s = Math.sin(n.ph), c = Math.cos(n.ph);
     hipL = -s * 0.45; hipR = s * 0.45; kneeL = Math.max(0, Math.sin(n.ph - 1.3)) * 0.7; kneeR = Math.max(0, Math.sin(n.ph + Math.PI - 1.3)) * 0.7; shLx = s * 0.4; shRx = -s * 0.4; bodyY += Math.abs(c) * 0.035; torsoY = -s * 0.12; }
   else if (n.bubT > 0) { const w = Math.sin(performance.now() / 160); shRx = -1.2 + w * 0.35; elR = -1.3; shRz = -0.5; headY = Math.sin(performance.now() / 420) * 0.15; }   // waving his arm about while he has a go
@@ -16516,6 +16591,9 @@ function tkPose(dt) {
   lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.shL, 'x', shLx); lr(P.shR, 'x', shRx); lr(P.shL, 'z', shLz); lr(P.shR, 'z', shRz);
   lr(P.elL, 'x', elL); lr(P.elR, 'x', elR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
   P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L;
+  if (P.mc) pplSettle(P, L);
+  n.gw = (n.gw || 0) + ((gOn ? 1 : 0) - (n.gw || 0)) * (1 - Math.exp(-(gOn ? 9 : 7) * dt));
+  if (n.gw > 0.01 && PPL.gt) pplGait(P, n.gph || 0, n.sp, n.gw, true);
   n.root.position.copy(n.pos); n.root.rotation.set(0, n.yaw, 0);
   // his speech bubble, over his head
   if (n.bubT > 0) n.bubT -= dt;
@@ -22250,7 +22328,7 @@ function mpwG(v) { const st = v.state, T = v.model; return [mpC(st.pos.x), mpC(s
 function mpwNpcSnap(n) {
   const R = n.root, inV = R.parent && R.parent !== scene && n.veh ? n.veh.name : '';
   return [n.name, inV, mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(R.quaternion.x), mpR(R.quaternion.y), mpR(R.quaternion.z), mpR(R.quaternion.w), mpJ(R.scale.x),
-    MP_JOINTS(n.P).map(mpJ), n.st, (n.angry ? 1 : 0) | (n.ko ? 2 : 0) | (R.visible ? 4 : 0) | (n.pack && n.pack.visible ? 8 : 0), Math.round(n.hp || 0)].concat(
+    MP_JOINTS(n.P).map(mpJ).concat(n.gw > 0.01 ? mpGaitSnap(n.gph || 0, n.sp || 0, n.gw, n.gArms) : []), n.st, (n.angry ? 1 : 0) | (n.ko ? 2 : 0) | (R.visible ? 4 : 0) | (n.pack && n.pack.visible ? 8 : 0), Math.round(n.hp || 0)].concat(
     !inV && R.parent === scene && Math.abs(n.pos.x - R.position.x) + Math.abs(n.pos.y - R.position.y) + Math.abs(n.pos.z - R.position.z) < 0.02 ? [] : [mpC(n.pos.x), mpC(n.pos.y), mpC(n.pos.z)]);      // (where they stand, only when it isn't where the body is)
 }
 function mpwDogSnap(d) { const M = d.M, R = M.root; if (d.mode === 'tray' || R.parent !== scene) return [0]; return [1, mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(R.rotation.y), d.st, mpJ(d.spd || 0), mpC(M.body.position.y), d.barkPh > 0 ? 1 : 0]; }
@@ -22414,7 +22492,9 @@ function mpwApplyNpc(n, a, b, k) {
   if (Array.isArray(ja)) {                     // (far from you the host leaves the joints out: the last pose stays)
     const J = [P.hipL.rotation, 'x', P.hipR.rotation, 'x', P.kneeL.rotation, 'x', P.kneeR.rotation, 'x', P.shL.rotation, 'x', P.shL.rotation, 'z', P.shR.rotation, 'x', P.shR.rotation, 'z', P.elL.rotation, 'x', P.elR.rotation, 'x',
       P.torso.rotation, 'x', P.torso.rotation, 'y', P.body.rotation, 'z', P.head.rotation, 'x', P.head.rotation, 'y', P.body.position, 'y', P.belly.scale, 'y'];
-    for (let q = 0; q < 17; q++) J[q * 2][J[q * 2 + 1]] = ja[q] + (jb[q] - ja[q]) * k; }
+    for (let q = 0; q < 17; q++) J[q * 2][J[q * 2 + 1]] = ja[q] + (jb[q] - ja[q]) * k;
+    if (P.mc) pplSettle(P, 1);
+    if (ja.length > 17) mpGaitPlay(P, ja.slice(17), jb.length > 17 ? jb.slice(17) : null, k); }      // (walking or running: the motion-captured cycle, in step)
   if (P.vest) P.vest.scale.y = P.belly.scale.y;
   const cur = b && k > 0.5 ? b : a, fl = cur[12];
   n.st = cur[11]; n.angry = !!(fl & 1); n.ko = !!(fl & 2); R.visible = !!(fl & 4); if (n.pack) n.pack.visible = !!(fl & 8); n.hp = cur[13];
