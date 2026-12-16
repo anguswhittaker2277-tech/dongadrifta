@@ -2716,9 +2716,9 @@ const EX_LIM = { boom: [-95, 0], arm: [65, 180], bkt: [-10, 100], blade: [-10, 2
 // what differs between the two: travel of each joint (deg), its speed (deg/s), bucket size (m3), where the bucket counts as
 // opened right out (and over how many degrees it pours faster), how deep the teeth may bite, the views and the pose
 const EXK = {
-  exc: { lim: EX_LIM, sp: { boom: 20, arm: 20, bkt: 28, slew: 40 }, bv: EX_BV, dump: 12, dumpR: 15, bite: [0.45, 1.2], view: 1, label: 'John Deere 50G',
+  exc: { bw: 0.6, lim: EX_LIM, sp: { boom: 20, arm: 20, bkt: 28, slew: 40 }, bv: EX_BV, dump: 12, dumpR: 15, bite: [0.45, 1.2], view: 1, label: 'John Deere 50G',
     pose(C, E) { const N = C.nodes, D = THREE.MathUtils.degToRad; N.body.rotation.y = D(E.slew); N.mainArm.rotation.x = D(E.boom); N.secondArm.rotation.x = D(E.arm); N.shovel.rotation.x = D(E.bkt); N.blade.rotation.x = D(E.blade); if (N.RotArmAxis) N.RotArmAxis.rotation.y = D(E.swing); } },
-  cx: { lim: { boom: [-75, 35], arm: [25.5, 161.5], bkt: [-59, 123] }, sp: { boom: 15, arm: 25, bkt: 40, slew: 30 }, bv: 1.9, dump: -22.6, dumpR: 25, bite: [0.6, 1.6], view: 1.55, label: 'Case CX350D',
+  cx: { boomInv: true, bw: 1.4, lim: { boom: [-75, 35], arm: [25.5, 161.5], bkt: [-59, 123] }, sp: { boom: 15, arm: 25, bkt: 40, slew: 30 }, bv: 1.9, dump: -22.6, dumpR: 25, bite: [0.6, 1.6], view: 1.55, label: 'Case CX350D',
     pose(C, E) { const N = C.nodes, D = THREE.MathUtils.degToRad; C.upper.rotation.y = D(E.slew); N.mainArm.rotation.x = D(E.boom); N.secondArm.rotation.x = D(E.arm); N.quickHitch.rotation.x = D(E.bkt);
       C.exhaustTip.copy(C.exh0).applyAxisAngle(_exY, D(E.slew)); } },
 };
@@ -2744,7 +2744,7 @@ function buildExc() {
     C.tip = bk.getObjectByName('pickUpNode') || bk; C.bucket = bk;
     if (!pileGeo) pileAssets();
     const fv = bk.getObjectByName('fillVolume') || bk.getObjectByName('fillVolumes') || bk;
-    C.dirt = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), pileMat); C.dirt.visible = false; fv.add(C.dirt);
+    C.dirt = new THREE.Mesh(exLoadGeo(), pileMat); C.dirt.visible = false; fv.add(C.dirt);
     // the rams (the mod's movingParts), and the linkage, measured in the pose they were modelled in
     root.updateMatrixWorld(true);
     const mp = (n, ref, frameN, punch) => { const a = N[n], r = N[ref], f = N[frameN || ref]; if (!a || !r) return null; const pa = a.getWorldPosition(new THREE.Vector3()), pb = r.getWorldPosition(new THREE.Vector3());
@@ -2772,7 +2772,33 @@ function exApply(name) {
   name = name || 'exc'; const C = VEHICLES[name], E = EXS[name]; if (!C || !C.ready || !E) return;
   EXK[name].pose(C, E);
   C.root.updateMatrixWorld(true); exFourBar(C); cpSolve({ glb: C.root, mp: C.mp });
-  C.dirt.visible = E.fill > 0.02; C.dirt.scale.setScalar(0.35 + 0.75 * Math.min(1, E.fill));
+  exLoadPose(C, E, EXK[name]);
+}
+// the load in the bucket: a lumpy heap, flat at first and heaped up past the rim when it's full; the top stays roughly level as the
+// bucket curls (soil slumps), and when the bucket opens out the heap slides toward the lip and pours off it
+const _exLQ = new THREE.Quaternion(), _exLV = new THREE.Vector3(), _exLP = new THREE.Vector3(), _exY0 = new THREE.Vector3(0, 1, 0);
+let exLoadG = null;
+function exLoadGeo() {
+  if (exLoadG) return exLoadG;
+  const g = new THREE.IcosahedronGeometry(0.42, 3), pa = g.attributes.position, ph = [1.3, 4.1, 2.2, 5.6];
+  for (let i = 0; i < pa.count; i++) { let x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+    const lump = 1 + 0.13 * Math.sin(x * 11 + ph[0]) * Math.sin(z * 9 + ph[1]) + 0.08 * Math.sin(x * 23 + z * 17 + ph[2]) + 0.05 * Math.sin(y * 19 + x * 7 + ph[3]);
+    x *= lump; z *= lump; y = y < 0 ? y * 0.12 : y * 0.8 * lump; pa.setXYZ(i, x, y, z); }
+  g.computeVertexNormals(); return exLoadG = g;     // (flat-shaded facets read as clods)
+}
+function exLoadPose(C, E, K) {
+  const f = Math.min(1, E.fill); C.dirt.visible = E.fill > 0.02; if (!C.dirt.visible) return;
+  C.dirt.scale.set(0.5 + 0.22 * f, 0.1 + 0.95 * f, 0.5 + 0.22 * f);
+  const fv = C.dirt.parent; fv.updateWorldMatrix(true, false); fv.getWorldQuaternion(_exLQ).invert();
+  _exLV.set(0, 1, 0).applyQuaternion(_exLQ).lerp(_exY0, 0.45).normalize(); C.dirt.quaternion.setFromUnitVectors(_exY0, _exLV);
+  const slide = K && E.bkt < K.dump ? Math.min(1, (K.dump - E.bkt) / K.dumpR) : 0;
+  if (slide > 0 && C.tip) { C.tip.getWorldPosition(_exLP); fv.worldToLocal(_exLP); C.dirt.position.copy(_exLP).multiplyScalar(0.5 * slide); } else C.dirt.position.set(0, 0, 0);
+}
+// clods off the bucket: kicked up as the teeth break in, trickling off a full bucket on the move, and a stream when it's tipped out
+function exClods(K, n, tip, vy, spread) {
+  if (!WPN.clod || n <= 0) return; const a = S.yaw + THREE.MathUtils.degToRad(EX.slew), lx = Math.cos(a), lz = -Math.sin(a);
+  for (let k = 0; k < n; k++) { const t = (Math.random() - 0.5) * (K.bw || 0.6);
+    wpnPart(WPN.clod, _exLP.set(tip.x + lx * t, tip.y + (Math.random() - 0.5) * 0.15, tip.z + lz * t), 3, _exLV.set((Math.random() - 0.5) * spread, vy * Math.random(), (Math.random() - 0.5) * spread)); }
 }
 const exAxis = (v) => (Math.abs(v) < 0.08 ? 0 : v);
 function excStep(dt, name) {
@@ -2786,7 +2812,7 @@ function excStep(dt, name) {
   const SV = EX.sv || (EX.sv = { ry: 0, rx: 0, lx: 0, ly: 0 }), kk = 1 - Math.exp(-dt / 0.14);
   for (const q in want) SV[q] += (want[q] - SV[q]) * kk;
   const rx = SV.rx, ry = SV.ry, lx = SV.lx, ly = SV.ly;
-  EX.boom = THREE.MathUtils.clamp(EX.boom - ry * SP.boom * dt, ...LIM.boom);                 // stick up: boom up
+  EX.boom = THREE.MathUtils.clamp(EX.boom - (K.boomInv ? -ry : ry) * SP.boom * dt, ...LIM.boom);   // stick up: boom up (the Case: boom down)
   EX.bkt = THREE.MathUtils.clamp(EX.bkt - rx * SP.bkt * dt, ...LIM.bkt);                      // stick left: curl in, right: dump
   EX.arm = THREE.MathUtils.clamp(EX.arm - ly * SP.arm * dt, ...LIM.arm);                      // stick up: reach out, back: pull in
   EX.slew -= lx * SP.slew * dt; EX.slew = ((EX.slew + 540) % 360) - 180;
@@ -2809,18 +2835,20 @@ function excStep(dt, name) {
     const d = Math.min(1 - EX.fill, dt * 0.55 * Math.min(1.5, work)); EX.fill += d;
     const fromPile = takeFromPile(tip.x, tip.z, d * K.bv);
     EX.markAcc += d; if (!fromPile && EX.markAcc > 0.15) { EX.markAcc = 0; addScrape(tip.x, g, tip.z, S.yaw + THREE.MathUtils.degToRad(EX.slew)); }
-    EX.digAcc += dt; if (EX.digAcc > 0.13) { EX.digAcc = 0; if (AU.buf.steps) playAt(sndPick('steps'), tip, 0.6, 0.6 + Math.random() * 0.25, 9); dirtPuff(tip, 0.4); }
+    EX.digAcc += dt; if (EX.digAcc > 0.13) { EX.digAcc = 0; if (AU.buf.steps) playAt(sndPick('steps'), tip, 0.6, 0.6 + Math.random() * 0.25, 9); dirtPuff(tip, 0.4); exClods(K, 4, _v2.copy(tip).setY(g + 0.05), 2.2, 1.4); }
     if (EX.fill > 0.99 && !EX.told.full) { EX.told.full = true; toast('Bucket full. Boom up, swing round and push the right stick right to dump it', 3.5); }
   }
   // dump: bucket opened right out
   if (EX.fill > 0 && EX.bkt < K.dump && !(tip.y < g + 0.05)) {
-    const d = Math.min(EX.fill, dt * 1.1 * (1 + (K.dump - EX.bkt) / K.dumpR)); EX.fill -= d;
+    const d = Math.min(EX.fill, dt * 1.1 * (1 + (K.dump - EX.bkt) / K.dumpR)); EX.fill -= d; exClods(K, Math.min(16, Math.round(d * 260 * (K.bw || 0.6))), tip, 0.3, 0.7);
     if (TIP.model && !TIP.free && overTipper(tip)) { TIP.load = Math.min(TIP.cap, TIP.load + d * K.bv * 3); tipperPlace(); }
     else if (TIP.model && TIP.free && overTipper(tip)) { TIP.load = Math.min(TIP.cap, TIP.load + d * K.bv * 3); tipperPlace(); }
     else addToPile(tip.x, tip.z, d * K.bv);
     EX.pourAcc += dt; if (EX.pourAcc > 0.1) { EX.pourAcc = 0; const gy = groundAt(tip.x, tip.z, tip.y - 0.05, tip.y - 3); dirtPuff(_v2.set(tip.x, gy + 0.3, tip.z), 0.5); if (AU.buf.steps) playAt(sndPick('steps'), tip, 0.7, 0.5 + Math.random() * 0.2, 9); }
     if (EX.fill <= 0) { EX.fill = 0; EX.told.full = false; }
   }
+  { const tp = EX.tipP || (EX.tipP = tip.clone()), sp = tp.distanceTo(tip) / Math.max(dt, 1e-4); tp.copy(tip);
+    if (EX.fill > 0.75 && !(tip.y < g + 0.15) && EX.bkt >= K.dump && Math.random() < dt * (sp * 2.5 + (EX.fill - 0.75) * 4)) exClods(K, 1 + (Math.random() * 2 | 0), tip, 0, 0.4); }
   exChip();
   if (C.tracks && C.tracks.length) cxTracks(C, S.v, S.r || 0, dt);
   EX.hyd += ((Math.abs(rx) + Math.abs(ry) + Math.abs(lx) + Math.abs(ly) + (h ? 0.6 : 0)) * 0.6 - EX.hyd) * (1 - Math.exp(-8 * dt)); TB.hyd = Math.max(TB.hyd, EX.hyd);
@@ -2860,7 +2888,8 @@ function exChip() {
 }
 function exTicks() {
   const t = (s, v) => { const e = document.querySelector(s); if (e) e.textContent = v; };
-  t('#stickR .tick.f', 'BOOM UP'); t('#stickR .tick.r', 'BOOM DN'); t('#stickR .tick.l', 'CURL'); t('#stickR .tick.rt', 'DUMP');
+  const inv = activeName === 'cx';      // the Case is set up the ISO way: right stick forward lowers the boom
+  t('#stickR .tick.f', inv ? 'BOOM DOWN' : 'BOOM UP'); t('#stickR .tick.r', inv ? 'BOOM UP' : 'BOOM DOWN'); t('#stickR .tick.l', 'CURL'); t('#stickR .tick.rt', 'DUMP');
   t('#stick .tick.f', 'REACH'); t('#stick .tick.r', 'PULL IN'); t('#stick .tick.l', '⟲'); t('#stick .tick.rt', '⟳');
   exTrackUI();
 }
@@ -2923,7 +2952,7 @@ function buildCx() {
     C.tip = bk.getObjectByName('pickUpNode') || bk; C.bucket = bk;
     if (!pileGeo) pileAssets();
     const fv = bk.getObjectByName('fillVolume') || bk.getObjectByName('fillVolumes') || bk;
-    C.dirt = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), pileMat); C.dirt.visible = false; fv.add(C.dirt);
+    C.dirt = new THREE.Mesh(exLoadGeo(), pileMat); C.dirt.visible = false; fv.add(C.dirt);
     root.updateMatrixWorld(true);
     const mp = (n, ref, frameN, punch) => { const a = N[n], r = N[ref], f = N[frameN || ref]; if (!a || !r) return null; const pa = a.getWorldPosition(new THREE.Vector3()), pb = r.getWorldPosition(new THREE.Vector3());
       return { n: a, ref: r, frame: f, punch: punch ? N[punch] : null, punch0: punch && N[punch] ? N[punch].position.z : 0, len0: pa.distanceTo(pb) }; };
@@ -7254,7 +7283,7 @@ const HINTS = {
   para:    ['<b>Push the stick up</b> (or tap <b>Take off</b>): he runs the wing up and lifts off. Up climbs, <b>let go to hold your height</b>, down cuts the motor and glides. <b>Sideways</b> steers. It flares itself to land. Got a gun? Draw it on the right, <b>drag the right side to aim</b>, hold <b>FIRE</b>.', '<b>W/S</b> climb/glide &middot; <b>A/D</b> steer &middot; <b>T</b> take off/land &middot; <b>Q</b> camera &middot; <b>E</b> get out &middot; mouse aims, click or <b>F</b> fires'],
   ute: ['Madman\u2019s ute. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. Drive off in it and he\u2019ll come after you in whatever he can find.', '<b>W/S</b> gas and brake &middot; <b>A/D</b> steer &middot; <b>Space</b> handbrake'],
   exc:     ['The John Deere 50G excavator, worked like the real one. <b>Left stick</b>: swing the cab round and reach the dipper out or in. <b>Right stick</b>: boom up and down, curl or dump the bucket. <b>The two track levers</b> in the middle drive it: both up to go, both back to back up, one each way to spin round. Dig by curling the bucket into the dirt; dump into the tipper or on the ground. Camera button for the cab and bucket views.', '<b>W A S D</b> drive &middot; <b>I J K L</b> swing and reach &middot; <b>arrow keys</b> boom and bucket &middot; <b>E</b> get out'],
-  cx:      ['The Case CX350D: a 35 tonne excavator on steel tracks, worked like the 50G. <b>Left stick</b>: swing round and reach the dipper out or in. <b>Right stick</b>: boom up and down, curl or dump the bucket. <b>The two track levers</b> drive it. It\u2019s heavy enough to wreck things: swing or drive the bucket through a shed wall, knock a column out from under the roof, tear a silo open or push a car out of the way.', '<b>W A S D</b> drive &middot; <b>I J K L</b> swing and reach &middot; <b>arrow keys</b> boom and bucket &middot; <b>E</b> get out'],
+  cx:      ['The Case CX350D: a 35 tonne excavator on steel tracks, worked like the 50G. <b>Left stick</b>: swing round and reach the dipper out or in. <b>Right stick</b>: forward lowers the boom and back raises it, like a real excavator; left curls the bucket, right dumps it. <b>The two track levers</b> drive it. It\u2019s heavy enough to wreck things: swing or drive the bucket through a shed wall, knock a column out from under the roof, tear a silo open or push a car out of the way.', '<b>W A S D</b> drive &middot; <b>I J K L</b> swing and reach &middot; <b>arrow keys</b> boom and bucket &middot; <b>E</b> get out'],
   mack:    ['The Mack grain truck. Order a load at the grain shed for the <b>urea job</b>: open the shed door, <b>reverse into the marked bay</b> without touching anything, stay under 10 km/h in the shed, and tip. Five levels; three stars each.', '<b>W A S D</b> drive &middot; <b>Space</b> brake &middot; <b>E</b> get out'],
   rx:      ['The 9RX: 690 hp on four tracks. It <b>bends in the middle</b> to steer, so it turns tighter than it looks. <b>Left thumb</b> drives.', '<b>W A S D</b> drive &middot; <b>Space</b> brake &middot; <b>E</b> get out'],
   picker:  ['<b>Left thumb</b> drives; the <b>back wheels steer</b>, so the tail swings wide. <b>Start picking</b>, <b>Lower header</b> and drive up the cotton rows. The basket dumps into the chamber, a full chamber wraps a <b>module</b> and rolls it onto the handler: <b>Drop module</b> where you want it. <b>Configure</b> (stopped) picks the model and wrap colour.', '<b>W A S D</b> drive &middot; <b>Space</b> brake &middot; <b>E</b> get out &middot; buttons for the picker'],
@@ -8779,6 +8808,7 @@ function gridQuad(P00, P10, P01, P11, nu, nv, uvf) {
   }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, b, d, a, d, c); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  g.userData.grid = [P00.clone(), P10.clone(), P01.clone(), P11.clone(), nu, nv, uvf];
   return g;
 }
 const _sA = new THREE.Vector3(), _sB = new THREE.Vector3(), _sC = new THREE.Vector3(), _sD = new THREE.Vector3(), _sM = new THREE.Matrix4(), _sQ = new THREE.Quaternion();
@@ -8847,7 +8877,7 @@ function buildShed(D) {
       }
       if (c !== true) for (let i = 0; i <= A; i++) {
         const a = S.a0 + i * da, top2 = c === 'header' ? top : roofY(b), P = L(a, b, top2 / 2);
-        const g = new THREE.BoxGeometry(0.3, top2, 0.3); const m = new THREE.Mesh(g, D.mats && D.mats.post ? D.mats.post : SMAT.steel); m.position.copy(P); root.add(m);
+        const g = new THREE.BoxGeometry(0.3, top2, 0.3, 1, Math.max(6, Math.ceil(top2 / 0.3)), 1); const m = new THREE.Mesh(g, D.mats && D.mats.post ? D.mats.post : SMAT.steel); m.position.copy(P); root.add(m);
         const wp = P.clone().applyMatrix4(W);
         const p = addPart(group, { kind: 'col', obj: m, hp: 115 * (D.hpK || 1), side, bay: i, sec, top: top2 }); boxPart(p, wp, U, new THREE.Vector3(0, 1, 0), V, 0.22, top2 / 2, 0.22); sec.supports.push(p);
       }
@@ -9041,7 +9071,7 @@ function structImpact(part, point, dir, speed, mass) {
   if (part.kind === 'container') return boxShove(G, point, dir, speed, mass);
   metalSound(point, Math.min(1, E / 60), part.kind === 'col' ? 0.8 : 1);
   if (part.kind === 'col') {
-    part.hp -= E;
+    part.hp -= E; part.hitY = point.y - (G.gy || 0);
     const ax = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
     if (part.hp <= 0) { breakPart(part, dir, speed, ax); return { through: true, keep: 0.65 }; }
     return { through: false, keep: 0 };
@@ -9052,6 +9082,7 @@ function structImpact(part, point, dir, speed, mass) {
   return { through: false, keep: 0 };
 }
 function dentPanel(part, point, dir, depth, R) {
+  panelRefine(part.obj);
   const m = part.obj, g = m.geometry, pa = g.attributes.position;
   const inv = m.matrixWorld.clone().invert(); const lp = point.clone().applyMatrix4(inv), ld = dir.clone().transformDirection(inv);
   // panel normal in local space
@@ -9060,19 +9091,94 @@ function dentPanel(part, point, dir, depth, R) {
   for (let i = 0; i < pa.count; i++) {
     v.fromBufferAttribute(pa, i); const r = v.distanceTo(lp); if (r > R) continue;
     const k = 1 - r / R, d = depth * k * k * (3 - 2 * k) * (0.85 + Math.random() * 0.3);
-    pa.setXYZ(i, v.x + n.x * d, v.y + n.y * d, v.z + n.z * d); moved = true;
+    const pull = 0.12 * d / R; pa.setXYZ(i, v.x + n.x * d + (lp.x - v.x) * pull, v.y + n.y * d + (lp.y - v.y) * pull, v.z + n.z * d + (lp.z - v.z) * pull); moved = true;
   }
   if (moved) { pa.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); }
 }
+// ---------- making the tin look like tin ----------
+const _dmA = new THREE.Vector3(), _dmB = new THREE.Vector3(), _dmC = new THREE.Vector3(), _dmD = new THREE.Vector3(), _dmQ = new THREE.Quaternion(), _dmQ2 = new THREE.Quaternion(), _dmM = new THREE.Matrix4();
+// a sheet's own frame: its corner and its two edges (the grid it was built on), so a dent, a fold or a sag knows which way is which
+function sheetFrame(g) {
+  const G0 = g.userData.grid; if (G0) return { o: G0[0], u: G0[1].clone().sub(G0[0]), w: G0[2].clone().sub(G0[0]) };
+  g.computeBoundingBox(); const b = g.boundingBox, s = b.getSize(new THREE.Vector3());
+  const ax = [new THREE.Vector3(s.x, 0, 0), new THREE.Vector3(0, s.y, 0), new THREE.Vector3(0, 0, s.z)].sort((a, c) => c.lengthSq() - a.lengthSq());
+  return { o: b.min.clone(), u: ax[0], w: ax[1] };
+}
+// the 0.6 m grid the tin's built on is too coarse to dent, so a sheet gets a finer one the first time it's hit (only then: it costs nothing standing)
+function panelRefine(m) {
+  const g = m && m.geometry, G0 = g && g.userData.grid; if (!G0 || g.userData.fine) return;
+  const [P00, P10, P01, P11, nu, nv, uvf] = G0, f = Math.min(2.2, 44 / Math.max(nu, nv));
+  if (f < 1.4) { g.userData.fine = true; return; }
+  const n = gridQuad(P00, P10, P01, P11, Math.round(nu * f), Math.round(nv * f), uvf); n.userData.grid = G0; n.userData.fine = true;
+  m.geometry = n; g.dispose();
+}
+// a torn-off sheet is never flat: it's folded across somewhere near the middle where it buckled, and crumpled all over.
+// side: which way the fold goes (+1 toward the sheet's own normal). fold false: just crumple it more (a hard landing)
+function sheetCrumple(m, amt, side, fold = true) {
+  const g = m.geometry, pa = g.attributes.position; if (!pa || amt <= 0) return;
+  const F = sheetFrame(g); let u = F.u.clone(), w = F.w.clone();
+  if (Math.random() < 0.4) { const t = u; u = w; w = t; }       // which way it folds
+  const L1 = u.length(), L2 = w.length(); u.divideScalar(L1); w.divideScalar(L2);
+  const n = new THREE.Vector3().crossVectors(u, w).normalize(), o = F.o;
+  const t0 = L2 * (0.3 + Math.random() * 0.4), phi = fold ? (side || 1) * amt * (0.6 + Math.random() * 0.7) : 0;
+  const ph = [0, 1, 2, 3].map(() => Math.random() * 6.28), A = amt * (fold ? 0.1 : 0.07), v = _dmA, r = _dmB;
+  for (let i = 0; i < pa.count; i++) {
+    v.fromBufferAttribute(pa, i); r.copy(v).sub(o); const s = r.dot(u), t = r.dot(w);
+    // crumple: lumps about half a metre across, and finer creases on top
+    v.addScaledVector(n, A * (Math.sin(s * 6.3 + ph[0]) * Math.sin(t * 5.1 + ph[1]) + 0.55 * Math.sin(s * 13.7 + ph[2]) * Math.sin(t * 11.3 + ph[3])));
+    if (phi && t > t0) { const a = phi * Math.min(1, (t - t0) / 0.3); _dmQ.setFromAxisAngle(u, a); r.copy(v).sub(_dmC.copy(o).addScaledVector(w, t0)).applyQuaternion(_dmQ); v.copy(o).addScaledVector(w, t0).add(r); }
+    pa.setXYZ(i, v.x, v.y, v.z);
+  }
+  pa.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+}
+// a steel column doesn't fly off when it's hit: it bends where it was hit and the top folds over
+function colBend(part, dir, speed) {
+  const m = part.obj, G = part.group, g = m.geometry, pa = g.attributes.position, top = part.top || 6;
+  _dmM.copy(G.root.matrixWorld).invert(); const d = _dmA.copy(dir).setY(0); if (d.lengthSq() < 1e-4) d.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+  d.normalize().transformDirection(_dmM); d.y = 0; d.normalize();
+  const yk = THREE.MathUtils.clamp(part.hitY != null ? part.hitY : top * 0.4, 0.5, top - 0.9) - top / 2;
+  const phi = Math.min(1.4, 0.6 + speed * 0.12 + Math.random() * 0.35), ax = _dmB.set(d.z, 0, -d.x).normalize(), v = _dmC, k0 = _dmD.set(0, yk, 0);
+  for (let i = 0; i < pa.count; i++) {
+    v.fromBufferAttribute(pa, i); const y = v.y;
+    const kink = Math.exp(-(((y - yk) / 0.22) ** 2)); v.x *= 1 + 0.5 * kink; v.z *= 1 + 0.5 * kink;     // the flange crushes out at the kink
+    if (y > yk) { _dmQ.setFromAxisAngle(ax, phi * Math.min(1, (y - yk) / 0.45)); v.sub(k0).applyQuaternion(_dmQ).add(k0); }
+    pa.setXYZ(i, v.x, v.y, v.z);
+  }
+  pa.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+  const P = m.getWorldPosition(new THREE.Vector3()); P.y += yk;
+  metalSound(P, 1, 0.55); creakSound(P); dustBurst(P.setY(G.gy + 0.2), 3, 0.8);
+}
 function breakPart(part, dir, speed, axis) {
   part.alive = false; const G = part.group;
-  const o0 = part.obj; o0.updateMatrixWorld(true);
+  // a column bends where it stands
+  if (part.kind === 'col' && G.root && part.obj.geometry && part.obj.geometry.attributes.position.count > 24) { colBend(part, dir, speed); if (G.firstBay == null) G.firstBay = part.bay; G.broken++; checkRoof(G); return; }
+  const o0 = part.obj, sheet = part.kind === 'wall' || part.kind === 'roof' || part.kind === 'gable';
+  if (sheet && G.root) {
+    if (!part.sagB) panelRefine(o0);
+    // fold it the way it was pushed
+    const F = sheetFrame(o0.geometry), nL = _dmD.crossVectors(F.u, F.w).normalize(), dL = _dmC.copy(dir).transformDirection(_dmM.copy(G.root.matrixWorld).invert());
+    sheetCrumple(o0, part.kind === 'roof' ? 0.35 + Math.random() * 0.3 : Math.min(1.1, 0.45 + speed * 0.08), Math.sign(nL.dot(dL)) || 1);
+  }
+  o0.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(o0), c = box.getCenter(new THREE.Vector3());
   const o = new THREE.Group(); o.position.copy(c); scene.add(o); o.updateMatrixWorld(true); o.attach(o0);     // tumble about its middle
-  const vel = dir.clone().multiplyScalar(speed * (part.kind === 'roof' ? 0.15 : 0.55)).add(new THREE.Vector3(0, part.kind === 'roof' ? 0 : 1.5 + Math.random() * 2, 0));
-  const w = axis ? axis.clone().multiplyScalar(1.4 + speed * 0.1) : new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3).multiplyScalar(0.4 + speed * 0.05);
-  STRUCTS.debris.push({ obj: o, vel, w, rest: false, r: Math.max(0.15, (box.max.y - box.min.y) * 0.08), t: 0, kind: part.kind });
-  if (part.kind === 'col' || part.kind === 'wall') { G.broken++; checkRoof(G); }
+  let vel, w;
+  if (sheet && G.root) {
+    // tin doesn't leap into the air: a wall sheet tips over away from the push, a roof sheet drops more or less flat
+    const dh = _dmA.copy(dir).setY(0); if (dh.lengthSq() < 1e-4) dh.set(Math.random() - 0.5, 0, Math.random() - 0.5); dh.normalize();
+    if (part.kind === 'roof') { vel = new THREE.Vector3((Math.random() - 0.5) * 0.6, -0.3, (Math.random() - 0.5) * 0.6).addScaledVector(dir, speed * 0.1); w = new THREE.Vector3((Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.7); }
+    else { vel = dh.clone().multiplyScalar(speed * 0.4).setY(0.2 + Math.random() * 0.5); w = new THREE.Vector3(dh.z, 0, -dh.x).multiplyScalar(0.9 + Math.random() * 0.8 + speed * 0.05).add(new THREE.Vector3((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4)); }
+    // its own normal, in the frame it tumbles in, so it can lie down flat when it lands
+    const F = sheetFrame(o0.geometry), n = new THREE.Vector3().crossVectors(F.u, F.w).normalize(); o0.updateMatrix(); n.transformDirection(o0.matrix);
+    STRUCTS.debris.push({ obj: o, mesh: o0, vel, w, rest: false, r: 0.14, half: Math.min(F.u.length(), F.w.length()) * 0.4, t: 0, kind: part.kind, sheet: true, n, G });
+    if (part.kind !== 'roof' && WPN.chip) for (let k = 0; k < 10; k++) wpnPart(WPN.chip, _dmA.set(c.x + (Math.random() - 0.5) * 2, box.min.y + Math.random() * (box.max.y - box.min.y), c.z + (Math.random() - 0.5) * 2), 1.6, _dmB.copy(dh).multiplyScalar(Math.random() * 2).add(_dmC.set((Math.random() - 0.5) * 1.5, Math.random() * 1.5, (Math.random() - 0.5) * 1.5)));
+    if (part.kind !== 'roof') dustBurst(_dmA.copy(c).setY(G.gy + 0.25), 4, 1.4);
+  } else {
+    vel = dir.clone().multiplyScalar(speed * (part.kind === 'roof' ? 0.15 : 0.55)).add(new THREE.Vector3(0, part.kind === 'roof' ? 0 : 1.5 + Math.random() * 2, 0));
+    w = axis ? axis.clone().multiplyScalar(1.4 + speed * 0.1) : new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3).multiplyScalar(0.4 + speed * 0.05);
+    STRUCTS.debris.push({ obj: o, vel, w, rest: false, r: Math.max(0.15, (box.max.y - box.min.y) * 0.08), t: 0, kind: part.kind });
+  }
+  if (part.kind === 'col' || part.kind === 'wall') { if (G.firstBay == null) G.firstBay = part.bay; G.broken++; checkRoof(G); }
   if (part.kind === 'roof') {
     dustBurst(c, 6, 1.2);
     // a portal frame that's lost a leg takes both slopes of its bay down; neighbours along the same slope just get a bit weaker
@@ -9092,7 +9198,7 @@ function checkRoof(G) {
   for (const p of G.parts) {
     if (p.kind !== 'roof' || !p.alive) continue;
     const gone = p.sup.filter(s => !s.alive).length + (p.weak || 0);
-    if (gone >= 2 || frac > lim) { any = true; p.alive = false; p.fallIn = 0.15 + Math.random() * (frac > lim ? 1.6 : 0.5); STRUCTS.falling = STRUCTS.falling || []; STRUCTS.falling.push(p); }
+    if (gone >= 2 || frac > lim) { any = true; p.alive = false; p.fallIn = frac > lim ? 0.5 + Math.min(3, Math.abs((p.bay || 0) - (G.firstBay != null ? G.firstBay : p.bay || 0)) * 0.4) + Math.random() * 0.5 : 0.3 + Math.random() * 0.5; p.fall0 = p.fallIn; STRUCTS.falling = STRUCTS.falling || []; STRUCTS.falling.push(p); }
   }
   if (frac > lim) { G.collapsed = true; toast(`${G.D.label[0].toUpperCase() + G.D.label.slice(1)} is coming down!`, 2.4); say('collapse', true); creakSound(G.ctr); }
   else if (any) creakSound(G.ctr);
@@ -9152,22 +9258,51 @@ function stepBox(G, dt) {
 
 // ---------- debris ----------
 function stepDebris(dt) {
+  STRUCTS.clock = (STRUCTS.clock || 0) + dt;
   for (const d of STRUCTS.debris) {
     if (d.rest) continue; d.t += dt;
-    d.vel.y -= 9.81 * dt; d.obj.position.addScaledVector(d.vel, dt);
+    d.vel.y -= 9.81 * dt;
+    if (d.sheet) { const e = Math.exp(-0.45 * dt); d.vel.x *= e; d.vel.z *= e; if (d.vel.y < -7.5) d.vel.y += (-7.5 - d.vel.y) * (1 - Math.exp(-3 * dt)); }    // a sheet of tin catches the air
+    d.obj.position.addScaledVector(d.vel, dt);
     const wl = d.w.length(); if (wl > 1e-5) d.obj.quaternion.premultiply(_sQ.setFromAxisAngle(_sA.copy(d.w).divideScalar(wl), wl * dt));
     const g = groundAt(d.obj.position.x, d.obj.position.z, d.obj.position.y + 1.5, -1e9);
-    if (g > -1e8 && d.obj.position.y < g + d.r) {
-      d.obj.position.y = g + d.r;
-      if (d.vel.y < -2) { if (d.kind !== 'fire') metalSound(d.obj.position, Math.min(0.6, -d.vel.y / 14), 1.2); dustBurst(d.obj.position, 3, 0.6); }
-      d.vel.y = -d.vel.y * 0.18; d.vel.x *= 0.55; d.vel.z *= 0.55; d.w.multiplyScalar(0.45);
+    const rr = d.sheet ? d.r + (1 - Math.abs(_sC.copy(d.n).applyQuaternion(d.obj.quaternion).y)) * d.half : d.r;     // a sheet on its edge stands on its edge
+    if (g > -1e8 && d.obj.position.y < g + rr) {
+      d.obj.position.y = g + rr; const vy = d.vel.y;
+      if (vy < -2) { if (d.kind !== 'fire') metalSound(d.obj.position, Math.min(d.kind === 'roof' ? 1 : 0.6, -vy / (d.kind === 'roof' ? 8 : 14)), d.kind === 'roof' ? 0.75 : 1.2); dustBurst(d.obj.position, d.sheet ? 5 : 3, d.sheet ? 1.2 : 0.6); }
+      if (d.sheet) {
+        // a hard landing crumples it some more
+        if (vy < -3 && (d.cr || 0) < 2) { d.cr = (d.cr || 0) + 1; sheetCrumple(d.mesh, Math.min(0.55, -vy * 0.06), 1, false); }
+        // a roof coming down in one go: the crash, a wall of dust, the ground shakes
+        const G = d.G;
+        if (d.kind === 'roof' && G && G.collapsed && vy < -2.5 && STRUCTS.clock - (G.crashT || -9) > 0.3) {
+          G.crashT = STRUCTS.clock; sfx('crash', d.obj.position, 0.9, 0.7 + Math.random() * 0.25, 35); dustBurst(d.obj.position, 7, 2.4);
+          camShake = Math.max(camShake, 0.3 * Math.max(0, 1 - camera.position.distanceTo(d.obj.position) / 45));
+          if (!G.waveDone) { G.waveDone = true; sfx('thud', d.obj.position, 1, 0.55, 40); faunaScare(d.obj.position, 50); for (let k = 0; k < 8; k++) { const a = k / 8 * 6.28; dustBurst(_sB.set(G.ctr.x + Math.cos(a) * G.rad * 0.55, G.gy + 0.3, G.ctr.z + Math.sin(a) * G.rad * 0.55), 4, 2.6); } }
+        }
+        // ... and it lies down flat
+        _sA.copy(d.n).applyQuaternion(d.obj.quaternion); _sB.set(0, _sA.y < 0 ? -1 : 1, 0); _dmQ.setFromUnitVectors(_sA, _sB); _dmQ2.identity().slerp(_dmQ, 1 - Math.exp(-6 * dt)); d.obj.quaternion.premultiply(_dmQ2);
+        d.flat = Math.abs(_sA.y) > 0.9;
+      }
+      d.vel.y = -vy * 0.18; d.vel.x *= 0.55; d.vel.z *= 0.55; d.w.multiplyScalar(0.45);
       // settle flat-ish
-      if (d.vel.lengthSq() < 0.3 && d.t > 0.6) d.rest = true;
+      if (d.vel.lengthSq() < 0.3 && d.t > 0.6 && (!d.sheet || d.flat || d.t > 5)) d.rest = true;
     }
   }
-  // roof panels that have lost their supports drop after a short delay
+  // roof sheets that have lost their supports sag first, groaning, then drop
   if (STRUCTS.falling && STRUCTS.falling.length) {
-    for (const p of STRUCTS.falling) { if (p.fallIn == null) continue; p.fallIn -= dt; if (p.fallIn <= 0) { p.fallIn = null; p.alive = true; breakPart(p, new THREE.Vector3(0, -1, 0), 2); } }
+    for (const p of STRUCTS.falling) { if (p.fallIn == null) continue; p.fallIn -= dt;
+      const m = p.obj, ga = m && m.geometry, pa = ga && ga.attributes.position;
+      if (pa && ga.userData.grid && p.fall0 > 0.25) {
+        if (!p.sagB) { const F = sheetFrame(ga), L1 = F.u.length(), L2 = F.w.length(), u = F.u.clone().divideScalar(L1), w = F.w.clone().divideScalar(L2); p.sagB = pa.array.slice(); p.bow = new Float32Array(pa.count);
+          for (let i = 0; i < pa.count; i++) { _sA.fromBufferAttribute(pa, i).sub(F.o); p.bow[i] = Math.sin(Math.PI * THREE.MathUtils.clamp(_sA.dot(u) / L1, 0, 1)) * (0.35 + 0.65 * Math.sin(Math.PI * THREE.MathUtils.clamp(_sA.dot(w) / L2, 0, 1))); }
+          if (p.group && STRUCTS.clock - (p.group.creakT || -9) > 0.9) { p.group.creakT = STRUCTS.clock; creakSound(_sB.setFromMatrixPosition(p.m)); } }
+        const k = 1 - Math.max(0, p.fallIn) / p.fall0, sag = 0.7 * k * k, A = pa.array, B = p.sagB;
+        for (let i = 0; i < pa.count; i++) A[i * 3 + 1] = B[i * 3 + 1] - sag * p.bow[i];
+        pa.needsUpdate = true;
+      }
+      if (p.fallIn <= 0) { p.fallIn = null; p.alive = true; if (p.sagB) ga.computeVertexNormals(); breakPart(p, new THREE.Vector3(0, -1, 0), 2); }
+    }
     STRUCTS.falling = STRUCTS.falling.filter(p => p.fallIn != null);
   }
 }
@@ -12232,6 +12367,7 @@ function wpnMats() {
   WPN.grain = pts(700, 0.06, 0xd8c08a, false); WPN.grain.grav = 9.8; WPN.grain.drag = 0.1;
   WPN.flame = pts(500, 0.6, 0xff8a2a, true); WPN.flame.grav = -2; WPN.flame.drag = 2.2;
   WPN.chip = pts(200, 0.05, 0x8a7a64, false);
+  WPN.clod = pts(500, 0.12, 0x6b5136, false); WPN.clod.drag = 0.2;
   // tracer lines
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(40 * 6).fill(-1e4), 3));
   WPN.tracer = { m: new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })), life: new Float32Array(40), i: 0 };
@@ -12319,7 +12455,7 @@ function buildSilos() {
   wpnMats(); if (!WMAT.silo) { const tx = corrTex([186, 190, 188], true); tx.repeat.set(26, 1); tx.rotation = Math.PI / 2; WMAT.silo = new THREE.MeshLambertMaterial({ map: tx, side: THREE.DoubleSide }); WMAT.siloRoof = new THREE.MeshLambertMaterial({ color: 0xb4b9b8, side: THREE.DoubleSide }); }
   for (let i = 0; i < SILO_DEFS.length; i++) {
     const [x, z] = SILO_DEFS[i], gy = rawGround(x, z, 20), root = new THREE.Group(); root.position.set(x, gy, z); scene.add(root);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(SILO.r, SILO.r, SILO.h, 28, 12, true), WMAT.silo); body.position.y = SILO.h / 2; root.add(body);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(SILO.r, SILO.r, SILO.h, 28, 24, true), WMAT.silo); body.position.y = SILO.h / 2; root.add(body);
     const roof = new THREE.Mesh(new THREE.ConeGeometry(SILO.r + 0.08, SILO.roof, 28, 1, true), WMAT.siloRoof); roof.position.y = SILO.h + SILO.roof / 2; root.add(roof);
     const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.18, 10), WMAT.siloRoof); hatch.position.y = SILO.h + SILO.roof - 0.05; root.add(hatch);
     for (const s of [-1, 1]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.04, SILO.h + 0.4, 0.04), SMAT.steel); rail.position.set(s * 0.2, (SILO.h + 0.4) / 2, SILO.r + 0.12); root.add(rail); }
@@ -12338,13 +12474,55 @@ function siloHole(G, point, dir) {
   const h = point.y - s.gy; if (h < s.fill && s.holes.length < 24) s.holes.push({ p: point.clone().addScaledVector(n, 0.05), n: n.clone(), h, t: 0, life: 18 + Math.random() * 10 });
   metalSound(point, 0.25, 1.3);
 }
+// the silo gives way: the wall buckles where it was hit, the skirt below crushes down and crumples out, and the top half folds over
+// at the kink and comes down on its side, still in one piece, flattening where it hits the ground
+function siloFoldStart(G, point, dir, speed) {
+  const s = G.silo, d = _w1.set(dir.x, 0, dir.z); if (d.lengthSq() < 1e-4) d.set(Math.random() - 0.5, 0, Math.random() - 0.5); d.normalize();
+  const hk = THREE.MathUtils.clamp(point.y - s.gy, 0.9, 2.3), F2 = { dir: d.clone(), ax: new THREE.Vector3(d.z, 0, -d.x), hk, th: 0.02, w: 0.12 + Math.min(0.6, speed / 25), c: 0, end: 0 };
+  F2.pd = d.clone().multiplyScalar(SILO.r * 0.85);
+  const Lu = SILO.h + SILO.roof * 0.5 - hk; F2.Lu = Lu;
+  const pa = G.body.geometry.attributes.position; F2.B = pa.array.slice();
+  F2.ph = [0, 1, 2].map(() => Math.random() * 6.28);
+  // everything bolted on above the kink (the cone, the hatch, the top of the ladder, any holes) goes over with the top
+  const R = G.root, top = new THREE.Group(); top.position.set(F2.pd.x, hk, F2.pd.z); R.add(top); R.updateMatrixWorld(true); top.updateMatrixWorld(true);
+  for (const o of R.children.slice()) {
+    if (o === G.body || o === top) continue;
+    const isRail = o.geometry && o.geometry.parameters && o.geometry.parameters.height > SILO.h;
+    if (isRail) { const H = o.geometry.parameters.height, up = o.clone(); o.scale.y = hk / H; o.position.y = hk / 2; up.scale.y = (H - hk) / H; up.position.y = hk + (H - hk) / 2; R.add(up); up.updateMatrixWorld(true); top.attach(up); continue; }
+    if (o.position.y > hk) top.attach(o);
+  }
+  F2.top = top; s.fall = F2;
+  creakSound(point); metalSound(point, 1, 0.5); sfx('crash', point, 0.5, 0.55, 25); dustBurst(_w2.set(s.x, s.gy + 0.3, s.z), 6, 2);
+  STRUCTS.dirty = true; toast('Silo’s buckling!', 1.6);
+}
+function siloFoldPose(G) {
+  const s = G.silo, F2 = s.fall || s.downF, pa = G.body.geometry.attributes.position, A = pa.array, B = F2.B, h2 = SILO.h / 2;
+  const c = F2.c, hk0 = F2.hk, hk = hk0 * (1 - 0.55 * c), px = F2.pd.x, pz = F2.pd.z, ph = F2.ph, v = _w3;
+  for (let i = 0; i < pa.count; i++) {
+    let x = B[i * 3], Y = B[i * 3 + 1] + h2, z = B[i * 3 + 2]; const ang = Math.atan2(z, x);
+    if (Y <= hk0) {
+      // the skirt: squashed down and crumpled out in rings
+      const q = Y / hk0, rb = 1 + c * (0.12 * Math.sin(Math.PI * q) ** 2 + 0.09 * Math.sin(q * 9.4 + ph[0]) * Math.sin(ang * 5 + ph[1]));
+      x *= rb; z *= rb; Y *= hk / hk0;
+    } else {
+      // the kink crumples, and everything above it hinges over about the side it was pushed toward
+      const dy = Y - hk0, kink = Math.exp(-((dy / 0.45) ** 2)) * Math.min(1, F2.th * 2), rb = 1 + kink * (0.16 + 0.1 * Math.sin(ang * 6 + ph[2]));
+      v.set(x * rb - px, dy, z * rb - pz).applyAxisAngle(F2.ax, F2.th * Math.min(1, dy / 0.7)); x = v.x + px; Y = v.y + hk; z = v.z + pz;
+    }
+    if (Y < 0.08) Y = 0.08 + (0.08 - Y) * 0.12;      // flattened where it's on the ground
+    A[i * 3] = x; A[i * 3 + 1] = Y - h2; A[i * 3 + 2] = z;
+  }
+  pa.needsUpdate = true; G.body.geometry.computeVertexNormals(); G.body.geometry.computeBoundingSphere();
+  F2.top.position.set(px, hk, pz); F2.top.quaternion.setFromAxisAngle(F2.ax, F2.th);
+}
 function siloImpact(part, point, dir, speed, mass) {
   const G = part.group, s = G.silo; if (s.down || s.fall) return { through: false, keep: 0 };
   const E = 0.5 * mass * speed * speed / 1000; if (E < 0.3) return { through: false, keep: 0 };
   metalSound(point, Math.min(1, E / 60), 0.7); s.hp -= E;
   dentRound(G.body, point, dir, Math.min(0.45, 0.03 * Math.sqrt(E) + 0.02), 1.1);
   if (E > 3) for (let k = 0; k < Math.min(6, E / 8); k++) siloHole(G, _w2.set(s.x + (Math.random() - 0.5) * 3, s.gy + 0.6 + Math.random() * 3.5, s.z + (Math.random() - 0.5) * 3).sub(_w3.set(s.x, 0, s.z)).setY(0).setLength(SILO.r).add(_w3.set(s.x, s.gy + 0.6 + Math.random() * 3.5, s.z)), dir);
-  if (s.hp <= 0) { const d = _w1.set(dir.x, 0, dir.z); if (d.lengthSq() < 1e-4) d.set(Math.random() - 0.5, 0, Math.random() - 0.5); d.normalize(); s.fall = { dir: d.clone(), th: 0.04, w: 0.25 + Math.min(1, speed / 20) }; STRUCTS.dirty = true; toast('Silo’s going over!', 1.6); }
+  if (s.hp < 110 && !s.groan) { s.groan = true; creakSound(point); }      // it's starting to give
+  if (s.hp <= 0) siloFoldStart(G, point, dir, speed);
   return { through: false, keep: 0.1 };
 }
 function siloStep(dt) {
@@ -12355,21 +12533,26 @@ function siloStep(dt) {
       if (Math.random() < dt * 40) wpnPart(WPN.grain, H.p, 2.5, _w1.copy(H.n).multiplyScalar(1.2 + Math.random() * 0.8).add(_w2.set((Math.random() - 0.5) * 0.3, 0.2, (Math.random() - 0.5) * 0.3)));
       s.fill = Math.max(0.3, s.fill - dt * 0.004); s.heapV += dt * 0.012; }
     if (s.heapV > 0.01) { const r = Math.cbrt(s.heapV * 3) * 1.3 + 0.4; s.heap.visible = true; s.heap.scale.set(r + SILO.r * 0.2, Math.min(1.6, r * 0.55), r + SILO.r * 0.2); s.heap.position.set(s.x + (s.down ? 0 : 0), s.gy + s.heap.scale.y * 0.3, s.z); if (!s.down) { s.heap.position.x += (s.holes[0] ? s.holes[0].n.x : 0) * (SILO.r + r * 0.4); s.heap.position.z += (s.holes[0] ? s.holes[0].n.z : 0) * (SILO.r + r * 0.4); } }
-    // toppling: a rigid fall about the base edge
-    if (s.fall) { const F2 = s.fall, hc = (SILO.h + SILO.roof) / 2;
-      F2.w += 1.5 * 9.8 / (2 * hc) * Math.sin(F2.th + 0.05) * dt; F2.th += F2.w * dt;
-      const ax = _w1.set(F2.dir.z, 0, -F2.dir.x), piv = _w2.set(s.x, s.gy, s.z).addScaledVector(F2.dir, SILO.r * 0.9);
-      _wq.setFromAxisAngle(ax, -Math.min(F2.th, Math.PI / 2));
-      G.root.position.set(s.x, s.gy, s.z).sub(piv).applyQuaternion(_wq).add(piv); G.root.quaternion.copy(_wq);
-      if (F2.th >= Math.PI / 2 - 0.02) { s.fall = null; s.down = true; G.root.quaternion.copy(_wq.setFromAxisAngle(ax, -Math.PI / 2));
-        sfx('crash', piv, 1, 0.7, 30); sfx('thud', piv, 1, 0.6, 30); camShake = Math.max(camShake, 0.6 * Math.max(0, 1 - camera.position.distanceTo(piv) / 60)); faunaScare(piv, 60);
-        const c = _w3.set(s.x, s.gy, s.z).addScaledVector(F2.dir, hc + SILO.r * 0.5); dustBurst(c, 14, 4);
-        for (let k = 0; k < 260; k++) wpnPart(WPN.grain, _w4.copy(c).addScaledVector(F2.dir, (Math.random() - 0.3) * 4).setY(s.gy + 0.6 + Math.random() * 1.6), 3, _w1.set((Math.random() - 0.5) * 6, 1 + Math.random() * 3, (Math.random() - 0.5) * 6));
-        s.heapV += 1.2; s.heap.position.copy(c).addScaledVector(F2.dir, hc * 0.9);
-        // lying down: a long box on the ground
-        const p = G.parts[0], e1 = F2.dir.clone(), e2 = new THREE.Vector3(0, 1, 0), e3 = new THREE.Vector3().crossVectors(e1, e2);
-        boxPart(p, new THREE.Vector3(s.x, s.gy + SILO.r * 0.9, s.z).addScaledVector(F2.dir, SILO.r * 0.9 + hc), e1, e2, e3, hc, SILO.r * 0.9, SILO.r * 0.9); p.fixed = true;
-        G.ctr.copy(p.m.elements.length ? new THREE.Vector3().setFromMatrixPosition(p.m) : G.ctr); G.rad = hc + 3; }
+    // buckling and folding over
+    if (s.fall) { const F2 = s.fall;
+      F2.w += 1.3 * 9.8 / F2.Lu * Math.sin(F2.th + 0.06) * dt; F2.th += F2.w * dt; F2.c = Math.min(1, F2.th / 1.1);
+      const hk = F2.hk * (1 - 0.55 * F2.c); F2.end = F2.end || Math.PI / 2 + Math.asin(Math.min(0.8, hk / F2.Lu));
+      if (F2.th >= F2.end) F2.th = F2.end;
+      siloFoldPose(G);
+      // grain pours out of the tear on the stretched side
+      const back = _w2.set(s.x, s.gy + hk, s.z).addScaledVector(F2.dir, -SILO.r * 0.9);
+      if (s.fill > hk * 0.5) for (let k = 0; k < 3; k++) wpnPart(WPN.grain, _w4.copy(back).add(_w1.set((Math.random() - 0.5) * 0.8, Math.random() * 0.3, (Math.random() - 0.5) * 0.8)), 2.5, _w1.copy(F2.dir).multiplyScalar(-1 - Math.random()).setY(0.5 + Math.random()));
+      s.heapV += dt * 0.08;
+      if (F2.th >= F2.end) { s.fall = null; s.down = true; s.downF = F2;
+        const tip = _w3.set(s.x, s.gy, s.z).add(F2.pd).addScaledVector(F2.dir, F2.Lu * 0.8).setY(s.gy + 0.4), piv = tip;
+        sfx('crash', piv, 1, 0.7, 30); sfx('thud', piv, 1, 0.6, 30); metalSound(piv, 1, 0.5); camShake = Math.max(camShake, 0.6 * Math.max(0, 1 - camera.position.distanceTo(piv) / 60)); faunaScare(piv, 60);
+        for (let k = 0; k <= 5; k++) dustBurst(_w4.set(s.x, s.gy + 0.3, s.z).addScaledVector(F2.dir, F2.Lu * k / 5), 5, 2.4);
+        for (let k = 0; k < 260; k++) wpnPart(WPN.grain, _w4.copy(tip).addScaledVector(F2.dir, (Math.random() - 0.3) * 3).setY(s.gy + 0.6 + Math.random() * 1.4), 3, _w1.set((Math.random() - 0.5) * 6, 1 + Math.random() * 3, (Math.random() - 0.5) * 6));
+        s.heapV += 1.2; s.heap.position.copy(tip).addScaledVector(F2.dir, 1.2);
+        // lying down: a long box on the ground, from the stump out to the top
+        const p = G.parts[0], e1 = F2.dir.clone(), e2 = new THREE.Vector3(0, 1, 0), e3 = new THREE.Vector3().crossVectors(e1, e2), L = F2.Lu + SILO.r * 2;
+        boxPart(p, new THREE.Vector3(s.x, s.gy + SILO.r * 0.8, s.z).addScaledVector(F2.dir, L / 2 - SILO.r), e1, e2, e3, L / 2, SILO.r * 0.8, SILO.r * 0.9); p.fixed = true;
+        G.ctr.set(s.x, s.gy + 1, s.z).addScaledVector(F2.dir, L / 2 - SILO.r); G.rad = L / 2 + 3; }
     }
   }
 }
@@ -12383,7 +12566,7 @@ function wpnReset() {
   for (const p of WPN.proj) scene.remove(p.m); WPN.proj = []; WPN.sticks = [];
   for (const f of WPN.fires) wpnFireEnd(f); WPN.fires = [];
   for (const b of WPN.booms) for (const s of b.sp) scene.remove(s.s); WPN.booms = [];
-  for (const P of [WPN.spark, WPN.blood, WPN.grain, WPN.flame, WPN.chip]) { P.life.fill(0); P.pos.fill(-1e4); P.m.geometry.attributes.position.needsUpdate = true; }
+  for (const P of [WPN.spark, WPN.blood, WPN.grain, WPN.flame, WPN.chip, WPN.clod].filter(Boolean)) { P.life.fill(0); P.pos.fill(-1e4); P.m.geometry.attributes.position.needsUpdate = true; }
   for (const n of Object.keys(WPN.VD)) wpnUnwreck(n); WPN.VD = {}; WPN.hops = []; dmgResetAll(); npcReset(); fmxReset(); harvReset(); cpReset(); mhReset(); mmReset(); saReset(); dmReset(); bpReset(); mtReset(); agReset(); phReset(); bbReset(); snReset();
   F.hp = 100; F.dead = 0; WPN.reloadT = 0; WPN.fire = false; WPN.scope = false; WPN.tankBurn = 0;
   $('hurt').style.opacity = 0; $('wasted').classList.remove('show');
@@ -12714,7 +12897,7 @@ function wpnApplyHit(hit, d, dmg, W) {
     const part = hit.part, G = part.group; if (!part || !part.alive) return;
     for (let k = 0; k < 5; k++) wpnPart(WPN.spark, P, 0.25, _w2.copy(hit.n).multiplyScalar(2 + Math.random() * 3).add(_w3.set((Math.random() - 0.5) * 2, Math.random() * 2, (Math.random() - 0.5) * 2)));
     if (part.kind === 'tree' || part.kind === 'wltree') { for (let k = 0; k < 6; k++) wpnPart(WPN.chip, P, 0.8, _w2.set((Math.random() - 0.5) * 3, Math.random() * 2, (Math.random() - 0.5) * 3)); return; }
-    if (part.kind === 'silo') { siloHole(G, P, d); dentRound(G.body, P, d, 0.03, 0.4); G.silo.hp -= dmg * 0.25; if (G.silo.hp <= 0 && !G.silo.fall && !G.silo.down) siloImpact(part, P, d, 6, 4000); return; }
+    if (part.kind === 'silo') { siloHole(G, P, d); if (!G.silo.fall && !G.silo.down) dentRound(G.body, P, d, 0.03, 0.4); G.silo.hp -= dmg * 0.25; if (G.silo.hp <= 0 && !G.silo.fall && !G.silo.down) siloImpact(part, P, d, 6, 4000); return; }
     if (part.kind === 'tank') { G.bdmg = (G.bdmg || 0) + dmg; dentRound(G.body.userData.shell, P, d, 0.035, 0.4); wpnDecal(WMAT.hole, P, hit.n, 0.1, G.body);
       for (let k = 0; k < 10; k++) wpnPart(WPN.grain, P, 1.2, _w2.copy(hit.n).multiplyScalar(2 + Math.random() * 2).add(_w3.set(0, 0.6, 0)));     // diesel spurting out
       metalSound(P, 0.4, 0.8);
@@ -13043,7 +13226,8 @@ function wpnStep(dt) {
   siloStep(dt); wpnProjStep(dt); wpnFireStep(dt); wpnBoomStep(dt); wpnVehStep(dt); dmgStep(dt);
   wpnParts(WPN.spark, dt); wpnParts(WPN.chip, dt); wpnParts(WPN.flame, dt);
   wpnParts(WPN.blood, dt, (k, x, y, z) => { if (Math.random() < 0.35) wpnSplat(x, y, z, 0.12 + Math.random() * 0.25); }); wpnDecalAge(dt);
-  wpnParts(WPN.grain, dt);
+  wpnParts(WPN.grain, dt, () => {});
+  wpnParts(WPN.clod, dt, (k, x, y, z) => { if (Math.random() < 0.06) dirtPuff(_w1.set(x, y + 0.1, z), 0.3); });
   const T = WPN.tracer; let tr = false; for (let i = 0; i < 40; i++) if (T.life[i] > 0) { T.life[i] -= dt; tr = true; if (T.life[i] <= 0) { const A = T.m.geometry.attributes.position.array; A[i * 6 + 1] = A[i * 6 + 4] = -1e4; } } if (tr) T.m.geometry.attributes.position.needsUpdate = true;
   if (WPN.flashT > 0) { WPN.flashT -= dt; if (WPN.flashT <= 0) { WPN.flash.intensity = 0; WPN.flashS.visible = false; } }
   // bleeding pigs leave a pool
