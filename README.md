@@ -175,6 +175,9 @@ The walk and run (`gait-v1.bin`: a stroll, a brisk walk, a long-striding walk, a
 (subjects 7, 8, 16 and 35): one step cycle each, made to loop in place and played in step with the ground speed.
 The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
+The odd characters that "Surprise me" sometimes rolls (an emu, a cane toad, a roo, a blowfly, a sheep, a drop bear and a galah)
+are the game's own, built in code from simple shapes on the same joints. No outside models or textures.
+
 ## Libraries
 
 Loaded from jsDelivr: [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT),
