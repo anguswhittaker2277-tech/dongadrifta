@@ -151,6 +151,16 @@ are the mod's moving tools with the mod's limits and speeds, and its rams are th
 solved in the game. Its engine, crawler-track and hydraulic sounds are the mod's own recordings, cut into loops (the engine
 loop is unpacked from the mod's `.gls` file, an Ogg stream behind a short header).
 
+## The big excavator
+
+The Case CX350D (`cx350.glb`) is from the Farming Simulator 25 ModHub mod **"Case CX350D"** by **kenny456**, converted with
+`tools/fs-mod/build_vehicle.py` (Angus downloaded it from ModHub). The mod states no licence for reuse, the same footing as the
+other Farming Simulator mods here. Its slew, boom, dipper and quick hitch are the mod's moving tools with the mod's limits
+and speeds, its rams are the mod's moving parts, and the cab view is the mod's inside camera. The mod comes without a bucket,
+so it carries the 50G's bucket scaled up; its steel tracks are drawn in the game because the mod's track needs a Farming
+Simulator shader. Both excavators' arms knock into sheds, silos, tanks, trees and the other machines through the game's
+damage code, the CX350D with 35 tonnes behind it.
+
 ## Libraries
 
 Loaded from jsDelivr: [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT),

@@ -268,8 +268,9 @@ def mesh_for(shape, mats, skin_bones=None, bake=None):
     for si, (fv, nv, fi, ni) in enumerate(shape['subsets']):
         mid = mats[si] if si < len(mats) else mats[-1]
         mi = material(mid)
-        if mi is None or ni == 0: continue
+        if mi is None or ni == 0 or nv == 0: continue
         sl = slice(fv, fv + nv)
+        if len(pos[sl]) == 0: print('skip empty subset', shape['name'], si, fv, nv, len(pos)); continue
         attrs = vertex_attrs(pos[sl], None if nrm is None else nrm[sl], [None if u is None else u[sl] for u in shape['uv'][:2]],
                              None if skin is None else (skin[0][sl], skin[1][sl]), qt)
         idx = shape['idx'][fi:fi + ni].astype(np.int64) - fv
