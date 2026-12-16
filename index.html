@@ -11699,7 +11699,8 @@ $('wxbtn').addEventListener('click', e => { e.preventDefault(); wxCycle(); });
 /* ================================================================
    MULTIPLAYER (phase 1): see each other, and pull each other out of the machinery.
    One phone hosts and gets a 4-letter code; up to three mates join with it. The phones talk
-   directly (WebRTC data channels via PeerJS; the host relays between joiners). ?mp=local uses
+   directly (WebRTC data channels via PeerJS; the host relays between joiners). Phones that can't reach each other
+   directly (mobile data, Starlink) go through a public MQTT relay instead (see mpTxNet). ?mp=local uses
    a BroadcastChannel instead, for two tabs on one device and for testing.
    Each player simulates their own farmer and whatever they're driving, and sends ~15 updates a
    second while anything changes (3 standing still): the farmer's whole pose (so walking, emotes, tumbles
@@ -11738,7 +11739,7 @@ function mpTxLocal(code, isHost, onMsg) {
   RPC.prototype.createDataChannel = function (label, init) { if (String(label).startsWith('wfyfast')) init = { ordered: false, maxRetransmits: 0 }; return orig.call(this, label, init); };
   RPC.prototype.createDataChannel.wfy = 1;
 })();
-async function mpTxPeer(code, isHost, onMsg, onDrop) {
+async function mpTxPeer(code, isHost, onMsg, onDrop, fwd, wait) {      // fwd (host only): what came in from a phone, for the relay; wait: how long to try
   const Peer = await mpLoadPeer();
   const id = 'wfy-mx-' + code.toLowerCase();
   return new Promise((res, rej) => {
@@ -11752,16 +11753,16 @@ async function mpTxPeer(code, isHost, onMsg, onDrop) {
     const tx = { peer, conns, fast, send: (o, quick) => out(o, quick), close: () => { try { peer.destroy(); } catch (_) {} },
       kick(id) { for (const c of conns) if (c.who === id) setTimeout(() => { try { c.close(); } catch (_) {} }, 1200); } };
     const wire = c => {
-      c.on('open', () => { conns.add(c); if (!isHost && !done) { done = true; res(tx); wireFast(peer.connect(id, { label: 'wfyfast', reliable: false, serialization: 'json' })); } });
-      c.on('data', d => { if (isHost) { c.who = d.f; out(d, false, c); } onMsg(d); });
+      c.on('open', () => { conns.add(c); c.was = 1; if (!isHost && !done) { done = true; res(tx); wireFast(peer.connect(id, { label: 'wfyfast', reliable: false, serialization: 'json' })); } });
+      c.on('data', d => { if (isHost) { c.who = d.f; out(d, false, c); if (fwd) fwd(d, false); } onMsg(d); });
       c.on('close', () => { conns.delete(c); const f = fast.get(c.peer); if (f) { fast.delete(c.peer); try { f.close(); } catch (_) {} }
-        if (isHost && c.who) { const bye = { k: 'bye', f: c.who }; tx.send(bye); onMsg(bye); } else if (!isHost) onDrop('The host left'); });
+        if (isHost && c.who) { const bye = { k: 'bye', f: c.who }; tx.send(bye); onMsg(bye); } else if (!isHost && c.was) onDrop('The host left'); });     // (a link that never opened isn't the host leaving)
       c.on('error', () => {});
     };
     // the fast channel: the guest opens it once the reliable one is up; the host passes what comes in on it along on the others' fast channels
     const wireFast = c => {
       c.on('open', () => { fast.set(c.peer, c); });
-      c.on('data', d => { if (isHost) { let from = null; for (const r of conns) if (r.peer === c.peer) from = r; if (from && !from.who) from.who = d.f; out(d, true, from); } onMsg(d); });
+      c.on('data', d => { if (isHost) { let from = null; for (const r of conns) if (r.peer === c.peer) from = r; if (from && !from.who) from.who = d.f; out(d, true, from); if (fwd) fwd(d, true); } onMsg(d); });
       c.on('close', () => { if (fast.get(c.peer) === c) fast.delete(c.peer); });
       c.on('error', () => {});
     };
@@ -11769,9 +11770,92 @@ async function mpTxPeer(code, isHost, onMsg, onDrop) {
     peer.on('open', () => { if (isHost) { done = true; res(tx); } else wire(peer.connect(id, { reliable: true, serialization: 'json' })); });
     peer.on('connection', c => { if (isHost) (c.label === 'wfyfast' ? wireFast : wire)(c); });
     peer.on('error', e => { const why = { 'unavailable-id': 'That code is taken, try again', 'peer-unavailable': 'No game with that code (check it, or ask them to host again)', network: 'Can’t reach the matchmaking server', 'server-error': 'Matchmaking server error', 'browser-incompatible': 'This browser can’t do peer-to-peer' }[e.type] || ('Connection problem: ' + e.type);
-      if (!done) { done = true; rej(new Error(why)); } else onDrop(why); });
-    setTimeout(() => { if (!done) { done = true; try { peer.destroy(); } catch (_) {} rej(new Error('Timed out. Both on the same Wi-Fi usually fixes it')); } }, 15000);
+      if (!done) { done = true; try { peer.destroy(); } catch (_) {} rej(Object.assign(new Error(why), { type: e.type })); } else onDrop(why); });     // (a failed try lets go of the matchmaking server: retries used to pile up connections)
+    setTimeout(() => { if (!done) { done = true; try { peer.destroy(); } catch (_) {} rej(Object.assign(new Error('Timed out. Both on the same Wi-Fi usually fixes it'), { type: 'timeout' })); } }, wait || 15000);
   });
+}
+
+// The relay: when two phones can't reach each other directly (mobile data and Starlink put phones behind shared addresses that
+// peer-to-peer can't get through, and only a paid relay server fixes that) the game still goes through, via a free public
+// message server (MQTT over a web socket). Everyone in a room listens on one topic; the host bridges the relay and the direct links.
+// A little more lag than direct, so direct is still tried first. What goes through it: names, where everyone is, chat.
+const MP_RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+function mqttOpen(url, cid, topic, onData, onClose) {
+  return new Promise((res, rej) => {
+    const te = new TextEncoder(), td = new TextDecoder();
+    const str = t => { const b = te.encode(t); return [b.length >> 8, b.length & 255, ...b]; };
+    const pkt = (h, body) => { const n = [], out = []; let x = body.length; do { let d = x % 128; x = Math.floor(x / 128); if (x > 0) d |= 128; n.push(d); } while (x > 0);
+      const a = new Uint8Array(1 + n.length + body.length); a[0] = h; a.set(n, 1); a.set(body, 1 + n.length); return a; };
+    let ws; try { ws = new WebSocket(url, 'mqtt'); } catch (e) { rej(e); return; }
+    ws.binaryType = 'arraybuffer';
+    let buf = new Uint8Array(0), up = false, ping = 0, shut = false;
+    const fail = why => { if (!up) { up = true; try { ws.close(); } catch (_) {} rej(new Error(why)); } };
+    const to = setTimeout(() => fail('relay timeout'), 6000);
+    const put = a => { if (ws.readyState === 1) try { ws.send(a); return true; } catch (_) {} return false; };
+    const api = { pub: s => put(pkt(0x30, Uint8Array.from([...str(topic), ...te.encode(s)]))),
+      close: () => { shut = true; clearInterval(ping); put(Uint8Array.of(0xe0, 0)); setTimeout(() => { try { ws.close(); } catch (_) {} }, 50); } };
+    ws.onopen = () => put(pkt(0x10, Uint8Array.from([...str('MQTT'), 4, 0x02, 0, 60, ...str(cid)])));     // connect: MQTT 3.1.1, clean session, 60 s keepalive
+    ws.onerror = () => fail('relay error');
+    ws.onclose = () => { clearInterval(ping); clearTimeout(to); if (!up) fail('relay closed'); else if (!shut) onClose(); };
+    ws.onmessage = ev => {
+      const inb = new Uint8Array(ev.data), nb = new Uint8Array(buf.length + inb.length); nb.set(buf); nb.set(inb, buf.length); buf = nb;
+      for (;;) {
+        if (buf.length < 2) break;
+        let len = 0, mul = 1, i = 1, ok = false;
+        for (; i < 5 && i < buf.length; i++) { len += (buf[i] & 127) * mul; mul *= 128; if (!(buf[i] & 128)) { ok = true; i++; break; } }
+        if (!ok || buf.length < i + len) break;
+        const h = buf[0], b = buf.subarray(i, i + len); buf = buf.slice(i + len);
+        const t = h >> 4;
+        if (t === 2) { if (b[1] !== 0) { fail('relay refused'); return; } put(pkt(0x82, Uint8Array.from([0, 1, ...str(topic), 0]))); }     // connected: listen on the room
+        else if (t === 9) { if (b[2] === 0x80) { fail('relay refused'); return; } if (!up) { up = true; clearTimeout(to); ping = setInterval(() => put(Uint8Array.of(0xc0, 0)), 20000); res(api); } }
+        else if (t === 3) { const tl = (b[0] << 8) | b[1], q = (h >> 1) & 3; let o = 2 + tl + (q ? 2 : 0); try { onData(td.decode(b.subarray(o))); } catch (_) {} }
+      }
+    };
+  });
+}
+async function mpRelayOpen(code, onData, onClose) {
+  const topic = 'dongadrifta-06bd1y/' + code.toLowerCase(), cid = 'wfy-' + MP.me + Math.random().toString(36).slice(2, 6);
+  for (const u of MP_RELAYS) { try { return await mqttOpen(u, cid, topic, onData, onClose); } catch (_) {} }
+  throw new Error('relay');
+}
+// Direct where it works, the relay where it doesn't. Hosts listen on both; guests try direct first, then the relay.
+async function mpTxNet(code, isHost, onMsg, onDrop) {
+  let rl = null, p2p = null, dead = false, hostId = null, pongT = null, fromRelay = null, seen = 0;      // seen: when someone last came in through the relay (the host only sends there while someone does)
+  const me = MP.me, wrap = (o, q) => JSON.stringify({ r: me, h: isHost ? 1 : 0, q: q ? 1 : 0, m: o });
+  const drop = why => { if (dead) return; dead = true; try { rl && rl.close(); } catch (_) {} try { p2p && p2p.close(); } catch (_) {} onDrop(why); };
+  const onData = s => {
+    let w; try { w = JSON.parse(s); } catch (_) { return; } if (!w || w.r === me) return;
+    if (w.ping) { if (isHost && fromRelay) { seen = Date.now(); rl.pub(JSON.stringify({ r: me, h: 1, pong: w.ping })); } return; }
+    if (w.pong) { if (pongT && w.pong === me) pongT(w.r); return; }
+    if (!fromRelay) return; fromRelay(w);
+  };
+  const ask = () => new Promise(res => { const t = setTimeout(() => { pongT = null; res(null); }, 2500); pongT = id => { clearTimeout(t); pongT = null; res(id); }; rl.pub(JSON.stringify({ r: me, ping: me })); });
+  const rlP = mpRelayOpen(code, onData, () => drop('Lost the connection to the yard')).then(r => (rl = r), () => null);
+  const toRelay = (o, q) => { if (rl && Date.now() - seen < 15000) rl.pub(wrap(o, q)); };
+  if (isHost) {
+    const pP = mpTxPeer(code, true, onMsg, why => { if (!rl) drop(why); }, toRelay, 10000).then(t => (p2p = t), e => e);
+    await rlP;
+    if (rl && await ask()) { rl.close(); rl = null; const e = await pP; if (p2p) p2p.close(); throw new Error('That code is taken, try again'); }
+    const e = await pP;
+    if (!p2p && (e && e.type === 'unavailable-id' || !rl)) { if (rl) rl.close(); throw e || new Error('Couldn’t connect'); }
+    if (rl) fromRelay = w => {
+      if (w.h) { if (w.r < me) drop('Someone else opened this game first'); return; }        // two hosts at once: the later id gives way and joins
+      seen = Date.now(); onMsg(w.m); if (p2p) p2p.send(w.m, !!w.q); };
+  } else {
+    let live = false;
+    try { p2p = await mpTxPeer(code, false, onMsg, why => { if (live) drop(why); }, null, 8000); live = true; } catch (e) {
+      await rlP;
+      if (!rl || !(hostId = await ask())) { if (rl) rl.close(); throw (e && e.type === 'peer-unavailable' || rl) ? new Error('No game with that code (check it, or ask them to host again)') : e; }
+      fromRelay = w => { onMsg(w.m); if (w.m && w.m.k === 'bye' && w.m.f === hostId) drop('The host left'); };
+      MP.via = 'relay';
+      return { send: (o, q) => rl.pub(wrap(o, q)), close: () => { dead = true; rl.close(); }, kick() {} };
+    }
+    rlP.then(r => { if (r) r.close(); rl = null; });          // direct worked: the relay isn't needed
+    MP.via = 'direct'; return p2p;
+  }
+  MP.via = p2p && rl ? 'both' : p2p ? 'direct' : 'relay';
+  return { send: (o, q) => { if (p2p) p2p.send(o, q); toRelay(o, q); }, close: () => { dead = true; if (rl) rl.close(); if (p2p) p2p.close(); },
+    kick: id => { if (p2p) p2p.kick(id); } };
 }
 
 /* ---------- session ---------- */
@@ -11783,11 +11867,11 @@ async function mpStart(isHost, code, fixed, pub) {
   MP.pub = !!pub; MP.code = code; MP.host = isHost; MP.slot = isHost ? 1 : 0; MP.roster = isHost ? [{ id: MP.me, slot: 1, name: MP.name }] : [];
   mpStatus(isHost ? 'Opening a game…' : 'Joining ' + code + '…');
   try {
-    MP.tx = await (MP.local ? mpTxLocal : mpTxPeer)(code, isHost, mpRecv, why => { toast(why, 2.6); mpLeave(true); });
+    MP.via = ''; MP.tx = await (MP.local ? mpTxLocal : mpTxNet)(code, isHost, mpRecv, why => { toast(why, 2.6); mpLeave(true); });
   } catch (e) { MP.pub = false; mpStatus(pub ? '' : (e.message || 'Couldn’t connect')); return false; }
   MP.on = true; MP.clock = 0; MP.hostSeen = 0; MP.sig = ''; MP.lkSent = ''; AFK.warned = false;
   if (!isHost) MP.tx.send({ k: 'hi', f: MP.me, name: MP.name });
-  mpStatus(pub ? (isHost ? 'You opened the yard. Anyone who opens the link joins you' : 'In the public yard') : isHost ? 'Hosting. Tell your mate the code' : 'Connected'); mpSheet(); return true;
+  mpStatus((pub ? (isHost ? 'You opened the yard. Anyone who opens the link joins you' : 'In the public yard') : isHost ? 'Hosting. Tell your mate the code' : 'Connected') + (MP.via === 'relay' && !isHost ? ' (through the relay, a little more lag)' : '')); mpSheet(); return true;
 }
 function mpLeave(quiet) {
   const wasPub = MP.pub; MP.pub = false;
