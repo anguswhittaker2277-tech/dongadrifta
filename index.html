@@ -7028,7 +7028,7 @@ const ACT = { more: false, for: '' };
 function updateActions() {
   let items = [];
   if (activeName === 'foot') {
-    rideActions(items); ladderActions(items); npcActions(items); mmActions(items); mhActions(items); saActions(items); bbActions(items); bpActions(items); mtActions(items); agActions(items);
+    rideActions(items); ladderActions(items); npcActions(items); mmActions(items); mhActions(items); saActions(items); bbActions(items); bpActions(items); mtActions(items); agActions(items); hpItems(items);
     if ((F.mode === 'walk' || F.mode === 'air') && !seqBusy()) {
       const jk = mpJackable(); if (jk) items.push({ id: 'jack:' + jk.v.name, label: 'Pull ' + jk.p.name + ' out', cls: 'neg' });
       if (wpnLockerNear()) items.push({ id: 'locker', label: wpnMmLockerNear() ? 'Open Madman\u2019s gun locker' : 'Open the gun locker', cls: 'warn' });
@@ -7081,7 +7081,7 @@ function updateActions() {
   // keep the right-hand column short: the essentials up front, everything else behind a ⋯ button
   if (activeName !== ACT.for) { ACT.for = activeName; ACT.more = false; }
   const fun = activeName === 'dirtbike' || activeName === 'trophy';
-  const pri = it => /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
+  const pri = it => /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
   if (items.length > 3) { const keep = items.filter(pri), rest = items.filter(it => !pri(it));
     if (rest.length) items = ACT.more ? [...keep, { id: 'more', label: '\u2715', cls: 'more' }, ...rest] : [...keep, { id: 'more', label: '\u22ef', cls: 'more' }]; }
   const key = JSON.stringify(items); if (key === actKey) return; actKey = key;
@@ -7120,6 +7120,7 @@ function doAction(id) {
   else if (id === 'sport' && v && v.name === 'drone') v.st.sport = !v.st.sport;
   else if (id === 'flip' && v && v.name === 'racer' && !v.st.landed && !(v.st.flipT > 0)) { v.st.flipT = 0.5; }
   else if (id.startsWith('cp:')) cpAct(id);
+  else if (id.startsWith('hp:')) hpAct(id);
   else if (id === 'gs:door') gsToggle();
   else if (id.startsWith('uj:')) ujAct(id);
   else if (id.startsWith('m8:') || id.startsWith('tip:')) m8Act(id);
@@ -7455,7 +7456,7 @@ function updateWorld(dt) {
   camShake = Math.max(0, camShake - dt * 1.6);
   if (crashBigT > 0) { crashBigT -= dt; if (crashBigT <= 0) $('crashbig').classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
-  hudStep(dt); npcStep(dt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt); mpStep(dt); rideStep(dt);
+  hudStep(dt); npcStep(dt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); hpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt); mpStep(dt); rideStep(dt);
   trialUpdate(dt); huntUpdate(dt); updateFogForHeight();
   updateFX(dt); updateSay(dt); updateActions(); updateHud(); audioUpdate(dt);
   if ((mmFrame++ % 3) === 0) { drawMinimap(); if (CHAT.open && CHAT.map) drawMinimap(CHAT.map, CHAT.R); }
@@ -9387,6 +9388,21 @@ function emotePose(id, t) {
     const up = Math.min(1, t / 0.24), dn = THREE.MathUtils.clamp((t - 0.24) / 0.12, 0, 1), rec = THREE.MathUtils.clamp((t - 0.42) / 0.2, 0, 1);
     const sh = -0.4 - 2.6 * up + 2.3 * dn + 0.7 * rec; p.shLx = p.shRx = sh; p.shLz = 0.12; p.shRz = -0.12; p.elL = p.elR = -0.5 + 0.3 * dn; p.torsoX = -0.15 * up + 0.5 * dn - 0.35 * rec; p.headX = 0.2 * dn;
     p.kneeL = p.kneeR = 0.25 + 0.2 * dn; p.hipL = p.hipR = -0.15 - 0.2 * dn; return p;
+  }
+  if (id === 'hpick') {                   // picking cotton by hand: bend into the plant, left hand steadies a branch, right hand plucks the lint out of the burr, then stuffs it in the sack at the hip
+    const e = x => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+    const R = e(t / 0.3), Pl = e((t - 0.36) / 0.14), St = e((t - 0.52) / 0.28), Up = e((t - 0.8) / 0.25);
+    p.torsoX = sm(sm(sm(0, 0.66, R), 0.7, Pl), 0.42, St); p.torsoX = sm(p.torsoX, 0, Up);
+    p.headX = sm(sm(0, 0.34, R), 0.08, Up); p.headY = sm(sm(0, 0.12, R), -0.2, St) * (1 - Up);
+    p.hipL = sm(sm(0, -0.42, R), 0, Up); p.hipR = sm(sm(0, -0.3, R), 0, Up); p.kneeL = sm(sm(0, 0.5, R), 0, Up); p.kneeR = sm(sm(0, 0.38, R), 0, Up); p.bodyY = sm(sm(0, -0.09, R), 0, Up);
+    let rx = sm(0.05, -1.22, R), rz = sm(-0.32, -0.1, R), re = sm(-0.3, -0.18, R);
+    rx = sm(rx, -0.9, Pl); re = sm(re, -0.8, Pl);                                   // the pluck: a short sharp pull back
+    rx = sm(rx, -0.3, St); rz = sm(rz, 0.22, St); re = sm(re, -1.45, St);            // across to the sack
+    p.shRx = sm(rx, 0.05, Up); p.shRz = sm(rz, -0.32, Up); p.elR = sm(re, -0.3, Up);
+    let lx = sm(0.05, -0.98, R), lz = sm(0.32, 0.14, R), le = sm(-0.25, -0.55, R);
+    lx = sm(lx, -0.12, St); lz = sm(lz, 0.3, St); le = sm(le, -0.95, St);            // holding the sack open
+    p.shLx = sm(lx, 0.05, Up); p.shLz = sm(lz, 0.32, Up); p.elL = sm(le, -0.25, Up);
+    return p;
   }
   if (id === 'bpLie') { p.flip = Math.PI / 2; p.hipL = p.hipR = 0.05; p.kneeL = p.kneeR = 1.45; bpPressArms(p, BP.vk, DAZZA); p.headX = -0.12; p.torsoX = 0; return p; }     // flat on the bench, pressing
   if (id === 'bpSpot') { bpSpotArms(p, BP.vk, BP.q && BP.q.stall === 3, DAZZA); return p; }
@@ -15465,6 +15481,76 @@ function cfPick(k) { if (k < 0 || CF.cut[k]) return false; CF.cut[k] = 1; const 
 function cfCrush(M) {          // whatever a module sits on is flattened (no cotton gained)
   if (!CF.ready) return; const ax = M.axis.x, az = M.axis.z;
   for (let u = -CP_HALF; u <= CP_HALF; u += 0.5) for (let w = -CP_R; w <= CP_R; w += 0.5) { const k = cfCellAt(M.pos.x + ax * u - az * w, M.pos.z + az * u + ax * w); if (k >= 0 && !CF.cut[k]) cfPick(k); }
+}
+/* ---------- HAND PICKING: on foot in Field 6, walk up to a row and tap Pick cotton (or tap it again while you're picking to keep going).
+   You bend in, pluck the lint out of the open bolls and stuff it in a sack at your hip; that 2 m stretch of row goes back to bare
+   stalks (the same crop the picker takes, so it counts toward the field's % picked). Seed cotton: about 1.3 kg per 2 m of row
+   (roughly a 12 bale/ha crop). Local only, like the picker's own crop. ---------- */
+const HPK = { k: -1, x: 0, z: 0, done: false, again: false, kg: 0, n: 0, told: false, chip: null, chipKey: '', seen: 0 };
+const HP_EM = { id: 'hpick', once: 1.05, work: true }, HP_KG = 1.3;
+const hpPicking = () => F.mode === 'emote' && EM.cur === HP_EM;
+function hpInField(x, z, m) { return CF.ready && x > CF.x0 - m && x < CF.x0 + CF.rows + m && z > CF.z0 - m && z < CF.z0 + CF.nseg * CF.seg + m; }
+// the nearest unpicked 2 m of row within arm's reach, favouring the one in front of you
+function hpTarget() {
+  if (!CF.ready || activeName !== 'foot' || F.mode !== 'walk' || !F.onGround || F.dead > 0) return null;
+  const fx = Math.sin(F.yaw), fz = Math.cos(F.yaw), px = F.pos.x + fx * 0.45, pz = F.pos.z + fz * 0.45;
+  if (!hpInField(px, pz, 1.5)) return null;
+  const cl = THREE.MathUtils.clamp, i0 = Math.floor(px - CF.x0), j0 = Math.floor((pz - CF.z0) / CF.seg); let best = null, bd = 1.05;
+  for (let i = i0 - 2; i <= i0 + 2; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
+    if (i < 0 || j < 0 || i >= CF.rows || j >= CF.nseg) continue; const k = j * CF.rows + i; if (CF.cut[k]) continue;
+    const cx = CF.x0 + i + 0.5, cz = CF.z0 + (j + 0.5) * CF.seg, nz = cl(pz, cz - 0.85, cz + 0.85), d = Math.hypot(px - cx, pz - nz);
+    if (Math.hypot(F.pos.x - cx, F.pos.z - cl(F.pos.z, cz - 0.85, cz + 0.85)) > 1.3 || Math.abs(F.pos.y - padHeight(cx, cz)) > 1.2) continue;
+    if (d < bd) { bd = d; best = { k, x: cx, z: nz }; }
+  }
+  return best;
+}
+function hpItems(items) {
+  if (hpPicking()) { items.push({ id: 'hp:pick', label: 'Picking\u2026', cls: 'warn', pressed: true, sub: HPK.kg ? HPK.kg.toFixed(1) + ' kg picked' : '' }); return; }
+  if (F.mode !== 'walk' || seqBusy()) return;
+  if (hpTarget()) items.push({ id: 'hp:pick', label: 'Pick cotton', cls: 'warn', sub: HPK.kg ? HPK.kg.toFixed(1) + ' kg picked' : 'by hand' });
+}
+function hpAct(id) { if (id !== 'hp:pick') return; if (hpPicking()) { HPK.again = true; return; } hpPick(); }
+function hpPick() {
+  const tg = hpTarget(); if (!tg) return false;
+  if (typeof wpnHolster === 'function' && typeof WPN !== 'undefined' && WPN.cur) wpnHolster();
+  const dx = tg.x - F.pos.x, dz = tg.z - F.pos.z, yaw = Math.hypot(dx, dz) > 0.25 ? Math.atan2(dx, dz) : F.yaw;      // (stood right on the row: pick what's in front of you)
+  HPK.k = tg.k; HPK.x = tg.x; HPK.z = tg.z; HPK.done = false; HPK.again = false;
+  F.yaw = yaw; EM.cur = HP_EM; EM.t = 0; EM.yaw0 = yaw; F.mode = 'emote'; F.vel.set(0, 0, 0); F.speedH = 0;
+  if (AU.buf && AU.buf.steps) playAt(sndPick('steps'), F.pos, 0.12, 1.25, 5);            // a rustle through the dry plants
+  return true;
+}
+const _hpA = new THREE.Vector3(), _hpB = new THREE.Vector3();
+function hpStep(dt) {
+  if (!CF.ready) return;
+  const on = hpPicking();
+  if (on && !HPK.done && EM.t >= 0.46) {                    // the hand closes on the lint: that stretch of row goes bare
+    HPK.done = true;
+    if (cfPick(HPK.k)) {
+      HPK.kg += HP_KG; HPK.n++; HPK.seen = 3;
+      const gy = padHeight(HPK.x, HPK.z), hx = F.pos.x + Math.sin(F.yaw) * 0.25, hz = F.pos.z + Math.cos(F.yaw) * 0.25;
+      for (let n = 0; n < 7; n++) {                        // tufts of lint off the plant into your hand, and a few wisps drifting down
+        _hpA.set(HPK.x + (Math.random() - 0.5) * 0.3, gy + 0.55 + Math.random() * 0.45, HPK.z + (Math.random() - 0.5) * 0.9);
+        if (n < 5) { _hpB.set((hx - _hpA.x) * 1.8, (gy + 0.9 - _hpA.y) * 1.8 + 0.3, (hz - _hpA.z) * 1.8); cpFx(_hpA, _hpB, 0.45, 0.13, 0.2, 0.95, 0xffffff, 0); }
+        else { _hpB.set((Math.random() - 0.5) * 0.5, 0.15, (Math.random() - 0.5) * 0.5); cpFx(_hpA, _hpB, 1.6, 0.06, 0.1, 0.9, 0xfbfaf6, 0.25); }
+      }
+      if (typeof sfx === 'function') sfx('m_swish', _hpA.set(HPK.x, gy + 0.8, HPK.z), 0.22, 1.5, 5);
+      if (!CF.left) toast('That\u2019s the last of the cotton. Every boll picked!', 3);
+      else if (!HPK.told) { HPK.told = true; toast('2 m of row by hand. The picker does six rows at once!', 3); }
+    }
+  }
+  if (!on && HPK.again) { HPK.again = false; if (activeName === 'foot' && F.mode === 'walk' && !hpPick()) toast('Nothing left in reach. Walk up the row', 1.6); }
+  if (CP.fx && !(cpC() && cpC().ready)) cpFxStep(dt);        // (once the picker's loaded, its own step moves the lint sprites every frame)
+  hpChip(dt);
+}
+function hpChip(dt) {
+  HPK.seen = Math.max(0, HPK.seen - dt);
+  const show = HPK.kg > 0 && activeName === 'foot' && (hpInField(F.pos.x, F.pos.z, 3) || HPK.seen > 0);
+  if (!HPK.chip) { if (!show) return;
+    const st = document.createElement('style'); st.textContent = '#hpchip{position:fixed;z-index:9;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;background:rgba(22,26,25,.82);color:#fff;border-radius:14px;padding:7px 14px;font:700 12.5px var(--font);pointer-events:none;white-space:nowrap}#hpchip.show{display:block}#hpchip i{font-style:normal;opacity:.75;font-weight:600;margin-left:8px}@media (max-width:560px){#hpchip{font-size:11px;padding:6px 10px}}@media (max-height:360px){#hpchip{top:calc(54px + env(safe-area-inset-top,0px))}}';
+    document.head.appendChild(st); const c = document.createElement('div'); c.id = 'hpchip'; c.className = 'ui'; document.body.appendChild(c); HPK.chip = c; }
+  HPK.chip.classList.toggle('show', show); if (!show) return;
+  const key = HPK.n + ':' + CF.left; if (key === HPK.chipKey) return; HPK.chipKey = key;
+  HPK.chip.innerHTML = 'Picked by hand <b>' + HPK.kg.toFixed(1) + ' kg</b><i>' + HPK.n * CF.seg + ' m of row \u00b7 field ' + Math.round(100 * (1 - CF.left / Math.max(1, CF.total))) + '% picked</i>';
 }
 function cfReset() { if (!CF.ready) return; for (let k = 0; k < CF.cut.length; k++) if (CF.cut[k]) { const [a, b, n, M] = CF.where[k]; a.setMatrixAt(n, M); b.setMatrixAt(n, _cfZ); a.instanceMatrix.needsUpdate = b.instanceMatrix.needsUpdate = true; } CF.cut.fill(0); CF.left = CF.total; }
 
