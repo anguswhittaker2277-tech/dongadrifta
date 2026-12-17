@@ -11957,14 +11957,17 @@ async function mpTxPeer(code, isHost, onMsg, onDrop, fwd, wait) {      // fwd (h
   const Peer = await mpLoadPeer();
   const id = 'wfy-mx-' + code.toLowerCase();
   return new Promise((res, rej) => {
-    const opts = { debug: 0, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
+    // STUN finds a direct route; where there isn't one (a phone on mobile data, behind the carrier's shared address) PeerJS's own relay
+    // servers carry the link, which is quicker than the MQTT relay below. (Our settings used to replace PeerJS's list, relays and all.)
+    const opts = { debug: 0, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' },
+      { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] } };
     const ph = location.search.match(/[?&]peerhost=([\w.-]+):(\d+)/); if (ph) Object.assign(opts, { host: ph[1], port: +ph[2], path: '/', secure: false });   // (a local matchmaking server, for testing)
     const peer = isHost ? new Peer(id, opts) : new Peer(opts);
-    const conns = new Set(), fast = new Map(); let done = false;          // fast: the lossy channel to each phone, by its peer id
+    const conns = new Set(), fast = new Map(); let done = false, rcT = 0, rcN = 0;          // fast: the lossy channel to each phone, by its peer id
     const put = (c, o) => { if (c && c.open) try { c.send(o); return true; } catch (_) {} return false; };
     // to everyone (or just to o.to, if it's addressed): the frequent updates on each phone's fast channel when it's open
     const out = (o, quick, skip) => { for (const c of conns) { if (c === skip || (o.to && c.who && c.who !== o.to)) continue; if (!(quick && put(fast.get(c.peer), o))) put(c, o); } };
-    const tx = { peer, conns, fast, send: (o, quick) => out(o, quick), close: () => { try { peer.destroy(); } catch (_) {} },
+    const tx = { peer, conns, fast, send: (o, quick) => out(o, quick), close: () => { clearTimeout(rcT); try { peer.destroy(); } catch (_) {} },
       kick(id) { for (const c of conns) if (c.who === id) setTimeout(() => { try { c.close(); } catch (_) {} }, 1200); } };
     const wire = c => {
       c.on('open', () => { conns.add(c); c.was = 1; if (!isHost && !done) { done = true; res(tx); wireFast(peer.connect(id, { label: 'wfyfast', reliable: false, serialization: 'json' })); } });
@@ -11981,10 +11984,19 @@ async function mpTxPeer(code, isHost, onMsg, onDrop, fwd, wait) {      // fwd (h
       c.on('error', () => {});
     };
     if (!isHost) tx.send = (o, quick) => { for (const c of conns) { if (!(quick && put(fast.get(c.peer), o))) put(c, o); } };
-    peer.on('open', () => { if (isHost) { done = true; res(tx); } else wire(peer.connect(id, { reliable: true, serialization: 'json' })); });
+    peer.on('open', () => { if (done) { rcN = 0; return; }          // (back on the matchmaking server after a drop: nothing else to do)
+      if (isHost) { done = true; res(tx); } else wire(peer.connect(id, { reliable: true, serialization: 'json' })); });
     peer.on('connection', c => { if (isHost) (c.label === 'wfyfast' ? wireFast : wire)(c); });
+    // Once in a game, losing the matchmaking server (a phone switching networks, a blip) doesn't touch the game: the phones talk
+    // directly. It used to end it. The host gets back on (so new players can still find the game), retrying more slowly each time;
+    // a joiner doesn't need it any more.
+    const retry = () => { clearTimeout(rcT); rcT = setTimeout(() => { if (peer.destroyed || !peer.disconnected) return; rcN++; try { peer.reconnect(); } catch (_) {} retry(); }, Math.min(30000, 1000 * 2 ** Math.min(rcN, 5))); };
+    peer.on('disconnected', () => { if (done && isHost && !peer.destroyed) retry(); });
     peer.on('error', e => { const why = { 'unavailable-id': 'That code is taken, try again', 'peer-unavailable': 'No game with that code (check it, or ask them to host again)', network: 'Can’t reach the matchmaking server', 'server-error': 'Matchmaking server error', 'browser-incompatible': 'This browser can’t do peer-to-peer' }[e.type] || ('Connection problem: ' + e.type);
-      if (!done) { done = true; try { peer.destroy(); } catch (_) {} rej(Object.assign(new Error(why), { type: e.type })); } else onDrop(why); });     // (a failed try lets go of the matchmaking server: retries used to pile up connections)
+      if (!done) { done = true; try { peer.destroy(); } catch (_) {} rej(Object.assign(new Error(why), { type: e.type })); return; }
+      // back on the matchmaking server, but somebody else opened the public yard meanwhile: hand over to them (this game's joiners
+      // follow, so everyone ends up in one yard again). Any other trouble with the server after the start: carry on.
+      if (e.type === 'unavailable-id' && isHost) { clearTimeout(rcT); if (MP.pub) onDrop('You dropped offline, so the yard moved to someone else'); } });     // (a failed try lets go of the matchmaking server: retries used to pile up connections)
     setTimeout(() => { if (!done) { done = true; try { peer.destroy(); } catch (_) {} rej(Object.assign(new Error('Timed out. Both on the same Wi-Fi usually fixes it'), { type: 'timeout' })); } }, wait || 15000);
   });
 }
@@ -12003,7 +12015,9 @@ function mqttOpen(url, cid, topic, onData, onClose) {
     let ws; try { ws = new WebSocket(url, 'mqtt'); } catch (e) { rej(e); return; }
     ws.binaryType = 'arraybuffer';
     let buf = new Uint8Array(0), up = false, ping = 0, shut = false;
-    const fail = why => { if (!up) { up = true; try { ws.close(); } catch (_) {} rej(new Error(why)); } };
+    // (shut: a try that failed, say timed out on a network that blocks the relay, and closes later on isn't a game's link dropping:
+    // it used to end the game that was running on the direct link meanwhile)
+    const fail = why => { if (!up) { up = true; shut = true; try { ws.close(); } catch (_) {} rej(new Error(why)); } };
     const to = setTimeout(() => fail('relay timeout'), 6000);
     const put = a => { if (ws.readyState === 1) try { ws.send(a); return true; } catch (_) {} return false; };
     const api = { pub: s => put(pkt(0x30, Uint8Array.from([...str(topic), ...te.encode(s)]))),
@@ -12069,7 +12083,7 @@ async function mpTxNet(code, isHost, onMsg, onDrop) {
   }
   MP.via = p2p && rl ? 'both' : p2p ? 'direct' : 'relay';
   return { send: (o, q) => { if (p2p) p2p.send(o, q); toRelay(o, q); }, close: () => { dead = true; if (rl) rl.close(); if (p2p) p2p.close(); },
-    kick: id => { if (p2p) p2p.kick(id); } };
+    kick: id => { if (p2p) p2p.kick(id); }, get peer() { return p2p && p2p.peer; } };
 }
 
 /* ---------- session ---------- */
@@ -12180,6 +12194,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) afkHidT = setTimeout(() => { if (document.hidden && MP.on && MP.host && MP.pub) afkOut('You were away, so the yard went to someone else'); }, 30000);
   else afkPoke();
 });
+// closing the tab (or the phone dropping it): let go of the game at once, so the public yard's code is free for somebody else straight away
+// (otherwise the matchmaking server holds it for a minute or so, and everyone trying to get back in waits on a game that's gone)
+addEventListener('pagehide', () => { if (MP.on && MP.tx) { try { MP.tx.send({ k: 'bye', f: MP.me }); } catch (_) {} try { MP.tx.close(); } catch (_) {} } });
+addEventListener('pageshow', e => { if (e.persisted && MP.on) mpLeave(true); });
 function mpStatus(s) { MP.status = s; const el = $('mpNote'); if (el) el.textContent = s; }
 function mpSend(o, quick) { if (MP.on && MP.tx) MP.tx.send(o, quick); }      // quick: the frequent, replaceable updates (lossy channel)
 function mpRecv(m) { MP.fxQuiet++; try { return mpRecv0(m); } finally { MP.fxQuiet--; } }     // (what a message knocks over here isn't sent back)
@@ -12202,7 +12220,10 @@ function mpRecv0(m) {
       if (m.t > p.buf[p.buf.length - 1].t - 3) return;
       p.buf.length = 0; p.offs.length = 0; }                                  // ...or well before it: they've left and come back (their clock starts again), so start afresh rather than ignore them for good
     p.buf.push({ ...m, at: now }); if (p.buf.length > 40) p.buf.shift();
-    const off = now - m.t; p.offs.push(off); if (p.offs.length > 30) p.offs.shift(); p.off = Math.min(...p.offs); return; }
+    const off = now - m.t; p.offs.push(off); if (p.offs.length > 30) p.offs.shift(); p.off = Math.min(...p.offs);
+    // how far behind to play them back: a little more than the gap between their updates, plus however much this connection's timing
+    // wobbles (so nearly every update is already here by then, and they're moved between updates rather than held and then jumped)
+    const so = p.offs.slice().sort((x, y) => x - y); p.dly = THREE.MathUtils.clamp(0.1 + so[Math.floor(so.length * 0.85)] - p.off, 0.11, 0.4); return; }
   if (m.k === 'tox') { toxNet(m); return; }
   if (m.k === 'si') { mpImpactIn(m); return; }
   if (m.k === 'sh' || m.k === 'dmg' || m.k === 'boom' || m.k === 'fire' || m.k === 'vdmg' || m.k === 'fl') { if (typeof wpnNet === 'function') wpnNet(m); return; }
@@ -12277,7 +12298,7 @@ function mpGaitPlay(P, ga, gb, k) {
 }
 function mpSample(p) {
   const B = p.buf; if (!B.length) return null;
-  const rt = MP.clock - p.off - 0.11;           // render a little in the past and interpolate between updates
+  const rt = MP.clock - (p.offS != null ? p.offS : p.off) - (p.dlyS || 0.12);           // render a little in the past and interpolate between updates
   if (rt >= B[B.length - 1].t) return { a: B[B.length - 1], b: null, k: 0 };
   if (rt <= B[0].t) return { a: B[0], b: null, k: 0 };
   let i = B.length - 1; while (i > 0 && B[i - 1].t > rt) i--;
@@ -12286,19 +12307,21 @@ function mpSample(p) {
 function mpStep(dt) {
   if (!MP.on) return;
   // the shared clock runs on real time, not game time: a phone under 30 fps (whose game time is held back) or slow motion (a punch, a shed coming down) would otherwise stamp its updates slow, and everyone else saw that player stop and jump. A hidden tab adds at most a quarter second a frame when it comes back, so nobody times out at once
-  { const now = performance.now() / 1000, rd = MP.wall ? Math.min(Math.max(now - MP.wall, 0), 0.25) : dt; MP.wall = now; dt = rd; }
+  { const now = performance.now() / 1000, rd = MP.wall ? Math.min(Math.max(now - MP.wall, 0), 0.25) : dt; MP.wall = now; dt = rd; MP.rdt = rd; }
   MP.clock += dt; MP.sendT -= dt; MP.hitCD -= dt;
   // 15 updates a second while anything about you changes; standing still, three (so they know you're still there)
   if (MP.sendT <= 0) { MP.sendT = 1 / 15; const o = mpState(), sig = JSON.stringify([o.a, o.m, o.c, o.rm, o.r, o.j, o.g, o.ai, o.w, o.id, o.px, o.sq, o.mc, o.gt, o.mx]);
     if (sig !== MP.sig || MP.clock - (MP.sentT || 0) > 0.33) { MP.sig = sig; MP.sentT = MP.clock; mpSend(o, true); }
     mpImpactFlush(); }
-  // a guest whose host has gone silent (phone locked, app switched away, signal gone) stops waiting after half a minute
-  if (!MP.host && MP.clock - (MP.hostSeen || 0) > 30) { toast('Lost touch with the host', 2.6); mpLeave(true); return; }
+  // a guest whose host has gone silent (phone locked, app switched away, signal gone) stops waiting after 20 seconds
+  if (!MP.host && MP.clock - (MP.hostSeen || 0) > 20) { toast('Lost touch with the host', 2.6); mpLeave(true); return; }
   for (const p of [...MP.peers.values()]) {
     if (MP.clock - p.last > 8) { toast(p.name + ' dropped out', 2); mpDrop(p); MP.peers.delete(p.id); mpSheet(); continue; }
     const idl = (p.buf.length && p.buf[p.buf.length - 1].id) || 0;
     if ((idl >= 60) !== !!p.afk) { p.afk = idl >= 60; mpTint(p); }
     if (MP.host && idl >= 630 && !p.kicked) { p.kicked = true; mpSend({ k: 'kick', f: MP.me, to: p.id, why: 'afk' }); if (MP.tx.kick) MP.tx.kick(p.id); toast(p.name + ' was idle too long and left', 2.4); }
+    // (the offset and delay ease to new values rather than stepping, which made them skip; a big change, like their clock starting again, is taken at once)
+    if (p.offs.length) { if (p.offS == null || Math.abs(p.off - p.offS) > 1) { p.offS = p.off; p.dlyS = p.dly || 0.12; } else { p.offS += (p.off - p.offS) * Math.min(1, dt * 2); p.dlyS += ((p.dly || 0.12) - p.dlyS) * Math.min(1, dt * 1.5); } }
     const s = mpSample(p); if (!s) continue;
     const A = s.a, Bb = s.b, k = s.k, cur = Bb && k > 0.5 ? Bb : A;
     // the farmer
@@ -12596,7 +12619,9 @@ async function pubJoin(delay) {
     let ok = false;
     if (!(MP.local && PUB.role === 'host')) ok = await mpStart(false, PUB.code, false, true);          // somebody's already in the yard
     if (!ok && PUB.wanted && !MP.on) ok = await mpStart(true, PUB.code, true, true);                    // nobody is: open it
-    if (ok) pubPing(); else if (PUB.wanted) PUB.retryT = 4 + Math.random() * 6;
+    if (ok) { pubPing(); PUB.fails = 0; }
+    else if (PUB.wanted) { PUB.retryT = 4 + Math.random() * 6; PUB.fails = (PUB.fails || 0) + 1;      // (say so, rather than nothing happening)
+      mpStatus('Can’t get into the public yard yet. Trying again…'); if (PUB.fails === 2) toast('Still trying to get into the public yard…', 3); }
   } finally { PUB.busy = false; }
 }
 function pubPing() {
@@ -22530,7 +22555,7 @@ function mpwNpcSnap(n) {
 function mpwDogSnap(d) { const M = d.M, R = M.root; if (d.mode === 'tray' || R.parent !== scene) return [0]; return [1, mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(R.rotation.y), d.st, mpJ(d.spd || 0), mpC(M.body.position.y), d.barkPh > 0 ? 1 : 0]; }
 function mpwHostSend(dt) {
   if (!MP.on || !MP.host || !NPC.ready) return;
-  MPW.sendT -= dt;
+  MPW.sendT -= MP.rdt || dt;           // (real seconds, like the clock: see mpStep)
   // how far the nearest guest is from a spot (NPCs and pigs nobody's near get sent less, or not at all)
   const near = (x, z) => { let d = 1e9; for (const p of MP.peers.values()) d = Math.min(d, Math.hypot(p.av.root.position.x - x, p.av.root.position.z - z)); return d; };
   if (MPW.sendT <= 0) { MPW.sendT = 0.1; MPW.wN = (MPW.wN || 0) + 1;
@@ -22549,7 +22574,7 @@ function mpwHostSend(dt) {
     for (const k in sec) { const v = sec[k] === undefined ? null : sec[k], j = JSON.stringify(v); if (full || j !== was[k]) { o[k] = v; was[k] = j; } }
     mpSend(o, true); }
   // the pigs anybody's near, five times a second: only the ones that moved or changed, and all of them every second
-  MPW.pigT -= dt;
+  MPW.pigT -= MP.rdt || dt;
   if (MPW.pigT <= 0) { MPW.pigT = 0.2; const P = [], full = MP.clock - (MPW.pgFull == null ? -9 : MPW.pgFull) > 1, was = MPW.pgWas || (MPW.pgWas = new Map()); if (full) MPW.pgFull = MP.clock;
     for (const a of FA.pigs) { if (near(a.pos.x, a.pos.z) >= 170) continue;
       const id = a.nid || (a.nid = ++MPW.pigId), R = a.M.root, e = [id, a.kind, r2(a.s || 1), mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(a.yaw || 0), a.st, r2(a.sp || 0)];
@@ -22557,7 +22582,7 @@ function mpwHostSend(dt) {
       const sig = e.slice(2).join(','); if (!full && was.get(id) === sig) continue; was.set(id, sig); P.push(e); }
     if (P.length || full) mpSend({ k: 'pg', f: MP.me, t: mpR(MP.clock), p: P, all: full ? 1 : 0 }, true); }
   // where the parked machines are (they get shoved about, and NPCs park them): the ones that moved, and all of them every 5 s
-  MPW.parkT -= dt;
+  MPW.parkT -= MP.rdt || dt;
   if (MPW.parkT <= 0) { MPW.parkT = 1; const o = {}, full = MP.clock - (MPW.pvFull == null ? -99 : MPW.pvFull) > 5, was = MPW.pvWas || (MPW.pvWas = {}); if (full) MPW.pvFull = MP.clock;
     for (const v of Object.values(VEH)) if (v.kind === 'ground' && v.state && v.state.pos && !v.npc && !v.mp && v.name !== activeName && !v.coast) { const g = mpwG(v), j = g.join(','); if (!full && was[v.name] === j) continue; was[v.name] = j; o[v.name] = g; }
     for (const k in o) { mpSend({ k: 'pv', f: MP.me, t: mpR(MP.clock), v: o }, true); break; } }
@@ -22662,7 +22687,7 @@ function mpwHuntOut(id) {
 }
 
 /* ---------- guest: drawing the host's world ---------- */
-function mpwHostOff() { const hp = MPW.hostId && MP.peers.get(MPW.hostId); return hp && hp.offs.length ? hp.off : 0; }
+function mpwHostOff() { const hp = MPW.hostId && MP.peers.get(MPW.hostId); return hp && hp.offs.length ? (hp.offS != null ? hp.offS : hp.off) : 0; }
 function mpwSample(B, rt) {
   if (!B || !B.length) return null;
   if (rt >= B[B.length - 1].t) return { a: B[B.length - 1], b: null, k: 0 };
@@ -22670,7 +22695,7 @@ function mpwSample(B, rt) {
   let i = B.length - 1; while (i > 0 && B[i - 1].t > rt) i--;
   const a = B[i - 1], b = B[i]; return { a, b, k: THREE.MathUtils.clamp((rt - a.t) / Math.max(1e-3, b.t - a.t), 0, 1) };
 }
-function mpwRt() { return MP.clock - mpwHostOff() - 0.12; }
+function mpwRt() { const hp = MPW.hostId && MP.peers.get(MPW.hostId); return MP.clock - mpwHostOff() - Math.max(0.12, ((hp && hp.dlyS) || 0.11) + 0.02); }     // (the world comes 10 times a second: a touch further back)
 function mpwCliNpc(dt) {
   spkStep(); const rt = mpwRt();
   for (const n of NPC.list) {
