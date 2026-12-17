@@ -12247,7 +12247,11 @@ function mpState() {
   const o = { k: 's', f: MP.me, t: mpR(MP.clock), a: activeName, m: F.mode, c: DAZZA.can.visible ? 1 : 0, rm: DAZZA.remote.visible ? 1 : 0,
               r: [mpC(_mpP.x), mpC(_mpP.y), mpC(_mpP.z), mpR(_mpQ.x), mpR(_mpQ.y), mpR(_mpQ.z), mpR(_mpQ.w)], j: MP_JOINTS(DAZZA).map(mpJ) };
   const v = activeVeh();
-  if (v && v.kind === 'ground') { const T = v.model; o.g = [mpC(S.pos.x), mpC(S.pos.y), mpC(S.pos.z), mpR(S.yaw), mpR(S.pitch), mpR(S.roll), mpR(T.body.rotation.x), mpR(T.body.rotation.z), mpC(T.body.position.y), mpJ(S.steer || 0), mpJ(S.v)]; }
+  if (v && v.kind === 'ground') { const T = v.model; o.g = [mpC(S.pos.x), mpC(S.pos.y), mpC(S.pos.z), mpR(S.yaw), mpR(S.pitch), mpR(S.roll), mpR(T.body.rotation.x), mpR(T.body.rotation.z), mpC(T.body.position.y), mpJ(S.steer || 0), mpJ(S.v)];
+    // a digger's arm, the Merlo's boom, the dozer's blade: where they are (the machine only drove about for everyone else before; the arm stayed still)
+    const E = EXS[v.name]; if (E) o.mx = [mpJ(E.slew), mpJ(E.boom), mpJ(E.arm), mpJ(E.bkt), mpJ(E.blade || 0), mpJ(E.swing || 0), mpJ(E.fill)];
+    else if (v.name === 'tele') o.mx = [mpR(TB.a), mpJ(TB.ext), mpR(TB.tilt), mpJ(TB.fill)];
+    else if (v.name === 'dozer') o.mx = [mpJ(DZ.lift), mpJ(DZ.load)]; }
   if (RIDE.v) o.px = [RIDE.v.name, RIDE.i];
   if (SEQ.phase === 'anim' && SEQ.veh) o.sq = SEQ.veh.name + (SEQ.dir === 'in' ? '>' : '<');          // climbing in or out: their door swings with it
   if (typeof WPN !== 'undefined' && wpnArmed()) o.w = WPN.cur;
@@ -12280,7 +12284,7 @@ function mpStep(dt) {
   { const now = performance.now() / 1000, rd = MP.wall ? Math.min(Math.max(now - MP.wall, 0), 0.25) : dt; MP.wall = now; dt = rd; }
   MP.clock += dt; MP.sendT -= dt; MP.hitCD -= dt;
   // 15 updates a second while anything about you changes; standing still, three (so they know you're still there)
-  if (MP.sendT <= 0) { MP.sendT = 1 / 15; const o = mpState(), sig = JSON.stringify([o.a, o.m, o.c, o.rm, o.r, o.j, o.g, o.ai, o.w, o.id, o.px, o.sq, o.mc, o.gt]);
+  if (MP.sendT <= 0) { MP.sendT = 1 / 15; const o = mpState(), sig = JSON.stringify([o.a, o.m, o.c, o.rm, o.r, o.j, o.g, o.ai, o.w, o.id, o.px, o.sq, o.mc, o.gt, o.mx]);
     if (sig !== MP.sig || MP.clock - (MP.sentT || 0) > 0.33) { MP.sig = sig; MP.sentT = MP.clock; mpSend(o, true); } }
   // a guest whose host has gone silent (phone locked, app switched away, signal gone) stops waiting after half a minute
   if (!MP.host && MP.clock - (MP.hostSeen || 0) > 30) { toast('Lost touch with the host', 2.6); mpLeave(true); return; }
@@ -12322,6 +12326,14 @@ function mpStep(dt) {
     R.position.copy(b.localToWorld(_rideV.set(s.x, s.hip - HIPK * s.k, s.z))); b.getWorldQuaternion(R.quaternion); }
   mpHitCheck();
 }
+function mpMachineCopy(v, a, b, k) {
+  const L = i => a[i] + (b[i] - a[i]) * k, E = EXS[v.name];
+  if (E && a.length === 7) { if (!VEHICLES[v.name] || !VEHICLES[v.name].ready) return;
+    let d = b[0] - a[0]; d -= Math.round(d / 360) * 360; E.slew = a[0] + d * k;          // (the slew wraps at +-180)
+    E.boom = L(1); E.arm = L(2); E.bkt = L(3); E.blade = L(4); E.swing = L(5); E.fill = L(6); exApply(v.name); }
+  else if (v.name === 'tele' && a.length === 4) { TB.a = L(0); TB.ext = L(1); TB.tilt = L(2); TB.fill = L(3); teleApply(); }
+  else if (v.name === 'dozer' && a.length === 2) { DZ.lift = L(0); DZ.load = L(1); dozerApply(); }
+}
 function mpDriveCopy(p, v, A, B, k, dt) {
   if (v.kind === 'ground' && A.g) {
     const g = A.g, h = B && B.g ? B.g : g, L = i => g[i] + (h[i] - g[i]) * k, T = v.model;
@@ -12332,6 +12344,7 @@ function mpDriveCopy(p, v, A, B, k, dt) {
     for (const w of T.wheels || []) w.spin.rotation.x += L(10) / w.r * dt;
     const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 }); st.pos.set(L(0), L(1), L(2)); st.yaw = yaw; st.v = L(10); st.vx = Math.sin(yaw) * st.v; st.vz = Math.cos(yaw) * st.v;
     if (v.name === 'truck' && TIP.model) tipperFollow(st, dt);
+    if (A.mx) mpMachineCopy(v, A.mx, B && B.mx && B.mx.length === A.mx.length ? B.mx : A.mx, k);
   } else if (v.kind === 'air' && A.ai) {
     const g = A.ai, h = B && B.ai ? B.ai : g, L = i => g[i] + (h[i] - g[i]) * k, S2 = v.st;
     S2.pos.set(L(0), L(1), L(2)); S2.yaw = mpLerpA(g[3], h[3], k); S2.pitch = L(4); S2.roll = L(5); S2.motor = L(6); S2.landed = !!h[7];      // (h: the next update if it's still flying, else this one: they may have just climbed out) S2.bob = (S2.bob || 0) + dt; S2.vel.set(0, 0, 0);
