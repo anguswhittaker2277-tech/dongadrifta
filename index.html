@@ -10601,6 +10601,9 @@ function frame() {
     updateWorld(dt);
     if (drift.flashT > 0) { drift.flashT -= dt; if (drift.flashT <= 0) $('dflash').className = ''; }
     if (!Number.isFinite(S.v + S.pos.x + S.pos.y + S.pos.z + S.yaw + S.pitch + S.roll + F.pos.x + F.pos.y + F.pos.z)) resetAll();   // never stay stuck on a bad number
+    { const c = camera.position, q = camera.quaternion;            // a bad number that reached the camera stays there (it eases from where it was), and the next draw throws: the whole game stops on "Something went wrong"
+      if (!Number.isFinite(c.x + c.y + c.z + q.x + q.y + q.z + q.w + lookAt.x + lookAt.y + lookAt.z + camPos.x + camPos.y + camPos.z)) {
+        const at = activeName === 'foot' ? F.pos : S.pos; lookAt.set(at.x, at.y + 1.45, at.z); camPos.set(at.x, at.y + 4, at.z - 6); camera.position.copy(camPos); camera.quaternion.identity(); camera.lookAt(lookAt); camInit = false; } }
   } else if (!collider) {
     camera.position.set(0, 60, 120); camera.lookAt(0, 0, 0);
   }
@@ -12079,7 +12082,7 @@ async function mpStart(isHost, code, fixed, pub) {
   try {
     MP.via = ''; MP.tx = await (MP.local ? mpTxLocal : mpTxNet)(code, isHost, mpRecv, why => { toast(why, 2.6); mpLeave(true); });
   } catch (e) { MP.pub = false; mpStatus(pub ? '' : (e.message || 'Couldn’t connect')); return false; }
-  MP.on = true; MP.clock = 0; MP.hostSeen = 0; MP.sig = ''; MP.lkSent = ''; AFK.warned = false;
+  MP.on = true; MP.clock = 0; MP.wall = 0; MP.hostSeen = 0; MP.sig = ''; MP.lkSent = ''; AFK.warned = false;
   if (!isHost) MP.tx.send({ k: 'hi', f: MP.me, name: MP.name });
   mpStatus((pub ? (isHost ? 'You opened the yard. Anyone who opens the link joins you' : 'In the public yard') : isHost ? 'Hosting. Tell your mate the code' : 'Connected') + (MP.via === 'relay' && !isHost ? ' (through the relay, a little more lag)' : '')); mpSheet(); return true;
 }
@@ -12273,6 +12276,8 @@ function mpSample(p) {
 }
 function mpStep(dt) {
   if (!MP.on) return;
+  // the shared clock runs on real time, not game time: a phone under 30 fps (whose game time is held back) or slow motion (a punch, a shed coming down) would otherwise stamp its updates slow, and everyone else saw that player stop and jump. A hidden tab adds at most a quarter second a frame when it comes back, so nobody times out at once
+  { const now = performance.now() / 1000, rd = MP.wall ? Math.min(Math.max(now - MP.wall, 0), 0.25) : dt; MP.wall = now; dt = rd; }
   MP.clock += dt; MP.sendT -= dt; MP.hitCD -= dt;
   // 15 updates a second while anything about you changes; standing still, three (so they know you're still there)
   if (MP.sendT <= 0) { MP.sendT = 1 / 15; const o = mpState(), sig = JSON.stringify([o.a, o.m, o.c, o.rm, o.r, o.j, o.g, o.ai, o.w, o.id, o.px, o.sq, o.mc, o.gt]);
