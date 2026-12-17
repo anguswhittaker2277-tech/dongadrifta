@@ -12198,7 +12198,9 @@ function mpRecv0(m) {
   if (m.k === 'ros') { MP.roster = m.roster; const me = m.roster.find(r => r.id === MP.me); if (me) MP.slot = me.slot; for (const r of m.roster) { const p = MP.peers.get(r.id); if (p) { p.slot = r.slot; p.name = r.name; mpTint(p); } } mpSheet(); return; }
   if (m.k === 'bye') { const p = MP.peers.get(m.f); if (p) { toast(p.name + ' left', 1.8); mpDrop(p); MP.peers.delete(m.f); } if (MP.host) { MP.roster = MP.roster.filter(r => r.id !== m.f); mpSend({ k: 'ros', f: MP.me, roster: MP.roster }); } mpSheet(); return; }
   if (m.k === 's') { const p = mpPeer(m.f); if (m.lk && m.lk !== p.lk) mpPeerLook(p, m.lk); const now = MP.clock; p.last = now;
-    if (p.buf.length && m.t <= p.buf[p.buf.length - 1].t) return;           // an older update arriving late (the lossy channel isn't in order)
+    if (p.buf.length && m.t <= p.buf[p.buf.length - 1].t) {                   // an older update arriving late (the lossy channel isn't in order)...
+      if (m.t > p.buf[p.buf.length - 1].t - 3) return;
+      p.buf.length = 0; p.offs.length = 0; }                                  // ...or well before it: they've left and come back (their clock starts again), so start afresh rather than ignore them for good
     p.buf.push({ ...m, at: now }); if (p.buf.length > 40) p.buf.shift();
     const off = now - m.t; p.offs.push(off); if (p.offs.length > 30) p.offs.shift(); p.off = Math.min(...p.offs); return; }
   if (m.k === 'tox') { toxNet(m); return; }
@@ -22563,7 +22565,7 @@ function mpwHostSend(dt) {
 
 /* ---------- guest: taking it in ---------- */
 function mpwRecv(m) {
-  if (m.k === 'w') { if (MPW.hostId !== m.f) MPW.wt = -1e9; if (m.t <= MPW.wt) return true; MPW.wt = m.t;        // (late, out-of-order updates are dropped)
+  if (m.k === 'w') { if (MPW.hostId !== m.f) MPW.wt = -1e9; else if (m.t < MPW.wt - 3) { MPW.wt = -1e9; MPW.buf.clear(); MPW.dbuf.length = 0; MPW.vbuf.clear(); }     /* (a clock well behind: the host left and came back) */ if (m.t <= MPW.wt) return true; MPW.wt = m.t;        // (late, out-of-order updates are dropped)
     MPW.lastW = MP.clock; MPW.hostId = m.f; const hp = MP.peers.get(m.f);
     for (const e of m.n) { let B = MPW.buf.get(e[0]); if (!B) MPW.buf.set(e[0], B = []); B.push({ t: m.t, e }); if (B.length > 12) B.shift(); }
     MPW.dbuf.push({ t: m.t, d: m.d }); if (MPW.dbuf.length > 12) MPW.dbuf.shift();
@@ -22577,8 +22579,8 @@ function mpwRecv(m) {
     if (m.mm) { MM.anger = m.mm[0]; MM.refuseT = m.mm[1]; MM.hostileT = m.mm[2]; if (VEH.ute) mpwUteWreckIn(!!m.mm[3]); }
     if ('bb' in m) bbNetIn(m.bb); if ('bp' in m) bpNetIn(m.bp); if ('mt' in m) mtNetIn(m.mt);
     void hp; return true; }
-  if (m.k === 'pg') { if (m.t <= (MPW.pgt == null ? -1e9 : MPW.pgt) && MPW.pgHost === m.f) return true; MPW.pgt = m.t; MPW.pgHost = m.f; mpwPigsIn(m); return true; }
-  if (m.k === 'pv') { if (m.t != null && MPW.pvHost === m.f && m.t <= MPW.pvt) return true; MPW.pvt = m.t; MPW.pvHost = m.f; for (const nm in m.v) { const v = VEH[nm], g = m.v[nm]; if (!v || !v.state || v.npc || v.mp || nm === activeName || SEQ.veh === v || v.coast) continue;
+  if (m.k === 'pg') { if (m.t <= (MPW.pgt == null ? -1e9 : MPW.pgt) && MPW.pgHost === m.f && m.t > MPW.pgt - 3) return true; MPW.pgt = m.t; MPW.pgHost = m.f; mpwPigsIn(m); return true; }
+  if (m.k === 'pv') { if (m.t != null && MPW.pvHost === m.f && m.t <= MPW.pvt && m.t > MPW.pvt - 3) return true; MPW.pvt = m.t; MPW.pvHost = m.f; for (const nm in m.v) { const v = VEH[nm], g = m.v[nm]; if (!v || !v.state || v.npc || v.mp || nm === activeName || SEQ.veh === v || v.coast) continue;
       const st = v.state; if (Math.hypot(st.pos.x - g[0], st.pos.z - g[2]) > 0.3 || Math.abs(faAng((st.yaw || 0) - g[3])) > 0.06 || Math.abs(st.pos.y - g[1]) > 0.3) { mpDriveCopy(null, v, { g }, null, 0, 0); st.pitch = g[4]; st.roll = g[5]; } }
     return true; }
   if (m.k === 'say') { const n = npcByName(m.i); if (n) { SPK.net = true; SPK.allow = !!m.al; const keep = SPK.to; SPK.to = m.ad || null; try { spkLine(n, m.kd, m.ln, m.dur); } finally { SPK.net = false; SPK.allow = false; SPK.to = keep; } } return true; }
