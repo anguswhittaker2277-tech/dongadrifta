@@ -9255,6 +9255,7 @@ function structRay(o, d, far) {
 // ---------- damage ----------
 function structImpact(part, point, dir, speed, mass) {
   if (!part || !part.alive || part.fixed) return { through: false, keep: 0 };
+  if (MP.on && !MP.fxQuiet) mpImpactOut(part, point, dir, speed, mass);     // playing with mates: the same knock goes to them, so a wall you bring down comes down for everyone
   STRUCTS.dirty = true;
   if (part.kind === 'tree') return treePush(part.tree, dir, speed, mass);
   if (part.kind === 'silo') return siloImpact(part, point, dir, speed, mass);
@@ -11922,9 +11923,9 @@ $('wxbtn').addEventListener('click', e => { e.preventDefault(); wxCycle(); });
    behind a lost packet); actions, hits, quests and chat on the reliable one. Messages for one player are
    relayed to that player only. Idle for 10 minutes and you're taken out of the game (see AFK).
    Phase 2 (further down, "ONE SHARED WORLD") shares the people, the dogs, the pigs, the sauna and the quests.
-   Not shared yet: wrecked sheds, the tank, trees, piles, the wallabies and birds, cultivated ground, weather.
+   Knocks on sheds, silos, the tank and trees are passed on as they happen (mpImpactOut), but someone joining later sees them whole. Not shared yet: piles, the wallabies and birds, cultivated ground, weather.
    ================================================================ */
-const MP = { pub: false, on: false, me: Math.random().toString(36).slice(2, 8), host: false, code: '', name: 'Player', slot: 1, peers: new Map(), tx: null, sendT: 0, clock: 0, hitCD: 0, jack: null,
+const MP = { fxQuiet: 0, fxQ: [], pub: false, on: false, me: Math.random().toString(36).slice(2, 8), host: false, code: '', name: 'Player', slot: 1, peers: new Map(), tx: null, sendT: 0, clock: 0, hitCD: 0, jack: null,
              status: '', local: /[?&]mp=local/.test(location.search), roster: [] };
 try { MP.name = STORE.get('wfy.mpname', '') || 'Player'; } catch (_) {}
 const MP_COL = [0x2f6db5, 0x2f6db5, 0xc8402e, 0x2e9a4f, 0x8a4fc2];   // shirts by slot (1 = host)
@@ -12082,7 +12083,7 @@ async function mpStart(isHost, code, fixed, pub) {
   try {
     MP.via = ''; MP.tx = await (MP.local ? mpTxLocal : mpTxNet)(code, isHost, mpRecv, why => { toast(why, 2.6); mpLeave(true); });
   } catch (e) { MP.pub = false; mpStatus(pub ? '' : (e.message || 'Couldn’t connect')); return false; }
-  MP.on = true; MP.clock = 0; MP.wall = 0; MP.hostSeen = 0; MP.sig = ''; MP.lkSent = ''; AFK.warned = false;
+  MP.on = true; MP.clock = 0; MP.wall = 0; MP.fxQ = []; MP.hostSeen = 0; MP.sig = ''; MP.lkSent = ''; AFK.warned = false;
   if (!isHost) MP.tx.send({ k: 'hi', f: MP.me, name: MP.name });
   mpStatus((pub ? (isHost ? 'You opened the yard. Anyone who opens the link joins you' : 'In the public yard') : isHost ? 'Hosting. Tell your mate the code' : 'Connected') + (MP.via === 'relay' && !isHost ? ' (through the relay, a little more lag)' : '')); mpSheet(); return true;
 }
@@ -12181,7 +12182,8 @@ document.addEventListener('visibilitychange', () => {
 });
 function mpStatus(s) { MP.status = s; const el = $('mpNote'); if (el) el.textContent = s; }
 function mpSend(o, quick) { if (MP.on && MP.tx) MP.tx.send(o, quick); }      // quick: the frequent, replaceable updates (lossy channel)
-function mpRecv(m) {
+function mpRecv(m) { MP.fxQuiet++; try { return mpRecv0(m); } finally { MP.fxQuiet--; } }     // (what a message knocks over here isn't sent back)
+function mpRecv0(m) {
   if (!m || m.f === MP.me || !MP.on) return;            // (nothing once you've left: late messages would bring people back)
   if (m.to && m.to !== MP.me) return;
   if (!MP.host) { const h = MP.roster.find(r => r.slot === 1); if (!h || h.id === m.f) MP.hostSeen = MP.clock; }
@@ -12200,6 +12202,7 @@ function mpRecv(m) {
     p.buf.push({ ...m, at: now }); if (p.buf.length > 40) p.buf.shift();
     const off = now - m.t; p.offs.push(off); if (p.offs.length > 30) p.offs.shift(); p.off = Math.min(...p.offs); return; }
   if (m.k === 'tox') { toxNet(m); return; }
+  if (m.k === 'si') { mpImpactIn(m); return; }
   if (m.k === 'sh' || m.k === 'dmg' || m.k === 'boom' || m.k === 'fire' || m.k === 'vdmg' || m.k === 'fl') { if (typeof wpnNet === 'function') wpnNet(m); return; }
   if (m.k === 'jack') { mpGotJacked(m); return; }
   if (m.k === 'door') { doorNet(m); return; }
@@ -12285,7 +12288,8 @@ function mpStep(dt) {
   MP.clock += dt; MP.sendT -= dt; MP.hitCD -= dt;
   // 15 updates a second while anything about you changes; standing still, three (so they know you're still there)
   if (MP.sendT <= 0) { MP.sendT = 1 / 15; const o = mpState(), sig = JSON.stringify([o.a, o.m, o.c, o.rm, o.r, o.j, o.g, o.ai, o.w, o.id, o.px, o.sq, o.mc, o.gt, o.mx]);
-    if (sig !== MP.sig || MP.clock - (MP.sentT || 0) > 0.33) { MP.sig = sig; MP.sentT = MP.clock; mpSend(o, true); } }
+    if (sig !== MP.sig || MP.clock - (MP.sentT || 0) > 0.33) { MP.sig = sig; MP.sentT = MP.clock; mpSend(o, true); }
+    mpImpactFlush(); }
   // a guest whose host has gone silent (phone locked, app switched away, signal gone) stops waiting after half a minute
   if (!MP.host && MP.clock - (MP.hostSeen || 0) > 30) { toast('Lost touch with the host', 2.6); mpLeave(true); return; }
   for (const p of [...MP.peers.values()]) {
@@ -12325,6 +12329,22 @@ function mpStep(dt) {
     if (!p.seat) continue; const b = p.seat.v.model.body, s = p.seat.s; b.updateMatrixWorld(true);
     R.position.copy(b.localToWorld(_rideV.set(s.x, s.hip - HIPK * s.k, s.z))); b.getWorldQuaternion(R.quaternion); }
   mpHitCheck();
+}
+// knocks on sheds, walls, silos, tanks and trees: queued as they happen, sent with the next update (the strongest 24 if a lot's going on)
+function mpImpactOut(part, point, dir, speed, mass) {
+  const G = part.group; if (!G || !G.id || !point || !dir) return; const pi = G.parts.indexOf(part); if (pi < 0) return;
+  if (part.kind !== 'tree' && 0.5 * mass * speed * speed < 50) return;
+  MP.fxQ.push([G.id, pi, mpC(point.x), mpC(point.y), mpC(point.z), mpR(dir.x), mpR(dir.y), mpR(dir.z), mpJ(speed), Math.round(mass)]);
+}
+function mpImpactFlush() {
+  if (!MP.fxQ.length) return; let q = MP.fxQ; MP.fxQ = [];
+  if (q.length > 24) q = q.sort((a, b) => b[9] * b[8] * b[8] - a[9] * a[8] * a[8]).slice(0, 24);
+  mpSend({ k: 'si', f: MP.me, e: q });
+}
+function mpImpactIn(m) {
+  if (!STRUCTS.ready || !Array.isArray(m.e)) return;
+  for (const e of m.e) { const G = STRUCTS.groups.find(g => g.id === e[0]), part = G && G.parts[e[1]]; if (!part || !part.alive) continue;
+    try { structImpact(part, new THREE.Vector3(e[2], e[3], e[4]), new THREE.Vector3(e[5], e[6], e[7]).normalize(), e[8], e[9]); } catch (err) { /* a knock on something that isn't the same here: skip it */ } }
 }
 function mpMachineCopy(v, a, b, k) {
   const L = i => a[i] + (b[i] - a[i]) * k, E = EXS[v.name];
@@ -13399,7 +13419,8 @@ function vehSurfDist(v, P, c) {
   const ef = Math.max(0, Math.abs(f) - o.hl), el = Math.max(0, Math.abs(l) - o.hw), ey = P.y < o.bottom ? o.bottom - P.y : P.y > o.top ? P.y - o.top : 0;
   return Math.hypot(ef, el, ey);
 }
-function wpnBoom(P, R, pw, local, quiet) {
+function wpnBoom(P, R, pw, local, quiet) { MP.fxQuiet++; try { return wpnBoom0(P, R, pw, local, quiet); } finally { MP.fxQuiet--; } }     // (everyone runs the blast itself, so what it knocks over isn't sent again)
+function wpnBoom0(P, R, pw, local, quiet) {
   if (!local && MP.on) mpSend({ k: 'boom', f: MP.me, p: [P.x, P.y, P.z].map(mpR), r: R, pw });
   blastTex();
   const gy = groundAt(P.x, P.z, P.y + 1, P.y - 1);
