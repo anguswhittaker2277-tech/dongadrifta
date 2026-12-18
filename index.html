@@ -689,6 +689,8 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 
 <script type="module">
 import * as THREE from 'three';
+import { updateCab, renderMirrors } from './interiors.mjs';
+import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -3946,7 +3948,7 @@ function carMotion(dt, throttle, steerIn, braking, handbrake) {
     axF += ((Fx - Fyf * sd - Fyr * sR) / m - axF) * Math.min(1, 9 * h);
     // at walking pace it just rolls where the wheels point, and it sits still once it's stopped
     if (speed < 2.5) { const kk = (1 - Math.exp(-12 * h)) * (1 - speed / 2.5), rk = vF / wb * Math.tan(d); r += (rk - r) * kk; vL += ((RS ? -r * a : r * b) - vL) * kk; }
-    if (Math.abs(vF) < 0.12 && Math.abs(throttle) < 0.02 && Math.abs(grade) < 1.2) { vF = 0; vL *= 0.8; r *= 0.8; }
+    if (Math.abs(vF) < 0.12 && Math.abs(vL) < .35 && Math.abs(throttle) < 0.02 && Math.abs(grade) < 1.2) { vF = 0; vL *= 0.8; r *= 0.8; }
     r = THREE.MathUtils.clamp(r, -4.5, 4.5);
     yaw += r * h;
     const fx2 = Math.sin(yaw), fz2 = Math.cos(yaw);
@@ -4012,6 +4014,7 @@ function step(dt) {
   }
   if (EXS[activeName] && !SIM.npc) {      // the excavators: their track levers (or W A S D) drive them; the sticks are the arm's
     const E = EXS[activeName]; throttle = THREE.MathUtils.clamp((E.trL + E.trR) / 2 + input.ky, -1, 1); steerIn = THREE.MathUtils.clamp((E.trL - E.trR) / 2 + input.kx, -1, 1); braking = input.kb; }
+  if (VEH[activeName]?.wrecked) { throttle = 0; braking = true; steerIn = 0; }
   if (DMG.v[activeName]) steerIn = dmgPre(activeName, V, steerIn);          // flat tyres: slower, greasier, and it pulls to that side
 
   const slip = !V.moto && !V.skid;                  // wheeled machines: the weight-based model (tracks and bikes keep the simple one)
@@ -4067,7 +4070,7 @@ function step(dt) {
   side.set(fwd.z, 0, -fwd.x);                     // +X local (left)
 
   // collisions: rays from the middle of the vehicle out along the direction of travel, at several heights and lanes
-  let blocked = false, hitN = null, impact = 0, sHit = null, vHit = null;
+  let blocked = false, hitN = null, impact = 0, sHit = null, vHit = null, point = null, travel = 0;
   if (dist > 1e-4 && !step.bench) {            // (step.bench: the handling test rig drives on open ground with nothing to hit)
     const midZ = (V.front - V.rear) / 2;
     const along = moveX * fwd.x + moveZ * fwd.z, across = moveX * side.x + moveZ * side.z;
@@ -4077,19 +4080,33 @@ function step(dt) {
     const climb = THREE.MathUtils.clamp(V.step * 2.2, 0.6, 1.3);          // the step it can ride up: about a wheel's worth
     const px = -moveZ, pz = moveX;                 // perpendicular to travel
     const span = Math.abs(along) * V.halfW + Math.abs(across) * halfLen * 0.8;
+    let closest = Infinity, samples = 0;
     for (const hgt of V.rayH) {
       for (const lane of [-0.8, 0, 0.8]) {
         const off = lane * (along > 0.7 && V.noseLane < 1 ? V.halfW * V.noseLane : span);
         tmp.set(S.pos.x + fwd.x * midZ + px * off, S.pos.y + hgt, S.pos.z + fwd.z * midZ + pz * off);
         const hit = castHit(tmp, tmp2, reach);
         if (hit && hit.face && !(MX.ready && !hit.struct && mxIn(hit.point.x, hit.point.z) && !insideYard(hit.point.x, hit.point.z)) && !(!hit.struct && hvIn(hit.point.x, hit.point.z) && !insideYard(hit.point.x, hit.point.z))) {
-          tmp.copy(hit.face.normal).transformDirection(collider.matrixWorld);
+          tmp.copy(hit.face.normal);
+          if (!hit.struct) tmp.transformDirection(collider.matrixWorld);
+          if (tmp.x*moveX + tmp.z*moveZ > 0) tmp.negate();
           // rough ground isn't a wall: a steep face in the scan only stops you if the ground really steps up behind it (sheds, tanks, banks);
           // lumps and ruts you ride over. Built things (sheds, trees, other structures) always count.
           let wall = Math.abs(tmp.y) < 0.55;
           if (wall && !hit.struct) { const hx = hit.point.x, hz = hit.point.z, top = S.pos.y + 4, g0 = groundAt(hx - moveX * 0.35, hz - moveZ * 0.35, top, S.pos.y);
             wall = Math.max(groundAt(hx + moveX * 0.15, hz + moveZ * 0.15, top, g0), groundAt(hx + moveX * 0.6, hz + moveZ * 0.6, top, g0)) - g0 > (tmp.y > 0.3 ? 1.4 : climb); }      // (a sloping lump you can mount higher than a sheer face)
-          if (wall) { blocked = true; hitN = new THREE.Vector2(tmp.x, tmp.z).normalize(); if (hit.struct) sHit = hit; break; }
+          if (wall && hit.distance <= reach - .23) {
+            // The midpoint of two simultaneous bumper contacts avoids a
+            // spurious spin just because the left ray was tested first.
+            if (hit.distance < closest - .055) {
+              blocked = true; closest = hit.distance; samples = 1;
+              hitN = new THREE.Vector2(tmp.x,tmp.z).normalize();
+              point = hit.point.clone(); sHit = hit.struct ? hit : null;
+              travel = THREE.MathUtils.clamp(closest - (reach-dist-.25) - .02, 0, dist);
+            } else if (hit.distance <= closest+.055 && hit.struct === sHit?.struct && tmp.x*hitN.x + tmp.z*hitN.y > .93) {
+              point.lerp(hit.point,1/++samples);
+            }
+          }
         }
       }
       if (blocked) break;
@@ -4110,33 +4127,33 @@ function step(dt) {
         if (!insidePoly(nx + fwd.x * lz + side.x * lx, nz + fwd.z * lz + side.z * lx)) { blocked = true; hitN = new THREE.Vector2(-moveX, -moveZ); break; }
       }
     }
-    // the other vehicles parked around the yard
-    if (!blocked) { const hv = groundVehicleHit(nx, nz, newYaw), hveh = groundVehicleHit.veh;
-      if (hv && !(moveX * hv.x + moveZ * hv.y > 0.2 && groundVehicleHit(S.pos.x, S.pos.z, S.yaw))) { blocked = true; hitN = hv; vHit = hveh; } }      // (already tangled up with one: pulling away from it is allowed)
+    if (!blocked) {
+      const hit = groundVehicleHit(nx,nz,newYaw);
+      if (hit) {
+        blocked = true; vHit = hit.veh;
+        hitN = new THREE.Vector2(hit.nx,hit.nz);
+        travel = Math.max(0,dist*hit.time - .01);
+        const height = Math.min(V.rayH[1] || .8, vHit.spec?.rayH?.[1] || .8);
+        point = new THREE.Vector3(hit.x, S.pos.y + height, hit.z);
+      }
+    }
   }
   if (blocked) {
-    if (slip) {
-      // bounce off: kill the velocity into the obstacle, keep some of the slide along it
-      let vx = D.vx, vz = D.vz; const vn = vx * hitN.x + vz * hitN.y;
-      if (vn < 0) { vx -= 1.3 * vn * hitN.x; vz -= 1.3 * vn * hitN.y; }
-      else { vx = -vx * 0.3; vz = -vz * 0.3; }
-      impact = Math.abs(vn) || Math.hypot(D.vx, D.vz);
-      S.vx = vx * 0.75; S.vz = vz * 0.75; S.r = D.r * 0.4; if (!groundVehicleHit(S.pos.x, S.pos.z, D.yaw)) S.yaw = D.yaw;      // it can still swing against a wall, but not into another machine
-      S.v = S.vx * fwd.x + S.vz * fwd.z;
-    } else {
-      impact = Math.abs(S.v);
-      S.v = -S.v * 0.18;
-      if (Math.abs(S.v) < 0.3) S.v = 0;
+    const t = travel/dist;
+    S.pos.x += (nx - S.pos.x)*t; S.pos.z += (nz - S.pos.z)*t;
+    S.yaw += (newYaw - S.yaw)*t;
+    // A step or the map limit has no mesh to report a contact point.
+    if (!point) {
+      const d = (S.v < 0 ? -V.rear : V.front);
+      point = new THREE.Vector3(S.pos.x + fwd.x*d,S.pos.y + .7,S.pos.z + fwd.z*d);
     }
-    if (impact > 0.6) S.shake = Math.min(1, S.shake + impact / 7);
-    // the rebuilt sheds, container and tank take the hit: dents, tears, shoves, or a fireball
-    if (sHit && impact > 0.25 && activeName !== 'foot') {
-      const dirW = new THREE.Vector3(moveX, 0, moveZ).normalize(), res = structImpact(sHit.struct, sHit.point, dirW, impact, VEH_MASS[activeName] || 1500);
-      const sgn = (moveX * fwd.x + moveZ * fwd.z) >= 0 ? 1 : -1;
-      if (res.through || res.keep > 0) { S.v = sgn * impact * (res.through ? res.keep : res.keep); if (slip) { S.vx = fwd.x * S.v; S.vz = fwd.z * S.v; } }
+    impact = groundImpact({ x:point.x, y:point.y, z:point.z, nx:hitN.x, nz:hitN.y },
+      vHit, sHit?.struct, D, yawRate, moveX, moveZ);
+    if (!impact && vHit) {
+      // The other vehicle is pulling ahead. Don't brake to its old position.
+      S.pos.x = nx; S.pos.z = nz; S.yaw = newYaw;
     }
-    if (vHit && impact > 1.8 && activeName !== 'foot') dmgRammed(vHit, hitN, impact);
-    if (impact > 1.8 && activeName !== 'foot') dmgCrash(activeName, hitN, impact, !!(sHit && sHit.struct && ['tree', 'wall', 'roof', 'gable'].includes(sHit.struct.kind)));
+    if (slip) { accelObs = S.axF; latAcc = S.v*S.r; }
   } else {
     S.pos.x = nx; S.pos.z = nz; S.yaw = newYaw;
     if (slip) { S.vx = D.vx; S.vz = D.vz; S.r = D.r; }
@@ -7243,12 +7260,14 @@ function bailGround(v) {
 function coastStep(v, dt) {
   const { sp, vx, vz } = simVeh(v, 0, 0, () => {
     loadS(v.state); step(dt);
-    S.v -= Math.sign(S.v) * Math.min(Math.abs(S.v), 2.2 * dt);         // nobody on the pedals: it scrubs off speed
-    S.vx = Math.sin(S.yaw) * S.v; S.vz = Math.cos(S.yaw) * S.v;
+    // Scrub speed without deleting sideways momentum from an impact.
+    const brake = Math.sign(S.v) * Math.min(Math.abs(S.v), 2.2*dt);
+    S.v -= brake;
+    S.vx -= Math.sin(S.yaw)*brake; S.vz -= Math.cos(S.yaw)*brake;
     v.state = snapshotS();
     return { sp: Math.hypot(S.vx, S.vz), vx: S.vx, vz: S.vz };
   });
-  if (sp < 0.05) { v.coast = false; engineOff(v); return; }
+  if (sp < 0.05 && Math.abs(v.state.r) < .05) { v.coast = false; engineOff(v); return; }
   // knocks him flying if it rolls into him
   if (sp > 3 && (F.mode === 'walk' || F.mode === 'air')) {
     const o = vehicleOBB(v), dx = F.pos.x - o.cx, dz = F.pos.z - o.cz;
@@ -7306,43 +7325,90 @@ function vehicleOBB(veh) {
   const sp = veh.spec, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), mid = (sp.front - sp.rear) / 2;
   return { cx: s.pos.x + fx * mid, cz: s.pos.z + fz * mid, fx, fz, lx: fz, lz: -fx, hl: (sp.front + sp.rear) / 2, hw: sp.halfW, bottom: s.pos.y - 0.3, top: s.pos.y + veh.top };
 }
-// the moving ground vehicle against the parked ones (2D separating-axis test)
+// The moving ground vehicle against the other footprints. Ignore a contact
+// that's already separating, so reversing out of a tight park stays possible.
 function groundVehicleHit(nx, nz, yaw) {
   const fx = Math.sin(yaw), fz = Math.cos(yaw), mid = (V.front - V.rear) / 2;
-  const a = { cx: nx + fx * mid, cz: nz + fz * mid, fx, fz, lx: fz, lz: -fx, hl: (V.front + V.rear) / 2, hw: V.halfW };
+  const a = { cx: nx + fx*mid, cz: nz + fz*mid, fx, fz, lx: fz, lz: -fx, hl: (V.front + V.rear)/2, hw: V.halfW };
+  let best = null;
   for (const veh of Object.values(VEH)) {
     if (veh.name === activeName) continue;
-    const b = vehicleOBB(veh); if (!b) continue;
-    if (S.pos.y > b.top || S.pos.y + 2 < b.bottom) continue;
-    const dx = b.cx - a.cx, dz = b.cz - a.cz; let sep = false;
-    for (const [ax, az] of [[a.fx, a.fz], [a.lx, a.lz], [b.fx, b.fz], [b.lx, b.lz]]) {
-      const ra = a.hl * Math.abs(a.fx * ax + a.fz * az) + a.hw * Math.abs(a.lx * ax + a.lz * az);
-      const rb = b.hl * Math.abs(b.fx * ax + b.fz * az) + b.hw * Math.abs(b.lx * ax + b.lz * az);
-      if (Math.abs(dx * ax + dz * az) > ra + rb) { sep = true; break; }
-    }
-    if (!sep) { const l = Math.hypot(dx, dz) || 1; groundVehicleHit.veh = veh; return new THREE.Vector2(-dx / l, -dz / l); }
+    const b = vehicleOBB(veh);
+    if (!b || S.pos.y > b.top || S.pos.y + 2 < b.bottom) continue;
+    const hit = vehicleContact(a,b,nx-S.pos.x,nz-S.pos.z);
+    if (hit && (!best || hit.time < best.time)) best = { ...hit, veh };
   }
-  return null;
+  return best;
 }
-// you've driven into another machine: it takes a dent and some damage too, and gets shunted (and Madman hears about it if it's his ute)
-function dmgRammed(veh, hitN, impact) {
-  if (!veh || veh.kind !== 'ground' || !veh.state || veh.npc && veh.npc.mm && MM.npcDriving) return; const D = WPN.VD[veh.name]; if (D && D.wrecked) return;
-  const yours = !!(SIM.real && SIM.real.a === veh.name);          // somebody else's machine has run into the one you're driving
-  { const drv = SIM.npc > 0 && VEH[activeName] && VEH[activeName].npc; if (veh === VEH.ute && drv && !drv.mm && typeof MM !== 'undefined') { MM.npcRamT = MM.t + 3; MM.npcRamBy = drv; } }      // (a backpacker's run into Madman's ute: not on you)
-  const st = vehSt(veh), m1 = VEH_MASS[activeName] || 1500, m2 = VEH_MASS[veh.name] || 1500, mEff = Math.min(m1, 3500), E = 0.5 * mEff * impact * impact / 1000;
-  if (E < 6) return;
-  const ix = -hitN.x, iz = -hitN.y, o = vehicleOBB(veh), wp = new THREE.Vector3(S.pos.x + ix * ((V.front + V.rear) / 2 + 0.2), st.pos.y + 0.7, S.pos.z + iz * ((V.front + V.rear) / 2 + 0.2));
-  if (o) { const dx = wp.x - o.cx, dz = wp.z - o.cz, f = THREE.MathUtils.clamp(dx * o.fx + dz * o.fz, -o.hl, o.hl), l = THREE.MathUtils.clamp(dx * o.lx + dz * o.lz, -o.hw, o.hw); wp.set(o.cx + o.fx * f + o.lx * l, st.pos.y + 0.7, o.cz + o.fz * f + o.lz * l); }
-  if (!DMG_NODENT.has(veh.name) && m2 > 500) dmgDent(veh.name, wp, new THREE.Vector3(ix, 0, iz), E * m1 / (m1 + m2) * 1.6);
-  doorHit(veh, wp, E * m1 / (m1 + m2) * 1.6, new THREE.Vector3(ix, 0, iz));            // T-boned: their door takes it
-  wpnVehDamage(veh, Math.max(0, E - 10) * 0.15 * m1 / (m1 + m2) * 2, new THREE.Vector3(ix, 0, iz), 'crash', false);
-  metalSound(wp, Math.min(1, E / 80), 0.75);
-  // shunt it along: a little shove now, the rest as roll along its own axis
-  const share = m1 / (m1 + m2), push = Math.min(0.7, impact * share * 0.08), fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
-  st.pos.x += ix * push; st.pos.z += iz * push;
-  if (yours) { const k = impact * share * 0.7; st.vx = (st.vx || 0) + ix * k; st.vz = (st.vz || 0) + iz * k; st.v = st.vx * fx + st.vz * fz; st.shake = Math.min(1, (st.shake || 0) + impact / 6); return; }     // a jolt on top of your own speed (and it's not you doing the ramming)
-  st.v = (ix * fx + iz * fz) * impact * share * 0.7; st.vx = fx * st.v; st.vz = fz * st.v; if (!veh.npc && !veh.mp) veh.coast = true;
-  if (veh.name === 'ute' && typeof MM !== 'undefined' && MM.ready && !(MM.ramT > MM.t)) { MM.ramT = MM.t + 4; MM.shotSaidT = MM.t + 4; mmSay('ram', 2.4, true); mmOffend('ram', 25, true); for (const d of MM.dogs) d.alert = 3; }
+
+function moveImpact(v, st, body, impulse) {
+  applyImpact(st,body,...impulse);
+  // Tracks and two-wheelers use the longitudinal drive model.
+  if (v.spec.skid || v.spec.moto) {
+    st.vx = body.fx*st.v; st.vz = body.fz*st.v;
+  }
+}
+function groundImpact(contact, other, structure, D, yawRate, moveX, moveZ) {
+  const v = activeVeh();
+  const mass = VEH_MASS[v.name] || 1500;
+  const motion = {
+    pos: S.pos, yaw: S.yaw, r: yawRate,
+    vx: D ? D.vx : S.v * Math.sin(S.yaw), vz: D ? D.vz : S.v * Math.cos(S.yaw)
+  };
+  const a = impactBody(motion, V, mass, (HND[v.name] || HND.def).fw);
+  // A mate's machine is driven by that mate. Leave its state under their control.
+  const st = other && other.kind === 'ground' && !other.mp && !other.wrecked &&
+    !(other.npc && other.npc.mm && MM.npcDriving) && vehSt(other);
+  const b = st ? impactBody(st, other.spec, VEH_MASS[other.name] || 1500, (HND[other.name] || HND.def).fw) : null;
+  const hit = solveImpact(a,b,contact,WX.grip);
+  const {nx,nz,x,y,z} = contact;
+  if (!hit) {
+    S.vx = motion.vx; S.vz = motion.vz; S.r = yawRate;
+    return 0;
+  }
+  const point = new THREE.Vector3(x,y,z), inward = new THREE.Vector3(nx,0,nz);
+  let keep = 0;
+  if (structure && hit.speed > .25) {
+    // A post that gives way or a container that slides absorbs only part of
+    // the normal speed. Keep the velocity along the face of the obstacle.
+    const result = structImpact(structure, point, new THREE.Vector3(moveX,0,moveZ), hit.speed, mass);
+    keep = THREE.MathUtils.clamp(result.keep || 0,0,1);
+    if (keep > 0) {
+      const loss = (1-keep)*hit.speed;
+      hit.a = [nx*loss,nz*loss,0];
+      hit.damageA *= 1-keep*keep;
+    }
+    if (['tree','wall','roof','gable'].includes(structure.kind)) hit.damageA *= .5;
+  }
+  moveImpact(v,S,a,hit.a);
+  if (b) {
+    moveImpact(other,st,b,hit.b);
+    const player = SIM.real && SIM.real.a === other.name;
+    if (!player && !other.npc && Math.hypot(st.vx,st.vz,st.r) > .05) other.coast = true;
+    if (hit.speed > 1.8) {
+      if (other === VEH.ute && hit.loss > 6) {
+        const drv = SIM.npc > 0 && v.npc;
+        if (drv && !drv.mm) { MM.npcRamT = MM.t + 3; MM.npcRamBy = drv; }
+        if (!player && MM.ready && !(MM.ramT > MM.t)) {
+          MM.ramT = MM.shotSaidT = MM.t + 4; mmSay('ram',2.4,true); mmOffend('ram',25,true);
+          for (const dog of MM.dogs) dog.alert = 3;
+        }
+      }
+      damageContact(other,st,point,inward.clone().negate(),hit.damageB,hit.speed,false);
+    }
+  }
+  if (hit.speed > 1.8) {
+    const marked = damageContact(v,S,point,inward,hit.damageA,hit.speed,true);
+    if (marked || hit.damageB > 14) metalSound(point,Math.min(1,hit.loss/80),.75);
+    if (marked && WPN.ready && Math.abs(hit.slip) > 4 && keep === 0) {
+      // Short streaks trailing a scrape. Reuse the existing particle pool.
+      for (let i=0; i<Math.min(12,Math.abs(hit.slip)); i++) {
+        const k = -.24*hit.slip*Math.random();
+        wpnPart(WPN.spark,point,.08+.18*Math.random(),_dA.set(nx+nz*k,Math.random()*2,nz-nx*k));
+      }
+    }
+  }
+  return hit.speed;
 }
 function snapshotS() {
   return { pos: S.pos.clone(), yaw: S.yaw, v: S.v, steer: S.steer, pitch: S.pitch, roll: S.roll, bodyRoll: S.bodyRoll, bodyPitch: S.bodyPitch,
@@ -7732,6 +7798,7 @@ function drawMinimap(cvArg, rFix) {
 
 /* ---------- reset everything back to the start ---------- */
 function resetAll() {
+  updateCab(null);
   quietMode = true; cancelSeq(); if (TR.c) endTrial(); hornStop();
   for (const n of GROUND) VEH[n].coast = false;
   for (const [, d] of allDoors()) { d.a = d.tgt = 0; d.slamT = 0; d.obj.rotation.y = 0; if (d.obj.userData.hole) d.obj.userData.hole.visible = false; }
@@ -7830,6 +7897,9 @@ function updateWorld(dt, frameDt = dt) {
   hudStep(dt); npcStep(dt, frameDt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); hpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt);
   if (frameDt) mpStep(frameDt);
   rideStep(dt);
+  const inside = RIDE.v ? (F.fp ? RIDE.v : null) : VIEW.cur === 'cab' && !seqBusy() ? activeVeh() : null;
+  updateCab(inside, RIDE.v ? RIDE.v.state : S, dt, WX, inside && WPN.VD[inside.name],
+    inside && AU.eng[inside.name]?.rpm, inside && DMG.v[inside.name]?.screen);
   trialUpdate(dt); huntUpdate(dt); updateFogForHeight();
   updateFX(dt); updateSay(dt);
   if (!frameDt) return;
@@ -8409,7 +8479,7 @@ function audioUpdate(dt) {
   const v = activeVeh();
   for (const name of ['tractor', 'suv', 'bmw', 'buggy', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'ute', 'picker', 'rx', 'mack', 'exc', 'cx']) {
     const veh = VEH[name], V = AU.eng[name]; if (!V) continue;
-    const running = veh === v || veh.coast;
+    const running = !veh.wrecked && (veh === v || veh.coast);
     if (running && !V.on) V.start(); if (!running && V.on) V.stop();
     const st = veh === v ? S : veh.state; if (!st) continue;
     if (!V.on) continue;
@@ -10313,6 +10383,14 @@ function implChip() {
    The chase camera keeps running underneath, so switching back is seamless.
    ================================================================ */
 const VIEWS = {
+  suv: ['chase', 'cab', 'cine'],
+  ute: ['chase', 'cab', 'cine'],
+  buggy: ['chase', 'cab', 'cine'],
+  trophy: ['chase', 'cab', 'cine'],
+  truck: ['chase', 'cab', 'cine'],
+  bike: ['chase', 'cab', 'cine'],
+  scooter: ['chase', 'cab', 'cine'],
+  flyer: ['chase', 'cockpit', 'cine'],
   tele: ['chase', 'cab', 'operator', 'bucket', 'cine'],
   tractor: ['chase', 'cab', 'rear', 'cine'],
   dozer: ['chase', 'cab', 'cine'],
@@ -10372,7 +10450,7 @@ function cabView(v, dt) {
   if (M.cabNode === null && M.ready === false) M.cabNode = undefined;          // (a model still loading: look again next time)
   const s = v.seat, seatEye = body.localToWorld(_vC.set(s.x, s.hip + 0.86 * s.k, s.z + 0.06));
   const eye = M.cabNode && M.cabNode.getWorldPosition(_vK).distanceTo(seatEye) < 0.4 ? seatEye.copy(_vK) : seatEye;      // (the model's own camera, unless the seat's been moved: the Mack's right-hand drive)
-  const pc = typeof PCL !== 'undefined' ? PCL : { vyaw: 0, vpitch: 0 }, yaw = THREE.MathUtils.clamp(pc.vyaw, -2.3, 2.3), pt = -0.12 - pc.vpitch * 0.8;
+  const pc = typeof PCL !== 'undefined' ? PCL : { vyaw: 0, vpitch: 0 }, yaw = THREE.MathUtils.clamp(pc.vyaw, -2.3, 2.3), pt = (v.name === 'bike' || v.name === 'scooter' ? -.32 : -.12) - pc.vpitch * .8;
   const dir = _vA.set(Math.sin(yaw) * Math.cos(pt), Math.sin(pt), Math.cos(yaw) * Math.cos(pt)).applyQuaternion(body.getWorldQuaternion(_vq));
   camera.position.copy(eye); camera.lookAt(_vB.copy(eye).add(dir)); setFov(74, dt); setNear(0.04);
 }
@@ -10464,8 +10542,8 @@ function applyView(dt) {
     const M = v.model; M.root.updateMatrixWorld(true);
     M.tilt.getWorldQuaternion(_vq);
     if (view === 'cockpit') {
-      camera.position.copy(M.tilt.localToWorld(v.name === 'para' ? _vC.set(0, 1.62, 0.24) : _vC.set(0, v.name === 'gyro' ? 1.72 : 2.92, v.name === 'gyro' ? 0.95 : -0.4)));      // ag pilots sit high, looking over the hopper; the gyro's front seat is right up the nose
-      camera.quaternion.copy(_vq).multiply(Q_BACK).multiply(_vq2.setFromAxisAngle(_vA.set(1, 0, 0), v.name === 'para' ? -0.24 : -0.06));
+      camera.position.copy(M.tilt.localToWorld(v.name === 'flyer' ? _vC.set(0, 1.37, -.02) : v.name === 'para' ? _vC.set(0, 1.62, 0.24) : _vC.set(0, v.name === 'gyro' ? 1.72 : 2.92, v.name === 'gyro' ? 0.95 : -0.4)));      // ag pilots sit high, looking over the hopper; the gyro's front seat is right up the nose
+      camera.quaternion.copy(_vq).multiply(Q_BACK).multiply(_vq2.setFromAxisAngle(_vA.set(1, 0, 0), v.name === 'flyer' ? -.29 : v.name === 'para' ? -0.24 : -0.06));
       setFov(72, dt);
     } else {
       // out near the right wingtip, looking in and forward along the boom: the spray shot
@@ -10717,7 +10795,7 @@ function ddShadowScan() {
   const D = DDSH;
   scene.traverse(o => {
     if (!o.isMesh || D.seen.has(o)) return; D.seen.add(o);
-    if (o === SKY_MESH || o === earth || o === BLOB.mesh || o === DUSTR.mesh || o === PAD.mesh) return;
+    if (o.userData.cabDetail || o === SKY_MESH || o === earth || o === BLOB.mesh || o === DUSTR.mesh || o === PAD.mesh) return;
     const m = o.material; if (!m) return; const ms = Array.isArray(m) ? m : [m];
     if (ms.every(x => x.transparent && !x.depthWrite) || ms.some(x => x.isShaderMaterial)) return;   // glass, decals, effects
     o.castShadow = true;
@@ -10726,6 +10804,7 @@ function ddShadowScan() {
 }
 function drawFrame(raw) {
   if (HIGH && collider) ddShadowStep(raw);
+  if (collider) renderMirrors(renderer,scene,WX.t,PHONE);
   const c = COMP.c;
   if (!c) { renderer.render(scene, camera); return; }
   const pr = renderer.getPixelRatio(), sz = renderer.getSize(COMP.v);
@@ -12783,7 +12862,7 @@ function mpDriveCopy(p, v, A, B, k, dt) {
     T.body.rotation.x = L(6); T.body.rotation.z = L(7); T.body.position.y = L(8);
     for (const sp of T.steerPivots || []) sp.rotation.y = L(9); if (T.fork) T.fork.rotation.y = L(9);
     for (const w of T.wheels || []) w.spin.rotation.x += L(10) / w.r * dt;
-    const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 }); st.pos.set(L(0), L(1), L(2)); st.yaw = yaw; st.v = L(10); st.vx = Math.sin(yaw) * st.v; st.vz = Math.cos(yaw) * st.v;
+    const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 }); st.pos.set(L(0), L(1), L(2)); st.yaw = yaw; st.steer = L(9); st.v = L(10); st.vx = Math.sin(yaw) * st.v; st.vz = Math.cos(yaw) * st.v;
     if (v.name === 'truck' && TIP.model) tipperFollow(st, dt);
     if (A.mx) mpMachineCopy(v, A.mx, B && B.mx && B.mx.length === A.mx.length ? B.mx : A.mx, k);
   } else if (v.kind === 'air' && A.ai) {
@@ -13345,6 +13424,16 @@ function wpnVehDamage(v, dmg, dir, how, net) {
   if (v.kind === 'air' && v.st.crashed) return;
   const hp0 = D.hp, burn0 = D.burn || 0; D.hp -= dmg; if (how === 'fire') D.burn = Math.max(D.burn, 1); if (activeVeh() === v) dmgHpMsg(D, hp0, burn0);
   if (!net && MP.on && how !== 'blast') mpSend({ k: 'vdmg', f: MP.me, veh: v.name, dmg: Math.round(dmg), how });
+  // A mechanical write-off leaves a smoking, repairable vehicle. Fire
+  // and explosions still follow the existing fuel and blast damage paths.
+  if (how === 'crash' && v.kind === 'ground' && !D.burn) {
+    if (D.hp <= 0) {
+      D.hp = 0; D.wrecked = v.wrecked = true;
+      engineOff(v);
+      if ((v === activeVeh() && !SIM.npc) || SIM.real?.a === v.name) toast('Engine disabled · Get out to arrange repairs',3);
+    }
+    return;
+  }
   if (D.hp > 0) { if (D.hp < D.max * 0.15) D.burn = Math.max(D.burn, 1); return; }
   // it's done
   if (v.kind === 'air') { if (activeVeh() === v && !isRemote(v)) { exitVehicle(); } crashAircraft(v, 'shot'); if (v.name !== 'drone' && v.name !== 'racer') wpnBoom(vehCentre(v, _w4).clone(), 6, 0.8, true, true); D.wrecked = true; return; }
@@ -13459,7 +13548,7 @@ function dmgPrep(m) {
 }
 // push the body in round a world point, along the way the obstacle pushed
 function dmgDent(name, wp, inward, E) {
-  const depth = THREE.MathUtils.clamp(0.03 * Math.sqrt(E), 0.025, 0.34), R = THREE.MathUtils.clamp(0.45 + 0.04 * Math.sqrt(E), 0.5, 1.35);
+  const depth = THREE.MathUtils.clamp(.026*Math.sqrt(E),.025,.43), R = THREE.MathUtils.clamp(.38+.048*Math.sqrt(E),.48,1.42);
   const st = dmgSt(name); let moved = 0;
   for (const m of dmgMeshes(name)) {
     m.updateMatrixWorld(true);
@@ -13472,8 +13561,14 @@ function dmgDent(name, wp, inward, E) {
       _dB.set(pa.getX(i), pa.getY(i), pa.getZ(i)).applyMatrix4(Mw);
       const d = _dB.distanceTo(wp); if (d > R) continue;
       const q = 1 - d / R, k = q * q * (3 - 2 * q), r = dmgHash(_dB.x, _dB.y, _dB.z);
-      const a = depth * k * (0.75 + 0.5 * r);
-      _dC.copy(_dB).addScaledVector(inward, a); _dC.x += (r - 0.5) * a * 0.3; _dC.z += (dmgHash(_dB.z, _dB.x, _dB.y) - 0.5) * a * 0.3;
+      // Correlated folds along the crushed panel keep adjacent vertices
+      // together. A shallow lip buckles out just beyond the contact patch.
+      const across = (_dB.x-wp.x)*inward.z - (_dB.z-wp.z)*inward.x;
+      const fold = Math.sin(across*13 + 2*Math.sin((_dB.y-wp.y)*14));
+      const lip = 3.2*q*(1-q)*(1-k);
+      const a = depth * (k*(.96+.04*r) - .14*lip);
+      _dC.copy(_dB).addScaledVector(inward,a);
+      _dC.y += depth*lip*(.16*fold+.05);
       _dD.set(u.p0[i * 3], u.p0[i * 3 + 1], u.p0[i * 3 + 2]).applyMatrix4(Mw); const o = _dC.distanceTo(_dD); if (o > 0.5) _dC.lerp(_dD, 1 - 0.5 / o);      // never bend further than ~half a metre
       _dC.applyMatrix4(_dI); pa.setXYZ(i, _dC.x, _dC.y, _dC.z);
       const s = Math.min(u.sc[i], 1 - 0.55 * k * (0.7 + 0.3 * r)); u.sc[i] = s;
@@ -13505,25 +13600,35 @@ function dmgNearTyre(name, wp, maxD) {
   for (let i = 0; i < ty.length; i++) { if (ty[i].popped) continue; const P = T.root.localToWorld(_dB.set(ty[i].lx, ty[i].ly, ty[i].lz)); const d = P.distanceTo(wp); if (d < bd) { bd = d; best = i; } }
   return best;
 }
-// a collision. hitN (Vector2, x/z) points from the obstacle toward the machine; impact is the speed into it
-function dmgCrash(name, hitN, impact, soft) {
-  const v = VEH[name]; if (!v || v.kind !== 'ground' || v.wrecked || v.mp) return;
-  const st = dmgSt(name); if (st.cd > 0) return;
-  const mass = VEH_MASS[name] || 1500, light = mass < 500, mEff = Math.min(mass, 3500);
-  const E = 0.5 * mEff * impact * impact / 1000 * (soft ? 0.5 : 1);
-  if (light ? impact < 6 : E < 14) return; st.cd = 0.3; st.E += E;          // (a nudge or a bump in the ground doesn't mark it)
-  const sp = v.spec, T = v.model, yaw = S.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), sx = Math.cos(yaw), sz = -Math.sin(yaw);
-  const dx = -hitN.x, dz = -hitN.y, f = dx * fx + dz * fz, l = dx * sx + dz * sz;           // the way the obstacle lies, in the vehicle's frame (+X = left)
-  const hl = (sp.front + sp.rear) / 2, zc = (sp.front - sp.rear) / 2, hw = sp.halfW;
-  const t = Math.min(hw / Math.max(Math.abs(l), 1e-3), hl / Math.max(Math.abs(f), 1e-3)) * 0.98;
-  const hy = (sp.rayH && sp.rayH.length ? sp.rayH[Math.min(1, sp.rayH.length - 1)] : 0.7) * 0.85;
-  T.root.updateMatrixWorld(true);
-  const wp = T.root.localToWorld(new THREE.Vector3(l * t, hy, f * t + zc)), inward = new THREE.Vector3(hitN.x, 0, hitN.y).normalize();
-  if (!DMG_NODENT.has(name) && !light) { dmgDent(name, wp, inward, E); if (v === activeVeh()) dmgDentMsg(f, l, E); }
-  if (Math.abs(l) > Math.abs(f) * 0.6) doorHit(v, wp, E * 0.9, inward);            // side-on: a door takes it
-  // a crash costs hit points, so a wreck-up is possible
-  const dm = light ? Math.max(0, impact - 5) * 6 : Math.max(0, E - 12) * 0.15; if (dm > 0) wpnVehDamage(v, dm, inward, 'crash', true);
-  metalSound(wp, Math.min(1, (light ? impact * 4 : E) / 80), 0.75);
+// Damage follows the actual point of contact, including the struck vehicle.
+// Cooldown applies to deformation and effects only, never to the impulse.
+function damageContact(v, motion, point, inward, energy, speed, driving) {
+  if (v.wrecked || v.mp) return false;
+  const st = dmgSt(v.name), light = (VEH_MASS[v.name] || 1500) < 500;
+  if (st.cd > 0 || (light ? speed < 6 : energy < 10)) return false;
+  st.cd = .3; st.E += energy;
+  const fx = Math.sin(motion.yaw), fz = Math.cos(motion.yaw);
+  const dx = point.x-motion.pos.x, dz = point.z-motion.pos.z;
+  const z = dx*fx + dz*fz, x = dx*fz - dz*fx;
+  const f = z / (z > 0 ? v.spec.front : v.spec.rear);
+  const l = x / v.spec.halfW;
+  if (!st.screen && f > .65 && energy > 105) {
+    st.screen = Math.sign(Math.abs(l) > .1 ? l : v.seat?.x) || 1;
+  }
+  // The model normally catches up after physics. Move it to the contact
+  // first, so even a long frame leaves the dent in the right panel.
+  const root = v.model.root;
+  root.position.copy(motion.pos);
+  root.rotation.set(motion.pitch || 0,motion.yaw,motion.roll || 0,'YXZ');
+  root.updateMatrixWorld(true);
+  if (!DMG_NODENT.has(v.name) && !light) {
+    dmgDent(v.name,point,inward,energy);
+    if (driving) dmgDentMsg(f,l,energy);
+  }
+  if (Math.abs(l) > .55) doorHit(v,point,energy*.9,inward);
+  const hp = light ? Math.max(0,speed-5)*6 : Math.max(0,energy-10)*.18;
+  if (hp > 0) wpnVehDamage(v,hp,inward,'crash',driving);
+  return true;
 }
 function dmgLanding(name, vn, big) { }      // (hard landings used to burst a tyre; now only shots, blasts and fire do)
 function dmgShot(v, P, dmg) {
@@ -16087,7 +16192,7 @@ function dmgDentMsg(f, l, E) {
 function dmgHpMsg(D, hp0, burn0) {
   if (D.hp <= 0) return;
   if (hp0 >= D.max * 0.4 && D.hp < D.max * 0.4) dmgAlert('Heavy damage · smoking');
-  if (hp0 >= D.max * 0.15 && D.hp < D.max * 0.15) dmgAlert('Critical · about to burn, bail out!');
+  if (hp0 >= D.max * 0.15 && D.hp < D.max * 0.15) dmgAlert(D.burn ? 'Critical · bail out!' : 'Critical damage · needs repair');
   else if (burn0 < 1 && D.burn >= 1 && D.hp >= D.max * 0.15) dmgAlert('On fire!');
 }
 
@@ -23254,11 +23359,11 @@ function mpwSnd(o, pos) { if (!MPW.sim || !MP.on || !MP.host || !pos) return; fo
   const _occ = saOccupants; saOccupants = function () { const out = _occ.apply(this, arguments); if (MP.on) for (const p of MP.peers.values()) if (!p.veh && saInside(p.av.root.position)) out.push(p.name); return out; };
 }
 
-window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: (n) => exApply(n), EX_get: () => EX, TK_L_get: () => TK_L, VOX_get: () => VOX, voxSay2: (...a) => voxSay(...a), PCL_get: () => PCL, buildFarmer, LOOK_get: () => LOOK, RIDE, RIDE_SEATS, rideIn, rideOut, rideable, doorSwing, allDoors, enterVehicle, DOFF, doorHit, doorKnock, doorAt, vehDoorList, dmgCrash, wpnVehDamage2: (...a) => wpnVehDamage(...a), saSitDown, startTumble, ladAct, ladNear, ladBase, LAD, DMG, dmgPop, dmgDent, dmgCrash, dentRound, treePush, structImpact, dmgResetAll, HS, hsIn, hsScrub, hsRel, padHeight, TREES, mxGo, MEL, melStart, melTarget, FOOT, homeY, shedFloorAt, HUNT_ST, PICKUPS, WPN, WEAPONS, wpnVehDamage, wpnSelect, wpnTake, wpnBoom, wpnTrace, wpnShoot, wpnDetonate, wpnStartFire, MP, mpStart, mpLeave, mpJack, mpJackable, MX, WX, MOTO, mxHeight, mxIn, wxCycle, FA, faunaScare, faWalk, faTop, IMPL, CULT, TIP, DAZZA, startEmote, DZ, TREES, STRUCTS, BLAST, structImpact, structRay, setView(v) { VIEW.cur = v; VIEW.sel[activeName] = v; VIEW.for = activeName; VIEW.cine = null; viewChanged(); }, viewNow: () => currentView(), VIEW, AU, VOX, voxSay, sndPick, playAt, footstep, sfx: (...a) => sfx(...a), TR, COURSES, TB, PILES, SCRAPES, coverPct, hornStart, hornStop, S, F, VEH, input, drift, DRIFT, clearMarks, ready: false, camera, scene, renderer, keys, THREE, groundAt, castHit, insidePoly, HOME, get boundary() { return boundary; },
+window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: (n) => exApply(n), EX_get: () => EX, TK_L_get: () => TK_L, VOX_get: () => VOX, voxSay2: (...a) => voxSay(...a), PCL_get: () => PCL, buildFarmer, LOOK_get: () => LOOK, RIDE, RIDE_SEATS, rideIn, rideOut, rideable, doorSwing, allDoors, enterVehicle, DOFF, doorHit, doorKnock, doorAt, vehDoorList, groundImpact, wpnVehDamage2: (...a) => wpnVehDamage(...a), saSitDown, startTumble, ladAct, ladNear, ladBase, LAD, DMG, dmgPop, dmgDent, damageContact, dentRound, treePush, structImpact, dmgResetAll, HS, hsIn, hsScrub, hsRel, padHeight, TREES, mxGo, MEL, melStart, melTarget, FOOT, homeY, shedFloorAt, HUNT_ST, PICKUPS, WPN, WEAPONS, wpnVehDamage, wpnSelect, wpnTake, wpnBoom, wpnTrace, wpnShoot, wpnDetonate, wpnStartFire, MP, mpStart, mpLeave, mpJack, mpJackable, MX, WX, MOTO, mxHeight, mxIn, wxCycle, FA, faunaScare, faWalk, faTop, IMPL, CULT, TIP, DAZZA, startEmote, DZ, TREES, STRUCTS, BLAST, structImpact, structRay, setView(v) { VIEW.cur = v; VIEW.sel[activeName] = v; VIEW.for = activeName; VIEW.cine = null; viewChanged(); }, viewNow: () => currentView(), VIEW, AU, VOX, voxSay, sndPick, playAt, footstep, sfx: (...a) => sfx(...a), TR, COURSES, TB, PILES, SCRAPES, coverPct, hornStart, hornStop, S, F, VEH, input, drift, DRIFT, clearMarks, ready: false, camera, scene, renderer, keys, THREE, groundAt, castHit, insidePoly, HOME, get boundary() { return boundary; },
   reset: () => resetAll(), setCamYawF: y => { camYawF = y; lookIdleT = 0; }, setCamPitchF: p => { camPitchF = p; }, enter: n => enterVehicle(n), enterNow: n => enterVehicle(n, true), exit: () => exitVehicle(), seq: () => SEQ.phase + (SEQ.dir ? ':' + SEQ.dir : ''), act: id => doAction(id), active: () => activeName,
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); drawFrame(n / 60); bubDom(); } };
-Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, dmgRammed, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
+Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, groundVehicleHit, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
 Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, camYawSet: y => { camYawF = y; }, vehicleOBB, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 load().catch(e => console.error(e));
 </script>

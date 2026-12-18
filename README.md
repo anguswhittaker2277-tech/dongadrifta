@@ -13,6 +13,29 @@ Open **Menu → Weather** to change conditions while you play.
 
 The cloud texture is generated offline. The build commands are in [tools/clouds.cpp](tools/clouds.cpp). The checked-in texture is ready to use.
 
+## Driving from the cab
+
+Press **Q** or tap the **camera button** to cycle views. In **Inside** view, use the mouse or drag to look around. The game remembers your camera choice for each vehicle.
+
+The 4WD, ute, buggy, trophy truck and red truck have 3D interiors with steering wheels, instruments and side mirrors. The dashboard shows your speed, drive direction, revs, time and vehicle condition. Wipers run in the rain on the 4WD, ute and red truck. Both mirrors share a rear camera that updates up to eight times per second on desktop and four on phones.
+
+The bike and scooter have rider views. The flyer has a pilot view. Existing machinery cameras are unchanged.
+
+## Collisions and repairs
+
+Closing speed, vehicle mass and where you hit determine how much a ground vehicle slows, turns and crumples. A light nudge can move a parked car without damaging it. A hard front impact can crack a windscreen. A severe crash can disable the engine and leave the vehicle smoking. Fire and fuel tank explosions are separate hazards.
+
+Matt can repair eligible machines near his shed. **Reset everything** restores all vehicles and restarts the whole game.
+
+### Running the vehicle checks
+
+Run `node tools/check-impacts.mjs` for the physics tests. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
+
+```sh
+node tools/check-vehicles.cjs
+node tools/check-vehicles.cjs --mobile
+```
+
 ## Sound credits
 
 The metal crash sounds are cut from recordings by **Halleck** on Freesound
