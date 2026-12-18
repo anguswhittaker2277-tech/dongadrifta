@@ -7670,7 +7670,8 @@ function updateFX(dt) {
   dustDraw();
   updateMud(dt);
 }
-function updateWorld(dt) {
+// frameDt is zero on an intermediate step. Only publish the final state of a frame.
+function updateWorld(dt, frameDt = dt) {
   readKeys();
   for (const n of AIRS) if (!VEH[n].mp) flightStep(VEH[n], dt, activeName === n);
   for (const n of GROUND) { const g = VEH[n]; if (g.coast && g.name !== activeName && !g.mp) { coastStep(g, dt); if (n === 'truck' && g.state) tipperFollow(g.state, dt); } }
@@ -7695,9 +7696,13 @@ function updateWorld(dt) {
   camShake = Math.max(0, camShake - dt * 1.6);
   if (crashBigT > 0) { crashBigT -= dt; if (crashBigT <= 0) $('crashbig').classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
-  hudStep(dt); npcStep(dt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); hpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt); mpStep(dt); rideStep(dt);
+  hudStep(dt); npcStep(dt, frameDt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); hpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt);
+  if (frameDt) mpStep(frameDt);
+  rideStep(dt);
   trialUpdate(dt); huntUpdate(dt); updateFogForHeight();
-  updateFX(dt); updateSay(dt); updateActions(); updateHud(); audioUpdate(dt);
+  updateFX(dt); updateSay(dt);
+  if (!frameDt) return;
+  updateActions(); updateHud(); audioUpdate(frameDt);
   if ((mmFrame++ % 3) === 0) { drawMinimap(); if (CHAT.open && CHAT.map) drawMinimap(CHAT.map, CHAT.R); }
 }
 
@@ -10592,14 +10597,26 @@ function drawFrame(raw) {
   if (pr !== COMP.pr || sz.x !== COMP.w || sz.y !== COMP.h) { COMP.pr = pr; COMP.w = sz.x; COMP.h = sz.y; c.setPixelRatio(pr); c.setSize(sz.x, sz.y); }
   c.render(raw);
 }
+// Keep the original physics step limit, but cover a full frame down to 15 Hz.
+// Never build up a backlog. After a long stall or tab switch take just one step.
+const MAX_WORLD_STEP = 1 / 30;
+function worldFrameTime(raw) {
+  return raw > 0.25 ? MAX_WORLD_STEP : Math.min(raw, 2 * MAX_WORLD_STEP);
+}
+function advanceWorld(dt) {
+  if (dt > MAX_WORLD_STEP) {
+    updateWorld(dt / 2, 0);
+    updateWorld(dt / 2, dt);
+  } else updateWorld(dt);
+}
 function frame() {
   const raw = clock.getDelta();
-  let dt = Math.min(raw, 1 / 30);
+  let dt = worldFrameTime(raw);
   if (STRUCTS.slowT > 0) { STRUCTS.slowT -= raw; dt *= 0.35; }      // a moment of slow motion when something big goes up
   if (MEL.slowT > 0) { MEL.slowT -= raw; dt *= 0.18; }
   dt *= fmxTimeScale(raw);               // hit-stop on a clean punch, kick or headbutt
   if (collider && raw > 0) {
-    updateWorld(dt);
+    advanceWorld(dt);
     if (drift.flashT > 0) { drift.flashT -= dt; if (drift.flashT <= 0) $('dflash').className = ''; }
     if (!Number.isFinite(S.v + S.pos.x + S.pos.y + S.pos.z + S.yaw + S.pitch + S.roll + F.pos.x + F.pos.y + F.pos.z)) resetAll();   // never stay stuck on a bad number
     { const c = camera.position, q = camera.quaternion;            // a bad number that reached the camera stays there (it eases from where it was), and the next draw throws: the whole game stops on "Something went wrong"
@@ -12306,7 +12323,7 @@ function mpSample(p) {
 }
 function mpStep(dt) {
   if (!MP.on) return;
-  // the shared clock runs on real time, not game time: a phone under 30 fps (whose game time is held back) or slow motion (a punch, a shed coming down) would otherwise stamp its updates slow, and everyone else saw that player stop and jump. A hidden tab adds at most a quarter second a frame when it comes back, so nobody times out at once
+  // the shared clock runs on real time, not game time: a long frame (whose game time is capped) or slow motion (a punch, a shed coming down) would otherwise stamp its updates slow, and everyone else saw that player stop and jump. A hidden tab adds at most a quarter second a frame when it comes back, so nobody times out at once
   { const now = performance.now() / 1000, rd = MP.wall ? Math.min(Math.max(now - MP.wall, 0), 0.25) : dt; MP.wall = now; dt = rd; MP.rdt = rd; }
   MP.clock += dt; MP.sendT -= dt; MP.hitCD -= dt;
   // 15 updates a second while anything about you changes; standing still, three (so they know you're still there)
@@ -22778,12 +22795,12 @@ function mpwCliHunt(dt) {
 }
 
 /* ---------- switching between running the world and mirroring it ---------- */
-function mpwFrame(dt) {
+function mpwFrame(dt, frameDt) {
   MPW.frame++;
   const cli = mpwCli();
   if (cli !== MPW.cli) { MPW.cli = cli; if (cli) mpwCliBegin(); else mpwCliEnd(); }
   if (cli) { mpwCliVeh(dt); if (MP.clock - MPW.lastW > 6 && MPW.lastW > 0) { /* the host has gone quiet: mpLeave will sort it */ } }
-  else mpwHostSend(dt);
+  else if (frameDt) mpwHostSend(frameDt);
 }
 function mpwCliBegin() {
   // the host's world replaces ours: our own pigs go (theirs arrive), the quests and hunts are theirs to run
@@ -22817,7 +22834,7 @@ function mpwSnd(o, pos) { if (!MPW.sim || !MP.on || !MP.host || !pos) return; fo
   const sim = (fn) => function () { const k = MPW.sim; MPW.sim = true; try { return fn.apply(this, arguments); } finally { MPW.sim = k; } };
   const _mms = mmStep; mmStep = sim(function (dt) { const n = MM.n; if (!MP.on || mpwCli() || !n) return _mms.apply(this, arguments); return plWith(plFocus(n), () => _mms.call(this, dt)); });
   saStep = sim(saStep); mhStep = sim(mhStep); faunaStep = sim(faunaStep); phStep = sim(phStep);
-  const _ns = npcStep; npcStep = function (dt) { const k = MPW.sim; MPW.sim = true; try { mpwFrame(dt); return _ns.apply(this, arguments); } finally { MPW.sim = k; } };
+  const _ns = npcStep; npcStep = function (dt, frameDt = dt) { const k = MPW.sim; MPW.sim = true; try { mpwFrame(dt, frameDt); return _ns.apply(this, arguments); } finally { MPW.sim = k; } };
 }
 // the guests' own actions on the host's world go to the host
 {
