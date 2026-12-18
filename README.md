@@ -1,6 +1,17 @@
 # Donga Drifta
 
-Wingfield yard free-roam game. Open the live site, or index.html.
+Free roam around the Wingfield yard. Open the live site or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game downloads Three.js from a CDN.
+
+## Sky and weather
+
+Open **Menu → Weather** to change conditions while you play.
+
+- **Auto** starts with scattered clouds and brings in weather fronts over time. Choose **Clear**, **Cloudy**, **Fog**, **Rain** or **Storm** to hold a particular forecast.
+- Drag the clock slider or tap **Dawn**, **Day**, **Sunset** or **Night**. Enable **24-minute day cycle** for a full day every 24 minutes of game time. The browser saves your chosen time, cycle setting and weather.
+- Work lights come on automatically at night, in fog and in storms. Watch the ground indicator. Wet soil reduces grip and stays slippery for a while after the rain stops.
+- Turn off **Lightning flashes** to keep the thunder without the flashes. The game also respects the device’s reduced motion setting.
+
+The cloud texture is generated offline. The build commands are in [tools/clouds.cpp](tools/clouds.cpp). The checked-in texture is ready to use.
 
 ## Sound credits
 
