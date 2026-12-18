@@ -1,6 +1,6 @@
 # Donga Drifta playtest
 
-I ranked these by how often players encounter them, how much they affect control or progress, and how strong the evidence is. Only the first change is in this branch. The others are proposals for the existing yard, machinery and missions.
+I ranked these by how often players encounter them, how much they affect control or progress, and how strong the evidence is. This branch addresses items 1, 8 and 10. The remaining items are proposals for the existing yard, machinery and missions.
 
 ## Ranked opportunities
 
@@ -38,10 +38,19 @@ For the table, I supplied known frame intervals to the game loop, held forward f
 
 The patch also passed steering and braking checks at 20 FPS on both profiles. The tractor stopped within the one-second braking window. In both picker runs, the header lowered, the drums spun up and 12 cells were cut. Reset returned the player to foot and cleared the cut cells.
 
-## Repeating the timing check
+## Weather and farming follow-up
+
+- Use **Menu → Weather** to compare the same view at different times. Check the sky, paddocks, yard scan and machinery together. Try the work lights on foot and in the picker at night.
+- Select **Storm** and wait for puddles. Check the reflections and rain streaks while turning and moving. Return to **Clear** and check that the rain stops before the soil dries.
+- In the picker, start the drums, lower the header and drive into uncut cotton. The status should move from **Starting** to **Ready** to **Picking** as the header takes in plants. Hand picking and machine picking both show **<1%** after the first cell and reserve **100%** for an empty field.
+- Hold forward and steer, reset and enter the tractor. It should start at rest.
+
+## Repeating the checks
 
 Serve the repository on port 3000 with `python3 -m http.server 3000`. With Node, Playwright and Chromium available, run `node tools/check-frame-timing.cjs`. Set `CHROMIUM_PATH` if using a system Chromium. The game needs its usual CDN access.
 
-The check controls the clock in an isolated browser page. It exercises 60, 30, 24, 20 and 15 FPS, a 100 ms frame, a five-second pause and the following frame. It checks the Yard loop timer, NPC clock, step size, and the number of calls to draw and publish state. The latter calls are counted with stand-ins. The test never joins a live game.
+The timing check controls the clock in an isolated browser page. It exercises 60, 30, 24, 20 and 15 FPS, a 100 ms frame, a five-second pause and the following frame. It checks the Yard loop timer, NPC clock, step size, and the number of calls to draw and publish state. The latter calls are counted with stand-ins. The test never joins a live game.
 
-Physical phones, multiplayer sessions and sustained hardware performance remain unverified. The default High desktop run reached game readiness, but the screenshot timed out on the software renderer. I used Normal for the visual comparisons. I did not run every mission end to end.
+Run `node tools/check-weather.cjs` and `node tools/check-weather.cjs --mobile` with the same server. These tests open the weather panel, select presets, check a storm at night, move the camera relative to the rain, test reduced motion and verify the stored choices. They also reset with the throttle and steering keys held.
+
+Desktop Chromium and Android touch emulation covered driving and picking in Normal graphics. I also rendered the picker in a storm and at sunset in High graphics at 650 × 375 using software rendering. These are visual checks. Physical phones, sustained hardware performance, live multiplayer and a full playthrough of every mission remain unverified.
