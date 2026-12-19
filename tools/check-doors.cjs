@@ -1,0 +1,127 @@
+// Injected into the game module only by check-vehicles.cjs. Exercise the
+// actual model loader, hinges, collision geometry and damage materials.
+function installDoorChecks() {
+  const expect=(ok,msg)=>{if(!ok) throw new Error(msg);};
+  const pos=(v,d)=>v.model.root.worldToLocal(d.obj.localToWorld(doorBox(d).getCenter(new THREE.Vector3())));
+  window.checkOpenings=()=>{
+    resetAll();
+    const counts={bmw:4,ute:4,suv:4,truck:2,mack:2,buggy:2,trophy:2,dozer:2,
+      tractor:1,tele:1,picker:1,cx:1,exc:1,rx:1,gyro:1,duster:1};
+    expect(allDoors().length===30,'opening count');
+    for(const [name,n] of Object.entries(counts)) {
+      const v=VEH[name], doors=vehDoorList(v);
+      expect(doors.length===n && doors.some(([,d])=>d===v.door),name+' driver');
+      for(const [key,d] of doors) {
+        const id=name+' '+key;
+        const box=doorBox(d), start=pos(v,d);
+        expect(!box.isEmpty() && box.getSize(new THREE.Vector3()).length()>.45,id+' empty');
+        doorTo(v,true,d); updateDoors(.55);
+        const end=pos(v,d);
+        expect(d.a===1 && d.obj.rotation[d.axis]===d.max,id+' angle');
+        expect(d.label==='door' ? Math.abs(end.x)>Math.abs(start.x)+.12 :
+          d.label==='canopy' ? end.y>start.y+.1 : end.y<start.y-.1,id+' direction');
+        expect(doors.every(([,other])=>other===d || !other.a),id+' linked hinges');
+        doorTo(v,false,d); updateDoors(.55);
+        expect(d.a===0 && start.distanceTo(pos(v,d))<1e-5,id+' alignment');
+      }
+    }
+    for(const name of ['picker','gyro','duster']) {
+      const v=VEH[name], bounds=vehicleOBB(v);
+      const reach=bounds.hw+FOOT.r+.2;
+      standFarmerAt({x:bounds.cx+reach*bounds.lx,y:bounds.bottom,z:bounds.cz+reach*bounds.lz},0);
+      expect(doorControl(v)?.entries[0][1]===v.door,name+' inaccessible from beside vehicle');
+    }
+    const bmw=VEH.bmw;
+    doorTo(bmw,true); updateDoors(.5);
+    bmw.state.vx=3; updateDoors(.5);
+    expect(!bmw.door.a && !doorControl(bmw),'moving vehicle allowed an open door');
+    bmw.state.vx=0;
+    rideSeatDoor(bmw,2,.9); updateDoors(.55);
+    expect(bmw.doors.RR.a===1 && !bmw.door.a,'passenger used driver door');
+    updateDoors(.55);
+    expect(bmw.doors.RR.a===0,'passenger door stayed open');
+    const ute=VEH.ute;
+    for (const dir of ['in','out']) {
+      startSeqAnim(ute,dir,DOORS.ute[dir==='in'?'inn':'out'](ute));
+      seqStep(.55); updateDoors(.52);
+      expect(ute.door.a===1,'automatic opening '+dir);
+      seqStep(SEQ.end-SEQ.t); updateDoors(.55);
+      expect(!ute.door.a,'automatic closing '+dir);
+    }
+    resetAll();
+  };
+  window.parkBMW=(x,z)=>{
+    const v=VEH.bmw, y=padHeight(-130,-110);
+    v.state.pos.set(-130,y,-110); v.state.yaw=v.state.vx=v.state.vz=v.state.v=0;
+    v.model.root.position.copy(v.state.pos); v.model.root.rotation.set(0,0,0);
+    standFarmerAt({x:-130+x,y,z:-110+z},0);
+    updateActions();
+    return document.querySelector('#act [data-id="doors"]')?.textContent;
+  };
+  window.openBMW=()=>{
+    updateDoors(.6); updateActions();
+    return vehDoorList(VEH.bmw).filter(([,d])=>d.a===1).map(([key])=>key).sort();
+  };
+  window.checkDamage=()=>{
+    resetAll();
+    const hits={bmw:[-.97,.94,1.43],ute:[-.87,.98,1.92],mack:[-.93,1.76,4.66],
+      rx:[.86,2.38,2.76],picker:[.78,2.54,5.54],cx:[1.445,1.92,1.07]};
+    let checked=0, packed=0;
+    for (const [name,p] of Object.entries(hits)) {
+      const v=VEH[name], r=v.model.root;
+      r.updateWorldMatrix(true,true);
+      const target=r.localToWorld(new THREE.Vector3(...p));
+      const dir=new THREE.Vector3(-Math.sign(p[0]),0,0).transformDirection(r.matrixWorld);
+      expect(dmgDent(name,target,dir,135)>0,name+' hit missed');
+      const changed=[];
+      for(const m of dmgMeshes(name)) {
+        const u=m.userData.dmg;
+        if (!u || !u.sc.some(s=>s<1)) continue;
+        changed.push([m,u]);
+        if (!u.n0 || m.material.isMeshBasicMaterial) continue;
+        if(u.g0.attributes.normal?.normalized) packed++;
+        const a=m.geometry.attributes.normal.array;
+        expect(a instanceof Float32Array,name+' packed normals after dent');
+        for(let i=0,j=0;i<u.sc.length;i++,j+=3) {
+          if(Math.hypot(u.n0[j],u.n0[j+1],u.n0[j+2])<.9) continue;
+          expect(Math.hypot(a[j],a[j+1],a[j+2])>.89,name+' lost shading');
+          if(u.sc[i]===1) expect(a[j]===u.n0[j] && a[j+1]===u.n0[j+1] && a[j+2]===u.n0[j+2],name+' changed undamaged normals');
+          checked++;
+        }
+      }
+      if(name==='bmw') {
+        const d=v.doors.FR;
+        expect(d.obj.children.some(m=>m.material.vertexColors && m.userData.dmg?.mat0.vertexColors && m.userData.dmg.sc.some(s=>s<1)),'rigid BMW trim');
+        doorKnock(v,'FR',d,null,true);
+        const loose=DOFF.bits.at(-1).g;
+        expect(!d.obj.visible && d.off && loose.children.length>0,'broken hinge');
+        expect(loose.children.every(m=>!m.userData.dmg),'copied damage buffer');
+        doorRestore(v);
+        expect(d.obj.visible && !d.off && !d.a,'door repair');
+      }
+      dmgReset(name);
+      expect(changed.length && changed.every(([m,u])=>m.material===u.mat0 && m.geometry===u.g0 && !m.userData.dmg),name+' reset');
+    }
+    expect(packed && checked>1000,'no compressed assets tested');
+    mpwUteWreckIn(true,true);
+    const d=vd('ute');
+    expect(d.disabled && !d.burn && !d.mats,'disabled ute charred');
+    mpwUteWreckIn(true,false);
+    expect(!d.disabled && d.burn && d.mats?.length,'missing fire damage');
+    mpwUteWreckIn(true,true);
+    expect(d.disabled && !d.burn && !d.mats,'stale fire damage');
+    mpwUteWreckIn(false);
+    resetAll();
+    return {checked,packed};
+  };
+  window.cabDoors=()=>{
+    const v=activeVeh();
+    updateDoors(.55); advanceWorld(1/30); updateActions();
+    for(const [key,d] of vehDoorList(v)) {
+      const hinge=v.model.root.getObjectByName('Cab hinge '+key);
+      expect(hinge?.rotation[d.axis]===d.obj.rotation[d.axis],v.name+' interior '+key);
+    }
+    return vehDoorList(v).map(([,d])=>d.a);
+  };
+}
+module.exports = installDoorChecks;
