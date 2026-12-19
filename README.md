@@ -13,6 +13,21 @@ Open **Menu → Weather** to change conditions while you play.
 
 The cloud texture is generated offline. The build commands are in [tools/clouds.cpp](tools/clouds.cpp). The checked-in texture is ready to use.
 
+## Diesel thieves (night mission)
+
+Open **Menu → Missions & time trials** and tap **Start** under **Diesel thieves**. It goes to night and you wake up at the dongas.
+Two townies are siphoning the diesel tank by the red container. The Agbot fuel monitor on the tank pings your phone. From the
+alert you can switch on the yard floodlight or call 000. The police are forty minutes out, so you're on your own.
+
+- They spot you if you walk close, come in with an engine running, sound the horn, sweep past the lookout's torch, or put the floodlight on. They leave by themselves once the boot's full.
+- They run for their car and head south down the main road, through the **front gate** and off the place. Jerry cans bounce out of the open boot as they go.
+- Stop the car: ram it about four times, shoot out two tyres, or shoot the radiator (it steams and then cooks). You can also **shut the front gate** on the road south of the yard, or park a machine across the road.
+- Once they bail they run for the scrub. Knock them over (shoot them, punch them, bump them with a vehicle) and they give up. Nobody dies and there's no blood. Walk up and tap **Cable-tie**.
+- The cops come up the road with lights and siren and take them away. The score counts diesel saved, thieves caught, time taken from the alert, the damage bill on whatever you drove, and +250 if the gate stopped them. Your phone keeps the top ten.
+- With mates, the host runs it and anyone can start it from the same menu. Everyone gets a job on the chip (chase, shut the gate, floodlight), but anyone can do anything.
+
+Tilly barks when the alert comes in. Once you're on foot she goes after the nearest thief who's running, gets him by the trackies and holds him till you've cable-tied him.
+
 ## Driving from the cab
 
 Press **Q** or tap the **camera button** to cycle views. In **Inside** view, use the mouse or drag to look around. The game remembers your camera choice for each vehicle.
@@ -133,6 +148,7 @@ They were trimmed, layered, compressed and level-matched, and converted to MP3 h
 Madman's, the backpackers', Dima's and the urea truckie's voices were generated with [Kokoro-82M](https://github.com/hexgrad/kokoro)
 (Apache-2.0), using phonemes from espeak-ng. See `tools/voices/README.md` for how the voice pack is made.
 Matt's voice was made in Voicebox from his own voice profile (the recordings are in `tools/voices/rec_mt/`).
+The diesel thieves and the cops were generated with Kokoro-82M too, into their own small pack (`voices-thf.bin`). The game loads it when the mission starts.
 
 ## The BMW
 

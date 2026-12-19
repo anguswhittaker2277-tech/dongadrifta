@@ -55,3 +55,16 @@ every other voice across untouched. `angus-lines-to-record.csv` lists the ones s
 no longer in `AG_L`; their recordings stay in the pack unused. Lines over the
 radio (`Over the radio: ...`) are heard wherever you are, so they're worth recording a little drier. Until a line has a recording,
 Angus just says it in his speech bubble (or as a radio message at the top of the screen).
+
+## The diesel thieves and the cops
+
+Their lines are `THF_L` in `index.html` and go in their own pack, `voices-thf.bin` (about 1.4 MB, fetched when the mission starts).
+From this folder, with the Kokoro model and the voices next to the scripts as above (plus `am_puck`, `bf_emma` and `bf_isabella`):
+
+1. `node thf-lines.mjs > thf-lines.json`
+2. `node render_thf.mjs thf-lines.json out_thf`
+3. `python3 pack_thf.py out_thf ../../voices-thf.bin`, then change the `?v=` on `THF_VOX.url` in `index.html`.
+
+Jaxon is `bm_fable` and `am_puck` blended 60/40 at 1.08 speed, pitched up a touch and squashed. Brayden is `bm_lewis` and `am_fenrir`
+blended 50/50 at 0.97 speed, pitched down with some gravel. Both get Madman's broad Australian vowels. The sergeant is `bm_george` and
+`bm_daniel` blended 60/40, and the constable is `bf_emma` and `bf_isabella` blended 60/40.
