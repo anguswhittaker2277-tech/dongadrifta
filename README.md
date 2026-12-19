@@ -2,6 +2,24 @@
 
 Free roam around the Wingfield yard. Open the live site or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game downloads Three.js from a CDN.
 
+## Controls
+
+Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help with the vehicle you're using. Tap **More** to see additional actions. Hold the button or its number key for continuous actions like extending a boom.
+
+| Action | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Move or drive | WASD | Left stick, or steering buttons and pedals in a car |
+| Look around | Click the yard, move the mouse, press Esc to release | Drag outside the controls |
+| Interact or exit | E | Tap the action beside the vehicle |
+| Change camera | Q in a vehicle | Camera icon |
+| Open the map | N | Tap the minimap |
+| Open settings | P | Menu icon |
+| Operate equipment | Arrow keys for the bucket or blade | Right stick |
+
+On foot, use **Shift** to run, **Space** to jump, **Q** to punch and **X** to kick. **R** reloads when armed. Otherwise it asks before resetting the game. In a car, **Space** pulls the handbrake.
+
+Choose **Menu → Driving** for touch steering, car slide and assists. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
+
 ## Sky and weather
 
 Open **Menu → Weather** to change conditions while you play.
@@ -33,13 +51,15 @@ Closing speed, vehicle mass and where you hit determine how much a ground vehicl
 
 Matt can repair eligible machines near his shed. **Reset everything** restores all vehicles and restarts the whole game.
 
-### Running the vehicle checks
+### Running the vehicle and control checks
 
 Run `node tools/check-impacts.mjs` for the physics tests. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
 
 ```sh
 node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
+node tools/check-controls.cjs
+node tools/check-controls.cjs --mobile
 ```
 
 ## Sound credits
@@ -217,6 +237,10 @@ The data used in this project was obtained from mocap.cs.cmu.edu. The database w
 
 The odd characters that "Surprise me" sometimes rolls (an emu, a cane toad, a roo, a blowfly, a sheep, a drop bear and a galah)
 are the game's own, built in code from simple shapes on the same joints. No outside models or textures.
+
+## Typeface
+
+The instruments and menus use a local copy of Barlow Condensed ExtraBold Italic by the Barlow Project Authors, distributed under the [SIL Open Font License](fonts/OFL.txt).
 
 ## Libraries
 
