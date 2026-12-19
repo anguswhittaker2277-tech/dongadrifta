@@ -1,0 +1,197 @@
+// Serve the game on port 3000. Run with Playwright, optionally with --mobile.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const mobile = process.argv.includes('--mobile');
+
+// Use the game's animation steps, inputs and command handlers with a controlled
+// clock. No hooks are added to the shipped game.
+function install() {
+  window.controls = {
+    enter(name) {
+      if (name === 'foot') resetAll();
+      else __game.enterNow(name);
+      advanceWorld(1/30);
+    },
+    read() {
+      readKeys();
+      return {...input, left:STB.L, held:heldAction?.id, view:currentView(), name:activeName,
+        reloading:WPN.reloadT>0, weapon:WPN.cur};
+    },
+    arm() {
+      wpnTake('pistol'); wpnSelect('pistol');
+      WPN.mag.pistol=0; WPN.ammo.pistol=20;
+    },
+    step() { advanceWorld(1/30); },
+  };
+}
+
+function checkLayout() {
+  const problems = [];
+  const selectors = ['topright','conditions','speedo','minimap','fcard','stick','stickR',
+    'jump','mPunch','mKick','mHead','trick','gas','brake','hbrake','stL','stR','exTr',
+    'rudL','rudR','thr','sprayBig','machineName','bucketLoad','cpchip','mxchip','cultchip'];
+  for (const name of ['foot',...Object.keys(__game.VEH)]) {
+    controls.enter(name);
+    const boxes = [];
+    for (const node of document.querySelectorAll(selectors.map(id=>'#'+id).join(',')+', #act button')) {
+      const id = node.id || node.dataset.id;
+      const {left, right, top, bottom, width, height} = node.getBoundingClientRect();
+      if (!width || !height || getComputedStyle(node).opacity === '0') continue;
+      if (left < -1 || top < -1 || right > innerWidth+1 || bottom > innerHeight+1)
+        problems.push([name,id,'out of bounds']);
+      for (const b of boxes) {
+        if (left < b.right-1 && top < b.bottom-1 && bottom > b.top+1 && right > b.left+1)
+          problems.push([name,id,b.id]);
+      }
+      boxes.push({left,right,top,bottom,id});
+    }
+  }
+  return problems;
+}
+
+async function check() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH, args:['--enable-unsafe-swiftshader'],
+    proxy: process.env.HTTPS_PROXY ? {server: process.env.HTTPS_PROXY, bypass:'127.0.0.1'} : undefined,
+  });
+  try {
+    const viewport = mobile ? {width:844,height:390} : {width:1200,height:684};
+    const page = await browser.newPage({viewport,screen:viewport,hasTouch:mobile,isMobile:mobile});
+    const errors = [];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{if (m.type()==='error') errors.push(m.text());});
+    await page.addInitScript(()=>localStorage.setItem('wfy.sound','0'));
+    const url = 'http://127.0.0.1:3000/?solo=1';
+    await page.route(url,async route=>{
+      const response=await route.fetch();
+      const body=(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();');
+      await route.fulfill({response,body});
+    });
+    await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
+    await page.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors,undefined,{timeout:150000});
+    await page.evaluate(()=>document.fonts.ready);
+    const enter = n=>page.evaluate(n=>controls.enter(n),n);
+    const read = ()=>page.evaluate(()=>controls.read());
+    const visible = selector=>page.locator(selector).isVisible();
+    const press = k=>page.keyboard.press(k);
+    const tap = selector=>page.tap(selector,{timeout:3000});
+    const layouts = mobile ? [[844,390],[390,844],[320,640],[568,320],[1024,768]] : [[1200,684],[960,540]];
+    const issues=[];
+    for (const [width,height] of layouts) {
+      await page.setViewportSize({width,height});
+      const problems=await page.evaluate(checkLayout);
+      if (problems.length) issues.push({width,height,problems});
+    }
+    if (issues.length) console.log(JSON.stringify(issues));
+    await page.setViewportSize(viewport);
+    await enter('bmw');
+    if (mobile) {
+      const cdp=await page.context().newCDPSession(page);
+      const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+      async function point(selector,id) {
+        const b=await page.locator(selector).boundingBox();
+        assert.ok(b,selector+' available');
+        return {id,x:b.x+b.width/2,y:b.y+b.height/2};
+      }
+      const l=await point('#stL',1), g=await point('#gas',2);
+      await touch('touchStart',l);
+      await touch('touchStart',l,g);
+      assert.ok((await read()).left && (await read()).gas,'steering and gas');
+      await touch('touchEnd',g);
+      assert.ok((await read()).left && !(await read()).gas,'release gas independently');
+      await touch('touchCancel');
+      // The CDP response can precede the corresponding pointercancel events.
+      await page.waitForFunction(()=>!controls.read().left,undefined,{timeout:2500});
+      await touch('touchStart',g);
+      await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+      assert.equal((await read()).gas,false);
+      await touch('touchEnd');
+      await tap('#menubtn');
+      await tap('[data-page=driving]');
+      await tap('#steerRow button:last-child');
+      await tap('#menuClose');
+      await page.evaluate(()=>controls.step());
+      assert.equal(await visible('#stL'),false);
+      const stick=await point('#stick',1);
+      await touch('touchStart',stick);
+      await touch('touchMove',{...stick,x:stick.x+52,y:stick.y-20});
+      await page.waitForFunction(()=>controls.read().x>.75 && controls.read().y===0,undefined,{timeout:2500});
+      await touch('touchEnd');
+      assert.equal((await read()).x,0);
+      await tap('#guideBtn');
+      assert.equal(await visible('#tips'),true);
+      await tap('#guideDone');
+      await tap('#menubtn');
+      await tap('[data-page=settings]');
+      await page.locator('#lookSpeed').focus();
+      await press('ArrowRight');
+      assert.equal(await page.textContent('#sensitivity'),'105%');
+      assert.deepEqual(await page.evaluate(()=>['steering','lookSpeed'].map(k=>JSON.parse(localStorage.getItem('wfy.'+k)))),['stick',105]);
+      await tap('#menuClose');
+      await enter('tele');
+      const left=await point('#stick',1), right=await point('#stickR',2);
+      const pushed={...left,y:left.y-47};
+      await touch('touchStart',pushed);
+      await touch('touchStart',pushed,{...right,x:right.x+47});
+      const {x,y,rx,ry}=await read();
+      assert.ok(y>.8 && rx>.8 && Math.abs(x)<.02 && Math.abs(ry)<.02,'two independent sticks');
+      await touch('touchCancel');
+      await page.waitForFunction(()=>!controls.read().y && !controls.read().rx,undefined,{timeout:2000});
+      await enter('foot');
+      await touch('touchStart',await point('#jump',1));
+      assert.equal((await read()).jump,true);
+      await touch('touchEnd');
+      assert.equal((await read()).jump,false);
+    } else {
+      assert.equal(await visible('#gas'),false);
+      const view=(await read()).view;
+      await press('q');
+      assert.notEqual((await read()).view,view);
+      await page.keyboard.down('w');
+      assert.equal((await read()).ky,1);
+      await press('p');
+      assert.ok(await visible('#menuPanel'));
+      assert.equal((await read()).ky,0);
+      await page.keyboard.up('w');
+      await press('r');
+      assert.equal(await visible('#resetBox'),false);
+      await press('Escape');
+      await press('n');
+      assert.ok(await visible('#mapSheet'));
+      await press('n');
+      assert.equal(await visible('#mapSheet'),false);
+      await press('n');
+      await press('Escape');
+      assert.equal(await visible('#mapSheet'),false);
+      await press('?');
+      assert.ok(await visible('#keyList'));
+      await press('Escape');
+      await press('r');
+      assert.ok(await visible('#resetBox'));
+      await press('Escape');
+      assert.equal((await read()).name,'bmw');
+      for (const name of ['tele','exc','dozer','cx']) {
+        await enter(name);
+        await page.keyboard.down('ArrowUp');
+        const {ky,kUD}=await read();
+        assert.deepEqual([ky,kUD],[0,1],name);
+        await page.keyboard.up('ArrowUp');
+      }
+      await enter('tele');
+      await page.keyboard.down('2');
+      assert.equal((await read()).held,'extOut');
+      await page.keyboard.up('2');
+      assert.equal((await read()).held,undefined);
+      await enter('foot');
+      await page.evaluate(()=>controls.arm());
+      await press('r');
+      assert.equal(await visible('#resetBox'),false);
+      assert.equal((await read()).weapon,'pistol');
+      assert.ok((await read()).reloading);
+    }
+    assert.deepEqual(errors,[]);
+    assert.equal(issues.length,0,'HUD overlaps');
+    console.log('Controls passed on '+(mobile?'touch':'desktop')+' at '+layouts.length+' viewport sizes');
+  } finally {await browser.close();}
+}
+check().catch(e=>{console.error(e);process.exitCode=1;});
