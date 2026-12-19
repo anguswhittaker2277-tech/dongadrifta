@@ -1,0 +1,123 @@
+// With the game on localhost:3000, run two clients on the game's real
+// BroadcastChannel transport. Neither client connects to a public yard.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+
+function install() {
+  window.net = {
+    async join(host, code) {
+      MP.me=host?'alpha':'bravo';
+      MP.name=MP.me;
+      const joined=await mpStart(host,code,true,false);
+      if (!joined) throw Error(MP.status);
+      const tx=MP.tx, send=tx.send;
+      this.sent={};
+      tx.send=(m,q)=>{
+        this.sent[m.k]=(this.sent[m.k]||0)+1;
+        if (m.k==='s') this.latest=m;
+        send(m,q);
+      };
+    },
+    tick(n=1) {
+      for (let i=0;i<n;i++) { advanceWorld(1/30); scene.updateMatrixWorld(); }
+    },
+    info() {
+      const p=[...MP.peers.values()][0];
+      return {on:MP.on, players:MP.roster.length, peers:MP.peers.size, vehicle:p?.veh, stamp:p?.buf.at(-1)?.t,
+        owner:VEH.bmw.mp||null, driver:activeName, npc:MPW.buf.size, world:MPW.wt, parked:MPW.pvt,
+        time:MP.clock, sent:this.sent, boom:TB.ext, bmw:VEH.bmw.model.root.position.toArray()};
+    },
+    late() {
+      const p=[...MP.peers.values()][0], packet=p.buf.at(-1), stamp=packet.t, world=MPW.wt;
+      mpRecv({...packet,t:stamp-5,a:'foot'});
+      mpRecv({k:'w',f:p.id,t:world-5,n:[],v:{},d:[]});
+      return p.buf.at(-1).t===stamp && MPW.wt===world;
+    },
+    leave() {mpLeave(true);},
+  };
+}
+
+async function run() {
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader'],
+    proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:'127.0.0.1'}:undefined});
+  try {
+    const context=await browser.newContext({viewport:{width:844,height:390}});
+    const url='http://127.0.0.1:3000/?mp=local&solo=1', errors=[];
+    await context.addInitScript(()=>{localStorage.setItem('wfy.sound','0');localStorage.setItem('wfy.gfx','normal');});
+    await context.route(url,async route=>{
+      const response=await route.fetch();
+      const body=(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();');
+      await route.fulfill({response,body});
+    });
+    const pages=await Promise.all([context.newPage(),context.newPage()]);
+    const [host,guest]=pages;
+    await Promise.all(pages.map(async page=>{
+      page.on('pageerror',e=>errors.push(String(e.stack||e).slice(0,350)));
+      await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
+      await page.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors && __game.VEH.tele.doors,null,{timeout:180000});
+      await page.evaluate(()=>net.tick(3));
+    }));
+    const code=Math.random().toString(36).slice(2,6).toUpperCase();
+    const info=page=>page.evaluate(()=>net.info());
+    const step=async n=>{
+      for (let i=0;i<n;i++) {
+        await Promise.all(pages.map(p=>p.evaluate(()=>net.tick())));
+        await new Promise(r=>setTimeout(r,26));
+      }
+    };
+    await host.evaluate(code=>net.join(true,code),code);
+    await host.evaluate(()=>net.tick(10));
+    assert.equal((await info(host)).sent.w,undefined,'host waits for guests');
+    const join=async()=>{
+      await guest.evaluate(code=>net.join(false,code),code);
+      await host.waitForFunction(()=>net.info().players===2,null,{timeout:5000});
+      await step(14);
+      assert.equal((await info(guest)).players,2);
+      assert.equal((await info(host)).peers,1);
+      const state=await info(guest);
+      assert.ok(state.npc && state.parked>=0 && state.world>=0,'initial full world');
+    };
+    await join();
+    await host.evaluate(()=>__game.enterNow('bmw'));
+    await step(12);
+    assert.equal((await info(guest)).owner,'alpha','guest sees driver');
+    await host.keyboard.down('w');
+    await step(24);
+    await host.keyboard.up('w');
+    const a=await info(host), b=await info(guest);
+    assert.ok(Math.hypot(...a.bmw.map((v,i)=>v-b.bmw[i]))<5,'remote driving follows host');
+    assert.ok(await guest.evaluate(()=>net.late()),'delayed messages cannot rewind the world');
+    await host.evaluate(()=>__game.reset());
+    await step(12);
+    assert.equal((await info(guest)).owner,null,'vehicle released');
+    await Promise.all(pages.map(p=>p.evaluate(()=>__game.enterNow('bmw'))));
+    await step(18);
+    assert.equal((await info(host)).driver,'bmw');
+    assert.equal((await info(host)).owner,null,'winning owner keeps control');
+    assert.equal((await info(guest)).owner,'alpha');
+    assert.equal((await info(guest)).driver,'foot','only one driver wins');
+    await guest.evaluate(()=>__game.enterNow('tele'));
+    await guest.keyboard.down('x');
+    await step(19);
+    await guest.keyboard.up('x');
+    assert.equal((await info(host)).vehicle,'tele');
+    assert.ok((await info(host)).boom>0,'remote boom extended');
+    const stale=await guest.evaluate(()=>net.latest);
+    await guest.evaluate(()=>net.leave());
+    await host.waitForFunction(()=>net.info().peers===0,null,{timeout:3000});
+    await host.evaluate(m=>__game.mpRecv(m),stale);
+    assert.equal((await info(host)).peers,0,'late state after departure');
+    await join();
+    await host.evaluate(m=>{
+      __game.mpRecv({k:'bye',f:m.f,run:m.run});
+      __game.mpRecv(m);
+    },stale);
+    assert.equal((await info(host)).vehicle,'tele','old disconnect cannot evict the new driver');
+    assert.equal((await info(host)).players,2);
+    await guest.evaluate(()=>net.leave());
+    await host.evaluate(()=>net.leave());
+    assert.deepEqual(errors,[]);
+    console.log('Local host and guest passed join, world sync, driving, late packets, driver conflict, equipment, leave and rejoin.');
+  } finally { await browser.close(); }
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

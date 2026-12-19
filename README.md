@@ -20,6 +20,12 @@ On foot, use **Shift** to run, **Space** to jump, **Q** to punch and **X** to ki
 
 Choose **Menu → Driving** for touch steering, car slide and assists. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
 
+## Performance and multiplayer
+
+If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. It can raise the resolution again when the frame rate stabilises. For a lighter graphics setting, select **Menu → Settings → Graphics → Normal**.
+
+Choose **Menu → Play with a mate** to host or join a yard. Player movement updates up to 15 times per second and the shared world updates up to 10 times per second. The game smooths the movement between updates. During a brief interruption it estimates up to 90 ms of movement, then holds the last estimate until a new update arrives. Switching vehicles or resetting interrupts that prediction.
+
 ## Sky and weather
 
 Open **Menu → Weather** to change conditions while you play.
@@ -51,7 +57,7 @@ Closing speed, vehicle mass and where you hit determine how much a ground vehicl
 
 Matt can repair eligible machines near his shed. **Reset everything** restores all vehicles and restarts the whole game.
 
-### Running the vehicle and control checks
+### Running the game checks
 
 Run `node tools/check-impacts.mjs` for the physics tests. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
 
@@ -60,7 +66,14 @@ node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
+node tools/check-weather.cjs
+node tools/check-weather.cjs --mobile
+node tools/check-frame-timing.cjs
+node tools/check-scene.cjs
+node tools/check-multiplayer.cjs
 ```
+
+The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, leaving and rejoining. It does not connect to the public yard. Run `node tools/check-network.mjs` without a server for deterministic tests of packet loss, latency, reordering and send rates.
 
 ## Sound credits
 

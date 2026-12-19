@@ -10,7 +10,7 @@ async function check() {
     proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1' } : undefined,
   });
   try {
-    const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+    const page = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 2 });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => {
@@ -37,6 +37,17 @@ async function check() {
           finally { updateWorld = stepWorld; }
           return { times, calls, elapsed: NPC.t - start, lap: TR.t };
         };
+        window.checkResolution = () => {
+          const results=[];
+          const sample=(dt,n)=>{for(let i=0;i<n;i++)adjustResolution(dt); results.push(pixelRatio);};
+          ftAvg=16; lowFor=highFor=0; pixelRatio=DPR;
+          sample(5,1);       // background tab
+          sample(1/25,70);   // sustained expensive frames
+          sample(1/60,1800); // stable 60 Hz can recover
+          sample(1/25,70);   // reject a step up that brought back the stalls
+          sample(1/60,2400);
+          return results;
+        };
         window.startTestLap = () => startTrial(COURSES.ground, VEH.tractor);
       `);
       await route.fulfill({ response, body });
@@ -61,8 +72,9 @@ async function check() {
       assert.ok(Math.abs(result.elapsed - elapsed) < 1e-6, 'NPC simulation time');
       assert.ok(Math.abs(result.lap - lap) < 1e-6, 'Yard loop timer');
     }
+    assert.deepEqual(await page.evaluate(()=>checkResolution()),[2,1.75,2,1.75,1.75]);
     assert.deepEqual(errors, []);
-    console.log('Frame timing, NPC time, Yard loop and per-frame calls passed.');
+    console.log('Frame timing, NPC time, Yard loop per-frame calls and adaptive resolution passed.');
   } finally {
     await browser.close();
   }
