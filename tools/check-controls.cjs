@@ -17,6 +17,13 @@ function install() {
       return {...input, left:STB.L, held:heldAction?.id, view:currentView(), name:activeName,
         reloading:WPN.reloadT>0, weapon:WPN.cur};
     },
+    openPicker() { cpCfgOpen(); },
+    openLocker() { wpnOpenLocker(); },
+    openName() { void pubAskName(); },
+    openConversation(who) {
+      if (!document.getElementById(who+'Sheet')) ({mt:mtUI,ag:agUI,sa:saUI,mm:mmUI})[who]();
+      document.getElementById(who+'Sheet').classList.add('show');
+    },
     arm() {
       wpnTake('pistol'); wpnSelect('pistol');
       WPN.mag.pistol=0; WPN.ammo.pistol=20;
@@ -48,6 +55,93 @@ function checkLayout() {
     }
   }
   return problems;
+}
+
+// Test the actual menus, including those the simulation only creates on demand.
+async function checkMenus(page,click,layouts) {
+  const press=k=>page.keyboard.press(k);
+  const visible=selector=>page.locator(selector).isVisible();
+  const fits=selector=>page.locator(selector).evaluate(node=>{
+    const r=node.getBoundingClientRect();
+    return r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight
+      && node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  });
+  const open=async id=>{await click('#menubtn');await click('#'+id);};
+  await open('lookbtn');
+  for (const [width,height] of layouts) {
+    await page.setViewportSize({width,height});
+    assert.ok(await fits('#lookOk'),'character footer '+width+'x'+height);
+    assert.ok(await fits('#lookX'),'character close '+width+'x'+height);
+  }
+  const rows=[];
+  for (let i=1;i<=3;i++) {
+    await click('#lookSheet .sectionNav button:nth-child('+i+')');
+    rows.push(...await page.locator('#lookBody .lr:not([hidden])').evaluateAll(els=>els.map(e=>e.dataset.k)));
+  }
+  assert.equal(new Set(rows).size,await page.locator('#lookBody .lr').count());
+  assert.equal(rows.length,new Set(rows).size);
+  await click('#lookBody [data-k=sc] button:nth-child(2)');
+  assert.equal(await page.getAttribute('#lookBody [data-k=sc] button:nth-child(2)','aria-pressed'),'true');
+  await click('#lookRst');
+  await click('#lookOk');
+  await page.evaluate(()=>controls.openName());
+  await page.focus('#nameIn');
+  await press('Escape');
+  assert.equal(await visible('#nameAsk'),false);
+  await open('mpbtn');
+  assert.equal(await visible('#mpPub'),false);
+  await page.fill('#mpCode','WASD');
+  await press('Escape');
+  assert.equal(await visible('#mpSheet'),false);
+  for (const who of ['ag','mm','mt','sa']) {
+    await page.evaluate(who=>controls.openConversation(who),who);
+    assert.ok(await visible('#'+who+'Grid .w-card:first-child'));
+    await click('#'+who+'X');
+    assert.equal(await visible('#'+who+'Sheet'),false);
+  }
+  await page.evaluate(()=>controls.openLocker());
+  assert.ok(await visible('#wGrid [data-w=pistol]'));
+  await click('#wAll');
+  await click('#wPill');
+  assert.ok(await visible('#wChoices [aria-pressed=true]'));
+  await click('#wClose');
+  assert.equal(await visible('#wWheel'),false);
+  await click('#wPill');
+  await click('#wChoices [data-w=""]');
+  assert.equal(await visible('#wPill'),false);
+  await page.evaluate(()=>controls.openPicker());
+  for (const [width,height] of layouts) {
+    await page.setViewportSize({width,height});
+    assert.ok(await fits('#cpcfg .done'),'picker footer '+width+'x'+height);
+  }
+  await click('#cpcfg button[data-k=wrap]:first-child');
+  assert.equal(await page.getAttribute('#cpcfg button[data-k=wrap]:first-child','aria-pressed'),'true');
+  await press('Escape');
+  assert.equal(await visible('#cpcfg'),false);
+  await open('chal');
+  await click('#challengeNav [data-section=trials]');
+  assert.ok(await visible('#trials'));
+  assert.ok(!(await page.innerText('#trials')).includes('undefined'));
+  assert.match(await page.innerText('#trials'),/Telehandler/);
+  await click('#challengeNav [data-section=missions]');
+  assert.ok(await visible('#thfGo'));
+  await press('Escape');
+  await press('m');
+  for (let i=0;i<2;i++) {
+    assert.equal(await page.locator('#emwheel button svg path').count(),12);
+    assert.equal(await page.locator('#emwheel [d=undefined]').count(),0);
+    for (const [width,height] of layouts) {
+      await page.setViewportSize({width,height});
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+      const outside=await page.locator('#emwheel button').evaluateAll(nodes=>nodes.filter(node=>{
+        const r=node.getBoundingClientRect();
+        return r.left<0 || r.right>innerWidth || r.top<0 || r.bottom>innerHeight;
+      }).map(n=>n.innerText));
+      assert.deepEqual(outside,[],'wheel '+width+'x'+height);
+    }
+    await click('#emwheel .emmid');
+  }
+  await press('Escape');
 }
 
 async function check() {
@@ -92,6 +186,8 @@ async function check() {
       __game.enterNow('bomb');
       return __game.active();
     }),'foot','the mission car is reserved for NPCs');
+    await checkMenus(page,click,layouts);
+    await page.setViewportSize(viewport);
     await press('n');
     assert.ok(await visible('#mapSheet'));
     assert.equal(await page.evaluate(()=>__game.TL.ball.st),'hand','map does not throw the ball');
@@ -245,7 +341,7 @@ async function check() {
     }
     assert.deepEqual(errors,[]);
     assert.equal(issues.length,0,'HUD overlaps');
-    console.log('Controls, Tilly and Diesel thieves passed on '+(mobile?'touch':'desktop')+' at '+layouts.length+' viewport sizes');
+    console.log('Menus, controls, Tilly and Diesel thieves passed on '+(mobile?'touch':'desktop')+' at '+layouts.length+' viewport sizes');
   } finally {await browser.close();}
 }
 check().catch(e=>{console.error(e);process.exitCode=1;});
