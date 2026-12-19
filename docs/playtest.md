@@ -19,7 +19,7 @@ I ranked these by how often players encounter them, how much they affect control
 
 ## What changed
 
-Each rendered frame advances the world once or twice. Each step is at most 1/30 second. This covers normal play down to 15 FPS without handing a large time step to collision detection. A frame longer than 250 ms uses a single capped step to avoid jumping ahead after a tab switch. There is no queued backlog. Intentional slow motion still scales the simulated interval.
+Each rendered frame advances the world up to three times (raised from two on 19 Dec). Each step is at most 1/30 second. This covers normal play down to 10 FPS without handing a large time step to collision detection. A frame longer than 250 ms uses a single capped step to avoid jumping ahead after a tab switch. There is no queued backlog. Intentional slow motion still scales the simulated interval.
 
 Rendering, action prompts, the speed display, audio updates and multiplayer state publication use the final step. The extra simulation work can cost CPU time on slower machines. This fixes the pace of play and does not increase the number of frames a GPU can render.
 

@@ -6607,16 +6607,19 @@ const PINS = {};
 const PIN_NAMES = { ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Buggy', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: 'Tractor', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
 function pinTex(letter, color, label) {
   const c = document.createElement('canvas'); c.width = 320; c.height = 88; const x = c.getContext('2d');
-  x.font = '800 34px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif'; const w = label ? Math.min(300, 92 + x.measureText(label).width) : 70;
+  const FONT = '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif'; x.font = '800 34px ' + FONT;
+  const lw = label ? x.measureText(label).width : 0, w = label ? Math.min(300, 92 + lw) : 70;
+  const fit = label && 92 + lw > 300 ? Math.max(20, Math.floor(34 * 208 / lw)) : 34;      // a long name ("Madman's ute") was cut off: smaller type instead
+  x.font = '800 34px ' + FONT;
   const r = 34, L = (320 - w) / 2;
   x.fillStyle = 'rgba(0,0,0,0.25)'; x.beginPath(); x.roundRect(L + 2, 6, w, 70, r); x.fill();
   x.fillStyle = '#ffffff'; x.beginPath(); x.roundRect(L, 2, w, 70, r); x.fill();
   const cx = label ? L + 36 : 160;
   x.fillStyle = color; x.beginPath(); x.arc(cx, 37, 26, 0, Math.PI * 2); x.fill();
   x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(letter, cx, 39);
-  x.fillStyle = '#161a19'; x.textAlign = 'left'; x.fillText(label, L + 72, 39);
+  x.fillStyle = '#161a19'; x.textAlign = 'left'; x.font = '800 ' + fit + 'px ' + FONT; x.fillText(label, L + 72, 39);
   x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(150, 70); x.lineTo(170, 70); x.lineTo(160, 86); x.closePath(); x.fill();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.userData.w = w / 320; return t;
 }
 function buildPins() {
   for (const v of Object.values(VEH)) {
@@ -6637,7 +6640,10 @@ function vehWorldTop(v) {
   const s = v === activeVeh() ? S : v.state; if (!s) return null;
   return _v1.set(s.pos.x + Math.sin(s.yaw) * v.spec.wb * 0.45, s.pos.y + v.top + 0.9, s.pos.z + Math.cos(s.yaw) * v.spec.wb * 0.45);
 }
+const _pinV = new THREE.Vector3(), PIN_UP = [];
+function pinTexSet(s, tex) { if (s.material.map !== tex) { s.material.map = tex; s.material.needsUpdate = true; } }
 function updatePins() {
+  PIN_UP.length = 0;
   for (const v of Object.values(VEH)) {
     const s = PINS[v.name]; if (!s) continue;
     const show = activeName === 'foot' && !MH.pax && v.name !== activeName && SEQ.veh !== v && !(v.kind === 'air' && v.st.crashed);
@@ -6648,7 +6654,21 @@ function updatePins() {
     s.material.opacity = THREE.MathUtils.clamp((d - 4) / 4, 0, 1) * THREE.MathUtils.clamp((420 - d) / 80, 0, 1);
     const k = THREE.MathUtils.clamp(1.15 - d / 500, 0.7, 1); s.scale.set(0.27 * k, 0.075 * k, 1);
     // close up: name tag; further off the tags crowd each other, so just the coloured badge
-    const tex = d < 32 ? s.userData.full : s.userData.badge; if (s.material.map !== tex) { s.material.map = tex; s.material.needsUpdate = true; }
+    s.userData.d = d; s.userData.k = k; s.renderOrder = 20 + (420 - d) / 420;      // (the nearest one draws on top)
+    if (d < 32 && s.visible) PIN_UP.push(s); else pinTexSet(s, s.userData.badge);
+  }
+  // close up, two name tags can land on top of each other on screen (the ute and the BMW parked side by side): the nearer one keeps
+  // its name and any tag it would cover drops back to just the badge
+  PIN_UP.sort((a, b) => a.userData.d - b.userData.d);
+  const kept = [], P = camera.projectionMatrix.elements, hh = innerHeight / 2, hw = innerWidth / 2;
+  for (const s of PIN_UP) {
+    _pinV.copy(s.position).project(camera);
+    if (_pinV.z > 1) { pinTexSet(s, s.userData.badge); continue; }
+    const k = s.userData.k, W = 0.27 * k * P[0] * hw * s.userData.full.userData.w, H = 0.075 * k * P[5] * hh * 0.8;
+    const r = { x0: (_pinV.x + 1) * hw - W / 2, x1: (_pinV.x + 1) * hw + W / 2, y1: (1 - _pinV.y) * hh, y0: (1 - _pinV.y) * hh - H };
+    const hit = kept.some(q => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
+    if (!hit) kept.push(r);
+    pinTexSet(s, hit ? s.userData.badge : s.userData.full);
   }
   if (VEH.drone.flag) VEH.drone.flag.visible = VEH.drone.st.landed && activeName !== 'drone' && !VEH.drone.st.crashed;
 }
@@ -7693,8 +7713,8 @@ function setStickLabels(name) {
 const HINTS = {
   para:    ['<b>Push the stick up</b> (or tap <b>Take off</b>): he runs the wing up and lifts off. Up climbs, <b>let go to hold your height</b>, down cuts the motor and glides. <b>Sideways</b> steers. It flares itself to land. Got a gun? Draw it on the right, <b>drag the right side to aim</b>, hold <b>FIRE</b>.', '<b>W/S</b> climb/glide &middot; <b>A/D</b> steer &middot; <b>T</b> take off/land &middot; <b>Q</b> camera &middot; <b>E</b> get out &middot; mouse aims, click or <b>F</b> fires'],
   ute: ['Madman\u2019s ute. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. Drive off in it and he\u2019ll come after you in whatever he can find.', '<b>W/S</b> gas and brake &middot; <b>A/D</b> steer &middot; <b>Space</b> handbrake'],
-  exc:     ['The John Deere 50G excavator, worked like the real one. <b>Left stick</b>: swing the cab round and reach the dipper out or in. <b>Right stick</b>: boom up and down, curl or dump the bucket. <b>The two track levers</b> in the middle drive it: both up to go, both back to back up, one each way to spin round. Dig by curling the bucket into the dirt; dump into the tipper or on the ground. Camera button for the cab and bucket views.', '<b>W A S D</b> drive &middot; <b>I J K L</b> swing and reach &middot; <b>arrow keys</b> boom and bucket &middot; <b>E</b> get out'],
-  cx:      ['The Case CX350D: a 35 tonne excavator on steel tracks, worked like the 50G. <b>Left stick</b>: swing round and reach the dipper out or in. <b>Right stick</b>: forward lowers the boom and back raises it, like a real excavator; left curls the bucket, right dumps it. <b>The two track levers</b> drive it. It\u2019s heavy enough to wreck things: swing or drive the bucket through a shed wall, knock a column out from under the roof, tear a silo open or push a car out of the way.', '<b>W A S D</b> drive &middot; <b>I J K L</b> swing and reach &middot; <b>arrow keys</b> boom and bucket &middot; <b>E</b> get out'],
+  exc:     ['John Deere 50G. <b>Left stick</b>: swing and reach. <b>Right stick</b>: boom up and down, curl or dump. <b>Track levers</b>: both up to go, one each way to spin. Curl into the dirt to dig. <b>Camera</b> for cab and bucket views.', '<b>W A S D</b> drive &middot; <b>I J K L</b> swing and reach &middot; <b>arrow keys</b> boom and bucket &middot; <b>E</b> get out'],
+  cx:      ['Case CX350D, 35 tonnes. <b>Left stick</b>: swing and reach. <b>Right stick</b>: forward lowers the boom, back raises it, left curls, right dumps. <b>Track levers</b> drive it. Swing it through a shed wall, a silo or a car.', '<b>W A S D</b> drive &middot; <b>I J K L</b> swing and reach &middot; <b>arrow keys</b> boom and bucket &middot; <b>E</b> get out'],
   mack:    ['The Mack grain truck. Order a load at the grain shed for the <b>urea job</b>: open the shed door, <b>reverse into the marked bay</b> without touching anything, stay under 10 km/h in the shed, and tip. Five levels; three stars each.', '<b>W A S D</b> drive &middot; <b>Space</b> brake &middot; <b>E</b> get out'],
   rx:      ['The 9RX: 690 hp on four tracks. It <b>bends in the middle</b> to steer, so it turns tighter than it looks. <b>Left thumb</b> drives.', '<b>W A S D</b> drive &middot; <b>Space</b> brake &middot; <b>E</b> get out'],
   picker:  ['<b>Left thumb</b> drives; the <b>back wheels steer</b>, so the tail swings wide. <b>Start picking</b>, <b>Lower header</b> and drive up the cotton rows. The basket dumps into the chamber, a full chamber wraps a <b>module</b> and rolls it onto the handler: <b>Drop module</b> where you want it. <b>Configure</b> (stopped) picks the model and wrap colour.', '<b>W A S D</b> drive &middot; <b>Space</b> brake &middot; <b>E</b> get out &middot; buttons for the picker'],
@@ -7724,6 +7744,24 @@ function showHintFor(name, force) {
   $('hint').innerHTML = '<span class="touch">' + HINTS[name][0] + '</span><span class="kbd">' + HINTS[name][1] + '</span>';
   $('hint').classList.remove('gone'); hintGone = true;
   clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.add('gone'), force ? 8000 : 6000);
+  hintPlace(); requestAnimationFrame(hintPlace); setTimeout(hintPlace, 400);
+}
+// The tip card sits bottom centre, which on some machines is where a control is (the dirt bike's TRICK button, the excavators' track
+// levers): the card was drawn over it and neither could be read. If it lands on one, it goes up above it.
+function hintPlace() {
+  const h = $('hint'); if (!h || h.classList.contains('gone')) return;
+  h.style.removeProperty('bottom');
+  for (let pass = 0; pass < 3; pass++) {
+    const r = h.getBoundingClientRect(); if (!r.width) return;
+    let top = Infinity;
+    for (const e of document.querySelectorAll('button.ui, #stick, #stickR, #exTr .lv')) {
+      const b = e.getBoundingClientRect(); if (!b.width || !b.height || b.top < innerHeight * 0.4) continue;
+      const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || +cs.opacity < 0.05) continue;
+      if (b.left < r.right + 4 && b.right > r.left - 4 && b.top < r.bottom + 4 && b.bottom > r.top - 4) top = Math.min(top, b.top);
+    }
+    if (top === Infinity) return;
+    h.style.setProperty('bottom', Math.round(innerHeight - top + 8) + 'px', 'important');
+  }
 }
 
 /* ---------- minimap: the scan rendered once from straight above, then panned and turned with the camera ---------- */
@@ -10815,17 +10853,17 @@ function drawFrame(raw) {
   if (pr !== COMP.pr || sz.x !== COMP.w || sz.y !== COMP.h) { COMP.pr = pr; COMP.w = sz.x; COMP.h = sz.y; c.setPixelRatio(pr); c.setSize(sz.x, sz.y); }
   c.render(raw);
 }
-// Keep the original physics step limit, but cover a full frame down to 15 Hz.
-// Never build up a backlog. After a long stall or tab switch take just one step.
-const MAX_WORLD_STEP = 1 / 30;
+// Keep the original physics step limit, but cover a full frame down to 10 Hz (a slow phone, or one that's got hot and throttled):
+// up to three steps of at most 1/30 s each, so the game runs at real speed rather than in slow motion. Never build up a backlog.
+// After a long stall or tab switch take just one step.
+const MAX_WORLD_STEP = 1 / 30, MAX_WORLD_STEPS = 3;
 function worldFrameTime(raw) {
-  return raw > 0.25 ? MAX_WORLD_STEP : Math.min(raw, 2 * MAX_WORLD_STEP);
+  return raw > 0.25 ? MAX_WORLD_STEP : Math.min(raw, MAX_WORLD_STEPS * MAX_WORLD_STEP);
 }
 function advanceWorld(dt) {
-  if (dt > MAX_WORLD_STEP) {
-    updateWorld(dt / 2, 0);
-    updateWorld(dt / 2, dt);
-  } else updateWorld(dt);
+  const n = Math.max(1, Math.min(MAX_WORLD_STEPS, Math.ceil(dt / MAX_WORLD_STEP - 1e-6))), h = dt / n;
+  for (let k = 1; k < n; k++) updateWorld(h, 0);
+  updateWorld(h, dt);
 }
 function frame() {
   const raw = clock.getDelta();
@@ -10860,7 +10898,10 @@ renderer.setAnimationLoop(frame);
    A phone pays for every draw call, and plenty of them are bolts, lights, eyes, ears and cans a long way off that come out smaller
    than a pixel, or whole things out past the end of the fog. Those go on a layer the camera doesn't draw until they'd show again
    (a few hundred checked a frame, so it costs next to nothing). Raycasts still see everything. */
-const DTL = { map: new Map(), list: [], i: 0, scanT: 0, PX: 1.0, fov: 0 };
+// (phones and tablets on Normal graphics hide anything under about 2 screen pixels across rather than 1, and swap the scan for its
+// simpler versions at a 1-pixel error rather than half: a fifth fewer draws at the yard, which a phone notices and the eye doesn't)
+const TOUCH_LITE = GFX.touch && !HIGH;
+const DTL = { map: new Map(), list: [], i: 0, scanT: 0, PX: TOUCH_LITE ? 2 : 1.0, fov: 0 };
 const _dtlV = new THREE.Vector3(), _dtlC = new THREE.Vector3();
 for (const k of ['intersectObject', 'intersectObjects']) { const f = THREE.Raycaster.prototype[k]; THREE.Raycaster.prototype[k] = function (...a) { this.layers.enable(1); return f.apply(this, a); }; }
 function dtlScan() {
@@ -10899,7 +10940,7 @@ function dtlStep(dt) {
    looks the same, only cheaper to draw. Tile edges stay put (no cracks), texture seams stay, the simpler versions share the tile's
    vertices (no more memory than their triangle lists), collisions still use the full scan, and scanned trees that get knocked over
    leave every version. If the worker can't start (an old browser, no signal for the library), nothing changes. */
-const SLOD = { src: [], tiles: [], PX: 0.5, LEVELS: [0.015, 0.045, 0.14, 0.4], any: false, done: false, failed: '', ms: 0,
+const SLOD = { src: [], tiles: [], PX: TOUCH_LITE ? 1 : 0.5, LEVELS: [0.015, 0.045, 0.14, 0.4], any: false, done: false, failed: '', ms: 0,
   lib: 'https://cdn.jsdelivr.net/npm/meshoptimizer@1.2.0/meshopt_simplifier.js' };
 const SLOD_WORKER = (lib) => `import { MeshoptSimplifier as S } from '${lib}';
 const FL = ['LockBorder', 'Sparse', 'ErrorAbsolute', 'Prune'];
@@ -11005,7 +11046,7 @@ addEventListener('resize', () => { RSZ.want = true; });
 function applyResize() {
   RSZ.want = false; const w = innerWidth, h = innerHeight, sz = renderer.getSize(RSZ.v);
   if (sz.x !== w || sz.y !== h) { camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); }
-  placeStickHome(); placeStickRHome();
+  placeStickHome(); placeStickRHome(); hintPlace();
 }
 
 window.__au = () => ({ ctx: AU.ctx && AU.ctx.state, busy: AU.busy, eng: Object.keys(AU.eng), sr: AU.sr });
@@ -16302,7 +16343,11 @@ function andUI() {
     // the menu off the bottom of the screen
     '#hint{bottom:calc(92px + env(safe-area-inset-bottom,0px))!important}' +
     '#menuPanel{max-height:calc(100vh - 72px - env(safe-area-inset-top,0px));max-height:calc(100dvh - 72px - env(safe-area-inset-top,0px));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}' +
-    '@media (max-height:400px){#hint{bottom:calc(66px + env(safe-area-inset-bottom,0px))!important;max-width:max(220px,calc(100vw - 560px))!important}}';
+    '@media (max-height:400px){#hint{bottom:calc(66px + env(safe-area-inset-bottom,0px))!important;max-width:max(220px,calc(100vw - 560px))!important}}' +
+    // on the excavators the tip card sat on top of the two track levers (both unreadable): it goes above them instead
+    'body.c-exc #hint,body.c-cx #hint{bottom:calc(180px + env(safe-area-inset-bottom,0px))!important;max-width:min(340px,calc(100vw - 260px))!important}' +
+    // stick labels like BOOM DOWN or LEAN BACK wrapped onto two lines and ran into the ring
+    '.tick{white-space:nowrap}';
   document.head.appendChild(st);
   // no long-press menus or picture-drag anywhere in the game (text fields still get theirs)
   document.addEventListener('contextmenu', e => { if (!(e.target.closest && e.target.closest('input,textarea'))) e.preventDefault(); });
