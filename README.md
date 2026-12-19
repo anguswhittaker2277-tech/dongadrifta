@@ -242,7 +242,7 @@ you fly a drone. Tap the paw in the middle of the emote wheel (or press **Y**) f
 roll over, play dead, spin, beg, speak, stay / come and fetch. **N** throws her the ball, on foot or out the window; she brings it
 back to you, or to the machine and jumps back in. Mates see your Tilly, and you see theirs.
 
-She is built in code from smooth shapes (no outside models or textures), with each leg solved so the paw lands where it's put.
+She is built in code (no outside models or textures): one smooth skinned body over a skeleton with a bending spine and three-part dog legs, and walk, trot and gallop gaits with the footfall order real dogs use.
 Her barks are the CC0 dog recordings already credited above for Madman's dogs.
 
 ## Libraries

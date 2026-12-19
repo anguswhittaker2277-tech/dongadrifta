@@ -22939,8 +22939,9 @@ const mhDogsHome = () => MM.dogs.every(d => d.mode === 'tray');
    Tilly (the 'tl' field of your updates); theirs come with them.
    ================================================================ */
 const TLG = { sph: new THREE.SphereGeometry(1, 18, 12), cyl: new THREE.CylinderGeometry(1, 1, 1, 12), cyt: new THREE.CylinderGeometry(0.55, 1, 1, 12), tor: new THREE.TorusGeometry(1, 0.2, 8, 24) };
-const TLMAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0 });     // a black coat with a bit of shine where the sun catches it
-const TL_COAT = 0x16120f, TL_COAT2 = 0x231c16, TL_COLLAR = 0xc4161c;
+const TLMAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0 });     // the small bits: eyes, nose, collar, ears, jaw
+const TLSKIN = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 });    // her coat: short and black, with a bit of shine where the sun catches it
+const TL_COAT = 0x15110e, TL_COAT2 = 0x241c16, TL_COLLAR = 0xc4161c;
 function tlP(geo, col, p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], vary) {
   const g = TLG[geo].clone(); g.deleteAttribute('uv');
   _fm.compose(_fp.set(...p), _fq.setFromEuler(_fe.set(r[0], r[1], r[2], 'XYZ')), _fs.set(...s)); g.applyMatrix4(_fm);
@@ -22948,65 +22949,168 @@ function tlP(geo, col, p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], vary) {
   for (let i = 0; i < n; i++) { t.copy(c); if (vary) t.lerp(c2, 0.5 + 0.5 * Math.sin(P.getX(i) * 61 + P.getY(i) * 47 + P.getZ(i) * 53)); a[i * 3] = t.r; a[i * 3 + 1] = t.g; a[i * 3 + 2] = t.b; }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
 }
-// a smooth body piece: rings along z ([z, y centre, x radius, y radius] at each station, eased between), closed at both ends
-function tlLoft(prof, col, rot = [0, 0, 0], vary = true, N = 22, R = 16) {
-  const at = u => { const f = u * (prof.length - 1), i = Math.min(prof.length - 2, Math.floor(f)), k = f - i, a = prof[Math.max(0, i - 1)], b = prof[i], c = prof[i + 1], d = prof[Math.min(prof.length - 1, i + 2)];
-    return b.map((_, j) => { const p0 = a[j], p1 = b[j], p2 = c[j], p3 = d[j], k2 = k * k, k3 = k2 * k; return 0.5 * (2 * p1 + (-p0 + p2) * k + (2 * p0 - 5 * p1 + 4 * p2 - p3) * k2 + (-p0 + 3 * p1 - 3 * p2 + p3) * k3); }); };
-  const pos = [], idx = [];
-  for (let i = 0; i <= N; i++) { const [z, yc, rx, ry] = at(i / N), cap = i === 0 || i === N;
-    for (let j = 0; j <= R; j++) { const a = j / R * Math.PI * 2; pos.push(cap ? 0 : Math.sin(a) * Math.max(0, rx), yc + (cap ? 0 : Math.cos(a) * Math.max(0, ry)), z); } }
-  for (let i = 0; i < N; i++) for (let j = 0; j < R; j++) { const a = i * (R + 1) + j, b = a + R + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  g.applyMatrix4(_fm.makeRotationFromEuler(_fe.set(rot[0], rot[1], rot[2], 'XYZ'))); g.computeVertexNormals();
-  const c = new THREE.Color(col), c2 = new THREE.Color(TL_COAT2), P = g.attributes.position, n = P.count, ca = new Float32Array(n * 3), t = new THREE.Color();
-  for (let i = 0; i < n; i++) { t.copy(c); if (vary) t.lerp(c2, 0.5 + 0.5 * Math.sin(P.getX(i) * 61 + P.getY(i) * 47 + P.getZ(i) * 53)); ca[i * 3] = t.r; ca[i * 3 + 1] = t.g; ca[i * 3 + 2] = t.b; }
-  g.setAttribute('color', new THREE.BufferAttribute(ca, 3)); return g;
-}
 const tlMesh = parts => { const m = new THREE.Mesh(mergeGeometries(parts), TLMAT); m.castShadow = true; m.userData.noWreck = true; return m; };
 const TL_RC = 0.2;                                   // how high her middle is lying down: what she rolls over about
-function buildLab() {
-  const K = TL_COAT, V = true, root = new THREE.Group(); root.userData.noWreck = true; root.name = 'tilly';
-  const roll = faGroup(root, [0, TL_RC, 0]), base = faGroup(roll, [0, -TL_RC, 0]);
-  // the body hangs off her hips: sitting tips it up about them
-  const pel = faGroup(base, [0, 0.5, -0.24], tlMesh([tlLoft([[-0.175, 0.03, 0.0, 0.0], [-0.15, 0.03, 0.075, 0.09], [-0.09, 0.02, 0.122, 0.142], [0.0, 0.012, 0.135, 0.152], [0.12, 0.0, 0.135, 0.15],
-    [0.26, -0.012, 0.155, 0.172], [0.4, -0.03, 0.158, 0.194], [0.5, -0.015, 0.138, 0.18], [0.57, 0.02, 0.105, 0.14], [0.615, 0.05, 0.05, 0.07], [0.63, 0.055, 0.0, 0.0]], K)]));
-  const neck = faGroup(pel, [0, 0.07, 0.54], tlMesh([tlLoft([[-0.03, 0, 0, 0], [-0.01, 0, 0.09, 0.1], [0.08, 0, 0.088, 0.096], [0.17, 0, 0.074, 0.08], [0.23, 0, 0.06, 0.066], [0.25, 0, 0, 0]], K, [-Math.PI / 2, 0, 0])]));
-  neck.add(tlMesh([tlP('tor', TL_COLLAR, [0, 0.075, 0.0], [0.092, 0.092, 0.07], [Math.PI / 2, 0, 0]), tlP('cyl', 0xd8a62a, [0, 0.006, 0.096], [0.017, 0.004, 0.017], [Math.PI / 2, 0, 0]), tlP('sph', 0xc9c9c9, [0, 0.03, 0.093], [0.008, 0.008, 0.008])]));
-  const head = faGroup(neck, [0, 0.19, 0.01], tlMesh([tlLoft([[-0.105, 0.035, 0, 0], [-0.085, 0.035, 0.06, 0.06], [-0.03, 0.035, 0.083, 0.08], [0.03, 0.028, 0.08, 0.074], [0.075, 0.012, 0.06, 0.058],
-    [0.105, 0.0, 0.056, 0.05], [0.15, -0.004, 0.052, 0.046], [0.182, 0.0, 0.044, 0.038], [0.196, 0.003, 0.022, 0.018], [0.2, 0.003, 0, 0]], K), tlP('sph', 0x080707, [0, 0.022, 0.19], [0.027, 0.021, 0.017]),
-    tlP('sph', 0x3a2414, [0.046, 0.043, 0.07], [0.012, 0.011, 0.01]), tlP('sph', 0x3a2414, [-0.046, 0.043, 0.07], [0.012, 0.011, 0.01]),
-    tlP('sph', 0xf4f0ea, [0.05, 0.046, 0.076], [0.0035, 0.0035, 0.003]), tlP('sph', 0xf4f0ea, [-0.044, 0.046, 0.076], [0.0035, 0.0035, 0.003])]));
-  const jaw = faGroup(head, [0, -0.035, 0.07], tlMesh([tlP('sph', K, [0, -0.012, 0.06], [0.04, 0.02, 0.07], [0, 0, 0], V)]));
-  const tongue = faGroup(jaw, [0, -0.004, 0.03], tlMesh([tlP('sph', 0xd46a76, [0, 0, 0.06], [0.026, 0.007, 0.06])]));
-  const ear = sx => { const e = faGroup(head, [sx * 0.078, 0.07, -0.02], tlMesh([tlP('sph', K, [sx * 0.008, -0.065, 0.014], [0.02, 0.078, 0.056], [0, 0, 0], V)])); e.rotation.set(0.1, 0, sx * 0.12); return e; };
-  const earL = ear(1), earR = ear(-1);
-  // an otter tail: thick at the root, tapering, carried low; two pieces so a wag curves
-  const tail = faGroup(pel, [0, 0.06, -0.12]); tail.rotation.order = 'XZY';
-  const tail1 = faGroup(tail, [0, 0, 0], tlMesh([tlP('cyt', K, [0, 0.11, 0], [0.04, 0.22, 0.04], [0, 0, 0], V)])), tail2 = faGroup(tail1, [0, 0.21, 0], tlMesh([tlP('cyt', K, [0, 0.1, 0], [0.024, 0.2, 0.024], [0, 0, 0], V)]));
-  // legs: an upper and a lower piece each; [x, y, z] of the joint in the hip frame, upper and lower lengths
-  const legs = [[0.085, -0.02, 0.44, 1], [-0.085, -0.02, 0.44, 1], [0.078, -0.03, 0.03, 0], [-0.078, -0.03, 0.03, 0]].map(([x, y, z, front]) => {
-    const a = front ? 0.22 : 0.25, b = front ? 0.25 : 0.265, dn = [Math.PI / 2, 0, 0];      // (a loft along z, turned to hang down -y)
-    const up = faGroup(pel, [x, y, z], tlMesh([front ? tlLoft([[-0.06, 0, 0, 0], [-0.03, 0.0, 0.05, 0.06], [0.05, -0.004, 0.052, 0.062], [0.15, 0.0, 0.04, 0.045], [0.22, 0.0, 0.032, 0.034], [0.25, 0, 0, 0]], K, dn)
-      : tlLoft([[-0.07, 0.0, 0, 0], [-0.04, 0.01, 0.06, 0.08], [0.05, 0.015, 0.068, 0.095], [0.15, 0.01, 0.05, 0.065], [0.24, 0.0, 0.033, 0.036], [0.27, 0, 0, 0]], K, dn)]));
-    const lo = faGroup(up, [0, -a, 0], tlMesh([tlLoft([[-0.02, 0, 0, 0], [0.0, 0, 0.03, 0.032], [0.12, 0, 0.026, 0.028], [b - 0.05, 0, 0.024, 0.026], [b - 0.01, 0, 0.022, 0.024], [b + 0.005, 0, 0, 0]], K, dn), tlP('sph', 0x15110e, [0, -b + 0.014, 0.024], [0.034, 0.02, 0.052])]));
-    return { up, lo, front: !!front, sx: Math.sign(x), hip: new THREE.Vector3(x, y, z), a, b };
-  });
-  return { root, roll, base, pel, neck, head, jaw, tongue, earL, earR, tail, tail1, tail2, legs, ball: null };
-}
-// two-bone leg: put the paw at a point given in the root frame (rolled frame, really: roll and base ride under the root)
-const _tlA = new THREE.Vector3(), _tlB = new THREE.Vector3(), _tlX = new THREE.Vector3(1, 0, 0);
-function tlLeg(M, L, tx, ty, tz) {
-  const pel = M.pel; _tlA.set(tx - pel.position.x, ty - pel.position.y, tz - pel.position.z).applyAxisAngle(_tlX, -pel.rotation.x).sub(L.hip);
-  const dy = _tlA.y, dz = _tlA.z, a = L.a, b = L.b, d = THREE.MathUtils.clamp(Math.hypot(dy, dz), Math.abs(a - b) + 0.02, a + b - 0.004);
-  const th = Math.atan2(-dz, -dy), al = Math.acos(THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1)), be = Math.acos(THREE.MathUtils.clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
-  if (L.front) { L.up.rotation.x = th + al; L.lo.rotation.x = -(Math.PI - be); } else { L.up.rotation.x = th - al; L.lo.rotation.x = Math.PI - be; }
-}
-// where each joint sits in the root frame for the pelvis as it is now
-function tlJoint(M, L, out) { return out.copy(L.hip).applyAxisAngle(_tlX, M.pel.rotation.x).add(M.pel.position); }
 
-/* ---------- poses: a pelvis, four paws, head, ears, tail and mouth, eased toward each frame ----------
+/* ---------- her body: one smooth skin over a skeleton ----------
+   The shape is written as rounded pieces on each bone (a ribcage, a loin, a skull and muzzle, thighs and forearms...), blended
+   into one another the way muscle and coat run together, and turned into a mesh once (surface nets over the blended distance
+   field). Every vertex is skinned to the bones whose pieces it is close to, so she bends at the shoulders, hips, neck and
+   spine instead of hinging between separate parts. Her legs have three parts each, as a dog's do: the upper leg, the forearm
+   or second thigh, and the pastern or hock-to-paw, so she stands up on her toes and folds them under her as she lies down. */
+const TL_LEGS = [ { sx: 1, front: 1, at: [0.08, -0.045, 0.13], a: 0.2, b: 0.205, c: 0.085 }, { sx: -1, front: 1, at: [-0.08, -0.045, 0.13], a: 0.2, b: 0.205, c: 0.085 },
+                  { sx: 1, front: 0, at: [0.074, -0.03, 0.02], a: 0.205, b: 0.21, c: 0.125 }, { sx: -1, front: 0, at: [-0.074, -0.03, 0.02], a: 0.205, b: 0.21, c: 0.125 } ];
+// the rounded pieces, each on a bone (index into the bone list), in that bone's own frame: e = ellipsoid [centre, radii], c = a cone with round ends [a, b, ra, rb]
+const TL_BONES = ['pel', 'chest', 'neck', 'head', 'tail', 'tail2', 'up0', 'lo0', 'ft0', 'up1', 'lo1', 'ft1', 'up2', 'lo2', 'ft2', 'up3', 'lo3', 'ft3'];
+function tlPieces() {
+  const P = [
+    ['pel', 'e', [0, 0.005, -0.025], [0.122, 0.135, 0.13]],                               // the rump
+    ['pel', 'c', [0, 0.012, -0.03], [0, 0.0, 0.3], 0.124, 0.13],                           // loin, along the back to the ribs
+    ['chest', 'e', [0, -0.045, 0.08], [0.142, 0.185, 0.2]],                                // the ribcage: deep, so the belly tucks up behind it
+    ['chest', 'e', [0, -0.075, 0.2], [0.1, 0.135, 0.09]],                                  // the chest front, between the legs
+    ['chest', 'c', [0, 0.035, -0.02], [0, 0.04, 0.2], 0.098, 0.096],                       // the withers
+    ['neck', 'c', [0, -0.03, -0.005], [0, 0.2, 0.0], 0.096, 0.07],                         // the neck, thick at the shoulders
+    ['head', 'e', [0, 0.03, -0.012], [0.082, 0.074, 0.09]],                                // the skull: broad, a Lab's otter head
+    ['head', 'e', [0, -0.006, 0.03], [0.074, 0.058, 0.072]],                               // the cheeks
+    ['head', 'c', [0, 0.002, 0.06], [0, -0.004, 0.152], 0.056, 0.044],                     // the muzzle: broad and not too long
+    ['head', 'e', [0, -0.03, 0.1], [0.05, 0.03, 0.06]],                                    // the lips and chin under it
+    ['head', 'e', [0, 0.05, 0.048], [0.055, 0.028, 0.035]],                                // the brow over the eyes (the stop)
+    ['tail', 'c', [0, -0.01, 0], [0, 0.2, 0], 0.04, 0.027],                                 // an otter tail: thick at the root
+    ['tail2', 'c', [0, 0, 0], [0, 0.2, 0], 0.027, 0.01],
+  ];
+  TL_LEGS.forEach((L, i) => { const u = 'up' + i, l = 'lo' + i, f = 'ft' + i;
+    if (L.front) { P.push([u, 'e', [0, 0.06, -0.01], [0.045, 0.11, 0.07]], [u, 'c', [0, 0.02, 0], [0, -L.a, 0], 0.056, 0.04],          // shoulder blade and upper arm
+                          [l, 'c', [0, 0, 0], [0, -L.b, 0], 0.033, 0.026], [f, 'c', [0, 0, 0], [0, -L.c + 0.01, 0], 0.025, 0.024], [f, 'e', [0, -L.c + 0.006, 0.022], [0.034, 0.022, 0.044]]); }
+    else { P.push([u, 'e', [0, -0.065, 0.02], [0.062, 0.12, 0.088]], [u, 'c', [0, 0.01, 0], [0, -L.a, 0], 0.062, 0.042],                 // the big Lab thigh
+                  [l, 'c', [0, 0, 0], [0, -L.b, 0], 0.044, 0.024], [l, 'e', [0, -0.065, -0.012], [0.034, 0.075, 0.038]],                  // second thigh and calf
+                  [f, 'c', [0, 0, 0], [0, -L.c + 0.01, 0], 0.022, 0.022], [f, 'e', [0, -L.c + 0.006, 0.024], [0.033, 0.021, 0.046]]); }
+  });
+  return P;
+}
+// the skeleton (bones on groups, so that rolling over turns about her middle)
+function tlSkeleton() {
+  const root = new THREE.Group(); root.userData.noWreck = true; root.name = 'tilly';
+  const roll = faGroup(root, [0, TL_RC, 0]), base = faGroup(roll, [0, -TL_RC, 0]);
+  const bone = (parent, p) => { const b = new THREE.Bone(); b.position.set(...p); parent.add(b); return b; };
+  const pel = bone(base, [0, 0.5, -0.24]), chest = bone(pel, [0, 0.01, 0.3]), neck = bone(chest, [0, 0.05, 0.24]), head = bone(neck, [0, 0.2, 0.01]);
+  const tail = bone(pel, [0, 0.055, -0.13]); tail.rotation.order = 'XZY'; const tail2 = bone(tail, [0, 0.2, 0]);
+  const legs = TL_LEGS.map(L => { const up = bone(L.front ? chest : pel, L.at), lo = bone(up, [0, -L.a, 0]), ft = bone(lo, [0, -L.b, 0]);
+    return { up, lo, ft, front: !!L.front, sx: L.sx, hip: up.position.clone(), a: L.a, b: L.b, c: L.c }; });
+  const bones = [pel, chest, neck, head, tail, tail2]; legs.forEach(L => bones.push(L.up, L.lo, L.ft));
+  return { root, roll, base, pel, chest, neck, head, tail, tail1: tail, tail2, legs, bones };
+}
+// distance to a rounded cone (a to b, radii r1 to r2), and to an ellipsoid (a close bound)
+function tlSdCone(px, py, pz, A, B, r1, r2) {
+  const bx = B[0] - A[0], by = B[1] - A[1], bz = B[2] - A[2], l2 = bx * bx + by * by + bz * bz, rr = r1 - r2, a2 = l2 - rr * rr, il2 = 1 / l2;
+  const ax = px - A[0], ay = py - A[1], az = pz - A[2], y = ax * bx + ay * by + az * bz, z = y - l2;
+  const qx = ax * l2 - bx * y, qy = ay * l2 - by * y, qz = az * l2 - bz * y, x2 = qx * qx + qy * qy + qz * qz, y2 = y * y * l2, z2 = z * z * l2, k = Math.sign(rr) * rr * rr * x2;
+  if (Math.sign(z) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - r2;
+  if (Math.sign(y) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
+  return (Math.sqrt(x2 * a2 * il2) + y * rr) * il2 - r1;
+}
+function tlSdEll(px, py, pz, C, R) { const x = (px - C[0]) / R[0], y = (py - C[1]) / R[1], z = (pz - C[2]) / R[2], k0 = Math.hypot(x, y, z), k1 = Math.hypot(x / R[0], y / R[1], z / R[2]); return k1 > 1e-9 ? k0 * (k0 - 1) / k1 : -Math.min(...R); }
+const TL_K = 0.034;                                    // how far apart two pieces start to blend into one
+const tlSmin = (a, b) => { const h = Math.max(TL_K - Math.abs(a - b), 0) / TL_K; return Math.min(a, b) - h * h * TL_K * 0.25; };
+// the mesh, made once and shared by every Tilly (each has her own bones)
+let TL_GEO = null;
+function tlBuildGeo(S) {
+  const t0 = performance.now(), pieces = tlPieces(), nb = TL_BONES.length;
+  S.root.updateMatrixWorld(true);
+  const inv = S.bones.map(b => new THREE.Matrix4().copy(b.matrixWorld).invert().elements);
+  // each bone's pieces, and the box they fill (in her own frame) so far-off bones are skipped
+  const byBone = TL_BONES.map(() => []), box = TL_BONES.map(() => [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]), v = new THREE.Vector3();
+  for (const p of pieces) { const bi = TL_BONES.indexOf(p[0]); byBone[bi].push(p); const W = S.bones[bi].matrixWorld, pts = p[1] === 'e' ? [[p[2][0] - p[3][0], p[2][1] - p[3][1], p[2][2] - p[3][2]], [p[2][0] + p[3][0], p[2][1] + p[3][1], p[2][2] + p[3][2]]] : [p[2], p[3]], r = p[1] === 'e' ? 0 : Math.max(p[4], p[5]);
+    const B = box[bi]; for (const q of pts) for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) { const m = p[1] === 'e' ? Math.max(...p[3]) : r;
+      v.set(q[0] + sx * m, q[1] + sy * m, q[2] + sz * m).applyMatrix4(W); B[0] = Math.min(B[0], v.x); B[1] = Math.min(B[1], v.y); B[2] = Math.min(B[2], v.z); B[3] = Math.max(B[3], v.x); B[4] = Math.max(B[4], v.y); B[5] = Math.max(B[5], v.z); } }
+  const M = 0.05; for (const B of box) { B[0] -= M; B[1] -= M; B[2] -= M; B[3] += M; B[4] += M; B[5] += M; }
+  const per = new Float32Array(nb);
+  const field = (x, y, z, keep) => { let d = 1; for (let bi = 0; bi < nb; bi++) { const B = box[bi]; per[bi] = 1;
+      if (x < B[0] || y < B[1] || z < B[2] || x > B[3] || y > B[4] || z > B[5]) continue; const e = inv[bi], lx = e[0] * x + e[4] * y + e[8] * z + e[12], ly = e[1] * x + e[5] * y + e[9] * z + e[13], lz = e[2] * x + e[6] * y + e[10] * z + e[14];
+      let bd = 1; for (const p of byBone[bi]) { const s = p[1] === 'e' ? tlSdEll(lx, ly, lz, p[2], p[3]) : tlSdCone(lx, ly, lz, p[2], p[3], p[4], p[5]); bd = bd === 1 ? s : tlSmin(bd, s); }
+      per[bi] = bd; d = d === 1 ? bd : tlSmin(d, bd); }
+    return d; };
+  // the grid
+  let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const B of box) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], B[k] + 0.02); hi[k] = Math.max(hi[k], B[k + 3] - 0.02); }
+  const h = 0.0135, nx = Math.ceil((hi[0] - lo[0]) / h) + 1, ny = Math.ceil((hi[1] - lo[1]) / h) + 1, nz = Math.ceil((hi[2] - lo[2]) / h) + 1, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) F[I(i, j, k)] = field(lo[0] + i * h, lo[1] + j * h, lo[2] + k * h);
+  // surface nets: a vertex in each cell the surface crosses, a quad across each grid edge it crosses
+  const cellV = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1), C = (i, j, k) => i + (nx - 1) * (j + (ny - 1) * k), pos = [], idx = [];
+  const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], co = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]], val = new Float32Array(8);
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    let neg = 0; for (let q = 0; q < 8; q++) { val[q] = F[I(i + co[q][0], j + co[q][1], k + co[q][2])]; if (val[q] < 0) neg++; }
+    if (neg === 0 || neg === 8) continue; let sx = 0, sy = 0, sz = 0, n = 0;
+    for (const [a, b] of E) { const va = val[a], vb = val[b]; if ((va < 0) === (vb < 0)) continue; const t = va / (va - vb); sx += co[a][0] + (co[b][0] - co[a][0]) * t; sy += co[a][1] + (co[b][1] - co[a][1]) * t; sz += co[a][2] + (co[b][2] - co[a][2]) * t; n++; }
+    cellV[C(i, j, k)] = pos.length / 3; pos.push(lo[0] + (i + sx / n) * h, lo[1] + (j + sy / n) * h, lo[2] + (k + sz / n) * h); }
+  const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (flip) idx.push(a, d, c, a, c, b); else idx.push(a, b, c, a, c, d); };
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const s0 = F[I(i, j, k)] < 0;
+    if (s0 !== (F[I(i + 1, j, k)] < 0)) quad(cellV[C(i, j - 1, k - 1)], cellV[C(i, j, k - 1)], cellV[C(i, j, k)], cellV[C(i, j - 1, k)], !s0);
+    if (s0 !== (F[I(i, j + 1, k)] < 0)) quad(cellV[C(i - 1, j, k - 1)], cellV[C(i - 1, j, k)], cellV[C(i, j, k)], cellV[C(i, j, k - 1)], !s0);
+    if (s0 !== (F[I(i, j, k + 1)] < 0)) quad(cellV[C(i - 1, j - 1, k)], cellV[C(i, j - 1, k)], cellV[C(i, j, k)], cellV[C(i - 1, j, k)], !s0);
+  }
+  // normals from the field's slope, colour, and the skin weights
+  const nv = pos.length / 3, nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4), e2 = h * 0.5;
+  const cA = new THREE.Color(TL_COAT), cB = new THREE.Color(TL_COAT2), cP = new THREE.Color(0x0b0908), c = new THREE.Color(), sc = new Float32Array(nb);
+  const legOf = TL_BONES.map(n => n.length === 3 && /\d/.test(n[2]) ? +n[2] : -1);
+  for (let q = 0; q < nv; q++) { const x = pos[q * 3], y = pos[q * 3 + 1], z = pos[q * 3 + 2];
+    let gx = field(x + e2, y, z) - field(x - e2, y, z), gy = field(x, y + e2, z) - field(x, y - e2, z), gz = field(x, y, z + e2) - field(x, y, z - e2); const gl = Math.hypot(gx, gy, gz) || 1;
+    nor[q * 3] = gx / gl; nor[q * 3 + 1] = gy / gl; nor[q * 3 + 2] = gz / gl;
+    field(x, y, z); for (let bi = 0; bi < nb; bi++) { let w = Math.exp(-Math.max(0, per[bi]) / 0.016); const L = legOf[bi]; if (L >= 0 && x * TL_LEGS[L].sx < -0.01) w = 0; sc[bi] = per[bi] === 1 ? 0 : w; }
+    const top = [...sc.keys()].sort((a, b) => sc[b] - sc[a]).slice(0, 4); let sum = 0; for (const b of top) sum += sc[b]; if (sum <= 0) { top[0] = 0; sc[0] = 1; sum = 1; }
+    top.forEach((b, r) => { si[q * 4 + r] = b; sw[q * 4 + r] = sc[b] / sum; });
+    c.copy(cA).lerp(cB, 0.3 + 0.18 * (Math.sin(x * 23 + z * 7) + Math.sin(y * 31 - z * 13))); if (y < 0.012) c.lerp(cP, 0.8);
+    col[q * 3] = c.r; col[q * 3 + 1] = c.g; col[q * 3 + 2] = c.b; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); g.setIndex(idx); g.computeBoundingSphere();
+  g.userData.field = field; g.userData.ms = performance.now() - t0; g.userData.tris = idx.length / 3; return g;
+}
+// a point on her skin: from a bone's own point, out along a direction until it's outside the coat
+function tlSurf(S, b, from, dir, inset = 0.002) {
+  const f = TL_GEO.userData.field, W = b.matrixWorld, p = new THREE.Vector3(...from).applyMatrix4(W), d = new THREE.Vector3(...dir).normalize().transformDirection(W);
+  for (let s = 0; s < 0.3; s += 0.002) { const q = p.clone().addScaledVector(d, s); if (f(q.x, q.y, q.z) > 0) return b.worldToLocal(q.addScaledVector(d, -inset)); }
+  return new THREE.Vector3(...from);
+}
+function buildLab() {
+  const S = tlSkeleton(), M = S;
+  tlPose(M, { st: 'stand', snap: true, ph: 0, sp: 0 }, 1 / 30, {});          // the bind pose: stood square
+  M.root.updateMatrixWorld(true);
+  if (!TL_GEO) TL_GEO = tlBuildGeo(S);
+  const skin = new THREE.SkinnedMesh(TL_GEO, TLSKIN); skin.castShadow = true; skin.userData.noWreck = true; skin.frustumCulled = false;
+  M.base.add(skin); skin.bind(new THREE.Skeleton(S.bones), skin.matrixWorld.clone()); M.skin = skin;
+  // the bits that aren't skin: eyes and nose, the lower jaw and tongue, the ears, the red collar
+  const H = M.head, eye = sx => { const p = tlSurf(S, H, [sx * 0.02, 0.04, 0.05], [sx * 0.75, 0.35, 0.55], 0.004);
+    return [tlP('sph', 0x2a170b, [p.x, p.y, p.z], [0.0125, 0.0115, 0.011]), tlP('sph', 0xf1ece4, [p.x + sx * 0.004, p.y + 0.004, p.z + 0.008], [0.003, 0.003, 0.0025])]; };
+  const nose = tlSurf(S, H, [0, 0.004, 0.13], [0, 0.12, 1], 0.009);
+  H.add(tlMesh([...eye(1), ...eye(-1), tlP('sph', 0x070606, [nose.x, nose.y + 0.002, nose.z], [0.025, 0.019, 0.017]), tlP('sph', 0x0b0908, [0, nose.y - 0.03, nose.z - 0.02], [0.03, 0.012, 0.03])]));
+  const jaw = faGroup(H, [0, -0.03, 0.065], tlMesh([tlP('sph', TL_COAT, [0, -0.012, 0.055], [0.036, 0.016, 0.07], [0, 0, 0], true)]));
+  const tongue = faGroup(jaw, [0, -0.002, 0.03], tlMesh([tlP('sph', 0xd46a76, [0, 0, 0.055], [0.024, 0.006, 0.056])]));
+  const ear = sx => { const p = tlSurf(S, H, [sx * 0.02, 0.05, -0.02], [sx, 0.55, -0.15], 0.01); const e = faGroup(H, [p.x, p.y, p.z], tlMesh([tlP('sph', TL_COAT, [sx * 0.008, -0.062, 0.014], [0.018, 0.074, 0.054], [0, 0, 0], true)])); e.rotation.set(0.12, 0, sx * 0.1); return e; };
+  const cp = tlSurf(S, M.neck, [0, 0.06, 0], [0, 0, 1], -0.004), cr = Math.max(0.06, cp.z);
+  M.neck.add(tlMesh([tlP('tor', TL_COLLAR, [0, 0.06, 0.0], [cr, cr, 0.075], [Math.PI / 2 + 0.25, 0, 0]), tlP('cyl', 0xd8a62a, [0, 0.03, cr + 0.012], [0.017, 0.004, 0.017], [Math.PI / 2, 0, 0]), tlP('sph', 0xc9c9c9, [0, 0.045, cr + 0.006], [0.007, 0.007, 0.007])]));
+  Object.assign(M, { jaw, tongue, earL: ear(1), earR: ear(-1), ball: null });
+  return M;
+}
+// her legs: put the paw at a point in her own frame, with the last part (pastern or hock) at an angle fa from upright (+ = the joint above sits behind the paw)
+const _tlA = new THREE.Vector3(), _tlB = new THREE.Vector3(), _tlC = new THREE.Vector3(), _tlX = new THREE.Vector3(1, 0, 0);
+function tlLeg(M, L, tx, ty, tz, fa) {
+  const par = L.up.parent, c = L.c;
+  par.worldToLocal(M.base.localToWorld(_tlA.set(tx, ty, tz)));                                                // the paw, in the leg's parent's frame
+  par.worldToLocal(M.base.localToWorld(_tlC.set(tx, ty + c * Math.cos(fa), tz - c * Math.sin(fa))));          // the joint above it
+  const dy = _tlC.y - L.hip.y, dz = _tlC.z - L.hip.z, a = L.a, b = L.b, d = THREE.MathUtils.clamp(Math.hypot(dy, dz), Math.abs(a - b) + 0.02, a + b - 0.003);
+  const th = Math.atan2(-dz, -dy), al = Math.acos(THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1)), be = Math.acos(THREE.MathUtils.clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
+  let t1, t2; if (L.front) { t1 = th + al; t2 = -(Math.PI - be); } else { t1 = th - al; t2 = Math.PI - be; }
+  L.up.rotation.x = t1; L.lo.rotation.x = t2;
+  L.ft.rotation.x = Math.atan2(-(_tlA.z - _tlC.z), -(_tlA.y - _tlC.y)) - (t1 + t2);
+}
+// where a shoulder or hip is, in her own frame
+function tlJoint(M, L, out) { return M.base.worldToLocal(L.up.getWorldPosition(out)); }
+
+/* ---------- poses: a pelvis, a spine, four paws, head, ears, tail and mouth, eased toward each frame ----------
    D (what she's doing, all anyone else needs to draw her): st posture, tr trick and tt its time, sp speed and ph step phase,
-   hy head turn toward what she's watching. */
+   hy head turn toward what she's watching, tn how fast she's turning.
+   Her gaits follow how dogs actually move: a walk in lateral sequence (left hind, left fore, right hind, right fore, three feet
+   down most of the time), a trot on diagonal pairs with a moment in the air, and a transverse gallop (both hinds, then both
+   fores) with the back flexing and stretching. Strides lengthen and quicken with speed so each paw stays put while it's down. */
 const TL_TRICKS = [
   { id: 'sit', label: 'Sit', icon: '\u{1F415}', hold: 6 },
   { id: 'down', label: 'Lie down', icon: '\u{1F4A4}', hold: 9 },
@@ -23022,66 +23126,79 @@ const TL_TRICKS = [
 ];
 const TL_ST = ['stand', 'sit', 'lie', 'ride', 'jump', 'play'];
 const sstep = x => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+// gaits: [footfall phase of FL, FR, HL, HR], share of the stride each paw is down, steps a second at a speed, paw lift
+const TL_GAIT = { walk: { off: [0.25, 0.75, 0, 0.5], duty: 0.64, f: s => 0.75 + 0.55 * s, lift: [0.055, 0.045] },
+                  trot: { off: [0, 0.5, 0.5, 0], duty: 0.42, f: s => 1.5 + 0.28 * s, lift: [0.085, 0.07] },
+                  gallop: { off: [0.45, 0.58, 0, 0.12], duty: 0.3, f: s => Math.min(3.1, 2.3 + 0.08 * s), lift: [0.14, 0.1] } };
+const tlGait = sp => sp < 1.6 ? 'walk' : sp < 4.2 ? 'trot' : 'gallop';
+const tlFreq = sp => sp > 0.2 ? TL_GAIT[tlGait(sp)].f(sp) : 0;
 function tlPose(M, D, dt, Z) {
   // Z: the eased values carried between frames (one per Tilly)
-  const sp = D.sp || 0, t = D.tt || 0, tr = D.tr || '', L = 1 - Math.exp(-(D.snap ? 60 : 9) * dt), e = (k, v) => { Z[k] = Z[k] === undefined ? v : Z[k] + (v - Z[k]) * L; return Z[k]; };
+  const sp = D.sp || 0, t = D.tt || 0, tr = D.tr || '', run = sp > 0.25 && (D.st === 'stand' || !D.st), G = TL_GAIT[tlGait(sp)], gal = run && sp >= 4.2, trot = run && !gal && sp >= 1.6;
+  const L = 1 - Math.exp(-(D.snap ? 60 : 8) * dt), LL = 1 - Math.exp(-(D.snap || run ? 60 : 10) * dt), e = (k, v, l = L) => { Z[k] = Z[k] === undefined ? v : Z[k] + (v - Z[k]) * l; return Z[k]; };
   let st = D.st || 'stand'; if (tr === 'sit' || tr === 'shake' || tr === 'five' || tr === 'speak' && D.st !== 'stand' || tr === 'stay') st = 'sit'; if (tr === 'down' || tr === 'roll') st = 'lie'; if (tr === 'beg') st = 'beg';
-  // the pelvis: height, how far back, pitch; the roll about her middle; the head and neck
-  let pY = 0.5, pZ = -0.24, pX = 0, roll = 0, nX = 0.72, hX = 0.12, hY = (D.hy || 0) * 0.55, hZ = 0, tailX = -2.15, wag = 0.25, wagF = 7, jaw = 0.12, tongue = 0, ears = 0, yawAdd = 0;
-  const paws = [];                                        // [x, y, z] per leg in the root frame; null = hang free / tuck
-  const run = sp > 0.25, gal = sp > 4.2;
-  if (st === 'sit') { pY = 0.2; pZ = -0.2; pX = -0.62; nX = 0.32; hX = 0.05; tailX = -1.75; }
-  else if (st === 'lie' || st === 'ride' && D.lie) { pY = 0.21; pZ = -0.26; pX = -0.04; nX = 0.95; hX = 0.1; tailX = -1.6; wag = 0.12; }
-  else if (st === 'beg') { pY = 0.2; pZ = -0.16; pX = -1.25; nX = 0.1; hX = -0.15; tailX = -1.4; }
-  else if (st === 'play') { pY = 0.47; pZ = -0.26; pX = 0.32; nX = 1.2; hX = -0.2; tailX = -2.7; wag = 0.7; wagF = 14; }      // a play bow: front down, bum up
-  else if (st === 'ride') { pY = 0.2; pZ = -0.2; pX = -0.62; nX = 0.32; hX = 0.05; tailX = -1.75; }
-  if (run) { const g = Math.sin(D.ph * Math.PI * 2 * 2); pY += (gal ? 0.035 : 0.015) * g; if (gal) pX += 0.09 * Math.sin(D.ph * Math.PI * 2 + 0.6); nX = gal ? 1.12 : 0.95; hX = gal ? 0.3 : 0.2; tailX = gal ? -2.5 : -2.25; wag = gal ? 0.12 : 0.35; }
+  // the pelvis: height, how far back, pitch, sway; the spine's bend; the roll about her middle; the head and neck
+  let pY = 0.5, pZ = -0.24, pX = 0, pRz = 0, cX = 0, cY = 0, roll = 0, nX = 0.68, hX = 0.1, hY = (D.hy || 0) * 0.55, hZ = 0, tailX = -2.2, tailZ = 0, wag = 0.25, wagF = 7, jaw = 0.1, tongue = 0, ears = 0, yawAdd = 0;
+  if (st === 'sit' || st === 'ride' && !D.lie) { pY = 0.21; pZ = -0.2; pX = -0.62; cX = -0.08; nX = 0.4; hX = 0.05; tailX = -1.6; }
+  else if (st === 'lie' || st === 'ride' && D.lie) { pY = 0.205; pZ = -0.26; pX = -0.03; cX = 0.02; nX = 1.0; hX = 0.1; tailX = -1.55; wag = 0.12; }
+  else if (st === 'beg') { pY = 0.2; pZ = -0.16; pX = -1.2; cX = -0.15; nX = 0.15; hX = -0.15; tailX = -1.4; }
+  else if (st === 'play') { pY = 0.48; pZ = -0.28; pX = 0.22; cX = 0.18; nX = 1.15; hX = -0.25; tailX = -2.9; wag = 0.75; wagF = 14; }      // a play bow: front down, bum up
+  const ph = D.ph || 0, P2 = Math.PI * 2;
+  if (run) {
+    if (gal) { const s = Math.sin(P2 * ph - 0.6); pY += 0.035 * Math.sin(P2 * ph * 2 + 1); pX += 0.1 * s; cX = -0.2 * s; nX = 1.15 - 0.12 * s; hX = 0.3; tailX = -2.55; wag = 0.1; ears = 0.6; }
+    else if (trot) { pY += 0.016 * Math.sin(P2 * ph * 2); pRz = 0.02 * Math.sin(P2 * ph); nX = 1.0; hX = 0.22; tailX = -2.35; wag = 0.3; }
+    else { pY += 0.01 * Math.sin(P2 * ph * 2 + 0.5); pRz = 0.045 * Math.sin(P2 * ph); hX += 0.05 * Math.sin(P2 * ph * 2); tailZ = 0.12 * Math.sin(P2 * ph + 1); nX = 0.85; tailX = -2.25; }
+    cY = THREE.MathUtils.clamp((D.tn || 0) * 0.12, -0.28, 0.28);                                 // her spine bends into a turn
+  }
   // tricks
-  if (tr === 'roll') { const u = t / 2.0; pY = 0.21; pZ = -0.26; nX = 0.95; hX = 0.1; roll = sstep((u - 0.12) / 0.7) * Math.PI * 2; }
-  if (tr === 'dead') { const fall = sstep((t - 0.15) / 0.35), up = sstep((t - 3.6) / 0.4); pY = 0.5 - 0.33 * fall; pZ = -0.25; nX = 0.72 + 0.4 * fall; hX = 0.12 + 0.2 * fall; roll = Math.PI / 2 * fall * (1 - up); tailX = -2.15 + 0.6 * fall; wag = up > 0 ? 0.8 : 0; tongue = fall * (1 - up); jaw = 0.12 + 0.2 * fall * (1 - up); pY = pY + (0.5 - pY) * up; }
+  if (tr === 'roll') { const u = t / 2.0; pY = 0.205; pZ = -0.26; nX = 1.0; hX = 0.1; roll = sstep((u - 0.12) / 0.7) * Math.PI * 2; }
+  if (tr === 'dead') { const fall = sstep((t - 0.15) / 0.35), up = sstep((t - 3.6) / 0.4); pY = 0.5 - 0.3 * fall; pZ = -0.25; nX = 0.8 + 0.35 * fall; hX = 0.12 + 0.2 * fall; roll = Math.PI / 2 * fall * (1 - up); tailX = -2.2 + 0.6 * fall; wag = up > 0 ? 0.8 : 0; tongue = fall * (1 - up); jaw = 0.1 + 0.22 * fall * (1 - up); pY = pY + (0.5 - pY) * up; }
   if (tr === 'spin') { yawAdd = sstep(t / 1.2) * Math.PI * 2; }
-  if (tr === 'speak') { const b = t % 0.9 < 0.22 && t < 1.8; jaw = b ? 0.5 : 0.12; hX += b ? -0.3 : -0.1; }
+  if (tr === 'speak') { const b = t % 0.9 < 0.22 && t < 1.8; jaw = b ? 0.5 : 0.1; hX += b ? -0.3 : -0.1; }
   if (tr === 'shake' || tr === 'five') { hZ = 0.18 * Math.sin(Math.min(t, 1.2) * 2.6); hX -= 0.1; }
-  if (tr === 'beg') { const w = Math.sin(t * 5) * 0.03; pY += w; }
-  if (tr === 'stay') { ears = 0.15; }
-  if (D.st === 'jump') { pX = -0.25 + 0.5 * THREE.MathUtils.clamp(D.ju || 0, 0, 1); }
-  if (D.sn && (st === 'stand')) { nX = 1.45; hX = 1.05; tailX = -2.0; wag = 0.35; wagF = 5; pY -= 0.02; }      // nose down, having a good sniff
+  if (tr === 'beg') { pY += Math.sin(t * 5) * 0.025; }
+  if (tr === 'stay') { ears = -0.15; }
+  if (D.st === 'jump') { const u = THREE.MathUtils.clamp(D.ju || 0, 0, 1); pX = -0.3 + 0.55 * u; cX = 0.15 * Math.sin(u * Math.PI); }
+  if (D.sn && st === 'stand') { nX = 1.5; hX = 1.0; tailX = -2.05; wag = 0.35; wagF = 5; pY -= 0.02; }      // nose down, having a good sniff
   if (D.mouth) jaw = Math.max(jaw, 0.22);
-  if (D.pant && !D.mouth && jaw < 0.3) { Z.pT = (Z.pT || 0) + dt * 7; jaw = 0.22 + 0.06 * Math.sin(Z.pT); tongue = Math.max(tongue, 0.75); }
+  if (D.pant && !D.mouth && jaw < 0.3) { Z.pT = (Z.pT || 0) + dt * 7; jaw = 0.22 + 0.06 * Math.sin(Z.pT); tongue = Math.max(tongue, 0.75); cX += 0.012 * Math.sin(Z.pT); }
   if (D.wag) { wag = Math.max(wag, 0.75); wagF = 15; }
-  pY = e('pY', pY); pZ = e('pZ', pZ); pX = e('pX', pX); M.pel.position.set(0, pY, pZ); M.pel.rotation.x = pX;
+  pY = e('pY', pY, LL); pZ = e('pZ', pZ); pX = e('pX', pX, LL); cX = e('cX', cX, LL); cY = e('cY', cY);
+  M.pel.position.set(0, pY, pZ); M.pel.rotation.set(pX, 0, e('pRz', pRz, LL)); M.chest.rotation.set(cX, cY, 0);
   if (tr === 'roll' || tr === 'dead') Z.roll = roll; else { Z.roll = faAng(Z.roll || 0); e('roll', 0); } M.roll.rotation.z = Z.roll;
   M.root.rotation.y = (D.yaw || 0) + yawAdd;
+  // neck and head (the neck sits on the chest, so the chest's tilt is taken off)
+  const nx = e('nX', nX, LL), hx = e('hX', hX, LL);
+  M.neck.rotation.x = nx - pX - cX; M.neck.rotation.y = e('nY', hY * 0.5) - cY * 0.5; M.head.rotation.x = hx - nx; M.head.rotation.y = e('hY', hY * 0.5); M.head.rotation.z = e('hZ', hZ);
   // paws
+  M.base.updateMatrixWorld(true);
   const tmp = _tlB;
   M.legs.forEach((Lg, i) => {
     const j = tlJoint(M, Lg, tmp), sx = Lg.sx;
-    let x = sx * (Lg.front ? 0.08 : 0.08), y = 0.02, z = j.z;
-    if (st === 'sit' || st === 'ride' && !D.lie) { if (Lg.front) z = j.z + 0.04; else { z = j.z + 0.2; x = sx * 0.1; } }
-    if (st === 'lie' || st === 'ride' && D.lie) { if (Lg.front) { z = j.z + 0.3; y = 0.025; } else { z = j.z + 0.2; x = sx * 0.14; y = 0.03; } }
-    if (st === 'beg') { if (Lg.front) { y = j.y - 0.17; z = j.z + 0.1; } else { z = j.z + 0.2; x = sx * 0.1; } }
-    if (st === 'play') { if (Lg.front) { z = j.z + 0.3; y = 0.025; } }
-    if (st === 'stand' && run) {
-      const off = gal ? (Lg.front ? (sx > 0 ? 0 : 0.1) : (sx > 0 ? 0.55 : 0.65)) : sp < 1.6 ? (Lg.front ? (sx > 0 ? 0.25 : 0.75) : (sx > 0 ? 0 : 0.5)) : (Lg.front === (sx > 0) ? 0 : 0.5);
-      const u = ((D.ph + off) % 1 + 1) % 1, S = Math.min(gal ? 0.36 : 0.24, sp / (4 * Math.min(3.2, 1.3 + sp * 0.45))), h = gal ? 0.13 : 0.075;
-      const reach = Lg.front ? 0.04 : -0.02;
-      if (u < 0.58) { z += reach + S - 2 * S * (u / 0.58); } else { const w = (u - 0.58) / 0.42; z += reach - S + 2 * S * sstep(w); y += h * Math.sin(w * Math.PI); }
+    let y = 0.02, z = j.z + (Lg.front ? 0.025 : -0.02), fa = Lg.front ? 0.22 : 0.32;
+    if (st === 'sit' || st === 'ride' && !D.lie) { if (Lg.front) { z = j.z + 0.05; fa = 0.18; } else { z = j.z + 0.24; fa = 1.45; y = 0.022; } }
+    if (st === 'lie' || st === 'ride' && D.lie) { if (Lg.front) { z = j.z + 0.36; y = 0.022; fa = 1.4; } else { z = j.z + 0.24; y = 0.03; fa = 1.45; } }
+    if (st === 'beg') { if (Lg.front) { y = j.y - 0.2; z = j.z + 0.08; fa = 1.7; } else { z = j.z + 0.24; fa = 1.45; } }
+    if (st === 'play') { if (Lg.front) { z = j.z + 0.36; y = 0.022; fa = 1.4; } }
+    if (run) {
+      const u = ((ph - G.off[i]) % 1 + 1) % 1, f = G.f(sp), Sh = Math.min(Lg.front ? 0.27 : 0.3, sp * G.duty / (2 * f)), lift = G.lift[Lg.front ? 0 : 1];
+      if (u < G.duty) { z += Sh - 2 * Sh * (u / G.duty); fa += (Lg.front ? 0.25 : 0.2) * (u / G.duty); }                      // down: the paw stays put as she passes over it, rolling onto her toes
+      else { const w = (u - G.duty) / (1 - G.duty); z += -Sh + 2 * Sh * sstep(w); y += lift * Math.pow(Math.sin(w * Math.PI), 0.8); fa += (Lg.front ? 1.3 : 0.8) * Math.sin(Math.min(1, w * 1.4) * Math.PI); }   // up: the paw folds under and swings through
     }
-    if (tr === 'shake' && Lg.front && sx < 0 && t > 0.25 && t < 2.2) { const k = sstep((t - 0.25) / 0.3) * (1 - sstep((t - 1.9) / 0.3)); y = y + (j.y - 0.12 + 0.035 * Math.sin(t * 9) - y) * k; z = z + (j.z + 0.3 - z) * k; }
-    if (tr === 'five' && Lg.front && sx < 0 && t > 0.2 && t < 1.9) { const k = sstep((t - 0.2) / 0.3) * (1 - sstep((t - 1.6) / 0.3)); y = y + (j.y + 0.08 - y) * k; z = z + (j.z + 0.3 - z) * k; }
+    if (tr === 'shake' && Lg.front && sx < 0 && t > 0.25 && t < 2.2) { const k = sstep((t - 0.25) / 0.3) * (1 - sstep((t - 1.9) / 0.3)); y = y + (j.y - 0.14 + 0.035 * Math.sin(t * 9) - y) * k; z = z + (j.z + 0.3 - z) * k; fa = fa + (0.7 - fa) * k; }
+    if (tr === 'five' && Lg.front && sx < 0 && t > 0.2 && t < 1.9) { const k = sstep((t - 0.2) / 0.3) * (1 - sstep((t - 1.6) / 0.3)); y = y + (j.y + 0.06 - y) * k; z = z + (j.z + 0.28 - z) * k; fa = fa + (-0.3 - fa) * k; }
     if (tr === 'roll' || tr === 'dead' && Z.roll > 0.2) {      // legs tucked rolling over; playing dead, stuck out stiff
-      const out = tr === 'dead'; y = j.y - (out ? 0.47 : 0.24); z = j.z + (out ? (Lg.front ? 0.12 : -0.08) : (Lg.front ? 0.14 : 0.1)); x = sx * (out ? 0.1 : 0.08);
+      const out = tr === 'dead'; y = j.y - (out ? 0.44 : 0.22); z = j.z + (out ? (Lg.front ? 0.12 : -0.08) : (Lg.front ? 0.12 : 0.1)); fa = out ? 0.2 : 1.4;
     }
-    if (D.st === 'jump') { const u = THREE.MathUtils.clamp(D.ju || 0, 0, 1); if (u > 0.05 && u < 0.95) { y = j.y - 0.36; z = j.z + (Lg.front ? 0.18 : -0.2); } }
-    const k = 'l' + i; tlLeg(M, Lg, x, e(k + 'y', y), e(k + 'z', z)); Lg.up.rotation.z = -sx * 0.04;
+    if (D.st === 'jump') { const u = THREE.MathUtils.clamp(D.ju || 0, 0, 1); if (u > 0.05 && u < 0.95) { y = j.y - 0.3; z = j.z + (Lg.front ? 0.16 : -0.2); fa = 1.3; } }
+    const k = 'l' + i; tlLeg(M, Lg, sx * 0.08, e(k + 'y', y, LL), e(k + 'z', z, LL), e(k + 'a', fa, LL)); Lg.up.rotation.z = -sx * 0.03;
   });
-  // neck, head, ears, tail, mouth
-  M.neck.rotation.x = e('nX', nX - pX); M.neck.rotation.y = e('nY', hY * 0.5);
-  M.head.rotation.x = e('hX', hX - nX); M.head.rotation.y = e('hY', hY * 0.5); M.head.rotation.z = e('hZ', hZ);
-  const flop = run ? Math.sin(D.ph * Math.PI * 4) * (gal ? 0.35 : 0.15) : 0;
-  M.earL.rotation.x = 0.1 - (gal ? 0.6 : 0) + e('ear', ears) * -1 + flop; M.earR.rotation.x = M.earL.rotation.x;
+  // ears, tail, mouth
+  if (!M.jaw) return;                                      // (the bind pose, before those are on)
+  const flop = run ? Math.sin(ph * P2 * 2) * (gal ? 0.3 : trot ? 0.12 : 0.06) : 0;
+  M.earL.rotation.x = 0.12 - e('ear', ears) + flop; M.earR.rotation.x = M.earL.rotation.x;
   M.tail.rotation.x = e('tX', tailX); Z.wp = (Z.wp || 0) + dt * wagF; const wa = e('wag', wag);
-  M.tail.rotation.z = Math.sin(Z.wp) * wa; M.tail2.rotation.z = Math.sin(Z.wp - 0.8) * wa * 0.7; M.tail2.rotation.x = e('t2', st === 'sit' || st === 'beg' ? -0.6 : -0.15);
+  M.tail.rotation.z = Math.sin(Z.wp) * wa + e('tZ', tailZ, LL); M.tail2.rotation.z = Math.sin(Z.wp - 0.9) * wa * 0.8; M.tail2.rotation.x = e('t2', st === 'sit' || st === 'beg' ? -0.6 : gal ? 0.05 : -0.2);
   M.jaw.rotation.x = e('jaw', jaw); M.tongue.rotation.x = e('tg', tongue * 0.7); M.tongue.scale.z = 1 + e('tgs', tongue) * 0.8;
 }
 
@@ -23292,7 +23409,7 @@ function tlStep(dt) {
     if (TL.trick === 'spin') { /* on the spot */ }
     const moved = Math.hypot(me.x - TL.pos.x, me.z - TL.pos.z) > (TL.trick === 'down' || TL.trick === 'sit' ? 4.5 : 9);
     if (TL.trT > T.hold || (moved && TL.trT > 0.8)) { if (TL.trick === 'roll' || TL.trick === 'dead' || TL.trick === 'shake' || TL.trick === 'five' || TL.trick === 'spin') TL.wagT = 2.5; TL.trick = null; }
-    else { TL.spd = 0; D.st = 'stand'; D.tr = TL.trick; D.tt = TL.trT; D.sp = TL.trick === 'spin' && TL.trT < 1.2 ? 1.6 : 0; D.ph = ((D.ph || 0) + dt * 2) % 1; D.yaw = TL.yaw; D.hy = 0; D.wag = TL.wagT > 0; D.pant = false; M.root.position.copy(TL.pos); tlGroundY(dt); M.root.position.y = TL.pos.y; tlPose(M, D, dt, TL.Z); return; } }
+    else { TL.spd = 0; D.st = 'stand'; D.tr = TL.trick; D.tt = TL.trT; D.sp = TL.trick === 'spin' && TL.trT < 1.2 ? 1.4 : 0; D.ph = ((D.ph || 0) + dt * tlFreq(1.4)) % 1; D.yaw = TL.yaw; D.hy = 0; D.wag = TL.wagT > 0; D.pant = false; M.root.position.copy(TL.pos); tlGroundY(dt); M.root.position.y = TL.pos.y; tlPose(M, D, dt, TL.Z); return; } }
   if (TL.stay) { TL.spd = 0; D.st = 'sit'; D.tr = 'stay'; D.tt = 0; D.sp = 0; D.yaw = TL.yaw; D.hy = THREE.MathUtils.clamp(faAng(Math.atan2(me.x - TL.pos.x, me.z - TL.pos.z) - TL.yaw), -1.3, 1.3); D.wag = false;
     M.root.position.copy(TL.pos); tlPose(M, D, dt, TL.Z); return; }
   tlFollow(dt, me);
@@ -23301,7 +23418,7 @@ function tlGroundY(dt) { TL.gT -= dt; if (TL.gT <= 0 || TL.gy === null) { TL.gT 
 function tlFootPose(dt, me, look) {
   const M = TL.M, D = TL.D; tlGroundY(dt);
   M.root.position.copy(TL.pos); M.root.scale.setScalar(1);
-  const sp = TL.spd; D.sp = sp; D.ph = ((D.ph || 0) + dt * Math.min(3.2, 1.3 + sp * 0.45) * (sp > 0.2 ? 1 : 0)) % 1; D.tr = ''; D.tt = 0; D.yaw = TL.yaw; D.mouth = TL.ball && TL.ball.st === 'mouth';
+  const sp = TL.spd; D.sp = sp; D.ph = ((D.ph || 0) + dt * tlFreq(sp)) % 1; D.tn = TL.lastYaw === undefined ? 0 : faAng(TL.yaw - TL.lastYaw) / Math.max(dt, 1e-3); TL.lastYaw = TL.yaw; D.tr = ''; D.tt = 0; D.yaw = TL.yaw; D.mouth = TL.ball && TL.ball.st === 'mouth';
   if (sp > 0.3) { D.st = 'stand'; TL.idleT = 0; if (sp > 4) TL.pantT = Math.max(TL.pantT, 6); }
   else { TL.idleT += dt; D.st = TL.idleT < 4 ? 'stand' : TL.idleT < 22 ? 'sit' : 'lie'; }
   if (activeName === 'foot' && F.mode === 'emote' && EM.cur && EM.cur.bpm && sp < 0.3) { D.st = Math.sin(performance.now() / 600) > -0.2 ? 'play' : 'stand'; D.wag = true; if (Math.random() < dt * 0.25) tlBark(false); }
@@ -23380,7 +23497,7 @@ function tlHopOut(v, toBall) {
   else if (v) { const fr = vehFrame(v), loc = toLocal2(fr, from.x, from.z), side = loc.x >= 0 ? 1 : -1, w = toWorld2(fr, side * ((v.kind === 'air' ? 1.2 : v.spec.halfW || 1) + 0.9), loc.z); to = new THREE.Vector3(w.x, 0, w.z); }
   else to = new THREE.Vector3(me.x + 1, 0, me.z);
   if (!v || Math.hypot(to.x - from.x, to.z - from.z) > 5) to.set(me.x + 0.9, 0, me.z + 0.4);
-  to.y = tlGround(to.x, to.z, Math.max(from.y, me.y) + 0.5); if (!Number.isFinite(to.y)) to.y = me.y;
+  to.y = tlGround(to.x, to.z, Math.min(from.y, me.y + 0.8) + 0.4); if (!Number.isFinite(to.y) || to.y > me.y + 0.8) to.y = me.y;      // (not on the machine's own bodywork)
   TL.mode = 'jump'; TL.jump = { t: 0, dur: 0.55, from, to, into: false, h: 0.45, yaw: Math.atan2(to.x - from.x, to.z - from.z), s0: M.root.scale.x, s1: 1 };
   TL.v = null; TL.si = -1; TL.trail.length = 0; TL.tiN = -1; TL.idleT = 0; TL.wagT = 1.5;
 }
