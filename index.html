@@ -689,6 +689,9 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 
 <script type="module">
 import * as THREE from 'three';
+import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs';
+import { updateCab, renderMirrors } from './interiors.mjs';
+import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1406,15 +1409,8 @@ function buildSuv() {
     b.add(SUVMAT.trim, box(0.025, 0.55, 0.09), X, 1.53, 1.02);
     b.add(SUVMAT.trim, box(0.025, 0.55, 0.12), X, 1.53, 0.02);
     b.add(SUVMAT.paint, box(0.025, 0.55, 0.36), X, 1.53, -0.72);
-    // window line (on the driver's side the front part rides on the opening door)
-    if (s > 0) b.add(SUVMAT.trim, box(0.026, 0.035, 3.2), X, 1.285, 0.72);
-    else b.add(SUVMAT.trim, box(0.026, 0.035, 1.93), X, 1.285, 0.085);
-    // door shut lines, handles, fuel cap
-    const SX = s * 0.985;
-    for (const z of [1.03, 0.04]) b.add(SUVMAT.trim, box(0.012, 0.72, 0.014), SX, 0.92, z);
-    if (s > 0) b.add(SUVMAT.trim, box(0.03, 0.05, 0.2), SX, 1.12, 1.62);
-    b.add(SUVMAT.trim, box(0.03, 0.05, 0.2), SX, 1.12, 0.6);
-    if (s > 0) b.add(SUVMAT.trim, box(0.012, 0.15, 0.17), SX, 1.08, -0.4);
+    b.add(SUVMAT.trim, box(0.026, 0.035, 3.2), X, 1.285, 0.72);
+    if (s > 0) b.add(SUVMAT.trim, box(0.012, 0.15, 0.17), s*.985, 1.08, -0.4);
     // mirrors
     b.add(SUVMAT.trim, box(0.16, 0.05, 0.08), s * 1.0, 1.32, 2.06);
     b.add(SUVMAT.trim, box(0.09, 0.17, 0.19), s * 1.1, 1.35, 2.03);
@@ -1456,8 +1452,6 @@ function buildSuv() {
   b.add(SUVMAT.trim, box(0.26, 0.05, 0.03), 0, 1.03, -1.07);
   b.add(SUVMAT.trim, box(0.42, 0.025, 0.025), 0.06, 1.35, -0.945, 0, 0, -0.12);
   b.build(body);
-  // driver's door (right-hand drive, so the -X side), hinged at its front edge
-  const door = buildSuvDoor(); body.add(door); body.add(door.userData.hole);
   // "Donga Drifta" on the rear window
   const tilt = Math.atan2(0.15, 0.55);
   const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.34, 0.335), new THREE.MeshBasicMaterial({ map: decalTexture('DONGA DRIFTA'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
@@ -1469,36 +1463,7 @@ function buildSuv() {
     const pivot = new THREE.Group(); pivot.position.set(s * 0.86, R, WB); root.add(pivot);
     const f = makeAlloy(R, 0.32, 0.25); pivot.add(f); wheels.push({ spin: f, r: R }); steerPivots.push(pivot);
   }
-  return { root, body, wheels, steerPivots, halo: null, dome: null, door, exhaustTip: null };
-}
-// The opening driver's door plus the dark cabin opening behind it (hidden while the door is shut).
-function buildSuvDoor() {
-  const HZ = 2.33, BZ = 1.06;                 // hinge (front) and rear edge, along the body
-  const door = new THREE.Group(); door.position.set(-0.985, 0, HZ);
-  const b = Batch();
-  b.add(SUVMAT.paint, box(0.045, 0.72, HZ - BZ), -0.015, 0.92, (BZ - HZ) / 2);           // outer skin
-  b.add(SUVMAT.trim, box(0.02, 0.68, HZ - BZ - 0.06), 0.024, 0.93, (BZ - HZ) / 2);        // door card
-  b.add(SUVMAT.trim, box(0.03, 0.05, 0.2), -0.05, 1.12, BZ + 0.2 - HZ);                   // handle
-  b.add(SUVMAT.trim, box(0.026, 0.035, HZ - BZ), 0.06 - 0.06, 1.285, (BZ - HZ) / 2);      // window line
-  b.add(SUVMAT.trim, box(0.026, 0.5, 0.05), 0.0, 1.53, BZ + 0.02 - HZ);                   // rear frame
-  b.add(SUVMAT.paint, box(0.026, 0.04, 0.6), 0.0, 1.775, (BZ + 1.64) / 2 - HZ);          // top frame
-  const aLen = Math.hypot(2.33 - 1.64, 1.775 - 1.29);
-  b.add(SUVMAT.paint, box(0.026, aLen, 0.05), 0.0, (1.29 + 1.775) / 2, (2.33 + 1.64) / 2 - HZ, -Math.atan2(2.33 - 1.64, 1.775 - 1.29), 0, 0);
-  b.build(door);
-  // door glass: same tint as the windows, visible from both sides once it swings open
-  const gs = new THREE.Shape([[BZ, 1.3], [2.3, 1.3], [1.64, 1.76], [BZ, 1.76]].map(([z, y]) => new THREE.Vector2(z - HZ, y)));
-  const gm = SUVMAT.glass.clone(); gm.side = THREE.DoubleSide;
-  const glass = new THREE.Mesh(new THREE.ShapeGeometry(gs), gm); glass.rotation.y = -Math.PI / 2; glass.position.x = 0.0; door.add(glass);
-  // the opening it reveals: a painted-on dark cabin (seat bolster, sill) on the body side
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
-  const gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#24262b'); gr.addColorStop(1, '#0e0f12'); x.fillStyle = gr; x.fillRect(0, 0, 256, 128);
-  x.fillStyle = '#3a3d44'; x.beginPath(); x.moveTo(8, 128); x.lineTo(14, 40); x.quadraticCurveTo(20, 18, 46, 20); x.lineTo(84, 26); x.lineTo(96, 80); x.lineTo(150, 84); x.lineTo(156, 128); x.closePath(); x.fill();
-  x.fillStyle = '#4a4e56'; x.fillRect(0, 116, 256, 12);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const hole = new THREE.Mesh(new THREE.PlaneGeometry(HZ - BZ - 0.04, 0.68), new THREE.MeshBasicMaterial({ map: tex }));
-  hole.rotation.y = -Math.PI / 2; hole.position.set(-0.982, 0.93, (BZ + HZ) / 2);
-  door.userData.hole = hole; door.userData.extra = [hole];
-  return door;
+  return { root, body, wheels, steerPivots, halo: null, dome: null, exhaustTip: null };
 }
 
 function radialTex(rgb, soft = false) {
@@ -1704,7 +1669,8 @@ function buildDozer() {
   for (const s of [-1, 1]) b.add(DZM.yel, box(0.12, 0.2, 0.8), s * 0.55, 0.95, -0.85);
   b.build(body);
   // cab glass
-  const gl = new THREE.Mesh(box(1.66, 1.12, 1.38), DZM.glass); gl.position.set(0, 2.08, 0.42); body.add(gl);
+  const panes = box(1.66, 1.12, 1.38); panes.setIndex(Array.from(panes.index.array).slice(12));
+  const gl = new THREE.Mesh(panes, DZM.glass); gl.position.set(0, 2.08, 0.42); body.add(gl);
   // blade on its C-frame: pivots at the trunnions on the track frames
   const blade = new THREE.Group(); blade.position.set(0, 0.55, 1.15); body.add(blade);
   const bb = Batch();
@@ -1726,7 +1692,7 @@ function buildDozer() {
     rams.push({ m, base: new THREE.Vector3(s * 0.52, 2.05, 2.9), tip: new THREE.Vector3(s * 0.55, 0.55, 2.05) }); }   // tip in blade coordinates
   // track plates: one instanced mesh for both tracks, moved round the loop each frame
   const N = 34, plate = new THREE.InstancedMesh(box(0.56, 0.07, 0.2), DZM.plate, N * 2); plate.frustumCulled = false; body.add(plate);
-  return { root, body, wheels: [], steerPivots: [], halo: null, dome: null, door: null, exhaustTip: new THREE.Vector3(0.36, 2.95, 2.55), blade, load, rams, plate, N };
+  return { root, body, wheels: [], steerPivots: [], halo: null, dome: null, doorGlass: DZM.glass, exhaustTip: new THREE.Vector3(0.36, 2.95, 2.55), blade, load, rams, plate, N };
 }
 // track loop: a stadium round the sprocket (z 0) and idler (z 2.7), radius 0.45, centre height 0.5
 const TRK = { r: 0.45, L: 2.7, y: 0.5 };
@@ -2047,7 +2013,7 @@ function buildTrophy() {
   tubeG(b, V3(-0.55, 1.75, 1.05), V3(0.55, 1.75, 1.05), 0.04, GB.ttCage); tubeG(b, V3(-0.5, 1.75, 2.35), V3(0.5, 1.75, 2.35), 0.04, GB.ttCage);
   // fibreglass body: long low nose, cab, short bed
   b.add(GB.ttBody, box(1.95, 0.55, 1.9), 0, 1.05, 3.35); b.add(GB.ttBody, box(1.9, 0.35, 0.6), 0, 0.95, 4.35, 0.25, 0, 0);
-  b.add(GB.ttBody, box(1.75, 0.7, 1.35), 0, 1.3, 1.7); b.add(MAT.glass, box(1.6, 0.42, 0.06), 0, 1.6, 2.4, -0.5, 0, 0);
+  b.add(GB.ttBody, box(1.75, 0.43, 1.35), 0, 1.165, 1.7); b.add(MAT.glass, box(1.6, 0.42, 0.06), 0, 1.6, 2.4, -0.5, 0, 0);
   b.add(GB.ttBody, box(1.7, 0.06, 1.2), 0, 1.72, 1.62);
   for (const s of [-1, 1]) { b.add(GB.ttBody, box(0.2, 0.45, 1.6), s * 1.05, 1.1, 3.25); b.add(GB.ttBody, box(0.22, 0.5, 1.5), s * 1.05, 1.05, -0.05); }    // fender flares
   b.add(GB.ttBlue, box(1.97, 0.12, 1.92), 0, 1.0, 3.35); for (const s of [-1, 1]) b.add(GB.ttBlue, box(0.02, 0.3, 1.3), s * 0.89, 1.25, 1.7);
@@ -2058,8 +2024,6 @@ function buildTrophy() {
   b.add(GB.white, box(0.02, 0.32, 0.32), 0.9, 1.3, 1.1); b.add(GB.white, box(0.02, 0.32, 0.32), -0.9, 1.3, 1.1);    // number roundels
   b.add(MAT.black, cyl(0.06, 0.07, 0.5, 10), 0.42, 0.75, -1.05, Math.PI / 2, 0, 0); b.add(MAT.black, cyl(0.06, 0.07, 0.5, 10), -0.42, 0.75, -1.05, Math.PI / 2, 0, 0);   // exhausts out the back
   b.build(body);
-  // window net on the driver's side (right, -X)
-  const net = new THREE.Mesh(box(0.02, 0.4, 0.7), new THREE.MeshLambertMaterial({ color: 0x111111, transparent: true, opacity: 0.55 })); net.position.set(-0.89, 1.42, 1.75); body.add(net);
   const wheels = [], steerPivots = [];
   for (const s of [-1, 1]) {
     const w = makeWheel(R, 0.4, 0.27, 18); w.position.set(s * 1.02, R, 0); root.add(w); wheels.push({ spin: w, r: R, rear: true });
@@ -2086,27 +2050,28 @@ function buildTruck() {
   tubeG(b, V3(-1.3, 0.7, 6.75), V3(1.3, 0.7, 6.75), 0.06, GB.chrome); tubeG(b, V3(-1.3, 1.45, 6.7), V3(1.3, 1.45, 6.7), 0.05, GB.chrome);
   for (const x of [-1.3, -0.5, 0.5, 1.3]) tubeG(b, V3(x, 0.55, 6.75), V3(x, 1.65, 6.65), 0.05, GB.chrome);
   // cab and sleeper
-  b.add(GB.cab, box(2.4, 1.55, 1.65), 0, 2.55, 3.05); b.add(GB.cab, box(2.4, 2.0, 1.75), 0, 2.75, 1.4);
+  b.add(GB.cab, box(2.4, .72, 1.65), 0, 2.135, 3.05);
+  b.add(GB.cab, box(2.4, .51, 1.65), 0, 3.475, 3.05);
+  for (const s of [-1,1]) {
+    b.add(GB.cab, box(.11,.755,.174), 1.144*s, 2.854, 3.817);
+    b.add(GB.cab, box(.125,.755,.223), 1.137*s, 2.854, 2.343);
+  }
+  b.add(GB.cab, box(2.4, 2.0, 1.75), 0, 2.75, 1.4);
   b.add(GB.cab, box(2.45, 0.12, 3.45), 0, 3.78, 2.2);
   b.add(MAT.glass, box(2.2, 0.75, 0.06), 0, 2.9, 3.9, -0.15, 0, 0);
-  for (const s of [-1, 1]) b.add(MAT.glass, box(0.06, 0.65, 1.0), s * 1.21, 2.8, 3.25);
+  for (const s of [-1, 1]) b.add(MAT.glass, box(0.025, 0.67, 1.18), s * 1.216, 2.835, 3.09);
   b.add(GB.chrome, box(2.5, 0.08, 0.1), 0, 3.85, 3.9);
   for (const s of [-1, 1]) { b.add(MAT.lamp, box(0.12, 0.08, 0.06), s * 0.6, 3.9, 3.95); b.add(MAT.amber, box(0.1, 0.07, 0.05), s * 0.3, 3.9, 3.95); }
   // twin stacks and air cleaners behind the cab
   for (const s of [-1, 1]) { b.add(GB.chrome, cyl(0.12, 0.12, 2.9, 14), s * 1.3, 2.55, 0.5); b.add(GB.chrome, cyl(0.24, 0.24, 0.8, 16), s * 1.32, 1.55, 3.95); }
-  // mirrors
-  for (const s of [-1, 1]) { b.add(GB.chrome, cyl(0.02, 0.02, 0.6, 6), s * 1.45, 2.85, 3.85, 0, 0, Math.PI / 2); b.add(MAT.black, box(0.08, 0.5, 0.22), s * 1.72, 2.85, 3.85); }
   b.add(MAT.red, box(0.18, 0.08, 0.04), 0.9, 1.0, -2.0); b.add(MAT.red, box(0.18, 0.08, 0.04), -0.9, 1.0, -2.0);
   b.build(body);
-  // driver's door on the right (-X)
-  const door = new THREE.Group(); door.position.set(-1.21, 0, 2.3); body.add(door);
-  const db = Batch(); db.add(GB.cab, box(0.06, 1.2, 1.3), 0, 2.25, 0.65); db.add(MAT.glass, box(0.07, 0.62, 1.0), 0, 2.85, 0.65); db.add(GB.chrome, box(0.05, 0.05, 0.25), -0.04, 2.35, 1.1); db.build(door);
   const wheels = [], steerPivots = [];
   for (const s of [-1, 1]) {
     for (const z of [-0.68, 0.68]) for (const d of [0, 0.32]) { const w = makeWheel(R, 0.3, 0.3, 14); w.position.set(s * (0.88 + d), R, z); root.add(w); wheels.push({ spin: w, r: R, rear: true }); }
     const p = new THREE.Group(); p.position.set(s * 1.03, R, WB); root.add(p); const f = makeWheel(R, 0.3, 0.3, 14); p.add(f); wheels.push({ spin: f, r: R }); steerPivots.push(p);
   }
-  return { root, body, wheels, steerPivots, halo: null, dome: null, door, exhaustTip: new THREE.Vector3(1.3, 4.0, 0.5) };
+  return { root, body, wheels, steerPivots, halo: null, dome: null, exhaustTip: new THREE.Vector3(1.3, 4.0, 0.5) };
 }
 
 /* ---------- side tipper trailer (follows the truck: kinematic, kingpin on the fifth wheel) ---------- */
@@ -2281,7 +2246,7 @@ function buildX5(M, GLBSRC) {
         const mat = new THREE.MeshBasicMaterial({ map: o.material.map || null, color: 0xffffff, side: M.ds ? THREE.DoubleSide : THREE.FrontSide }); mat.userData.wet = 1; o.material = mat;
         o.matrix.copy(host.rest.clone().invert().multiply(o.matrixWorld)); o.matrixAutoUpdate = false; o.frustumCulled = true; host.g.add(o);
       }
-      root.userData.ready = true;
+      fitVehicleDoors(M===UTE_META?'ute':'buggy'); root.userData.ready = true;
     }, e => console.warn('X5 model', e))).catch(e => console.warn('model file', e));
   } catch (e) { console.warn('X5 model', e); }
   return { root, body, wheels, steerPivots, halo: null, dome: null, door: null, exhaustTip: null };
@@ -2339,52 +2304,6 @@ function e70Body(src) {
   if (n.includes('interior')) return new THREE.MeshLambertMaterial({ map: src.map || null, side: THREE.DoubleSide });
   return new THREE.MeshStandardMaterial({ map: src.map || null, color: 0xffffff, roughness: 0.45, metalness: 0.25, envMap: env, envMapIntensity: 0.6 });
 }
-// the doors, cut out of the one body mesh along their shut lines (each triangle by its middle): [name, hinge x, hinge z]
-// FR is the driver's (right-hand drive), FL the front passenger's, RL / RR the back ones. Outlines in (z, y), metres
-const E70_DOORS = [['FR', -0.93, 2.29], ['FL', 0.93, 2.29], ['RR', -0.93, 1.18], ['RL', 0.93, 1.18]];
-const E70_DOOR_POLY = { F: [[1.205, 0.3], [2.31, 0.3], [2.31, 1.07], [1.87, 1.58], [1.205, 1.62]], R: [[0.26, 0.3], [1.195, 0.3], [1.195, 1.62], [0.3, 1.6], [0.02, 1.08], [0.02, 0.8], [0.1, 0.7], [0.2, 0.55]] };
-function e70InPoly(P, z, y) { let ins = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [zi, yi] = P[i], [zj, yj] = P[j]; if ((yi > y) !== (yj > y) && z < (zj - zi) * (y - yi) / (yj - yi) + zi) ins = !ins; } return ins; }
-// which door a point is on ('' for the body). The black sill strip under the doors stays with the body (its top edge is at 0.345)
-function e70DoorAt(p) {
-  if (Math.abs(p.x) < 0.55 || p.y < 0.345 || p.y > 1.65) return '';
-  const side = p.x > 0 ? 'L' : 'R'; return e70InPoly(E70_DOOR_POLY.F, p.z, p.y) ? 'F' + side : e70InPoly(E70_DOOR_POLY.R, p.z, p.y) ? 'R' + side : '';
-}
-// which bits go with which door. The model's door skins, mirrors, door glass and mouldings are each their own piece of mesh (they
-// don't share a corner with the body across the shut line), so a piece that sits on a door goes with it whole: the cut follows the
-// real panel edges, not the outline above. The painted body and the windscreen never give a door anything (their pillars and roof
-// rail used to swing out with the front doors). Trims that run along the whole side (the black window surrounds, the chrome) and
-// the cabin lining are cut by triangle: one goes with a door only if all three corners are on it, and for a piece that crosses the
-// car only right out on the door (in the cabin, out by the door card: the front seats' bolsters were swinging out with the back doors)
-const _e70Neg = new THREE.Vector3();
-function e70Split(o, mw, body, doors, cabin) {
-  const g = o.geometry, pos = g.attributes.position, idx = g.index, n = idx ? idx.count : pos.count, out = { body: [], FR: [], FL: [], RR: [], RL: [] };
-  const mat = Array.isArray(o.material) ? o.material[0] : o.material, glass = !!mat.transparent, paint = !!(mat.userData && mat.userData.wet), box = {};
-  const nv = pos.count, W = new Float32Array(nv * 3), v = new THREE.Vector3();
-  for (let i = 0; i < nv; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mw); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
-  // the pieces: corners welded to a tenth of a millimetre, triangles joined through shared corners
-  const par = new Int32Array(nv); for (let i = 0; i < nv; i++) par[i] = i;
-  const find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }, join = (a, c) => { a = find(a); c = find(c); if (a !== c) par[a] = c; };
-  const weld = new Map(); for (let i = 0; i < nv; i++) { const k = Math.round(W[i * 3] * 1e4) + ',' + Math.round(W[i * 3 + 1] * 1e4) + ',' + Math.round(W[i * 3 + 2] * 1e4); const j = weld.get(k); if (j === undefined) weld.set(k, i); else join(i, j); }
-  const T = n / 3, tv = new Int32Array(n); for (let t = 0; t < n; t++) tv[t] = idx ? idx.getX(t) : t;
-  for (let t = 0; t < n; t += 3) { join(tv[t], tv[t + 1]); join(tv[t + 1], tv[t + 2]); }
-  const P = (i, q) => q.set(W[i * 3], W[i * 3 + 1], W[i * 3 + 2]), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), M3 = new THREE.Vector3();
-  // tally each piece: how many triangles have their middle on each door, how far it reaches
-  const pc = new Map();
-  for (let t = 0; t < n; t += 3) { const r = find(tv[t]); let c = pc.get(r); if (!c) pc.set(r, c = { n: 0, d: {}, z0: 9, z1: -9, ax: 9 });
-    P(tv[t], A); P(tv[t + 1], B); P(tv[t + 2], C); M3.copy(A).add(B).add(C).multiplyScalar(1 / 3); const d = e70DoorAt(M3); c.n++; if (d) c.d[d] = (c.d[d] || 0) + 1;
-    for (const q of [A, B, C]) { c.z0 = Math.min(c.z0, q.z); c.z1 = Math.max(c.z1, q.z); c.ax = Math.min(c.ax, Math.abs(q.x)); } }
-  for (const c of pc.values()) { let best = '', bn = 0; for (const d in c.d) if (c.d[d] > bn) { bn = c.d[d]; best = d; }
-    c.whole = best && bn >= c.n * 0.5 && c.z1 - c.z0 < 1.35 && c.ax > 0.6 ? best : ''; }      // (all of it on one door, out on the side)
-  for (let t = 0; t < n; t += 3) { const tri = [tv[t], tv[t + 1], tv[t + 2]], c = pc.get(find(tri[0])); let k = c.whole || 'body';
-    if (!c.whole && !paint && !glass) { P(tri[0], A); P(tri[1], B); P(tri[2], C); const d0 = e70DoorAt(A);
-      if (d0 && d0 === e70DoorAt(B) && d0 === e70DoorAt(C) && (c.ax > 0.6 || Math.min(Math.abs(A.x), Math.abs(B.x), Math.abs(C.x)) > (cabin ? 0.74 : 0.82))) k = d0; }      // (a piece that crosses the car, the windscreen's surround say, gives only what's right out on the door)
-    out[k].push(tri[0], tri[1], tri[2]);
-    if (k !== 'body') { const b = box[k] || (box[k] = new THREE.Box3()); for (const i of tri) b.expandByPoint(P(i, A)); } }
-  for (const k in box) { const p = doors[k], b = box[k].translate(_e70Neg.copy(p.position).negate()); if (p.userData.box) p.userData.box.union(b); else p.userData.box = b; }      // (where the door is, round its hinge: for knocking it off)
-  for (const k in out) { if (!out[k].length) continue; const sub = new THREE.BufferGeometry(); for (const a in g.attributes) sub.setAttribute(a, g.attributes[a]); sub.setIndex(out[k]);
-    const m = new THREE.Mesh(sub, o.material); m.matrixAutoUpdate = false; m.frustumCulled = false;
-    if (k === 'body') { m.matrix.copy(mw); body.add(m); } else { const p = doors[k]; m.matrix.copy(new THREE.Matrix4().makeTranslation(-p.position.x, -p.position.y, -p.position.z).multiply(mw)); p.add(m); } }
-}
 function buildE70() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const wheels = [], steerPivots = [];
@@ -2394,7 +2313,7 @@ function buildE70() {
     else { spin.position.set(x, E70.R, z); root.add(spin); }
     wheels.push({ spin, r: E70.R, rear });
   }
-  const doors = {}; for (const [k, x, z] of E70_DOORS) { const p = new THREE.Group(); p.position.set(x, 0, z); body.add(p); doors[k] = p; }
+  const doors = bmwDoors(body);
   const out = { root, body, wheels, steerPivots, halo: null, dome: null, door: doors.FR, doors, exhaustTip: null };
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   fetchLater('e70.glb').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(buf => loader.parse(buf, '', g => {
@@ -2407,12 +2326,12 @@ function buildE70() {
       const cal = /caliper_f([lr])/.exec(path);
       if (cal) { const piv = steerPivots[cal[1] === 'l' ? 1 : 0]; o.matrix.copy(new THREE.Matrix4().compose(piv.position, piv.quaternion, piv.scale).invert().multiply(mw)); o.matrixAutoUpdate = false; piv.add(o); continue; }
       if (path.includes('steering_wheel')) { o.matrix.copy(mw); o.matrixAutoUpdate = false; body.add(o); sw = o; continue; }
-      e70Split(o, mw, body, doors, path.includes('interior')); }
+      fitBMW(o, mw, body, doors, path.includes('interior')); }
     // the steering wheel turns with the front wheels (about its column, tipped up toward the driver)
     if (sw) { sw.geometry.computeBoundingBox(); const c = sw.geometry.boundingBox.clone().applyMatrix4(sw.matrix).getCenter(new THREE.Vector3()), piv = new THREE.Group(); piv.position.copy(c); body.add(piv);
       sw.matrix.premultiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)); piv.add(sw); const ax = new THREE.Vector3(0, 0.42, -0.91).normalize();
       sw.onBeforeRender = () => { piv.quaternion.setFromAxisAngle(ax, (steerPivots[0].rotation.y || 0) * 14); }; }
-    root.userData.ready = true;
+    fitVehicleDoors('bmw'); root.userData.ready = true;
   })).catch(e => console.warn('E70 model', e));
   return out;
 }
@@ -2650,7 +2569,7 @@ function cpModel(cfg) {
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([255, 170, 60], true), color: 0xffa040, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(1.1, 1.1, 1.1); glow.position.y = 0.06;
       bn.add(dome, base, glow); dome.userData.nodent = base.userData.nodent = true; C.beacon = dome; C.beaconGlow = glow; }
     cpApplyCfg(C);
-    C.ready = true; root.userData.ready = true;
+    C.ready = true; fitVehicleDoors('picker'); root.userData.ready = true;
     if (C.onReady) C.onReady(C);
   }, e => console.warn('cp690 model', e))).catch(e => console.warn('cp690 file', e));
   return C;
@@ -2782,7 +2701,7 @@ function buildRX() {
         o.material = m; if (o.isSkinnedMesh) { o.frustumCulled = false; o.userData.nodent = true; } } });
     frame.updateMatrixWorld(true);
     for (const k of ['series9RX830_main_component1', 'series9RX830_crawlerFrontLeft_component3', 'series9RX830_crawlerFrontRight_component4']) if (C.nodes[k]) pivot.attach(C.nodes[k]);
-    C.ready = true; root.userData.ready = true;
+    C.ready = true; fitVehicleDoors('rx'); root.userData.ready = true;
   }, e => console.warn('9RX model', e))).catch(e => console.warn('9RX file', e));
   return C;
 }
@@ -2823,7 +2742,7 @@ function buildMack() {
     // the front top corners of the box (for the roof check when it's tipped) and its tail
     C.tops = [[1.25, 3.2, -0.6], [-1.25, 3.2, -0.6], [1.25, 3.2, -4.0], [-1.25, 3.2, -4.0]].map(q => { const o = new THREE.Object3D(); o.position.copy(C.box.worldToLocal(new THREE.Vector3(...q).applyMatrix4(frame.matrixWorld))); C.box.add(o); return o; });
     C.spout = N.fillVolumeDischargeNode || C.gate;
-    C.ready = true; root.userData.ready = true;
+    C.ready = true; fitVehicleDoors('mack'); root.userData.ready = true;
   }, e => console.warn('Mack model', e))).catch(e => console.warn('Mack file', e));
   return C;
 }
@@ -2886,7 +2805,7 @@ function buildExc() {
       C.fb = { a: Math.hypot(L.y - P.y, L.z - P.z), b: Lw.distanceTo(Rw), side: Math.sign(u.x * v.y - u.y * v.x) || 1, a0: Math.atan2(-(L.y - P.y), L.z - P.z), rx0: am.rotation.x }; }
     C.mp = [mp('armMoverPart', 'armMoverPartRef'), mp('hydraulicThirdArm', 'hydraulicThirdArmPunchRef', null, 'hydraulicThirdArmPunch'), mp('hydraulicMainArm', 'hydraulicMainArmPunchRef', null, 'hydraulicMainArmPunch'),
       mp('hydraulicSecondArm', 'hydraulicSecondArmPunchRef', null, 'hydraulicSecondArmPunch'), mp('hydraulicShovel', 'hydraulicShovelPunchRef', null, 'hydraulicShovelPunch'), mp('hydraulicAxis', 'hydraulicAxisPunchRef', null, 'hydraulicAxisPunch')].filter(Boolean);
-    C.ready = true; root.userData.ready = true; exApply();
+    C.ready = true; fitVehicleDoors('exc'); root.userData.ready = true; exApply();
   }).catch(e => console.warn('excavator', e));
   return C;
 }
@@ -3094,7 +3013,7 @@ function buildCx() {
     C.mp = [mp('quickHitchPart1', 'quickHitchPartRef'), mp('mainArmHydra', 'mainArmHydraRef', null, 'mainArmHydraPunch'), mp('secondArmHydra', 'secondArmHydraRef', null, 'secondArmHydraPunch'),
       mp('quickHitchHydra', 'quickHitchHydraRef', null, 'quickHitchHydraPunch'), mp('cabHydraulic', 'cabHydraulicRef', null, 'cabHydraulicPunch')].filter(Boolean);
     cxTrackBuild(C);
-    C.ready = true; root.userData.ready = true; exApply('cx');
+    C.ready = true; fitVehicleDoors('cx'); root.userData.ready = true; exApply('cx');
   }).catch(e => console.warn('CX350D', e));
   return C;
 }
@@ -3765,6 +3684,7 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); keys.add(k);
   if (!collider) return;
   if (k === 'r') resetAll();
+  if (k === 'o') doAction('doors');
   if (k === 'e' || (k === 'f' && !(activeName === 'para' && typeof wpnArmed === 'function' && wpnArmed()))) primaryAction();      // (F fires a gun up in the paraglider; it doesn't drop you out of it)
   if (k === 't') { const v = activeVeh(); if (v && v.kind === 'air') doAction(v.st.landed ? 'to' : 'land'); else if (activeName === 'foot' && TALK.id) doAction(TALK.id); }
   if (k === 'g') doAction('sport');
@@ -3946,7 +3866,7 @@ function carMotion(dt, throttle, steerIn, braking, handbrake) {
     axF += ((Fx - Fyf * sd - Fyr * sR) / m - axF) * Math.min(1, 9 * h);
     // at walking pace it just rolls where the wheels point, and it sits still once it's stopped
     if (speed < 2.5) { const kk = (1 - Math.exp(-12 * h)) * (1 - speed / 2.5), rk = vF / wb * Math.tan(d); r += (rk - r) * kk; vL += ((RS ? -r * a : r * b) - vL) * kk; }
-    if (Math.abs(vF) < 0.12 && Math.abs(throttle) < 0.02 && Math.abs(grade) < 1.2) { vF = 0; vL *= 0.8; r *= 0.8; }
+    if (Math.abs(vF) < 0.12 && Math.abs(vL) < .35 && Math.abs(throttle) < 0.02 && Math.abs(grade) < 1.2) { vF = 0; vL *= 0.8; r *= 0.8; }
     r = THREE.MathUtils.clamp(r, -4.5, 4.5);
     yaw += r * h;
     const fx2 = Math.sin(yaw), fz2 = Math.cos(yaw);
@@ -4012,6 +3932,7 @@ function step(dt) {
   }
   if (EXS[activeName] && !SIM.npc) {      // the excavators: their track levers (or W A S D) drive them; the sticks are the arm's
     const E = EXS[activeName]; throttle = THREE.MathUtils.clamp((E.trL + E.trR) / 2 + input.ky, -1, 1); steerIn = THREE.MathUtils.clamp((E.trL - E.trR) / 2 + input.kx, -1, 1); braking = input.kb; }
+  if (VEH[activeName]?.wrecked) { throttle = 0; braking = true; steerIn = 0; }
   if (DMG.v[activeName]) steerIn = dmgPre(activeName, V, steerIn);          // flat tyres: slower, greasier, and it pulls to that side
 
   const slip = !V.moto && !V.skid;                  // wheeled machines: the weight-based model (tracks and bikes keep the simple one)
@@ -4067,7 +3988,7 @@ function step(dt) {
   side.set(fwd.z, 0, -fwd.x);                     // +X local (left)
 
   // collisions: rays from the middle of the vehicle out along the direction of travel, at several heights and lanes
-  let blocked = false, hitN = null, impact = 0, sHit = null, vHit = null;
+  let blocked = false, hitN = null, impact = 0, sHit = null, vHit = null, point = null, travel = 0;
   if (dist > 1e-4 && !step.bench) {            // (step.bench: the handling test rig drives on open ground with nothing to hit)
     const midZ = (V.front - V.rear) / 2;
     const along = moveX * fwd.x + moveZ * fwd.z, across = moveX * side.x + moveZ * side.z;
@@ -4077,19 +3998,33 @@ function step(dt) {
     const climb = THREE.MathUtils.clamp(V.step * 2.2, 0.6, 1.3);          // the step it can ride up: about a wheel's worth
     const px = -moveZ, pz = moveX;                 // perpendicular to travel
     const span = Math.abs(along) * V.halfW + Math.abs(across) * halfLen * 0.8;
+    let closest = Infinity, samples = 0;
     for (const hgt of V.rayH) {
       for (const lane of [-0.8, 0, 0.8]) {
         const off = lane * (along > 0.7 && V.noseLane < 1 ? V.halfW * V.noseLane : span);
         tmp.set(S.pos.x + fwd.x * midZ + px * off, S.pos.y + hgt, S.pos.z + fwd.z * midZ + pz * off);
         const hit = castHit(tmp, tmp2, reach);
         if (hit && hit.face && !(MX.ready && !hit.struct && mxIn(hit.point.x, hit.point.z) && !insideYard(hit.point.x, hit.point.z)) && !(!hit.struct && hvIn(hit.point.x, hit.point.z) && !insideYard(hit.point.x, hit.point.z))) {
-          tmp.copy(hit.face.normal).transformDirection(collider.matrixWorld);
+          tmp.copy(hit.face.normal);
+          if (!hit.struct) tmp.transformDirection(collider.matrixWorld);
+          if (tmp.x*moveX + tmp.z*moveZ > 0) tmp.negate();
           // rough ground isn't a wall: a steep face in the scan only stops you if the ground really steps up behind it (sheds, tanks, banks);
           // lumps and ruts you ride over. Built things (sheds, trees, other structures) always count.
           let wall = Math.abs(tmp.y) < 0.55;
           if (wall && !hit.struct) { const hx = hit.point.x, hz = hit.point.z, top = S.pos.y + 4, g0 = groundAt(hx - moveX * 0.35, hz - moveZ * 0.35, top, S.pos.y);
             wall = Math.max(groundAt(hx + moveX * 0.15, hz + moveZ * 0.15, top, g0), groundAt(hx + moveX * 0.6, hz + moveZ * 0.6, top, g0)) - g0 > (tmp.y > 0.3 ? 1.4 : climb); }      // (a sloping lump you can mount higher than a sheer face)
-          if (wall) { blocked = true; hitN = new THREE.Vector2(tmp.x, tmp.z).normalize(); if (hit.struct) sHit = hit; break; }
+          if (wall && hit.distance <= reach - .23) {
+            // The midpoint of two simultaneous bumper contacts avoids a
+            // spurious spin just because the left ray was tested first.
+            if (hit.distance < closest - .055) {
+              blocked = true; closest = hit.distance; samples = 1;
+              hitN = new THREE.Vector2(tmp.x,tmp.z).normalize();
+              point = hit.point.clone(); sHit = hit.struct ? hit : null;
+              travel = THREE.MathUtils.clamp(closest - (reach-dist-.25) - .02, 0, dist);
+            } else if (hit.distance <= closest+.055 && hit.struct === sHit?.struct && tmp.x*hitN.x + tmp.z*hitN.y > .93) {
+              point.lerp(hit.point,1/++samples);
+            }
+          }
         }
       }
       if (blocked) break;
@@ -4110,33 +4045,33 @@ function step(dt) {
         if (!insidePoly(nx + fwd.x * lz + side.x * lx, nz + fwd.z * lz + side.z * lx)) { blocked = true; hitN = new THREE.Vector2(-moveX, -moveZ); break; }
       }
     }
-    // the other vehicles parked around the yard
-    if (!blocked) { const hv = groundVehicleHit(nx, nz, newYaw), hveh = groundVehicleHit.veh;
-      if (hv && !(moveX * hv.x + moveZ * hv.y > 0.2 && groundVehicleHit(S.pos.x, S.pos.z, S.yaw))) { blocked = true; hitN = hv; vHit = hveh; } }      // (already tangled up with one: pulling away from it is allowed)
+    if (!blocked) {
+      const hit = groundVehicleHit(nx,nz,newYaw);
+      if (hit) {
+        blocked = true; vHit = hit.veh;
+        hitN = new THREE.Vector2(hit.nx,hit.nz);
+        travel = Math.max(0,dist*hit.time - .01);
+        const height = Math.min(V.rayH[1] || .8, vHit.spec?.rayH?.[1] || .8);
+        point = new THREE.Vector3(hit.x, S.pos.y + height, hit.z);
+      }
+    }
   }
   if (blocked) {
-    if (slip) {
-      // bounce off: kill the velocity into the obstacle, keep some of the slide along it
-      let vx = D.vx, vz = D.vz; const vn = vx * hitN.x + vz * hitN.y;
-      if (vn < 0) { vx -= 1.3 * vn * hitN.x; vz -= 1.3 * vn * hitN.y; }
-      else { vx = -vx * 0.3; vz = -vz * 0.3; }
-      impact = Math.abs(vn) || Math.hypot(D.vx, D.vz);
-      S.vx = vx * 0.75; S.vz = vz * 0.75; S.r = D.r * 0.4; if (!groundVehicleHit(S.pos.x, S.pos.z, D.yaw)) S.yaw = D.yaw;      // it can still swing against a wall, but not into another machine
-      S.v = S.vx * fwd.x + S.vz * fwd.z;
-    } else {
-      impact = Math.abs(S.v);
-      S.v = -S.v * 0.18;
-      if (Math.abs(S.v) < 0.3) S.v = 0;
+    const t = travel/dist;
+    S.pos.x += (nx - S.pos.x)*t; S.pos.z += (nz - S.pos.z)*t;
+    S.yaw += (newYaw - S.yaw)*t;
+    // A step or the map limit has no mesh to report a contact point.
+    if (!point) {
+      const d = (S.v < 0 ? -V.rear : V.front);
+      point = new THREE.Vector3(S.pos.x + fwd.x*d,S.pos.y + .7,S.pos.z + fwd.z*d);
     }
-    if (impact > 0.6) S.shake = Math.min(1, S.shake + impact / 7);
-    // the rebuilt sheds, container and tank take the hit: dents, tears, shoves, or a fireball
-    if (sHit && impact > 0.25 && activeName !== 'foot') {
-      const dirW = new THREE.Vector3(moveX, 0, moveZ).normalize(), res = structImpact(sHit.struct, sHit.point, dirW, impact, VEH_MASS[activeName] || 1500);
-      const sgn = (moveX * fwd.x + moveZ * fwd.z) >= 0 ? 1 : -1;
-      if (res.through || res.keep > 0) { S.v = sgn * impact * (res.through ? res.keep : res.keep); if (slip) { S.vx = fwd.x * S.v; S.vz = fwd.z * S.v; } }
+    impact = groundImpact({ x:point.x, y:point.y, z:point.z, nx:hitN.x, nz:hitN.y },
+      vHit, sHit?.struct, D, yawRate, moveX, moveZ);
+    if (!impact && vHit) {
+      // The other vehicle is pulling ahead. Don't brake to its old position.
+      S.pos.x = nx; S.pos.z = nz; S.yaw = newYaw;
     }
-    if (vHit && impact > 1.8 && activeName !== 'foot') dmgRammed(vHit, hitN, impact);
-    if (impact > 1.8 && activeName !== 'foot') dmgCrash(activeName, hitN, impact, !!(sHit && sHit.struct && ['tree', 'wall', 'roof', 'gable'].includes(sHit.struct.kind)));
+    if (slip) { accelObs = S.axF; latAcc = S.v*S.r; }
   } else {
     S.pos.x = nx; S.pos.z = nz; S.yaw = newYaw;
     if (slip) { S.vx = D.vx; S.vz = D.vz; S.r = D.r; }
@@ -5467,6 +5402,16 @@ function buildSprayDrone() {
   }
   return { root, tilt, parts, rotors, leds, sprinklers, tank };
 }
+// Hinge the canopy and its frame as one part of the fuselage.
+function flightCanopy(fus,r,width,height,length,y,z) {
+  const pivot=new THREE.Group();
+  pivot.position.set(-r*width,y,z); fus.add(pivot);
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(r,24,12,0,Math.PI*2,0,Math.PI/2),SDMAT.canopy);
+  dome.scale.set(width,height,length); dome.position.x=r*width; pivot.add(dome);
+  const seal=new THREE.Mesh(new THREE.TorusGeometry(r,.018,6,36),SDMAT.black);
+  seal.rotation.x=Math.PI/2; seal.scale.set(width,length,1); seal.position.x=r*width; pivot.add(seal);
+  return pivot;
+}
 function buildDuster() {
   const root = new THREE.Group(), tilt = new THREE.Group(); root.add(tilt);
   const parts = [], rotors = [], leds = [];
@@ -5493,7 +5438,7 @@ function buildDuster() {
   fb.add(SDMAT.black, new THREE.TorusGeometry(0.11, 0.05, 8, 14), 0, 0.17, -5.65, 0, Math.PI / 2, 0); fb.add(SDMAT.steel, cyl(0.03, 0.03, 0.6, 6), 0, 0.48, -5.6, 0.5, 0, 0);
   fb.add(SDMAT.steel, cyl(0.03, 0.03, 1.2, 6), 0, 2.6, 0.75, -0.6, 0, 0);    // wire cutter in front of the canopy
   fb.build(fus);
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), SDMAT.canopy); canopy.scale.set(0.82, 0.8, 1.35); canopy.position.set(0, 2.3, -0.1); fus.add(canopy);
+  const canopy=flightCanopy(fus,.55,.82,.8,1.35,2.35,-.1);
   for (const s of [-1, 1]) {        // wings, each its own part so a crash can tear one off
     const wing = partGroup(tilt); parts.push(wing);
     const wb = Batch();
@@ -5518,7 +5463,7 @@ function buildDuster() {
   const three = new THREE.Group(); pr.blades.add(three);
   for (let k = 0; k < 3; k++) { const g = new THREE.Group(); g.rotation.y = k * Math.PI * 2 / 3; const bl = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.22), SDMAT.prop); bl.position.x = 0.65; bl.rotation.x = 0.25; g.add(bl); three.add(g); }
   rotors.push(pr);
-  return { root, tilt, parts, rotors, leds };
+  return { root, tilt, parts, rotors, leds, canopy };
 }
 
 /* ================================================================
@@ -5544,7 +5489,7 @@ function buildGyro() {
   const b = Batch();
   // pod (tandem seats), keel tube, mast, tail, gear
   const pod = new THREE.SphereGeometry(0.6, 16, 12); pod.scale(0.75, 0.85, 1.7); b.add(SDMAT.white, pod, 0, 1.05, 0.55);
-  b.add(SDMAT.canopy, (() => { const g = new THREE.SphereGeometry(0.48, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(0.85, 0.75, 1.6); return g; })(), 0, 1.45, 0.55);
+  const canopy=flightCanopy(fus,.48,.85,.75,1.6,1.45,.55);
   b.add(SDMAT.orange, box(0.1, 0.3, 1.8), 0.44, 1.0, 0.5); b.add(SDMAT.orange, box(0.1, 0.3, 1.8), -0.44, 1.0, 0.5);
   b.add(SDMAT.steel, box(0.12, 0.12, 3.4), 0, 0.72, -1.3);                       // keel
   b.add(SDMAT.steel, cyl(0.06, 0.07, 2.2, 10), 0, 1.8, -0.35, -0.08, 0, 0);       // mast
@@ -5564,7 +5509,7 @@ function buildGyro() {
   const mr = new THREE.Group(); head.add(mr); rb.build(mr);
   const led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), AMAT.ledR); led.position.set(0, 1.75, -3.1); fus.add(led); leds.push(led);
   const led2 = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), AMAT.ledG); led2.position.set(0, 0.95, 1.5); fus.add(led2); leds.push(led2);
-  return { root, tilt, parts, rotors, leds, head, mainRotor: mr };
+  return { root, tilt, parts, rotors, leds, head, mainRotor: mr, canopy };
 }
 function buildRacer() {
   const root = new THREE.Group(), tilt = new THREE.Group(); root.add(tilt);
@@ -6425,8 +6370,7 @@ const DOORS = {
     out: v => ({ end: 1.0, ev: [], keys: [
       seatKey(v, 0), K(0.35, 0.3, 0.45, -0.06, 1.0, { duck: 0.3, sit: 0.35 }), K(0.7, 0.7, 0.1, -0.06, HP, { climb: 1 }), K(1.0, 1.25, 0, -0.06, HP)] }) },
 };
-for (const n of ['tractor', 'suv']) { VEH[n].door = { obj: VEH[n].model.door, a: 0, tgt: 0, max: DOORS[n].max, slamT: 0 }; VEH[n].range = 4; VEH[n].coast = false; }
-VEH.suv.model.door.userData.hole.visible = false;
+for (const n of ['tractor', 'suv']) { VEH[n].range = 4; VEH[n].coast = false; }
 VEH.flyer.range = 3;
 
 /* ---------- the new machines join the yard ---------- */
@@ -6473,9 +6417,9 @@ Object.assign(VEH.spray, { label: 'the spray drone', range: 6, icon: ['A', '#3b4
 Object.assign(VEH.gyro, { label: 'the gyro', seat: { x: 0, hip: 1.25, z: 0.85, k: 0.9 }, exit: [[1.8, 0.8], [-1.8, 0.8]], range: 3.8, top: 3.2, icon: ['G', '#f08a1c'], pose: 'stick' });
 Object.assign(VEH.racer, { label: 'the racing drone', range: 70, icon: ['X', '#e0262b'] });
 Object.assign(VEH.para, { label: 'the paraglider', seat: { x: 0, hip: 0.702, z: 0.02, k: 1 }, exit: [[1.3, 0.3], [-1.3, 0.3]], range: 3.2, top: 1.9, icon: ['W', '#e8641a'], pose: 'para' });
-VEH.truck.door = { obj: VEH.truck.model.door, a: 0, tgt: 0, max: 1.2, slamT: 0 };
+
 Object.assign(VEH.duster, { label: 'the crop duster', seat: { x: 0, hip: 1.72, z: -0.12, k: 0.9 }, exit: [[3.2, 1.0], [-3.2, 1.0]], range: 5, top: 2.9, icon: ['P', '#d9a400'], pose: 'stick' });
-VEH.tele.door = { obj: VEH.tele.model.door, a: 0, tgt: 0, max: 1.3, slamT: 0 };
+
 for (const n of ['drone', 'flyer', 'spray', 'duster', 'gyro', 'racer', 'para']) Object.assign(VEH[n].st, { spraying: false, tank: AIR[n].tank || 0, spd: 0, ng: 0, thr: 0, hold: false, holdAlt: 0, path: 0 });
 VEH.spray.st.toxic = VEH.duster.st.toxic = true;      // (there's only the one mix, and it's toxic)
 VEH.duster.st.pitch = -0.15;
@@ -6491,11 +6435,11 @@ Object.assign(DOORS, {
   bmw: { side: -1, max: 1.15, bail: [-1.25, 0.65, 1.3],
     inn: v => ({ end: 1.6, ev: [[0.22, 1], [1.3, 0]], keys: [K(0, -1.55, 0, 1.25, HP), K(0.3, -1.55, 0, 1.25, HP, { reach: 1 }), K(0.8, -1.2, 0, 1.3, HP, { duck: 0.5, sit: 0.15 }), seatKey(v, 1.3)] }),
     out: v => ({ end: 1.2, ev: [[0, 1], [1.2, 0]], keys: [seatKey(v, 0), seatKey(v, 0.3, 0, { reach: 0.7 }), K(0.75, -1.2, 0, 1.3, -HP, { duck: 0.5, sit: 0.15 }), K(1.2, -1.6, 0, 1.25, -2.2)] }) },
-  // the buggy is left-hand drive: in and out on the +X side, no door swing
+  // the buggy is left-hand drive: in and out on the +X side
   buggy: { side: 1, max: 0, bail: [1.5, 0.8, 0.73],
     inn: v => ({ end: 1.5, ev: [], keys: [K(0, 1.6, 0, 0.73, -HP), K(0.3, 1.6, 0, 0.73, -HP, { reach: 1 }), K(0.8, 1.15, 0.15, 0.73, -HP, { duck: 0.4, sit: 0.15, climb: 0.4 }), seatKey(v, 1.25)] }),
     out: v => ({ end: 1.2, ev: [], keys: [seatKey(v, 0), seatKey(v, 0.3, 0, { reach: 0.7 }), K(0.75, 1.15, 0.15, 0.73, HP, { duck: 0.4, sit: 0.15, climb: 0.4 }), K(1.2, 1.7, 0, 0.65, 2.2)] }) },
-  // no doors on a trophy truck: you climb in through the window net
+  // release the window net to climb into the trophy truck
   trophy: { side: -1, max: 0, bail: [-1.3, 1.1, 1.7],
     inn: v => ({ end: 1.9, ev: [], keys: [K(0, -1.75, 0, 1.75, HP), K(0.35, -1.6, 0, 1.75, HP, { reach: 1 }), K(0.85, -1.15, 0.85, 1.75, HP, { climb: 1, duck: 0.4 }),
       K(1.35, -0.75, 0.95, 1.75, 1.0, { climb: 0.6, duck: 0.6, sc: 0.85 }), seatKey(v, 1.8)] }),
@@ -6556,13 +6500,17 @@ Object.assign(DOORS, {
     out: v => ({ end: 1.4, ev: [], keys: [seatKey(v, 0), K(0.45, 0.75, 1.15, 0.0, 1.0, { duck: 0.3 }), K(0.9, 1.7, 1.08, 0.25, HP, { climb: 1 }), K(1.4, 2.7, 0, 0.4, HP)] }) },
 });
 const isRemote = v => v && v.kind === 'air' && !!v.P.remote;
-const DOOR_VEH = () => [VEH.tractor, VEH.suv, VEH.tele, VEH.truck, VEH.bmw];
-// the BMW's four doors: the driver's (front right) is v.door, the other three open for whoever rides along. On the left they swing the other way
-VEH.bmw.door = { obj: VEH.bmw.model.doors.FR, a: 0, tgt: 0, max: 1.15, slamT: 0 };
-VEH.bmw.doors = { FR: VEH.bmw.door, FL: { obj: VEH.bmw.model.doors.FL, a: 0, tgt: 0, max: -1.15, slamT: 0 }, RL: { obj: VEH.bmw.model.doors.RL, a: 0, tgt: 0, max: -1.1, slamT: 0 }, RR: { obj: VEH.bmw.model.doors.RR, a: 0, tgt: 0, max: 1.1, slamT: 0 } };
-// every door there is, for the animator: [vehicle, door]
-let _doorList = null;
-function allDoors() { if (_doorList) return _doorList; const out = []; for (const v of DOOR_VEH()) { if (v.doors) { for (const k in v.doors) out.push([v, v.doors[k]]); } else out.push([v, v.door]); } return (_doorList = out); }
+// Register inline models now and imported cabs as each GLB finishes.
+const doorsInYard = [];
+function fitVehicleDoors(name) {
+  const v=VEH[name];
+  installDoors(v);
+  for (const d of Object.values(v.doors)) doorsInYard.push([v,d]);
+  // A model can arrive after the player has already struck the vehicle.
+  if (window.__game?.ready && DMG.v[name]) DMG.v[name].meshes=null;
+}
+for (const n of ['suv','truck','tractor','tele','trophy','dozer','duster','gyro']) fitVehicleDoors(n);
+function allDoors() { return doorsInYard; }
 // open a door and let it swing shut on its own after a moment (someone climbing in or out)
 function doorSwing(v, d, hold) { if (!v || !d || d.off) return; doorTo(v, true, d); d.slamT = Math.max(d.slamT, hold); }
 
@@ -6575,7 +6523,7 @@ function vehDoorList(v) { return !v ? [] : v.doors ? Object.entries(v.doors) : v
 // the door's box round its hinge (worked out once; the BMW's come from its split)
 function doorBox(d) {
   const piv = d.obj; if (piv.userData.box && !piv.userData.box.isEmpty()) return piv.userData.box;      // (worked out again until the model's loaded: a door filled in later, like the Merlo's, starts out empty)
-  piv.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(piv.matrixWorld).invert(), b = new THREE.Box3(), M = new THREE.Matrix4();
+  piv.updateWorldMatrix(true,true); const inv = new THREE.Matrix4().copy(piv.matrixWorld).invert(), b = new THREE.Box3(), M = new THREE.Matrix4();
   piv.traverse(m => { if (!m.isMesh || !m.geometry) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(M.multiplyMatrices(inv, m.matrixWorld))); });
   if (!b.isEmpty()) piv.userData.box = b; return b;
 }
@@ -6595,13 +6543,22 @@ function doorHit(v, P, dmg, dir) {
 }
 function doorKnock(v, k, d, push, net) {
   if (d.off || !d.obj) return; d.off = true; d.a = d.tgt = 0; d.slamT = 0; d.hp = 0; cabGlass(null, false);      // (the windows back on first, so the loose door has its glass)
-  const piv = d.obj, b = doorBox(d); piv.updateMatrixWorld(true);
+  const piv = d.obj, b = doorBox(d); piv.updateWorldMatrix(true,true);
   // a loose copy of the door where it hangs, spinning round its own middle
   const ctr = b.getCenter(new THREE.Vector3()), W = piv.localToWorld(ctr.clone()), q = piv.getWorldQuaternion(new THREE.Quaternion());
-  const bit = new THREE.Group(), cp = piv.clone(true); cp.visible = true; cp.position.copy(ctr).negate(); cp.quaternion.identity(); cp.scale.set(1, 1, 1); bit.add(cp);
-  cp.traverse(o => { o.frustumCulled = false; o.castShadow = false; });
-  bit.position.copy(W); bit.quaternion.copy(q); scene.add(bit); piv.visible = false;
-  if (piv.userData.hole) piv.userData.hole.visible = true;
+  // Keep the visible meshes and their current transforms. Object3D.clone
+  // would JSON-copy the whole damage history, including typed vertex arrays.
+  const bit = new THREE.Group();
+  bit.position.copy(W); bit.quaternion.copy(q); bit.updateMatrixWorld(true);
+  const inverse = bit.matrixWorld.clone().invert();
+  piv.traverseVisible(o => {
+    if (!o.isMesh) return;
+    const part = new THREE.Mesh(o.geometry,o.material);
+    part.matrixAutoUpdate = part.frustumCulled = false;
+    part.matrix.multiplyMatrices(inverse,o.matrixWorld);
+    bit.add(part);
+  });
+  scene.add(bit); piv.visible = false;
   // flung out from its side of the machine, plus whatever hit it and the way the machine was going
   const T = v.model; T.body.updateMatrixWorld(true); const lx = T.body.worldToLocal(W.clone()).x, out = new THREE.Vector3(Math.sign(lx) || 1, 0, 0).transformDirection(T.body.matrixWorld).setY(0).normalize();
   const st = v === activeVeh() ? S : v.state, vel = new THREE.Vector3(st && st.vx || 0, 0, st && st.vz || 0).multiplyScalar(0.8).addScaledVector(out, 2.2 + Math.random()).add(push || _doffV.set(0, 0, 0)); vel.y = 2 + Math.random() * 1.5;
@@ -6613,7 +6570,7 @@ function doorKnock(v, k, d, push, net) {
   if (!net && MP.on) mpSend({ k: 'door', f: MP.me, veh: v.name, d: k, p: push ? [mpR(push.x), mpR(push.z)] : 0 });
   if (v === activeVeh()) toast('Door’s come off', 1.4);
 }
-function doorNet(m) { const v = VEH[m.veh]; if (!v) return; const e = vehDoorList(v).find(([k]) => k === m.d); if (e) doorKnock(v, e[0], e[1], m.p ? new THREE.Vector3(m.p[0], 0, m.p[1]) : null, true); }
+function doorNet(m) { const v = VEH[m.veh]; if (v?.kind!=='ground') return; const e = vehDoorList(v).find(([k]) => k === m.d); if (e) doorKnock(v, e[0], e[1], m.p ? new THREE.Vector3(m.p[0], 0, m.p[1]) : null, true); }
 // loose doors: fly, bounce, tumble to a stop and lie flat
 function doorBitsStep(dt) {
   for (const B of DOFF.bits) { if (B.rest) continue; B.t += dt; const g = B.g;
@@ -6640,7 +6597,7 @@ function doorBitsStep(dt) {
 }
 // back on its hinges (a reset); the loose ones are cleared away
 function doorRestore(v) {
-  for (const [, d] of vehDoorList(v)) { d.off = false; d.hp = DOOR_HP; if (d.obj) { d.obj.visible = true; if (d.obj.userData.hole) d.obj.userData.hole.visible = d.a > 0.002; } }
+  for (const [, d] of vehDoorList(v)) { d.off = false; d.hp = DOOR_HP; if (d.obj) { d.obj.visible = true; d.a = d.tgt = d.slamT = 0; d.obj.rotation[d.axis] = 0; } }
   DOFF.bits = DOFF.bits.filter(B => { if (B.v !== v.name) return true; scene.remove(B.g); return false; });
 }
 function doorRestoreAll() { for (const v of Object.values(VEH)) if (v.kind === 'ground') doorRestore(v); }
@@ -7078,16 +7035,65 @@ function machineStep(dt) {
 }
 
 function doorTo(v, open, d = v.door) { if (!d || d.off) return; if (open && d.tgt === 0) doorSound(v, true); d.tgt = open ? 1 : 0; }
+function canOpenDoors(v) {
+  if (!v?.doors || v.npc || v.mp || v.coast) return false;
+  if (v.kind==='air') return v.st.landed && !v.st.crashed && v.st.spd<.5;
+  const st=vehSt(v);
+  return st && Math.hypot(st.vx,st.vz)<.5;
+}
+// On foot choose the door by its closed position. A swinging door should
+// not cause the button to switch to its neighbour under the player's thumb.
+const doorPoint = new THREE.Vector3();
+function doorControl(v) {
+  if (!canOpenDoors(v)) return null;
+  const onFoot=activeName==='foot';
+  let entries=vehDoorList(v).filter(([,d])=>!d.off && d.obj.children.length);
+  // The picker wheels and aircraft wings keep the player more than
+  // two metres from the hinge. Use their normal boarding range instead.
+  if (onFoot && !v.doors.D) {
+    let best=null, nearest=2.25;
+    for (const entry of entries) {
+      const d=entry[1], pivot=d.obj;
+      const box=doorBox(d);
+      if (box.isEmpty()) continue;
+      box.getCenter(doorPoint).add(pivot.position);
+      pivot.parent.localToWorld(doorPoint);
+      const dist=Math.hypot(doorPoint.x-F.pos.x,doorPoint.z-F.pos.z);
+      if (dist<nearest) { best=entry; nearest=dist; }
+    }
+    entries=best ? [best] : [];
+  }
+  if (!entries.length) return null;
+  const open=entries.some(([,d])=>!d.tgt);
+  const [key,first]=entries[0];
+  const where={FL:'front left ',FR:'front right ',RL:'rear left ',RR:'rear right '};
+  const prefix=onFoot && v.doors.RL ? where[key] : '';
+  const label=(open?'Open ':'Close ')+prefix+first.label+(entries.length>1?'s':'');
+  return {entries,open,label};
+}
+function toggleVehicleDoors() {
+  if (activeName==='foot' && (F.mode!=='walk' || RIDE.v || MH.pax)) return;
+  const v=activeVeh() || nearestVehicle(), action=doorControl(v);
+  if (!action) return;
+  for (const [key,d] of action.entries) {
+    d.slamT=0;
+    doorTo(v,action.open,d);
+    if (MP.on) mpSend({k:'swing',f:MP.me,veh:v.name,d:key,open:action.open});
+  }
+}
 function updateDoors(dt) {
   for (const [v, d] of allDoors()) {
     if (d.off) continue;
+    const st=d.tgt && v.kind==='ground' ? vehSt(v) : null;
+    if (d.tgt && !(seqBusy() && SEQ.veh===v) && (st ? Math.hypot(st.vx,st.vz)>1.5 : v.kind==='air' && (!v.st.landed || v.st.spd>1.5))) {
+      d.tgt=d.slamT=0;
+    }
     if (d.slamT > 0) { d.slamT -= dt; if (d.slamT <= 0) d.tgt = 0; }
     if (d.a === d.tgt) continue;
     d.a = d.tgt > d.a ? Math.min(d.tgt, d.a + dt * 2.3) : Math.max(d.tgt, d.a - dt * 2.8);
-    const e = d.tgt > 0 ? 1 - (1 - d.a) * (1 - d.a) : d.a * d.a * (2 - d.a) * 0.5 + d.a * 0.5;     // swings open fast, shuts with a thunk
-    d.obj.rotation.y = d.max * e;
+    // One continuous curve, even if the player reverses mid-swing.
+    d.obj.rotation[d.axis] = d.max * d.a*d.a*(3-2*d.a);
     if (d.a === 0 && d.tgt === 0) doorSound(v, false);
-    if (d.obj.userData.hole) d.obj.userData.hole.visible = d.a > 0.002;
   }
 }
 // the vehicle's own frame, flat (origin + yaw) for planning, and the parent the farmer rides on
@@ -7149,7 +7155,10 @@ function enterVehicle(name, instant) {
   if (isRemote(v)) { F.mode = 'pilot'; F.vel.set(0, 0, 0); setFarmerProps('pilot'); setActive(name); say('getin_drone', true); return; }
   if (v.P && v.P.plane && v.st.spd > 1) return;
   const D = DOORS[name], plan = D.inn(v), fr = vehFrame(v), st = plan.keys[0];
-  if (instant || !spotClear(fr, st.p[0], st.p[2]) || F.mode !== 'walk') { enterInstant(v); return; }
+  if (instant || !spotClear(fr, st.p[0], st.p[2]) || F.mode !== 'walk') {
+    if (!instant) doorSwing(v,doorControl(v)?.entries[0][1] || v.door,.83);
+    enterInstant(v); return;
+  }
   // route to the door: round the front or the back if he's on the wrong side
   const L = toLocal2(fr, F.pos.x, F.pos.z), sx = D.side, m = 0.75, lane = sx * (fr.hw + m), zf = fr.front + m, zr = -fr.rear - m;
   const wp = [];
@@ -7193,7 +7202,10 @@ function startSeqAnim(v, dir, plan) {
     let y = F.yaw - fr.yaw; keys[0].yaw = Math.atan2(Math.sin(y), Math.cos(y));
     fr.parent.add(R); R.scale.setScalar(0.9);
   }
-  Object.assign(SEQ, { phase: 'anim', veh: v, dir, keys, ev: plan.ev.map(e => ({ t: e[0], open: e[1], done: false })), t: 0, end: plan.end });
+  const events = plan.ev.length || !v.door ? plan.ev :
+    (dir === 'in' ? [[.16,1],[plan.end-.27,0]] : [[0,1],[plan.end-.08,0]]);
+  if (v.door) v.door.slamT=0;
+  Object.assign(SEQ, { phase: 'anim', veh: v, dir, keys, ev: events.map(e => ({ t: e[0], open: e[1], done: false })), t: 0, end: plan.end });
   SEQ.last.set(...keys[0].p);
   F.mode = 'seq'; F.vel.set(0, 0, 0); F.speedH = 0; F.seqSpeed = 0; setFarmerProps('seq');
 }
@@ -7243,12 +7255,14 @@ function bailGround(v) {
 function coastStep(v, dt) {
   const { sp, vx, vz } = simVeh(v, 0, 0, () => {
     loadS(v.state); step(dt);
-    S.v -= Math.sign(S.v) * Math.min(Math.abs(S.v), 2.2 * dt);         // nobody on the pedals: it scrubs off speed
-    S.vx = Math.sin(S.yaw) * S.v; S.vz = Math.cos(S.yaw) * S.v;
+    // Scrub speed without deleting sideways momentum from an impact.
+    const brake = Math.sign(S.v) * Math.min(Math.abs(S.v), 2.2*dt);
+    S.v -= brake;
+    S.vx -= Math.sin(S.yaw)*brake; S.vz -= Math.cos(S.yaw)*brake;
     v.state = snapshotS();
     return { sp: Math.hypot(S.vx, S.vz), vx: S.vx, vz: S.vz };
   });
-  if (sp < 0.05) { v.coast = false; engineOff(v); return; }
+  if (sp < 0.05 && Math.abs(v.state.r) < .05) { v.coast = false; engineOff(v); return; }
   // knocks him flying if it rolls into him
   if (sp > 3 && (F.mode === 'walk' || F.mode === 'air')) {
     const o = vehicleOBB(v), dx = F.pos.x - o.cx, dz = F.pos.z - o.cz;
@@ -7266,6 +7280,7 @@ function exitVehicle() {
     setActive('foot');
     if (spotClear(vehFrame(v), last.p[0], last.p[2])) { startSeqAnim(v, 'out', plan); return; }
     standFarmerAt(findExit(S.pos, S.yaw, v.exit.slice(1).concat([v.exit[0]]), S.pos.y), S.yaw);   // door side blocked: out the other side
+    doorSwing(v,doorControl(v)?.entries[0][1] || v.door,.88);
     say('getout');
   } else if (isRemote(v)) {
     if (!v.st.landed) v.st.autoLand = true;            // it lands itself where it is
@@ -7286,6 +7301,7 @@ function exitVehicle() {
     setActive('foot');
     if (spotClear(vehFrame(v), last.p[0], last.p[2])) { startSeqAnim(v, 'out', plan); return; }
     standFarmerAt(findExit(A.pos, A.yaw, v.exit.slice(1), A.pos.y), A.yaw);
+    doorSwing(v,v.door,.9);
     say('getout');
   }
 }
@@ -7306,43 +7322,90 @@ function vehicleOBB(veh) {
   const sp = veh.spec, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), mid = (sp.front - sp.rear) / 2;
   return { cx: s.pos.x + fx * mid, cz: s.pos.z + fz * mid, fx, fz, lx: fz, lz: -fx, hl: (sp.front + sp.rear) / 2, hw: sp.halfW, bottom: s.pos.y - 0.3, top: s.pos.y + veh.top };
 }
-// the moving ground vehicle against the parked ones (2D separating-axis test)
+// The moving ground vehicle against the other footprints. Ignore a contact
+// that's already separating, so reversing out of a tight park stays possible.
 function groundVehicleHit(nx, nz, yaw) {
   const fx = Math.sin(yaw), fz = Math.cos(yaw), mid = (V.front - V.rear) / 2;
-  const a = { cx: nx + fx * mid, cz: nz + fz * mid, fx, fz, lx: fz, lz: -fx, hl: (V.front + V.rear) / 2, hw: V.halfW };
+  const a = { cx: nx + fx*mid, cz: nz + fz*mid, fx, fz, lx: fz, lz: -fx, hl: (V.front + V.rear)/2, hw: V.halfW };
+  let best = null;
   for (const veh of Object.values(VEH)) {
     if (veh.name === activeName) continue;
-    const b = vehicleOBB(veh); if (!b) continue;
-    if (S.pos.y > b.top || S.pos.y + 2 < b.bottom) continue;
-    const dx = b.cx - a.cx, dz = b.cz - a.cz; let sep = false;
-    for (const [ax, az] of [[a.fx, a.fz], [a.lx, a.lz], [b.fx, b.fz], [b.lx, b.lz]]) {
-      const ra = a.hl * Math.abs(a.fx * ax + a.fz * az) + a.hw * Math.abs(a.lx * ax + a.lz * az);
-      const rb = b.hl * Math.abs(b.fx * ax + b.fz * az) + b.hw * Math.abs(b.lx * ax + b.lz * az);
-      if (Math.abs(dx * ax + dz * az) > ra + rb) { sep = true; break; }
-    }
-    if (!sep) { const l = Math.hypot(dx, dz) || 1; groundVehicleHit.veh = veh; return new THREE.Vector2(-dx / l, -dz / l); }
+    const b = vehicleOBB(veh);
+    if (!b || S.pos.y > b.top || S.pos.y + 2 < b.bottom) continue;
+    const hit = vehicleContact(a,b,nx-S.pos.x,nz-S.pos.z);
+    if (hit && (!best || hit.time < best.time)) best = { ...hit, veh };
   }
-  return null;
+  return best;
 }
-// you've driven into another machine: it takes a dent and some damage too, and gets shunted (and Madman hears about it if it's his ute)
-function dmgRammed(veh, hitN, impact) {
-  if (!veh || veh.kind !== 'ground' || !veh.state || veh.npc && veh.npc.mm && MM.npcDriving) return; const D = WPN.VD[veh.name]; if (D && D.wrecked) return;
-  const yours = !!(SIM.real && SIM.real.a === veh.name);          // somebody else's machine has run into the one you're driving
-  { const drv = SIM.npc > 0 && VEH[activeName] && VEH[activeName].npc; if (veh === VEH.ute && drv && !drv.mm && typeof MM !== 'undefined') { MM.npcRamT = MM.t + 3; MM.npcRamBy = drv; } }      // (a backpacker's run into Madman's ute: not on you)
-  const st = vehSt(veh), m1 = VEH_MASS[activeName] || 1500, m2 = VEH_MASS[veh.name] || 1500, mEff = Math.min(m1, 3500), E = 0.5 * mEff * impact * impact / 1000;
-  if (E < 6) return;
-  const ix = -hitN.x, iz = -hitN.y, o = vehicleOBB(veh), wp = new THREE.Vector3(S.pos.x + ix * ((V.front + V.rear) / 2 + 0.2), st.pos.y + 0.7, S.pos.z + iz * ((V.front + V.rear) / 2 + 0.2));
-  if (o) { const dx = wp.x - o.cx, dz = wp.z - o.cz, f = THREE.MathUtils.clamp(dx * o.fx + dz * o.fz, -o.hl, o.hl), l = THREE.MathUtils.clamp(dx * o.lx + dz * o.lz, -o.hw, o.hw); wp.set(o.cx + o.fx * f + o.lx * l, st.pos.y + 0.7, o.cz + o.fz * f + o.lz * l); }
-  if (!DMG_NODENT.has(veh.name) && m2 > 500) dmgDent(veh.name, wp, new THREE.Vector3(ix, 0, iz), E * m1 / (m1 + m2) * 1.6);
-  doorHit(veh, wp, E * m1 / (m1 + m2) * 1.6, new THREE.Vector3(ix, 0, iz));            // T-boned: their door takes it
-  wpnVehDamage(veh, Math.max(0, E - 10) * 0.15 * m1 / (m1 + m2) * 2, new THREE.Vector3(ix, 0, iz), 'crash', false);
-  metalSound(wp, Math.min(1, E / 80), 0.75);
-  // shunt it along: a little shove now, the rest as roll along its own axis
-  const share = m1 / (m1 + m2), push = Math.min(0.7, impact * share * 0.08), fx = Math.sin(st.yaw), fz = Math.cos(st.yaw);
-  st.pos.x += ix * push; st.pos.z += iz * push;
-  if (yours) { const k = impact * share * 0.7; st.vx = (st.vx || 0) + ix * k; st.vz = (st.vz || 0) + iz * k; st.v = st.vx * fx + st.vz * fz; st.shake = Math.min(1, (st.shake || 0) + impact / 6); return; }     // a jolt on top of your own speed (and it's not you doing the ramming)
-  st.v = (ix * fx + iz * fz) * impact * share * 0.7; st.vx = fx * st.v; st.vz = fz * st.v; if (!veh.npc && !veh.mp) veh.coast = true;
-  if (veh.name === 'ute' && typeof MM !== 'undefined' && MM.ready && !(MM.ramT > MM.t)) { MM.ramT = MM.t + 4; MM.shotSaidT = MM.t + 4; mmSay('ram', 2.4, true); mmOffend('ram', 25, true); for (const d of MM.dogs) d.alert = 3; }
+
+function moveImpact(v, st, body, impulse) {
+  applyImpact(st,body,...impulse);
+  // Tracks and two-wheelers use the longitudinal drive model.
+  if (v.spec.skid || v.spec.moto) {
+    st.vx = body.fx*st.v; st.vz = body.fz*st.v;
+  }
+}
+function groundImpact(contact, other, structure, D, yawRate, moveX, moveZ) {
+  const v = activeVeh();
+  const mass = VEH_MASS[v.name] || 1500;
+  const motion = {
+    pos: S.pos, yaw: S.yaw, r: yawRate,
+    vx: D ? D.vx : S.v * Math.sin(S.yaw), vz: D ? D.vz : S.v * Math.cos(S.yaw)
+  };
+  const a = impactBody(motion, V, mass, (HND[v.name] || HND.def).fw);
+  // A mate's machine is driven by that mate. Leave its state under their control.
+  const st = other && other.kind === 'ground' && !other.mp && !other.wrecked &&
+    !(other.npc && other.npc.mm && MM.npcDriving) && vehSt(other);
+  const b = st ? impactBody(st, other.spec, VEH_MASS[other.name] || 1500, (HND[other.name] || HND.def).fw) : null;
+  const hit = solveImpact(a,b,contact,WX.grip);
+  const {nx,nz,x,y,z} = contact;
+  if (!hit) {
+    S.vx = motion.vx; S.vz = motion.vz; S.r = yawRate;
+    return 0;
+  }
+  const point = new THREE.Vector3(x,y,z), inward = new THREE.Vector3(nx,0,nz);
+  let keep = 0;
+  if (structure && hit.speed > .25) {
+    // A post that gives way or a container that slides absorbs only part of
+    // the normal speed. Keep the velocity along the face of the obstacle.
+    const result = structImpact(structure, point, new THREE.Vector3(moveX,0,moveZ), hit.speed, mass);
+    keep = THREE.MathUtils.clamp(result.keep || 0,0,1);
+    if (keep > 0) {
+      const loss = (1-keep)*hit.speed;
+      hit.a = [nx*loss,nz*loss,0];
+      hit.damageA *= 1-keep*keep;
+    }
+    if (['tree','wall','roof','gable'].includes(structure.kind)) hit.damageA *= .5;
+  }
+  moveImpact(v,S,a,hit.a);
+  if (b) {
+    moveImpact(other,st,b,hit.b);
+    const player = SIM.real && SIM.real.a === other.name;
+    if (!player && !other.npc && Math.hypot(st.vx,st.vz,st.r) > .05) other.coast = true;
+    if (hit.speed > 1.8) {
+      if (other === VEH.ute && hit.loss > 6) {
+        const drv = SIM.npc > 0 && v.npc;
+        if (drv && !drv.mm) { MM.npcRamT = MM.t + 3; MM.npcRamBy = drv; }
+        if (!player && MM.ready && !(MM.ramT > MM.t)) {
+          MM.ramT = MM.shotSaidT = MM.t + 4; mmSay('ram',2.4,true); mmOffend('ram',25,true);
+          for (const dog of MM.dogs) dog.alert = 3;
+        }
+      }
+      damageContact(other,st,point,inward.clone().negate(),hit.damageB,hit.speed,false);
+    }
+  }
+  if (hit.speed > 1.8) {
+    const marked = damageContact(v,S,point,inward,hit.damageA,hit.speed,true);
+    if (marked || hit.damageB > 14) metalSound(point,Math.min(1,hit.loss/80),.75);
+    if (marked && WPN.ready && Math.abs(hit.slip) > 4 && keep === 0) {
+      // Short streaks trailing a scrape. Reuse the existing particle pool.
+      for (let i=0; i<Math.min(12,Math.abs(hit.slip)); i++) {
+        const k = -.24*hit.slip*Math.random();
+        wpnPart(WPN.spark,point,.08+.18*Math.random(),_dA.set(nx+nz*k,Math.random()*2,nz-nx*k));
+      }
+    }
+  }
+  return hit.speed;
 }
 function snapshotS() {
   return { pos: S.pos.clone(), yaw: S.yaw, v: S.v, steer: S.steer, pitch: S.pitch, roll: S.roll, bodyRoll: S.bodyRoll, bodyPitch: S.bodyPitch,
@@ -7408,6 +7471,8 @@ function updateActions() {
         const far = isRemote(v) ? F.pos.distanceTo(v.st.pos) : 0;
         const LBL = { ute: 'Get in Madman\u2019s ute', picker: 'Drive the cotton picker', rx: 'Drive the 9RX', mack: 'Drive the Mack', exc: 'Drive the excavator', cx: 'Drive the Case CX350D', bmw: 'Drive the BMW', buggy: 'Drive the buggy', drone: 'Fly the drone', spray: 'Fly the spray drone', suv: 'Drive the 4WD', scooter: 'Ride the e-scooter', bike: 'Ride the bike', duster: 'Fly the crop duster', tele: 'Drive the telehandler', dozer: 'Drive the dozer', dirtbike: 'Ride the dirt bike', trophy: 'Drive the trophy truck', truck: 'Drive the truck', gyro: 'Fly the gyro', racer: 'Fly the racing drone', para: 'Fly the paraglider' };
         items.push({ id: 'in:' + v.name, label: LBL[v.name] || 'Get in ' + v.label, sub: far > 10 ? Math.round(far / 5) * 5 + ' m away' : '' });
+        const action=F.mode==='walk' && !RIDE.v && !MH.pax && doorControl(v);
+        if (action) items.push({id:'doors',label:action.label,cls:'ghost'});
       }
     }
   } else {
@@ -7447,11 +7512,15 @@ function updateActions() {
       else items.push(A.landed ? { id: 'out', label: 'Get out', cls: 'dark' } : { id: 'out', label: 'Bail out!', cls: 'neg' });
     }
   }
+  if (activeName!=='foot' && !seqBusy()) {
+    const action=doorControl(activeVeh());
+    if (action) items.push({id:'doors',label:action.label,cls:'ghost'});
+  }
   const talks = items.filter(it => TALK_WHO[it.id]); if (talks.length) items = items.filter(it => !TALK_WHO[it.id]); talkSet(talks.length ? talkPick(talks) : null);
   // keep the right-hand column short: the essentials up front, everything else behind a ⋯ button
   if (activeName !== ACT.for) { ACT.for = activeName; ACT.more = false; }
   const fun = activeName === 'dirtbike' || activeName === 'trophy';
-  const pri = it => /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
+  const pri = it => (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
   if (items.length > 3) { const keep = items.filter(pri), rest = items.filter(it => !pri(it));
     if (rest.length) items = ACT.more ? [...keep, { id: 'more', label: '\u2715', cls: 'more' }, ...rest] : [...keep, { id: 'more', label: '\u22ef', cls: 'more' }]; }
   const key = JSON.stringify(items); if (key === actKey) return; actKey = key;
@@ -7467,6 +7536,7 @@ function updateActions() {
 function doAction(id) {
   if (seqBusy()) return;
   const v = activeVeh();
+  if (id === 'doors') { toggleVehicleDoors(); return; }
   if (id === 'more') { ACT.more = !ACT.more; actKey = ''; return; }
   if (id.startsWith('in:')) enterVehicle(id.slice(3));
   else if (id.startsWith('jack:')) mpJack(id.slice(5));
@@ -7732,9 +7802,10 @@ function drawMinimap(cvArg, rFix) {
 
 /* ---------- reset everything back to the start ---------- */
 function resetAll() {
+  updateCab(null);
   quietMode = true; cancelSeq(); if (TR.c) endTrial(); hornStop();
   for (const n of GROUND) VEH[n].coast = false;
-  for (const [, d] of allDoors()) { d.a = d.tgt = 0; d.slamT = 0; d.obj.rotation.y = 0; if (d.obj.userData.hole) d.obj.userData.hole.visible = false; }
+  for (const [, d] of allDoors()) { d.a = d.tgt = d.slamT = 0; d.obj.rotation[d.axis] = 0; }
   doorRestoreAll();
   clearDirt(); if (typeof tkReset === 'function' && GS.root) tkReset(); resetStructs(); resetImplements(); faunaReset(); wxReset(); wpnReset(); resetHunt(); if (HS.ready) { hsReset(); hsFauna(); } MEL.cur = null; MEL.queued = false; F.sprintT = 0; F.sprinting = false; MX.lap = null; MX.prevRel = undefined; MOTO.crash = null; Object.assign(DZ, { lift: 0.25, load: 0, hyd: 0, told: false, fullTold: false }); dozerApply(); input.rudL = input.rudR = false;
   keys.clear(); readKeys(); // settling also reads keyboard axes, even before the next frame
@@ -7830,6 +7901,9 @@ function updateWorld(dt, frameDt = dt) {
   hudStep(dt); npcStep(dt, frameDt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); hpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt);
   if (frameDt) mpStep(frameDt);
   rideStep(dt);
+  const inside = RIDE.v ? (F.fp ? RIDE.v : null) : VIEW.cur === 'cab' && !seqBusy() ? activeVeh() : null;
+  updateCab(inside, RIDE.v ? RIDE.v.state : S, dt, WX, inside && WPN.VD[inside.name],
+    inside && AU.eng[inside.name]?.rpm, inside && DMG.v[inside.name]?.screen);
   trialUpdate(dt); huntUpdate(dt); updateFogForHeight();
   updateFX(dt); updateSay(dt);
   if (!frameDt) return;
@@ -8409,7 +8483,7 @@ function audioUpdate(dt) {
   const v = activeVeh();
   for (const name of ['tractor', 'suv', 'bmw', 'buggy', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'ute', 'picker', 'rx', 'mack', 'exc', 'cx']) {
     const veh = VEH[name], V = AU.eng[name]; if (!V) continue;
-    const running = veh === v || veh.coast;
+    const running = !veh.wrecked && (veh === v || veh.coast);
     if (running && !V.on) V.start(); if (!running && V.on) V.stop();
     const st = veh === v ? S : veh.state; if (!st) continue;
     if (!V.on) continue;
@@ -8445,7 +8519,7 @@ function footstep(run) { if (!AU.buf.steps) return; playAt(sndPick('steps'), F.p
 $('snd').addEventListener('click', () => setSound(!AU.on));
 $('snd').setAttribute('aria-pressed', String(AU.on)); $('snd').classList.toggle('off', !AU.on);
 function doorSound(v, open) {
-  const st = v === activeVeh() ? S : v.state; if (!st) return;
+  const st = v.kind === 'air' ? v.st : v === activeVeh() ? S : v.state; if (!st) return;
   sfx(v.name === 'suv' || v.name === 'bmw' ? (open ? 'carOpen' : 'carClose') : (open ? 'cabOpen' : 'cabClose'), st.pos, open ? 0.8 : 1);
 }
 
@@ -10313,6 +10387,14 @@ function implChip() {
    The chase camera keeps running underneath, so switching back is seamless.
    ================================================================ */
 const VIEWS = {
+  suv: ['chase', 'cab', 'cine'],
+  ute: ['chase', 'cab', 'cine'],
+  buggy: ['chase', 'cab', 'cine'],
+  trophy: ['chase', 'cab', 'cine'],
+  truck: ['chase', 'cab', 'cine'],
+  bike: ['chase', 'cab', 'cine'],
+  scooter: ['chase', 'cab', 'cine'],
+  flyer: ['chase', 'cockpit', 'cine'],
   tele: ['chase', 'cab', 'operator', 'bucket', 'cine'],
   tractor: ['chase', 'cab', 'rear', 'cine'],
   dozer: ['chase', 'cab', 'cine'],
@@ -10372,7 +10454,7 @@ function cabView(v, dt) {
   if (M.cabNode === null && M.ready === false) M.cabNode = undefined;          // (a model still loading: look again next time)
   const s = v.seat, seatEye = body.localToWorld(_vC.set(s.x, s.hip + 0.86 * s.k, s.z + 0.06));
   const eye = M.cabNode && M.cabNode.getWorldPosition(_vK).distanceTo(seatEye) < 0.4 ? seatEye.copy(_vK) : seatEye;      // (the model's own camera, unless the seat's been moved: the Mack's right-hand drive)
-  const pc = typeof PCL !== 'undefined' ? PCL : { vyaw: 0, vpitch: 0 }, yaw = THREE.MathUtils.clamp(pc.vyaw, -2.3, 2.3), pt = -0.12 - pc.vpitch * 0.8;
+  const pc = typeof PCL !== 'undefined' ? PCL : { vyaw: 0, vpitch: 0 }, yaw = THREE.MathUtils.clamp(pc.vyaw, -2.3, 2.3), pt = (v.name === 'bike' || v.name === 'scooter' ? -.32 : -.12) - pc.vpitch * .8;
   const dir = _vA.set(Math.sin(yaw) * Math.cos(pt), Math.sin(pt), Math.cos(yaw) * Math.cos(pt)).applyQuaternion(body.getWorldQuaternion(_vq));
   camera.position.copy(eye); camera.lookAt(_vB.copy(eye).add(dir)); setFov(74, dt); setNear(0.04);
 }
@@ -10464,8 +10546,8 @@ function applyView(dt) {
     const M = v.model; M.root.updateMatrixWorld(true);
     M.tilt.getWorldQuaternion(_vq);
     if (view === 'cockpit') {
-      camera.position.copy(M.tilt.localToWorld(v.name === 'para' ? _vC.set(0, 1.62, 0.24) : _vC.set(0, v.name === 'gyro' ? 1.72 : 2.92, v.name === 'gyro' ? 0.95 : -0.4)));      // ag pilots sit high, looking over the hopper; the gyro's front seat is right up the nose
-      camera.quaternion.copy(_vq).multiply(Q_BACK).multiply(_vq2.setFromAxisAngle(_vA.set(1, 0, 0), v.name === 'para' ? -0.24 : -0.06));
+      camera.position.copy(M.tilt.localToWorld(v.name === 'flyer' ? _vC.set(0, 1.37, -.02) : v.name === 'para' ? _vC.set(0, 1.62, 0.24) : _vC.set(0, v.name === 'gyro' ? 1.72 : 2.92, v.name === 'gyro' ? 0.95 : -0.4)));      // ag pilots sit high, looking over the hopper; the gyro's front seat is right up the nose
+      camera.quaternion.copy(_vq).multiply(Q_BACK).multiply(_vq2.setFromAxisAngle(_vA.set(1, 0, 0), v.name === 'flyer' ? -.29 : v.name === 'para' ? -0.24 : -0.06));
       setFov(72, dt);
     } else {
       // out near the right wingtip, looking in and forward along the boom: the spray shot
@@ -10717,7 +10799,7 @@ function ddShadowScan() {
   const D = DDSH;
   scene.traverse(o => {
     if (!o.isMesh || D.seen.has(o)) return; D.seen.add(o);
-    if (o === SKY_MESH || o === earth || o === BLOB.mesh || o === DUSTR.mesh || o === PAD.mesh) return;
+    if (o.userData.cabDetail || o === SKY_MESH || o === earth || o === BLOB.mesh || o === DUSTR.mesh || o === PAD.mesh) return;
     const m = o.material; if (!m) return; const ms = Array.isArray(m) ? m : [m];
     if (ms.every(x => x.transparent && !x.depthWrite) || ms.some(x => x.isShaderMaterial)) return;   // glass, decals, effects
     o.castShadow = true;
@@ -10726,6 +10808,7 @@ function ddShadowScan() {
 }
 function drawFrame(raw) {
   if (HIGH && collider) ddShadowStep(raw);
+  if (collider) renderMirrors(renderer,scene,WX.t,PHONE);
   const c = COMP.c;
   if (!c) { renderer.render(scene, camera); return; }
   const pr = renderer.getPixelRatio(), sz = renderer.getSize(COMP.v);
@@ -12625,6 +12708,13 @@ function mpRecv0(m) {
   if (m.k === 'sh' || m.k === 'dmg' || m.k === 'boom' || m.k === 'fire' || m.k === 'vdmg' || m.k === 'fl') { if (typeof wpnNet === 'function') wpnNet(m); return; }
   if (m.k === 'jack') { mpGotJacked(m); return; }
   if (m.k === 'door') { doorNet(m); return; }
+  if (m.k === 'swing') {
+    const v=VEH[m.veh], d=v?.doors?.[m.d];
+    if (d?.obj && typeof m.open==='boolean' && (!v.mp || v.mp===m.f) && v!==activeVeh()) {
+      d.slamT=0; doorTo(v,m.open,d);
+    }
+    return;
+  }
   if (m.k === 'jkd') { mpJackDone(m); return; }
   if (m.k === 'hit') { if (activeName === 'foot' && (F.mode === 'walk' || F.mode === 'emote' || F.mode === 'air')) { if (F.mode === 'emote' && typeof stopEmote === 'function') stopEmote(); startTumble(new THREE.Vector3(...m.v)); camShake = Math.max(camShake, 0.5); sfx('thud', F.pos, 0.9, 0.8); const p = MP.peers.get(m.f); toast((p ? p.name : 'Your mate') + ' cleaned you up', 2); } return; }
 }
@@ -12736,10 +12826,10 @@ function mpStep(dt) {
     let vn = VEH[cur.a] ? cur.a : null;
     if (p.block && MP.clock < p.block.until && vn === p.block.veh) vn = null;      // just pulled them out: ignore the last few stale updates
     // a mate climbing in or out of the driver's seat: the door swings with their climb (or, jumping straight in or out, as they do)
-    const sq = cur.sq || ''; if (sq !== (p.sq || '')) { const sv = sq && VEH[sq.slice(0, -1)]; if (sv && sv.kind === 'ground' && sv.door) { doorSwing(sv, sv.door, sq.endsWith('>') ? 1.0 : 0.9); p.sqT = MP.clock; } p.sq = sq; }
+    const sq = cur.sq || ''; if (sq !== (p.sq || '')) { const sv = sq && VEH[sq.slice(0, -1)]; if (sv && sv.door) { doorSwing(sv, sv.door, sq.endsWith('>') ? 1.0 : 0.9); p.sqT = MP.clock; } p.sq = sq; }
     const swung = p.sqT && MP.clock - p.sqT < 3;
-    if (vn !== p.veh) { if (p.veh) { const ov = VEH[p.veh]; if (ov.kind === 'ground' && ov.door && !swung) doorSwing(ov, ov.door, 1.0); mpRelease(p, p.veh); }
-      if (vn) { if (vn === activeName) mpConflict(p, vn); const v = VEH[vn]; v.mp = p.id; v.coast = false; p.veh = vn; if (v.kind === 'ground' && v.door && !swung) doorSwing(v, v.door, 1.3); } }
+    if (vn !== p.veh) { if (p.veh) { const ov = VEH[p.veh]; if (ov.door && !swung) doorSwing(ov, ov.door, 1.0); mpRelease(p, p.veh); }
+      if (vn) { if (vn === activeName) mpConflict(p, vn); const v = VEH[vn]; v.mp = p.id; v.coast = false; p.veh = vn; if (v.door && !swung) doorSwing(v, v.door, 1.3); } }
     if (p.veh && VEH[p.veh].mp === p.id) mpDriveCopy(p, VEH[p.veh], A, Bb, k, dt);
     const px = cur.px, pv = px && VEH[px[0]], ps = pv && RIDE_SEATS[px[0]] && RIDE_SEATS[px[0]][px[1]];
     p.seat = ps ? { v: pv, s: ps } : null; const pk = ps ? px[0] + ':' + px[1] : '';
@@ -12783,7 +12873,7 @@ function mpDriveCopy(p, v, A, B, k, dt) {
     T.body.rotation.x = L(6); T.body.rotation.z = L(7); T.body.position.y = L(8);
     for (const sp of T.steerPivots || []) sp.rotation.y = L(9); if (T.fork) T.fork.rotation.y = L(9);
     for (const w of T.wheels || []) w.spin.rotation.x += L(10) / w.r * dt;
-    const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 }); st.pos.set(L(0), L(1), L(2)); st.yaw = yaw; st.v = L(10); st.vx = Math.sin(yaw) * st.v; st.vz = Math.cos(yaw) * st.v;
+    const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 }); st.pos.set(L(0), L(1), L(2)); st.yaw = yaw; st.steer = L(9); st.v = L(10); st.vx = Math.sin(yaw) * st.v; st.vz = Math.cos(yaw) * st.v;
     if (v.name === 'truck' && TIP.model) tipperFollow(st, dt);
     if (A.mx) mpMachineCopy(v, A.mx, B && B.mx && B.mx.length === A.mx.length ? B.mx : A.mx, k);
   } else if (v.kind === 'air' && A.ai) {
@@ -12856,7 +12946,9 @@ const RIDE = { v: null, i: -1, yaw0: undefined, dist: 0 };
 const _rideMir = s => ({ x: -s.x, hip: s.hip, z: s.z, k: s.k });
 const RIDE_SEATS = {
   bmw: [{ x: 0.42, hip: 0.72, z: 1.25, k: 0.8, door: 'FL' }, { x: 0.38, hip: 0.76, z: 0.36, k: 0.8, door: 'RL' }, { x: -0.38, hip: 0.76, z: 0.36, k: 0.8, door: 'RR' }],
-  ute: [UTE_RIG.passenger], suv: [_rideMir(VEH.suv.seat)], buggy: [_rideMir(VEH.buggy.seat)], trophy: [_rideMir(VEH.trophy.seat)], truck: [_rideMir(VEH.truck.seat)],
+  ute: [{...UTE_RIG.passenger,door:'FL'}], suv: [{..._rideMir(VEH.suv.seat),door:'FL'}],
+  buggy: [{..._rideMir(VEH.buggy.seat),door:'FR'}], trophy: [{..._rideMir(VEH.trophy.seat),door:'FL'}],
+  truck: [{..._rideMir(VEH.truck.seat),door:'FL'}],
 };
 const _rideV = new THREE.Vector3(), rideAng = d => Math.atan2(Math.sin(d), Math.cos(d));
 // seats in a machine that mates have already sat in (by their latest update)
@@ -13345,6 +13437,16 @@ function wpnVehDamage(v, dmg, dir, how, net) {
   if (v.kind === 'air' && v.st.crashed) return;
   const hp0 = D.hp, burn0 = D.burn || 0; D.hp -= dmg; if (how === 'fire') D.burn = Math.max(D.burn, 1); if (activeVeh() === v) dmgHpMsg(D, hp0, burn0);
   if (!net && MP.on && how !== 'blast') mpSend({ k: 'vdmg', f: MP.me, veh: v.name, dmg: Math.round(dmg), how });
+  // A mechanical write-off leaves a smoking, repairable vehicle. Fire
+  // and explosions still follow the existing fuel and blast damage paths.
+  if (how === 'crash' && v.kind === 'ground' && !D.burn) {
+    if (D.hp <= 0) {
+      D.hp = 0; D.disabled = true; D.wrecked = v.wrecked = true;
+      engineOff(v);
+      if ((v === activeVeh() && !SIM.npc) || SIM.real?.a === v.name) toast('Engine disabled · Get out to arrange repairs',3);
+    }
+    return;
+  }
   if (D.hp > 0) { if (D.hp < D.max * 0.15) D.burn = Math.max(D.burn, 1); return; }
   // it's done
   if (v.kind === 'air') { if (activeVeh() === v && !isRemote(v)) { exitVehicle(); } crashAircraft(v, 'shot'); if (v.name !== 'drone' && v.name !== 'racer') wpnBoom(vehCentre(v, _w4).clone(), 6, 0.8, true, true); D.wrecked = true; return; }
@@ -13420,23 +13522,56 @@ function dmgMeshes(name) {
   };
   walk(T.root, false); return st.meshes = out;
 }
-// cut every triangle into four, `level` times (non-indexed; position, normal, uv)
-function dmgSubdiv(g, level) {
-  const names = ['position', 'normal', 'uv'].filter(n => g.attributes[n]);
-  // read through the accessors, not the raw array: the packed models (the 9RX, the picker, the BMW) store their corners as 16-bit
-  // integers scaled back by the accessor; read raw they came out tens of kilometres away, and a blown-up machine filled the sky
-  const rd = at => { const s = at.itemSize, n = at.count, a = new Array(n * s); for (let i = 0; i < n; i++) { a[i * s] = at.getX(i); if (s > 1) a[i * s + 1] = at.getY(i); if (s > 2) a[i * s + 2] = at.getZ(i); if (s > 3) a[i * s + 3] = at.getW(i); } return a; };
-  let A = names.map(n => ({ n, s: g.attributes[n].itemSize, a: rd(g.attributes[n]) }));
-  const mid = (arr, s, i, j) => { const o = []; for (let k = 0; k < s; k++) o.push((arr[i * s + k] + arr[j * s + k]) * 0.5); return o; };
-  for (let L = 0; L < level; L++) {
-    const nt = A[0].a.length / A[0].s / 3, out = A.map(q => ({ n: q.n, s: q.s, a: [] }));
-    for (let t = 0; t < nt; t++) { const a = t * 3, b = a + 1, c = a + 2;
-      A.forEach((q, qi) => { const m01 = mid(q.a, q.s, a, b), m12 = mid(q.a, q.s, b, c), m20 = mid(q.a, q.s, c, a), P = i => Array.prototype.slice.call(q.a, i * q.s, i * q.s + q.s), o = out[qi].a;
-        o.push(...P(a), ...m01, ...m20, ...m01, ...P(b), ...m12, ...m20, ...m12, ...P(c), ...m01, ...m12, ...m20); }); }
-    A = out;
+// Split long edges in metres, sharing the midpoint on both adjacent faces.
+// Subdividing whole machines multiplies the work on already detailed trim.
+function dmgSubdiv(g, world) {
+  const p=g.attributes.position, points=[], edges=[];
+  for (let i=0;i<p.count;i++) points.push(new THREE.Vector3().fromBufferAttribute(p,i).applyMatrix4(world));
+  let faces=g.index?.array || Array.from({length:p.count},(_,i)=>i);
+  for (let level=0;level<3 && faces.length*4<=48000;level++) {
+    const next=[], mid=new Map();
+    function split(a,b) {
+      if (points[a].distanceToSquared(points[b])<=.3*.3) return -1;
+      const key=Math.min(a,b)*65536+Math.max(a,b);
+      if (!mid.has(key)) {
+        mid.set(key,points.length);
+        points.push(points[a].clone().lerp(points[b],.5));
+        edges.push([a,b]);
+      }
+      return mid.get(key);
+    }
+    for (let i=0;i<faces.length;i+=3) {
+      let a=faces[i], b=faces[i+1], c=faces[i+2];
+      let ab=split(a,b), bc=split(b,c), ca=split(c,a);
+      if (ab<0 && bc<0 && ca<0) { next.push(a,b,c); continue; }
+      if (ab>=0 && bc>=0 && ca>=0) {
+        next.push(a,ab,ca, ab,b,bc, ca,bc,c, ab,bc,ca);
+        continue;
+      }
+      // Rotate to put the first split on AB and the uncut edge on CA.
+      while (ab<0 || ca>=0) {
+        [a,b,c]=[b,c,a];
+        [ab,bc,ca]=[bc,ca,ab];
+      }
+      next.push(a,ab,c);
+      if (bc<0) next.push(ab,b,c);
+      else next.push(ab,b,bc, ab,bc,c);
+    }
+    if (!mid.size) break;
+    faces=next;
   }
-  const r = new THREE.BufferGeometry(); for (const q of A) r.setAttribute(q.n, new THREE.BufferAttribute(new Float32Array(q.a), q.s));
-  return r;
+  if (!edges.length) return g.clone();
+  const result=new THREE.BufferGeometry();
+  for (const [name,attr] of Object.entries(g.attributes)) {
+    const size=attr.itemSize, out=new Float32Array(points.length*size);
+    for (let i=0;i<p.count;i++) for (let j=0;j<size;j++) out[i*size+j]=attr.getComponent(i,j);
+    let n=p.count*size;
+    for (const [a,b] of edges) for (let j=0;j<size;j++) out[n++]=(out[a*size+j]+out[b*size+j])*.5;
+    result.setAttribute(name,new THREE.BufferAttribute(out,size));
+  }
+  result.setIndex(faces);
+  if (result.attributes.normal) result.normalizeNormals();
+  return result;
 }
 // get a mesh ready to bend: float positions, a colour channel, its own material, panels cut small enough to crumple
 function dmgPrep(m) {
@@ -13445,21 +13580,34 @@ function dmgPrep(m) {
   if (n0 < 3000) {
     g0.computeBoundingBox(); const sz = g0.boundingBox.getSize(new THREE.Vector3()), big = Math.max(sz.x, sz.y, sz.z) * Math.max(m.matrixWorld.getMaxScaleOnAxis(), 1e-3);
     if (big < 0.3) return false;
-    let src = g0.index ? g0.toNonIndexed() : g0.clone(); const tris = src.attributes.position.count / 3;
-    let lv = 0; while (lv < 3 && big / Math.pow(2, lv) > 0.3 && tris * Math.pow(4, lv + 1) < 16000) lv++;
-    g = lv ? dmgSubdiv(src, lv) : src; if (!g.attributes.normal) g.computeVertexNormals();
+    g = dmgSubdiv(g0,m.matrixWorld);
   } else g = g0.clone();
   const pa = g.attributes.position, N = pa.count, arr = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) { arr[i * 3] = pa.getX(i); arr[i * 3 + 1] = pa.getY(i); arr[i * 3 + 2] = pa.getZ(i); }
-  const c0 = new Float32Array(N * 3).fill(1), oc = g.attributes.color; if (oc) for (let i = 0; i < N; i++) { c0[i * 3] = oc.getX(i); c0[i * 3 + 1] = oc.getY(i); c0[i * 3 + 2] = oc.getZ(i); }
+  const c0 = new Float32Array(N * 3).fill(1), oc = m.material.vertexColors && g.attributes.color; if (oc) for (let i = 0; i < N; i++) { c0[i * 3] = oc.getX(i); c0[i * 3 + 1] = oc.getY(i); c0[i * 3 + 2] = oc.getZ(i); }
   g.setAttribute('position', new THREE.BufferAttribute(arr, 3)); g.setAttribute('color', new THREE.BufferAttribute(c0.slice(), 3));
+  // Packed GLBs store normals as signed bytes. Three accumulates area-weighted
+  // face normals in the destination buffer, where small faces round to zero.
+  // Decode *before* computing normals, and keep the artist's shading away
+  // from the contact patch. Never modify the shared, undamaged geometry.
+  if (g.attributes.normal && !(g.attributes.normal.array instanceof Float32Array && !g.attributes.normal.isInterleavedBufferAttribute)) {
+    const na = new THREE.BufferAttribute(new Float32Array(3*N),3);
+    for (let i=0; i<N; i++) na.setXYZ(i,g.attributes.normal.getX(i),g.attributes.normal.getY(i),g.attributes.normal.getZ(i));
+    g.setAttribute('normal',na);
+  }
+  if (!g.attributes.normal && !m.material.isMeshBasicMaterial) g.computeVertexNormals();
   const mat = m.material.clone(); mat.vertexColors = true; mat.needsUpdate = true;
-  m.userData.dmg = { g0, mat0: m.material, mat, p0: arr.slice(), c0, sc: new Float32Array(N).fill(1) };
+  mat.onBeforeCompile = m.material.onBeforeCompile;
+  const wet = WX.mats.find(e => e.m === m.material);
+  if (wet) WX.mats.push({ ...wet, m: mat });
+  m.userData.dmg = { g0, mat0: m.material, mat, n0: g.attributes.normal?.array.slice(), p0: arr.slice(), c0, sc: new Float32Array(N).fill(1) };
   m.geometry = g; m.material = mat; return true;
 }
 // push the body in round a world point, along the way the obstacle pushed
 function dmgDent(name, wp, inward, E) {
-  const depth = THREE.MathUtils.clamp(0.03 * Math.sqrt(E), 0.025, 0.34), R = THREE.MathUtils.clamp(0.45 + 0.04 * Math.sqrt(E), 0.5, 1.35);
+  // A blast can supply a point held in one of the scratch vectors below.
+  wp=wp.clone();
+  const depth = THREE.MathUtils.clamp(.026*Math.sqrt(E),.025,.43), R = THREE.MathUtils.clamp(.38+.048*Math.sqrt(E),.48,1.42);
   const st = dmgSt(name); let moved = 0;
   for (const m of dmgMeshes(name)) {
     m.updateMatrixWorld(true);
@@ -13472,14 +13620,32 @@ function dmgDent(name, wp, inward, E) {
       _dB.set(pa.getX(i), pa.getY(i), pa.getZ(i)).applyMatrix4(Mw);
       const d = _dB.distanceTo(wp); if (d > R) continue;
       const q = 1 - d / R, k = q * q * (3 - 2 * q), r = dmgHash(_dB.x, _dB.y, _dB.z);
-      const a = depth * k * (0.75 + 0.5 * r);
-      _dC.copy(_dB).addScaledVector(inward, a); _dC.x += (r - 0.5) * a * 0.3; _dC.z += (dmgHash(_dB.z, _dB.x, _dB.y) - 0.5) * a * 0.3;
+      // Correlated folds along the crushed panel keep adjacent vertices
+      // together. A shallow lip buckles out just beyond the contact patch.
+      const across = (_dB.x-wp.x)*inward.z - (_dB.z-wp.z)*inward.x;
+      const fold = Math.sin(across*13 + 2*Math.sin((_dB.y-wp.y)*14));
+      const lip = 3.2*q*(1-q)*(1-k);
+      const a = depth * (k*(.96+.04*r) - .14*lip);
+      _dC.copy(_dB).addScaledVector(inward,a);
+      _dC.y += depth*lip*(.16*fold+.05);
       _dD.set(u.p0[i * 3], u.p0[i * 3 + 1], u.p0[i * 3 + 2]).applyMatrix4(Mw); const o = _dC.distanceTo(_dD); if (o > 0.5) _dC.lerp(_dD, 1 - 0.5 / o);      // never bend further than ~half a metre
       _dC.applyMatrix4(_dI); pa.setXYZ(i, _dC.x, _dC.y, _dC.z);
       const s = Math.min(u.sc[i], 1 - 0.55 * k * (0.7 + 0.3 * r)); u.sc[i] = s;
       ca.setXYZ(i, u.c0[i * 3] * s, u.c0[i * 3 + 1] * s * 0.96, u.c0[i * 3 + 2] * s * 0.92); any = true;
     }
-    if (any) { pa.needsUpdate = true; ca.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); moved++; }
+    if (any) {
+      pa.needsUpdate = ca.needsUpdate = true;
+      if (u.n0 && !m.material.isMeshBasicMaterial) {
+        g.computeVertexNormals();
+        const n = g.attributes.normal.array;
+        for (let i=0, j=0; i<pa.count; i++,j+=3) {
+          if (u.sc[i] === 1 || !(n[j]*n[j]+n[j+1]*n[j+1]+n[j+2]*n[j+2] > .5)) {
+            n[j]=u.n0[j]; n[j+1]=u.n0[j+1]; n[j+2]=u.n0[j+2];
+          }
+        }
+      }
+      g.computeBoundingSphere(); moved++;
+    }
   }
   st.dents++; return moved;
 }
@@ -13505,25 +13671,35 @@ function dmgNearTyre(name, wp, maxD) {
   for (let i = 0; i < ty.length; i++) { if (ty[i].popped) continue; const P = T.root.localToWorld(_dB.set(ty[i].lx, ty[i].ly, ty[i].lz)); const d = P.distanceTo(wp); if (d < bd) { bd = d; best = i; } }
   return best;
 }
-// a collision. hitN (Vector2, x/z) points from the obstacle toward the machine; impact is the speed into it
-function dmgCrash(name, hitN, impact, soft) {
-  const v = VEH[name]; if (!v || v.kind !== 'ground' || v.wrecked || v.mp) return;
-  const st = dmgSt(name); if (st.cd > 0) return;
-  const mass = VEH_MASS[name] || 1500, light = mass < 500, mEff = Math.min(mass, 3500);
-  const E = 0.5 * mEff * impact * impact / 1000 * (soft ? 0.5 : 1);
-  if (light ? impact < 6 : E < 14) return; st.cd = 0.3; st.E += E;          // (a nudge or a bump in the ground doesn't mark it)
-  const sp = v.spec, T = v.model, yaw = S.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), sx = Math.cos(yaw), sz = -Math.sin(yaw);
-  const dx = -hitN.x, dz = -hitN.y, f = dx * fx + dz * fz, l = dx * sx + dz * sz;           // the way the obstacle lies, in the vehicle's frame (+X = left)
-  const hl = (sp.front + sp.rear) / 2, zc = (sp.front - sp.rear) / 2, hw = sp.halfW;
-  const t = Math.min(hw / Math.max(Math.abs(l), 1e-3), hl / Math.max(Math.abs(f), 1e-3)) * 0.98;
-  const hy = (sp.rayH && sp.rayH.length ? sp.rayH[Math.min(1, sp.rayH.length - 1)] : 0.7) * 0.85;
-  T.root.updateMatrixWorld(true);
-  const wp = T.root.localToWorld(new THREE.Vector3(l * t, hy, f * t + zc)), inward = new THREE.Vector3(hitN.x, 0, hitN.y).normalize();
-  if (!DMG_NODENT.has(name) && !light) { dmgDent(name, wp, inward, E); if (v === activeVeh()) dmgDentMsg(f, l, E); }
-  if (Math.abs(l) > Math.abs(f) * 0.6) doorHit(v, wp, E * 0.9, inward);            // side-on: a door takes it
-  // a crash costs hit points, so a wreck-up is possible
-  const dm = light ? Math.max(0, impact - 5) * 6 : Math.max(0, E - 12) * 0.15; if (dm > 0) wpnVehDamage(v, dm, inward, 'crash', true);
-  metalSound(wp, Math.min(1, (light ? impact * 4 : E) / 80), 0.75);
+// Damage follows the actual point of contact, including the struck vehicle.
+// Cooldown applies to deformation and effects only, never to the impulse.
+function damageContact(v, motion, point, inward, energy, speed, driving) {
+  if (v.wrecked || v.mp) return false;
+  const st = dmgSt(v.name), light = (VEH_MASS[v.name] || 1500) < 500;
+  if (st.cd > 0 || (light ? speed < 6 : energy < 10)) return false;
+  st.cd = .3; st.E += energy;
+  const fx = Math.sin(motion.yaw), fz = Math.cos(motion.yaw);
+  const dx = point.x-motion.pos.x, dz = point.z-motion.pos.z;
+  const z = dx*fx + dz*fz, x = dx*fz - dz*fx;
+  const f = z / (z > 0 ? v.spec.front : v.spec.rear);
+  const l = x / v.spec.halfW;
+  if (!st.screen && f > .65 && energy > 105) {
+    st.screen = Math.sign(Math.abs(l) > .1 ? l : v.seat?.x) || 1;
+  }
+  // The model normally catches up after physics. Move it to the contact
+  // first, so even a long frame leaves the dent in the right panel.
+  const root = v.model.root;
+  root.position.copy(motion.pos);
+  root.rotation.set(motion.pitch || 0,motion.yaw,motion.roll || 0,'YXZ');
+  root.updateMatrixWorld(true);
+  if (!DMG_NODENT.has(v.name) && !light) {
+    dmgDent(v.name,point,inward,energy);
+    if (driving) dmgDentMsg(f,l,energy);
+  }
+  if (Math.abs(l) > .55) doorHit(v,point,energy*.9,inward);
+  const hp = light ? Math.max(0,speed-5)*6 : Math.max(0,energy-10)*.18;
+  if (hp > 0) wpnVehDamage(v,hp,inward,'crash',driving);
+  return true;
 }
 function dmgLanding(name, vn, big) { }      // (hard landings used to burst a tyre; now only shots, blasts and fire do)
 function dmgShot(v, P, dmg) {
@@ -13574,7 +13750,7 @@ function dmgStep(dt) {
 }
 function dmgReset(name) {
   const st = DMG.v[name]; if (!st) return; const v = VEH[name];
-  if (st.meshes) for (const m of st.meshes) { const u = m.userData.dmg; if (!u) continue; const g = m.geometry; m.geometry = u.g0; if (m.material === u.mat) u.mat.dispose(); m.material = u.mat0; g.dispose(); delete m.userData.dmg; }
+  if (st.meshes) for (const m of st.meshes) { const u = m.userData.dmg; if (!u) continue; const g = m.geometry; m.geometry = u.g0; const wi = WX.mats.findIndex(e => e.m === u.mat); if (wi >= 0) WX.mats.splice(wi,1); u.mat.dispose(); m.material = u.mat0; g.dispose(); delete m.userData.dmg; }
   if (st.tyres) for (const t of st.tyres) { t.popped = false; t.k = 1; t.w.spin.scale.set(1, 1, 1); t.w.spin.position.y = t.y0; }
   if (st.s0 && v) { const V = v.spec; V.top = st.s0.top; V.accel = st.s0.accel; V.grip = st.s0.grip; if (V.drift && st.s0.d) Object.assign(V.drift, st.s0.d); }
   if (v && v.model && v.model.body && v !== activeVeh()) { v.model.body.rotation.set(0, 0, 0); v.model.body.position.y = 0; }
@@ -15269,6 +15445,7 @@ function npcPickVehicle(n) {
   return best;
 }
 function npcEnter(n, v) {
+  doorSwing(v,v.door,.84);
   n.veh = v; v.npc = n; v.coast = false; n.st = 'drive'; n.driveT = 28 + Math.random() * 34; n.mode = 'zig'; n.bpts = null; n.backN = 0; n.route = null; n.modeT = 0; n.sp = 0; n.pack.visible = false;
   const s = v.seat; (v.kind === 'ground' ? v.model.body : v.model.tilt).add(n.root); n.root.position.set(s.x, s.hip - HIPK * s.k, s.z); n.root.quaternion.identity(); n.root.scale.setScalar(0.9 * s.k);
   npcSay(n, npcPick(NPC_L.enter)); sfx && sfx('thud', v.state.pos, 0.25, 1.3, 6);
@@ -15332,7 +15509,7 @@ function npcEject(n, why) {
   const px = (o ? o.cx : n.pos.x) + lx * side * (hw + 0.7), pz = (o ? o.cz : n.pos.z) + lz * side * (hw + 0.7);
   n.pos.set(px, (o ? o.bottom : st.pos.y) + 0.8, pz); n.gy = groundAt(px, pz, n.pos.y + 2, n.pos.y - 0.8);
   n.yaw = Math.atan2(lx * side, lz * side) + Math.PI; n.sp = 0;
-  if (why === 'park') { n.pos.y = n.gy; n.st = 'wander'; n.vehT = 20 + Math.random() * 20; n.tgt = null; npcSay(n, ['À plus !', 'See ya!'], 2); return; }
+  if (why === 'park') { doorSwing(v,v.doors?.[side>0?'FL':'FR'] || v.door,.92); n.pos.y = n.gy; n.st = 'wander'; n.vehT = 20 + Math.random() * 20; n.tgt = null; npcSay(n, ['À plus !', 'See ya!'], 2); return; }
   const k = why === 'wreck' ? 6 : 4.2; n.vel.set(lx * side * k, 4.2, lz * side * k); n.st = 'tumble'; n.t = 0; n.spinT = (Math.random() < 0.5 ? -1 : 1) * 6; n.angry = true; n.tilt = 0;
   if (why === 'wreck') { n.hp -= 20; }
   npcSay(n, npcPick(NPC_L.kicked)); camShake = Math.max(camShake, 0.3);
@@ -16087,7 +16264,7 @@ function dmgDentMsg(f, l, E) {
 function dmgHpMsg(D, hp0, burn0) {
   if (D.hp <= 0) return;
   if (hp0 >= D.max * 0.4 && D.hp < D.max * 0.4) dmgAlert('Heavy damage · smoking');
-  if (hp0 >= D.max * 0.15 && D.hp < D.max * 0.15) dmgAlert('Critical · about to burn, bail out!');
+  if (hp0 >= D.max * 0.15 && D.hp < D.max * 0.15) dmgAlert(D.burn ? 'Critical · bail out!' : 'Critical damage · needs repair');
   else if (burn0 < 1 && D.burn >= 1 && D.hp >= D.max * 0.15) dmgAlert('On fire!');
 }
 
@@ -17231,12 +17408,12 @@ function tkStep(dt) {
   if (!TK.veh) { tkBuild(); tkHide(); }
   const n = TK.n;
   if (TK.st === 'coming') tkDrive(dt, 7, () => { TK.st = 'parking'; });
-  else if (TK.st === 'parking') { if (tkParked()) { TK.st = 'out'; TK.t = 0; tkPlaceDriverAtDoor(); const [x, z] = tkVehW(-3.6, 3.2); n.route = null; n.tgt = [x, z]; } }
+  else if (TK.st === 'parking') { if (tkParked()) { TK.st = 'out'; TK.t = 0; doorSwing(v,v.door,.97); tkPlaceDriverAtDoor(); const [x, z] = tkVehW(-3.6, 3.2); n.route = null; n.tgt = [x, z]; } }
   else if (TK.st === 'out') { TK.t += dt; n.face = tkMe(); if (tkWalk(dt) && TK.t > 1) { TK.st = 'wait'; v.npc = null; tkSay(TK_L.hello, 5.5); toast(tkMe().distanceTo(n.pos) > 40 ? 'The urea truck’s here at the grain shed.' : 'Truckie: “' + TK_L.hello + '”', 5.5); actKey = ''; } }
   else if (TK.st === 'wait') { n.face = tkMe(); tkWalk(dt); }
   else if (TK.st === 'watch') { n.face = activeName === 'mack' ? S.pos : tkMe(); tkWalk(dt);
     if (UJ.st === 'done' && activeName !== 'mack' && !seqBusy()) { TK.st = 'board'; tkGo(...tkVehW(-2.15, 4.6)); tkSay(TK_L.bye, 3); } }
-  else if (TK.st === 'board') { n.face = null; if (tkWalk(dt)) { n.root.visible = false; n.el.style.display = 'none'; v.npc = TK; if (AU.buf && AU.buf.thud) sfx('thud', n.pos, 0.3, 1.2, 10);
+  else if (TK.st === 'board') { n.face = null; if (tkWalk(dt)) { n.root.visible = false; n.el.style.display = 'none'; v.npc = TK; doorSwing(v,v.door,.85); if (AU.buf && AU.buf.thud) sfx('thud', n.pos, 0.3, 1.2, 10);
       const st = v.state, [ox, oz] = tkVehW(0, 14), P = drvPath(ox, oz, TK_SPAWN[0], TK_SPAWN[1]); TK.path = [[ox, oz]].concat(P && P.length > 1 ? P.slice(1) : [[TK_SPAWN[0], TK_SPAWN[1]]]); TK.bi = 0; TK.t = 0; TK.st = 'leaving'; } }
   else if (TK.st === 'leaving') tkDrive(dt, 7, () => tkHide());
   tkPose(dt);
@@ -21539,10 +21716,12 @@ function mmYank(n) {
 function mmEnterUte(n) {
   const v = mmUte(); if (v.npc && v.npc !== n) return; n.veh = v; v.npc = n; v.coast = false; n.st = 'drive'; n.t = 0; n.sp = 0;
   const s = v.seat; v.model.body.add(n.root); n.root.position.set(s.x, s.hip - HIPK * s.k, s.z); n.root.quaternion.identity(); n.root.scale.setScalar(n.s * s.k);
+  doorSwing(v,v.door,.85);
   MM.parkPh = 'go'; MM.parkT = 0; MM.navHome = 0; MM.pk = null; if (typeof sfx === 'function') sfx('thud', v.state.pos, 0.25, 1.2, 6);
 }
 function mmLeaveUte(quiet) {
   const n = MM.n, v = n.veh; if (!v) return; if (v !== mmUte()) { mmLeaveRide(n); if (quiet) n.st = 'lean'; return; }
+  if (!quiet) doorSwing(v,v.door,.9);
   v.npc = null; n.veh = null; scene.attach(n.root); n.root.scale.setScalar(n.s);
   const st = v.state; if (st) { st.v *= 0.2; st.vx *= 0.2; st.vz *= 0.2; v.coast = Math.hypot(st.vx, st.vz) > 0.05; }
   const p = mmUteW(UTE_RIG.driver.x < 0 ? -1.7 : 1.7, UTE_RIG.door.z, new THREE.Vector3());
@@ -21593,6 +21772,7 @@ function mmPickRide(n) {
   return best;
 }
 function mmEnterRide(n, r) {
+  doorSwing(r,r.door,.8);
   n.veh = r; r.npc = n; r.coast = false; n.ride = null; n.runP = null; n.st = 'drive'; n.t = 0; n.sp = 0;
   const s = r.seat; r.model.body.add(n.root); n.root.position.set(s.x, s.hip - HIPK * s.k, s.z); n.root.quaternion.identity(); n.root.scale.setScalar(n.s * s.k);
   MM.pur = { planT: 0, pts: null, i: 1, str: 0, stuckT: 0, recT: 0, recStr: 1, sayT: 2 };
@@ -21600,6 +21780,7 @@ function mmEnterRide(n, r) {
 }
 function mmLeaveRide(n) {
   const r = n.veh; if (!r) return; const o = vehicleOBB(r), st = r.state; r.npc = null; r.coast = true; n.veh = null; MM.pur = null; scene.attach(n.root); n.root.scale.setScalar(n.s);
+  if (!r.wrecked && Math.abs(st?.v)<1.5) doorSwing(r,r.door,.8);
   if (st) { st.v *= 0.3; st.vx *= 0.3; st.vz *= 0.3; }
   const you = activeName === 'ute' ? mmUteSt().pos : F.pos, sd = o && (you.x - o.cx) * o.lx + (you.z - o.cz) * o.lz < 0 ? -1 : 1;      // out on the side nearer you
   const px = o ? o.cx + o.lx * sd * (o.hw + 0.7) : n.pos.x, pz = o ? o.cz + o.lz * sd * (o.hw + 0.7) : n.pos.z;
@@ -21821,9 +22002,18 @@ function mmParkHome() {
 // a guest's copy of Madman's ute follows the host's: burnt when it's wrecked there, patched up and parked home when his mate tows it
 // back. (The host runs Madman, so the tow only ever happened on the host's phone and the guest's ute stayed black.)
 const MPW_UTE = { w: false, since: 0 };
-function mpwUteWreckIn(w) {
+function mpwUteWreckIn(w, disabled = false) {
   const v = VEH.ute, D = WPN.VD.ute, was = MPW_UTE.w; MPW_UTE.w = w;
-  if (w) { MPW_UTE.since = 0; const d = vd('ute'); if (!d.wrecked) { d.wrecked = true; d.burn = Math.max(d.burn || 0, 2); d.hp = 0; } v.wrecked = true; wpnWreck(v); return; }
+  // A stalled engine is not a fire. The separate bit keeps older wreck
+  // messages compatible while avoiding charred paint on the passenger's copy.
+  if (w && disabled) {
+    MPW_UTE.since = 0;
+    if (D?.mats) { for (const [o,m] of D.mats) o.material=m; D.mats=null; }
+    if (D?.fire) { for (const sprite of D.fire) scene.remove(sprite); D.fire=null; }
+    const d = vd('ute'); d.hp = d.burn = d.burnT = 0; d.disabled = d.wrecked = v.wrecked = true;
+    engineOff(v); return;
+  }
+  if (w) { MPW_UTE.since = 0; const d = vd('ute'); if (!d.wrecked || d.disabled) { d.disabled = false; d.wrecked = true; d.burn = Math.max(d.burn || 0, 2); d.hp = 0; } v.wrecked = true; wpnWreck(v); return; }
   if (!v.wrecked && !(D && (D.wrecked || D.mats))) { MPW_UTE.since = 0; return; }
   if (!MPW_UTE.since) MPW_UTE.since = MP.clock;
   if (was || MP.clock - MPW_UTE.since > 3) {      // towed back on the host (or it only ever blew up on this phone)
@@ -22971,7 +23161,7 @@ function mpwHostSend(dt) {
     let sq = null; if (SA.q) { const q = SA.q, T = WL.trees[q.tree]; sq = { who: q.who, step: q.step, left: r1(q.left), sweat: r1(q.sweat || 0), plunge: r1(q.plunge || 0), hits: q.hits, asks: q.asks, ask: r1(q.ask || 0),
       tree: q.tree, qid: q.qid, ts: T ? T.st : 'stand', td: T ? r2(T.dir) : 0, th: T ? Math.round(T.hp) : 0, lg: q.log ? q.log.map(r2) : null, dr: q.drag ? 1 : 0, ca: q.carry ? 1 : 0, sp: q.split || 0, rh: q.roundHp }; }
     const sec = { sa: [SA.lit ? 1 : 0, r1(SA.temp), r2(SA.steam)], sq, mh: [MH.mode, MH.ph, MH.kills, MH.goal, r1(MH.left), MH.paxId || '', r1(MH.cdG), r1(MH.cdS)],
-      mm: [r1(MM.anger), r1(MM.refuseT), r1(MM.hostileT), VEH.ute && VEH.ute.wrecked ? 1 : 0], bb: bbNetOut(), bp: bpNetOut(), mt: mtNetOut() };
+      mm: [r1(MM.anger), r1(MM.refuseT), r1(MM.hostileT), VEH.ute && VEH.ute.wrecked ? 1 : 0, WPN.VD.ute?.disabled ? 1 : 0], bb: bbNetOut(), bp: bpNetOut(), mt: mtNetOut() };
     const full = MP.clock - (MPW.secT == null ? -9 : MPW.secT) > 1; if (full) MPW.secT = MP.clock; const was = MPW.sec || (MPW.sec = {});
     for (const k in sec) { const v = sec[k] === undefined ? null : sec[k], j = JSON.stringify(v); if (full || j !== was[k]) { o[k] = v; was[k] = j; } }
     mpSend(o, true); }
@@ -23003,7 +23193,7 @@ function mpwRecv(m) {
     if (m.sa) { SA.lit = !!m.sa[0]; SA.temp = m.sa[1]; if (m.sa[2] > SA.steam + 0.4) for (let k = 0; k < 6; k++) saPuff(true); SA.steam = m.sa[2]; }
     if ('sq' in m) mpwCliQuestIn(m.sq || null);
     const h = m.mh; if (h) Object.assign(MH, { mode: h[0], ph: h[1], kills: h[2], goal: h[3], left: h[4], paxId: h[5] || null, cdG: h[6], cdS: h[7] });
-    if (m.mm) { MM.anger = m.mm[0]; MM.refuseT = m.mm[1]; MM.hostileT = m.mm[2]; if (VEH.ute) mpwUteWreckIn(!!m.mm[3]); }
+    if (m.mm) { MM.anger = m.mm[0]; MM.refuseT = m.mm[1]; MM.hostileT = m.mm[2]; if (VEH.ute) mpwUteWreckIn(!!m.mm[3], !!m.mm[4]); }
     if ('bb' in m) bbNetIn(m.bb); if ('bp' in m) bpNetIn(m.bp); if ('mt' in m) mtNetIn(m.mt);
     void hp; return true; }
   if (m.k === 'pg') { if (m.t <= (MPW.pgt == null ? -1e9 : MPW.pgt) && MPW.pgHost === m.f && m.t > MPW.pgt - 3) return true; MPW.pgt = m.t; MPW.pgHost = m.f; mpwPigsIn(m); return true; }
@@ -23254,11 +23444,11 @@ function mpwSnd(o, pos) { if (!MPW.sim || !MP.on || !MP.host || !pos) return; fo
   const _occ = saOccupants; saOccupants = function () { const out = _occ.apply(this, arguments); if (MP.on) for (const p of MP.peers.values()) if (!p.veh && saInside(p.av.root.position)) out.push(p.name); return out; };
 }
 
-window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: (n) => exApply(n), EX_get: () => EX, TK_L_get: () => TK_L, VOX_get: () => VOX, voxSay2: (...a) => voxSay(...a), PCL_get: () => PCL, buildFarmer, LOOK_get: () => LOOK, RIDE, RIDE_SEATS, rideIn, rideOut, rideable, doorSwing, allDoors, enterVehicle, DOFF, doorHit, doorKnock, doorAt, vehDoorList, dmgCrash, wpnVehDamage2: (...a) => wpnVehDamage(...a), saSitDown, startTumble, ladAct, ladNear, ladBase, LAD, DMG, dmgPop, dmgDent, dmgCrash, dentRound, treePush, structImpact, dmgResetAll, HS, hsIn, hsScrub, hsRel, padHeight, TREES, mxGo, MEL, melStart, melTarget, FOOT, homeY, shedFloorAt, HUNT_ST, PICKUPS, WPN, WEAPONS, wpnVehDamage, wpnSelect, wpnTake, wpnBoom, wpnTrace, wpnShoot, wpnDetonate, wpnStartFire, MP, mpStart, mpLeave, mpJack, mpJackable, MX, WX, MOTO, mxHeight, mxIn, wxCycle, FA, faunaScare, faWalk, faTop, IMPL, CULT, TIP, DAZZA, startEmote, DZ, TREES, STRUCTS, BLAST, structImpact, structRay, setView(v) { VIEW.cur = v; VIEW.sel[activeName] = v; VIEW.for = activeName; VIEW.cine = null; viewChanged(); }, viewNow: () => currentView(), VIEW, AU, VOX, voxSay, sndPick, playAt, footstep, sfx: (...a) => sfx(...a), TR, COURSES, TB, PILES, SCRAPES, coverPct, hornStart, hornStop, S, F, VEH, input, drift, DRIFT, clearMarks, ready: false, camera, scene, renderer, keys, THREE, groundAt, castHit, insidePoly, HOME, get boundary() { return boundary; },
+window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: (n) => exApply(n), EX_get: () => EX, TK_L_get: () => TK_L, VOX_get: () => VOX, voxSay2: (...a) => voxSay(...a), PCL_get: () => PCL, buildFarmer, LOOK_get: () => LOOK, RIDE, RIDE_SEATS, rideIn, rideOut, rideable, doorSwing, allDoors, enterVehicle, DOFF, doorHit, doorKnock, doorAt, vehDoorList, groundImpact, wpnVehDamage2: (...a) => wpnVehDamage(...a), saSitDown, startTumble, ladAct, ladNear, ladBase, LAD, DMG, dmgPop, dmgDent, damageContact, dentRound, treePush, structImpact, dmgResetAll, HS, hsIn, hsScrub, hsRel, padHeight, TREES, mxGo, MEL, melStart, melTarget, FOOT, homeY, shedFloorAt, HUNT_ST, PICKUPS, WPN, WEAPONS, wpnVehDamage, wpnSelect, wpnTake, wpnBoom, wpnTrace, wpnShoot, wpnDetonate, wpnStartFire, MP, mpStart, mpLeave, mpJack, mpJackable, MX, WX, MOTO, mxHeight, mxIn, wxCycle, FA, faunaScare, faWalk, faTop, IMPL, CULT, TIP, DAZZA, startEmote, DZ, TREES, STRUCTS, BLAST, structImpact, structRay, setView(v) { VIEW.cur = v; VIEW.sel[activeName] = v; VIEW.for = activeName; VIEW.cine = null; viewChanged(); }, viewNow: () => currentView(), VIEW, AU, VOX, voxSay, sndPick, playAt, footstep, sfx: (...a) => sfx(...a), TR, COURSES, TB, PILES, SCRAPES, coverPct, hornStart, hornStop, S, F, VEH, input, drift, DRIFT, clearMarks, ready: false, camera, scene, renderer, keys, THREE, groundAt, castHit, insidePoly, HOME, get boundary() { return boundary; },
   reset: () => resetAll(), setCamYawF: y => { camYawF = y; lookIdleT = 0; }, setCamPitchF: p => { camPitchF = p; }, enter: n => enterVehicle(n), enterNow: n => enterVehicle(n, true), exit: () => exitVehicle(), seq: () => SEQ.phase + (SEQ.dir ? ':' + SEQ.dir : ''), act: id => doAction(id), active: () => activeName,
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); drawFrame(n / 60); bubDom(); } };
-Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, dmgRammed, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
+Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, AWAY, awayMark, awayBack, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, groundVehicleHit, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
 Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, camYawSet: y => { camYawF = y; }, vehicleOBB, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 load().catch(e => console.error(e));
 </script>

@@ -1,0 +1,157 @@
+// Serve the repo on port 3000. Set CHROMIUM_PATH for system Chromium.
+// Runs in a fresh solo game. Use --mobile to tap the camera button.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const installDoorChecks = require('./check-doors.cjs');
+const mobile = process.argv.includes('--mobile');
+
+async function check() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--enable-unsafe-swiftshader'],
+    proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1' } : undefined,
+  });
+  try {
+    const viewport = mobile ? {width:844, height:390} : {width:960, height:540};
+    const page = await browser.newPage({ viewport, screen:viewport, isMobile:mobile, hasTouch:mobile });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.addInitScript(() => {
+      localStorage.setItem('wfy.sound', '0');
+      localStorage.setItem('wfy.gfx', 'normal');
+    });
+    const url = 'http://127.0.0.1:3000/?solo=1';
+    await page.route(url, async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('renderer.setAnimationLoop(frame);', `
+        (${installDoorChecks.toString()})();
+        window.refreshActions=updateActions;
+        window.checkCamera = (draw=false) => {
+          advanceWorld(1/30);
+          if (draw) drawFrame(1/30);
+          const v = activeVeh();
+          const inner = v.model.root.getObjectByName('Cab '+v.name);
+          return [currentView(), !!inner?.visible, !!v.model.body?.visible, DAZZA.root.visible];
+        };
+        window.wallTest = () => {
+          resetAll();
+          __game.enterNow('suv');
+          const x=-130, z=-110, y=padHeight(x,z);
+          S.pos.set(x,y,z);
+          S.yaw=S.vx=S.r=0; S.v=S.vz=40;
+          T.root.position.copy(S.pos);
+          T.root.rotation.set(0,0,0);
+          const ctr = new THREE.Vector3(x,y+1.5,z+V.front+1.15);
+          const m = new THREE.Matrix4().setPosition(ctr);
+          const wall = {alive:true,kind:'wall',fixed:true,m,inv:m.clone().invert(),h:[5,2,.05]};
+          STRUCTS.groups.push({ctr,rad:6,parts:[wall]});
+          try { step(1/30); } finally { STRUCTS.groups.pop(); }
+          const panels = dmgMeshes('suv').filter(m => m.userData.dmg?.sc.some(c => c<1));
+          const result = {panels:panels.length, travel:S.pos.z-z, r:S.r, v:S.v};
+          VIEW.sel.suv='cab'; VIEW.for='';
+          advanceWorld(1/30);
+          const fracture = T.root.getObjectByName('Windscreen fracture');
+          result.cracked = !!fracture?.visible;
+          resetAll();
+          __game.enterNow('suv');
+          advanceWorld(1/30);
+          result.restored = !fracture?.visible && panels.every(m => !m.userData.dmg);
+          return result;
+        };
+        window.driveInto = (name,other,speed,target,offset=0) => {
+          resetAll();
+          __game.enterNow(name);
+          const x=-130, z=-110, y=padHeight(x,z);
+          S.pos.set(x,y,z);
+          S.yaw=S.vx=S.r=0; S.v=S.vz=speed;
+          const a=VEH[name], b=VEH[other], t=b.state;
+          t.pos.set(x+offset,y,z+V.front+.12+b.spec.rear);
+          t.yaw=t.vx=t.r=0; t.v=t.vz=target;
+          for (const v of [a,b]) {
+            v.model.root.position.copy(vehSt(v).pos);
+            v.model.root.rotation.set(0,0,0);
+          }
+          step(1/30);
+          const result={v:S.v, r:S.r, other:t.v, E:dmgSt(name).E, otherE:dmgSt(other).E};
+          for (let i=0;i<12;i++) {
+            if (b.coast) coastStep(b,1/30);
+            step(1/30); dmgStep(1/30);
+          }
+          result.finite = Number.isFinite(S.v+S.yaw+S.pos.z+b.state.v+b.state.yaw+b.state.pos.z);
+          result.wrecked = !!a.wrecked;
+          result.burn = vd(name).burn;
+          return result;
+        };`);
+      await route.fulfill({response, body});
+    });
+    await page.goto(url, {waitUntil:'domcontentloaded', timeout:120000});
+    await page.waitForFunction(() => window.__game?.ready, null, {timeout:240000});
+    await page.waitForFunction(() => ['bmw','ute','buggy','mack','rx','cx','exc','picker','tele']
+      .every(n=>__game.VEH[n].model.root.userData.ready), null, {timeout:180000});
+    await page.evaluate(()=>checkOpenings());
+    const toggle = async () => {
+      if (mobile) {
+        if (!await page.locator('#act [data-id="doors"]').count()) {
+          await page.tap('#act [data-id="more"]');
+          // The test pauses the frame loop that normally redraws this menu.
+          await page.evaluate(()=>refreshActions());
+        }
+        await page.tap('#act [data-id="doors"]');
+      } else await page.keyboard.press('o');
+    };
+    for (const [key,x,z] of [['FR',-1.65,1.76],['RR',-1.65,.66],['FL',1.65,1.76],['RL',1.65,.66]]) {
+      assert.match(await page.evaluate(([x,z])=>parkBMW(x,z),[x,z]),/Open/);
+      await toggle();
+      assert.deepEqual(await page.evaluate(()=>openBMW()),[key]);
+      await toggle();
+      assert.deepEqual(await page.evaluate(()=>openBMW()),[]);
+    }
+    console.log('30 openings, BMW selection and crash shading passed',await page.evaluate(()=>checkDamage()));
+    const cycle = async draw => {
+      // Software WebGL can still be drawing the first frame when the next tap is queued.
+      if (mobile) await page.tap('#viewbtn', {timeout:120000});
+      else await page.keyboard.press('q');
+      return page.evaluate(draw => checkCamera(draw),draw);
+    };
+    for (const name of ['suv','ute','truck','trophy','buggy','bike','scooter','flyer']) {
+      await page.evaluate(n => { __game.reset(); __game.enterNow(n); checkCamera(); }, name);
+      const [mode, inside, body, driver] = await cycle(name==='suv');
+      assert.equal(mode, name==='flyer'?'cockpit':'cab', name);
+      assert.equal(driver,false);
+      if (!['bike','scooter','flyer'].includes(name)) {
+        assert.ok(inside && !body, name);
+        await toggle();
+        assert.ok((await page.evaluate(()=>cabDoors())).every(a=>a===1),name+' open');
+        await toggle();
+        assert.ok((await page.evaluate(()=>cabDoors())).every(a=>a===0),name+' closed');
+        assert.deepEqual((await cycle()).slice(0,3), ['cine',false,true]);
+      } else assert.equal((await cycle())[0], 'cine');
+      assert.equal((await cycle())[0], 'chase');
+    }
+    const wall = await page.evaluate(() => wallTest());
+    assert.ok(wall.panels && wall.cracked && wall.restored, JSON.stringify(wall));
+    assert.ok(wall.travel>1 && wall.travel<1.11 && Math.abs(wall.r)<.01 && wall.v<0, JSON.stringify(wall));
+    const drive = async (...args) => {
+      const result = await page.evaluate(args => driveInto(...args), args);
+      assert.ok(result.finite);
+      return result;
+    };
+    const touch = await drive('suv','ute',20,18);
+    assert.equal(touch.E+touch.otherE,0);
+    const straight = await drive('suv','ute',16,0);
+    assert.ok(straight.other>7 && straight.v>6 && straight.E>0 && straight.otherE>0);
+    assert.ok(Math.abs(straight.r)<.01);
+    const corner = await drive('suv','bmw',16,0,1.35);
+    assert.ok(Math.abs(corner.r)>.1);
+    const heavy = await drive('truck','buggy',16,0);
+    assert.ok(heavy.v>14 && heavy.other>14 && heavy.E<heavy.otherE);
+    const hard = await drive('suv','tractor',50,0);
+    assert.ok(hard.wrecked && hard.burn===0);
+    const fixed = await page.evaluate(() => { __game.reset(); return __game.VEH.suv.wrecked; });
+    assert.ok(!fixed);
+    assert.deepEqual(errors,[]);
+    console.log('Cameras, shell restoration, ground collisions and repairs passed on',mobile?'touch':'keyboard');
+  } finally { await browser.close(); }
+}
+check().catch(e => { console.error(e); process.exitCode=1; });
