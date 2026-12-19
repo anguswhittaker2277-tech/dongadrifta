@@ -23045,6 +23045,7 @@ function tlPose(M, D, dt, Z) {
   if (tr === 'beg') { const w = Math.sin(t * 5) * 0.03; pY += w; }
   if (tr === 'stay') { ears = 0.15; }
   if (D.st === 'jump') { pX = -0.25 + 0.5 * THREE.MathUtils.clamp(D.ju || 0, 0, 1); }
+  if (D.sn && (st === 'stand')) { nX = 1.45; hX = 1.05; tailX = -2.0; wag = 0.35; wagF = 5; pY -= 0.02; }      // nose down, having a good sniff
   if (D.mouth) jaw = Math.max(jaw, 0.22);
   if (D.pant && !D.mouth && jaw < 0.3) { Z.pT = (Z.pT || 0) + dt * 7; jaw = 0.22 + 0.06 * Math.sin(Z.pT); tongue = Math.max(tongue, 0.75); }
   if (D.wag) { wag = Math.max(wag, 0.75); wagF = 15; }
@@ -23061,7 +23062,7 @@ function tlPose(M, D, dt, Z) {
     if (st === 'beg') { if (Lg.front) { y = j.y - 0.17; z = j.z + 0.1; } else { z = j.z + 0.2; x = sx * 0.1; } }
     if (st === 'play') { if (Lg.front) { z = j.z + 0.3; y = 0.025; } }
     if (st === 'stand' && run) {
-      const off = gal ? (Lg.front ? (sx > 0 ? 0 : 0.1) : (sx > 0 ? 0.55 : 0.65)) : sp < 0.9 ? (Lg.front ? (sx > 0 ? 0.25 : 0.75) : (sx > 0 ? 0 : 0.5)) : (Lg.front === (sx > 0) ? 0 : 0.5);
+      const off = gal ? (Lg.front ? (sx > 0 ? 0 : 0.1) : (sx > 0 ? 0.55 : 0.65)) : sp < 1.6 ? (Lg.front ? (sx > 0 ? 0.25 : 0.75) : (sx > 0 ? 0 : 0.5)) : (Lg.front === (sx > 0) ? 0 : 0.5);
       const u = ((D.ph + off) % 1 + 1) % 1, S = Math.min(gal ? 0.36 : 0.24, sp / (4 * Math.min(3.2, 1.3 + sp * 0.45))), h = gal ? 0.13 : 0.075;
       const reach = Lg.front ? 0.04 : -0.02;
       if (u < 0.58) { z += reach + S - 2 * S * (u / 0.58); } else { const w = (u - 0.58) / 0.42; z += reach - S + 2 * S * sstep(w); y += h * Math.sin(w * Math.PI); }
@@ -23223,18 +23224,19 @@ function tlGround(x, z, y) { return groundAt(x, z, y + 1.1, y); }
 // one step toward a point at a speed, round what's in the way; returns how far is left
 function tlSteer(tx, tz, sp, dt, avoid = true) {
   const dx = tx - TL.pos.x, dz = tz - TL.pos.z, L = Math.hypot(dx, dz); if (L < 0.05 || sp <= 0) { TL.spd += (0 - TL.spd) * Math.min(1, dt * 8); return L; }
-  let h = Math.atan2(dx, dz); const step = Math.min(L, sp * dt);
+  TL.vs = (TL.vs || 0) + (sp - (TL.vs || 0)) * Math.min(1, dt * (sp > (TL.vs || 0) ? 1.6 : 3));      // she builds up to a gallop, and pulls up
+  let h = Math.atan2(dx, dz); const step = Math.min(L, Math.max(0.2, TL.vs) * dt);
   if (avoid && sp > 0.5) { _tlV.set(TL.pos.x, TL.pos.y + 0.38, TL.pos.z);
     for (const o of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) { const hh = h + o; _tlW.set(Math.sin(hh), 0, Math.cos(hh)); const hit = castHit(_tlV, _tlW, 0.55 + step); if (!hit) { h = hh; break; } if (o === -1.5) h = Math.atan2(dx, dz); } }
   const nx = TL.pos.x + Math.sin(h) * step, nz = TL.pos.z + Math.cos(h) * step;
-  TL.pos.x = nx; TL.pos.z = nz; TL.yaw += faAng(h - TL.yaw) * Math.min(1, dt * 9); TL.spd += (step / dt - TL.spd) * Math.min(1, dt * 10);
+  TL.pos.x = nx; TL.pos.z = nz; TL.yaw += THREE.MathUtils.clamp(faAng(h - TL.yaw), -dt * (TL.vs > 4 ? 3.2 : 4.5), dt * (TL.vs > 4 ? 3.2 : 4.5)); TL.spd += (step / dt - TL.spd) * Math.min(1, dt * 10);
   return L - step;
 }
 function tlFaceTo(x, z, dt) { TL.yaw += faAng(Math.atan2(x - TL.pos.x, z - TL.pos.z) - TL.yaw) * Math.min(1, dt * 5); }
 
 /* ---------- per frame ---------- */
 function tlStep(dt) {
-  if (!TL.on || !collider) return; tlInit(); const M = TL.M, D = TL.D; D.snap = false; TL.yaw = faAng(TL.yaw);
+  if (!TL.on || !collider) return; tlInit(); const M = TL.M, D = TL.D; D.snap = false; TL.yaw = faAng(TL.yaw); D.sn = false;
   tlBallStep(dt);
   const ov = tlOwnVeh(), me = tlMe();
   TL.barkPh = Math.max(0, (TL.barkPh || 0) - dt); TL.wagT = Math.max(0, TL.wagT - dt); TL.pantT = Math.max(0, TL.pantT - dt);
@@ -23301,31 +23303,53 @@ function tlFootPose(dt, me, look) {
   M.root.position.copy(TL.pos); M.root.scale.setScalar(1);
   const sp = TL.spd; D.sp = sp; D.ph = ((D.ph || 0) + dt * Math.min(3.2, 1.3 + sp * 0.45) * (sp > 0.2 ? 1 : 0)) % 1; D.tr = ''; D.tt = 0; D.yaw = TL.yaw; D.mouth = TL.ball && TL.ball.st === 'mouth';
   if (sp > 0.3) { D.st = 'stand'; TL.idleT = 0; if (sp > 4) TL.pantT = Math.max(TL.pantT, 6); }
-  else { TL.idleT += dt; D.st = TL.idleT < 1.5 ? 'stand' : TL.idleT < 16 ? 'sit' : 'lie'; }
+  else { TL.idleT += dt; D.st = TL.idleT < 4 ? 'stand' : TL.idleT < 22 ? 'sit' : 'lie'; }
   if (activeName === 'foot' && F.mode === 'emote' && EM.cur && EM.cur.bpm && sp < 0.3) { D.st = Math.sin(performance.now() / 600) > -0.2 ? 'play' : 'stand'; D.wag = true; if (Math.random() < dt * 0.25) tlBark(false); }
   const lk = look || me; D.hy = THREE.MathUtils.clamp(faAng(Math.atan2(lk.x - TL.pos.x, lk.z - TL.pos.z) - TL.yaw), -1.3, 1.3) * (sp > 3 ? 0.2 : 1);
   D.wag = D.wag || TL.wagT > 0 || (sp < 0.3 && Math.hypot(me.x - TL.pos.x, me.z - TL.pos.z) < 3 && F.speedH > 0.5); D.pant = TL.pantT > 0;
   tlPose(M, D, dt, TL.Z);
 }
-// following you along your trail
+// her own business near you: she wanders and sniffs about, sits or lies down, and only once you've got a fair way off does she
+// come after you (along your trail, so round what you went round): a trot, a canter, a flat gallop if she's well behind
 function tlFollow(dt, me) {
-  const T = TL.trail, d0 = Math.hypot(me.x - TL.pos.x, me.z - TL.pos.z);
-  if (activeName !== 'foot' && !tlOwnVeh()) { /* (flying a drone: she waits by you) */ }
-  if (d0 > 45 || Math.abs(me.y - TL.pos.y) > 6 && d0 > 6) { tlReset(); return; }        // teleported away (the homestead, a reset): she's there too
-  // the trail point about 1.7 m behind you
-  let gi = T.length - 1, acc = 0; while (gi > 0 && acc < 1.7) { acc += Math.hypot(T[gi].x - T[gi - 1].x, T[gi].z - T[gi - 1].z); gi--; }
-  let ti = TL.tiN >= 0 ? T.findIndex(q => q.n === TL.tiN) : -1;
-  if (ti < 0 && T.length) { let bd = 4; for (let i = Math.max(0, T.length - 160); i < T.length; i++) { const q = T[i], dd = Math.hypot(q.x - TL.pos.x, q.z - TL.pos.z); if (dd < bd) { bd = dd; ti = i; } } }
-  let goal = null, sp = 0, want = d0 - 1.7;
-  if (ti >= 0 && ti < gi && T.length) { while (ti < gi && Math.hypot(T[ti].x - TL.pos.x, T[ti].z - TL.pos.z) < 0.45) ti++; goal = T[ti]; TL.tiN = T[ti].n;
-    let rem = Math.hypot(goal.x - TL.pos.x, goal.z - TL.pos.z); for (let i = ti; i < gi; i++) rem += Math.hypot(T[i + 1].x - T[i].x, T[i + 1].z - T[i].z); want = rem; }
-  else if (d0 > 2.4) { goal = me; TL.tiN = -1; }
-  if (goal && (want > 0.15 || d0 > 2.4)) { sp = THREE.MathUtils.clamp(F.speedH * 1.05 + Math.max(0, want - 0.3) * 1.8, 1.1, 9); if (d0 < 2.2 && want < 0.6) sp = Math.min(sp, 1.4);
-    tlSteer(goal.x, goal.z, sp, dt, goal === me); }
-  else { TL.spd += (0 - TL.spd) * Math.min(1, dt * 8); if (d0 > 0.9) tlFaceTo(me.x, me.z, dt * 0.4); }
+  const T = TL.trail, d0 = Math.hypot(me.x - TL.pos.x, me.z - TL.pos.z), A = TL.ai || (TL.ai = { st: 'idle', t: 0, dur: 2, slack: 2, tgt: null });
+  if (d0 > 60 || Math.abs(me.y - TL.pos.y) > 6 && d0 > 6) { tlReset(); return; }        // teleported away (the homestead, a reset): she's there too
+  A.t += dt; let goal = null, sp = 0, sniff = false, avoid = true;
+  if (TL.queue) { A.st = 'come'; }
+  if (A.st !== 'catch' && A.st !== 'come' && d0 > 8 + A.slack) { A.st = 'catch'; A.t = 0; }
+  if (A.st === 'catch' || A.st === 'come') {
+    const stopAt = A.st === 'come' ? 1.6 : 2.6 + A.slack * 0.4;
+    if (d0 < stopAt) { A.st = 'idle'; A.t = 0; A.dur = 1.5 + Math.random() * 3; A.slack = Math.random() * 5; TL.tiN = -1; }
+    else {
+      // the trail point a little behind you
+      let gi = T.length - 1, acc = 0; while (gi > 0 && acc < stopAt) { acc += Math.hypot(T[gi].x - T[gi - 1].x, T[gi].z - T[gi - 1].z); gi--; }
+      let ti = TL.tiN >= 0 ? T.findIndex(q => q.n === TL.tiN) : -1;
+      if (ti < 0 && T.length) { let bd = 5; for (let i = Math.max(0, T.length - 200); i < T.length; i++) { const q = T[i], dd = Math.hypot(q.x - TL.pos.x, q.z - TL.pos.z); if (dd < bd) { bd = dd; ti = i; } } }
+      if (ti >= 0 && ti < gi) { while (ti < gi && Math.hypot(T[ti].x - TL.pos.x, T[ti].z - TL.pos.z) < 0.6) ti++; goal = T[ti]; TL.tiN = T[ti].n; avoid = false; }
+      else { goal = me; TL.tiN = -1; }
+      sp = A.st === 'come' ? Math.min(7, 2.4 + d0 * 0.5) : d0 > 22 ? 8.5 : d0 > 13 ? 5.6 : 2.9;      // gallop / canter / trot
+      if (TL.queue && d0 < 2.6) { tlStartTrick(TL.queue); A.st = 'idle'; A.t = 0; A.dur = 3; }
+    }
+  } else {
+    if (A.st === 'idle' && A.t > A.dur) {
+      const r = Math.random();
+      if (r < 0.6) {           // off for a sniff somewhere close by, somewhere she can get to
+        for (let k = 0; k < 6; k++) { const a = Math.random() * 6.283, dd = 2 + Math.random() * 5, x = me.x + Math.sin(a) * dd, z = me.z + Math.cos(a) * dd;
+          _tlV.set(TL.pos.x, TL.pos.y + 0.4, TL.pos.z); _tlW.set(x - TL.pos.x, 0, z - TL.pos.z); const L = _tlW.length(); if (L < 1) continue; _tlW.divideScalar(L);
+          if (castHit(_tlV, _tlW, L + 0.4)) continue; const g = groundAt(x, z, TL.pos.y + 1.2, -1e9); if (g < -1e8 || Math.abs(g - TL.pos.y) > 0.5) continue;
+          A.st = 'sniff'; A.t = 0; A.tgt = { x, z }; A.dur = 6 + Math.random() * 4; break; }
+        if (A.st !== 'sniff') { A.t = 0; A.dur = 2 + Math.random() * 3; }
+      } else { A.t = 0; A.dur = 3 + Math.random() * 6; TL.idleT = r < 0.8 ? 0 : TL.idleT; }       // a stand about, or settle where she is
+    }
+    if (A.st === 'sniff') { const L = Math.hypot(A.tgt.x - TL.pos.x, A.tgt.z - TL.pos.z);
+      if (L < 0.35 || A.t > A.dur) { A.st = 'idle'; A.t = 0; A.dur = 1 + Math.random() * 2.5; A.sniffT = 1.5 + Math.random() * 2; }
+      else { goal = A.tgt; sp = 0.9 + Math.sin(A.t * 0.9) * 0.25; sniff = true; } }
+    if (A.st === 'idle' && (A.sniffT || 0) > 0) { A.sniffT -= dt; sniff = true; }        // nose down where she stopped, a last good sniff
+  }
+  if (goal) tlSteer(goal.x, goal.z, sp, dt, avoid); else { TL.spd += (0 - TL.spd) * Math.min(1, dt * 5); TL.vs = TL.spd; if (d0 > 1 && d0 < 10 && A.st === 'idle' && !sniff) tlFaceTo(me.x, me.z, dt * 0.25); }
   if (d0 < 0.75 && activeName === 'foot') { const a = Math.atan2(TL.pos.x - me.x, TL.pos.z - me.z); TL.pos.x = me.x + Math.sin(a) * 0.75; TL.pos.z = me.z + Math.cos(a) * 0.75; }   // not under your feet
-  if (TL.queue && d0 < 2.6) tlStartTrick(TL.queue);
-  tlFootPose(dt, me);
+  TL.D.sn = sniff && TL.spd < 2;
+  tlFootPose(dt, me, sniff && A.tgt ? A.tgt : null);
 }
 // a bike or a scooter: she lopes along beside and a bit behind
 function tlAlongside(v, dt) {
@@ -23400,7 +23424,7 @@ function tlMpOut(o) {
   if (!TL.M || !TL.on) return; const M = TL.M, D = TL.D; M.root.updateMatrixWorld(true); M.root.getWorldPosition(_tlU);
   const st = TL_ST.indexOf(D.st), b = TL.ball;
   o.tl = [mpC(_tlU.x), mpC(_tlU.y), mpC(_tlU.z), mpR(TL.mode === 'veh' ? (TL_SPOTS[TL.v.name][TL.si].yaw || 0) : D.yaw || 0), st < 0 ? 0 : st, D.tr || '', mpR(D.tt || 0), mpJ(D.sp || 0), mpR(D.ph || 0), mpR(D.hy || 0),
-    (D.wag ? 1 : 0) + (D.pant ? 2 : 0) + (D.mouth ? 4 : 0) + (D.lie ? 8 : 0), TL.mode === 'veh' ? TL.v.name : '', TL.si, mpR(D.ju || 0), mpR(M.root.scale.x),
+    (D.wag ? 1 : 0) + (D.pant ? 2 : 0) + (D.mouth ? 4 : 0) + (D.lie ? 8 : 0) + (D.sn ? 16 : 0), TL.mode === 'veh' ? TL.v.name : '', TL.si, mpR(D.ju || 0), mpR(M.root.scale.x),
     b && (b.st === 'fly' || b.st === 'ground') ? [mpC(b.pos.x), mpC(b.pos.y), mpC(b.pos.z)] : 0];
 }
 function tlPeer(p, A, B, k, dt) {
@@ -23409,7 +23433,7 @@ function tlPeer(p, A, B, k, dt) {
     p.tl = { M, Z: {}, D: { ph: 0 }, ball: m, wp: 0 }; }
   const T = p.tl, M = T.M, D = T.D, cur = k > 0.5 ? bb : a, L = i => a[i] + (bb[i] - a[i]) * k; M.root.visible = true;
   D.st = TL_ST[cur[4]] || 'stand'; D.tr = cur[5] || ''; D.tt = cur[5] === a[5] && cur[5] === bb[5] ? L(6) : cur[6]; D.sp = L(7); const dph = bb[8] - a[8]; D.ph = a[8] + (dph - Math.round(dph)) * k; D.hy = L(9);
-  const f = cur[10] | 0; D.wag = !!(f & 1); D.pant = !!(f & 2); D.mouth = !!(f & 4); D.lie = !!(f & 8); D.ju = L(13);
+  const f = cur[10] | 0; D.wag = !!(f & 1); D.pant = !!(f & 2); D.mouth = !!(f & 4); D.lie = !!(f & 8); D.sn = !!(f & 16); D.ju = L(13);
   const vn = cur[11], v = vn && VEH[vn], s = v && TL_SPOTS[vn] && TL_SPOTS[vn][cur[12]];
   if (v && s) { const P = tlParent(v); if (M.root.parent !== P) P.add(M.root); M.root.position.set(s.x, s.y, s.z); P.updateMatrixWorld(true); M.root.scale.setScalar((s.s || 1) / (P.getWorldScale(_tlW).x || 1)); D.yaw = s.yaw; }
   else { if (M.root.parent !== scene) scene.attach(M.root); M.root.position.set(L(0), L(1), L(2)); D.yaw = mpLerpA(a[3], bb[3], k); M.root.scale.setScalar(cur[14] || 1); }
