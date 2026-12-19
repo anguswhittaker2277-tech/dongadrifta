@@ -78,6 +78,11 @@ async function run() {
       assert.ok(state.npc && state.parked>=0 && state.world>=0,'initial full world');
     };
     await join();
+    assert.ok(await guest.evaluate(()=>__game.MP.peers.get('alpha').tl?.M.root.visible),'host’s Tilly visible');
+    await host.keyboard.press('Shift+n');
+    await step(12);
+    assert.ok(await guest.evaluate(()=>__game.MP.peers.get('alpha').tl.ball.visible),'remote fetch');
+    await host.evaluate(()=>__game.reset());
     await host.evaluate(()=>__game.enterNow('bmw'));
     await step(12);
     assert.equal((await info(guest)).owner,'alpha','guest sees driver');
@@ -114,10 +119,33 @@ async function run() {
     },stale);
     assert.equal((await info(host)).vehicle,'tele','old disconnect cannot evict the new driver');
     assert.equal((await info(host)).players,2);
+
+    // Start from the guest. The host runs the NPCs and sends the mission
+    // alongside the normal world updates, including after a reconnect.
+    await Promise.all(pages.map(p=>p.evaluate(()=>__game.reset())));
+    await step(8);
+    await guest.evaluate(()=>__game.thfStart());
+    await host.waitForFunction(()=>__game.THF.on,null,{timeout:3000});
+    await host.evaluate(()=>{ __game.THF.t=3.4; });
+    await step(10);
+    assert.equal(await guest.evaluate(()=>__game.THF.ph),'raid');
+    assert.equal(await guest.evaluate(()=>__game.THF.role),'gate');
+    assert.ok(await guest.evaluate(()=>__game.VEH.bomb.model.root.visible));
+    await host.evaluate(()=>{ __game.THF.clock=6.5; });
+    await step(10);
+    assert.ok(await guest.isVisible('#thfPhone.show'),'guest receives the fuel alert during the raid');
+    await guest.evaluate(()=>__game.act('thf:flood'));
+    await step(10);
+    assert.ok(await host.evaluate(()=>__game.THF.flood),'guest operates floodlight');
+    assert.ok(await guest.evaluate(()=>__game.THF.on && __game.THF.flood));
+    await host.evaluate(()=>__game.thfCopsGo());
+    await step(10);
+    assert.ok(await guest.evaluate(()=>__game.THF.cop?.root.visible),'guest sees the police arrive');
     await guest.evaluate(()=>net.leave());
+    assert.ok(await guest.evaluate(()=>!__game.THF.meOn && !__game.VEH.bomb.model.root.visible),'mission cleanup on leave');
     await host.evaluate(()=>net.leave());
     assert.deepEqual(errors,[]);
-    console.log('Local host and guest passed join, world sync, driving, late packets, driver conflict, equipment, leave and rejoin.');
+    console.log('Local host and guest passed join, world sync, driving, late packets, driver conflict, equipment, leave, rejoin, Tilly and Diesel thieves.');
   } finally { await browser.close(); }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

@@ -25,9 +25,42 @@ const paths = {
   partly:'M6 15a5 5 0 1 1 9-5m-5-8v1M2 10H1m3-6L3 3m13 1 1-1M9 21a3 3 0 0 1 0-6 5 5 0 0 1 10 0 3 3 0 0 1 0 6z',
   right:'m10 6 6 6-6 6'
 };
-function icon(name) {
-  return `<svg aria-hidden="true" class="gi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name==='more'?4:2}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+function icon(name,source=paths) {
+  return `<svg aria-hidden="true" class="gi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name==='more'?4:2}" stroke-linecap="round" stroke-linejoin="round"><path d="${source[name]}"/></svg>`;
 }
+// The radial menu is displayed at small sizes, including on systems
+// without an emoji font. Keep the pictograms in the same 24px grid.
+const wheelPaths = {
+  breaking:'M5 4l7 8 5-8 4-1M12 12l-3 4-6 1m6-1 5 1 2 5m-9-2a1.6 1.6 0 1 1-3 0 1.6 1.6 0 0 1 3 0',
+  toprock:'M14 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M3 5l4 4 5-1 5 3 4-4m-9 1-1 6-6 6h4m2-6 7 6h3',
+  floorwk:'M5 13a2 2 0 1 1 4 0 2 2 0 0 1-4 0m-2 7h5l2-5 5-4 6 4m-6-4-3-8m-2 12 5 5h4',
+  windmill:'M12 12c4 1 2 5-1 5-7 0-7-10 0-11 11-2 14 13 3 15C1 24-3 6 10 2m5 0 3 1 3 3',
+  flip:'M20 13A8 8 0 1 1 12 4h8m-4-3 4 3-4 4m-6 5 3-3 2 3-3 3z',
+  robot:'M4 7h16v13H4zM12 3v4m-1-4h2m-5 9h1m6 0h1m-6 4h4M1 11v5m22-5v5',
+  sprink:'M12 3S6 11 6 15a6 6 0 0 0 12 0c0-4-6-12-6-12ZM9 15q0 2 2 3M3 6v3m17-4v3',
+  scoot:paths.kick,
+  shear:'M9 13q1 8 7 3t6 1q-2 5-9 3H8q-7 2-6-3l3-7V3h9l-2 6m-7-2 4 2 4-2',
+  guitar:'M14 7l4-5 4 3-5 5m-3-3q-5-2-6 3l-4 2c-6 5 4 14 9 8l1-4q5-1 3-6m-6 3 8-8M6 15l3 3',
+  point:paths.touch,
+  paw:'M6 17q6-13 12 0c3 7-4 3-6 3s-9 4-6-3ZM7 6a2 3 0 1 1 4 0 2 3 0 0 1-4 0m6 0a2 3 0 1 1 4 0 2 3 0 0 1-4 0M2 11a1.5 2.5 0 1 1 3 0 1.5 2.5 0 0 1-3 0m17 0a1.5 2.5 0 1 1 3 0 1.5 2.5 0 0 1-3 0',
+  person:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0Z',
+  sit:'M2 20h17v-2l-3-1V9l4-1 1-3h-4l-3-2-3 4 1 2-5 5v6m5 0v-5m3-10-1 3',
+  down:'M3 10h7l-7 9h7m4-15h6l-6 7h6m-6 4h3l-3 5h4',
+  shake:'m2 8 6-4 4 2 4-2 6 4-3 6m-17-6 3 7 6 5 3-3m-2-11-4 5 2 2 4-3 5 5-3 3-4-3',
+  five:'M6 11V6a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v7q0 7-6 7-4 0-9-8l1-2 2 2Zm13-8 2-1m-1 4h2',
+  roll:'M20 10A8 8 0 0 0 5 7l-1 3m0-5v5h5m-5 4a8 8 0 0 0 15 3l1-3m0 5v-5h-5',
+  dead:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M6 8l4 4m0-4-4 4m8-4 4 4m0-4-4 4m-5 4h6',
+  spin:'M12 6c-13 0-13 12 0 12s13-12 5-12M9 3l4 3-4 3m0 6 3-3 3 3',
+  beg:'M12 4v11L5 21l-3-4 5-4 3-9zm0 0h2l3 9 5 4-3 4-7-6',
+  speak:paths.horn,
+  fetch:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M4 8q9 1 10 12M10 4q1 9 10 12',
+  stay:'M8 3h8l5 5v8l-5 5H8l-5-5V8Zm2 6v6m4-6v6',
+  come:paths.in
+};
+export function wheelIcon(id) {
+  return icon(id,wheelPaths);
+}
+
 const keys = list => list.map(([k,label])=>`<span><kbd>${k}</kbd>${label}</span>`).join('');
 
 export function actionVisual(b,id,number,expanded) {
@@ -89,7 +122,7 @@ export function placePins(pins,projectionY) {
 }
 
 function shortcuts(name) {
-  if (name==='foot') return [['WASD','Move'],['Shift','Run'],['Space','Jump'],['E','Interact'],['O','Door'],['Q','Punch'],['X','Kick'],['Z','Headbutt'],['M','Emotes'],['G','Cycle weapon'],['R','Reload when armed']];
+  if (name==='foot') return [['WASD','Move'],['Shift','Run'],['Space','Jump'],['E','Interact'],['O','Door'],['Q','Punch'],['X','Kick'],['Z','Headbutt'],['M','Emotes'],['Y','Tilly’s tricks'],['G','Cycle weapon'],['R','Reload when armed']];
   const common=[['Q','Camera'],['E','Exit']];
   const base=[['WASD','Drive'],...common];
   const drive=[...base,['Space','Brake'],['H','Horn']];
@@ -162,12 +195,13 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
   function describe() {
     const list=shortcuts(current);
     if (!['foot','bike','scooter','dirtbike','drone','flyer','racer','spray','para'].includes(current)) list.push(['O','Doors when stopped']);
+    if (!['bike','scooter','dirtbike','drone','spray','racer'].includes(current)) list.push(['Shift+N','Throw ball']);
     el('controlGuideTitle').textContent=current==='foot'?'On foot':names[current];
     el('keyList').hidden=touchGuide;
     el('keyList').innerHTML=keys([...list,['1–9','Actions'],['N','Map'],['P','Menu'],['Esc','Back / free mouse']]);
     el('tips').innerHTML=touchGuide ? hints[current] || '' :
       'Use the numbered actions to work equipment. Hold the key for continuous actions. Press <b>?</b> for this guide.';
-    if (touchGuide && current==='foot') el('tips').innerHTML='Push the stick to walk. Hold it all the way to sprint. Drag outside the controls to look around. Walk up to a vehicle and tap its name to get in, or tap a door to open it.';
+    if (touchGuide && current==='foot') el('tips').innerHTML='Push the stick to walk. Hold it all the way to sprint. Drag outside the controls to look around. Walk up to a vehicle and tap its name to get in, or tap a door to open it. Tap the paw in the emote wheel for Tilly’s tricks and fetch.';
     if (!touchGuide && current==='foot') el('tips').innerHTML='Click the yard to capture the mouse. Move to look, left-click to punch or fire, and right-click to kick or aim. Press <b>Esc</b> to release the mouse.';
     el('guideSwitch').textContent=touchGuide?'Keyboard controls':'Touch controls';
   }
@@ -188,10 +222,14 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
     <div id="cameraRow"><label for="lookSpeed">Look sensitivity <output id="sensitivity"></output></label>
     <input type="range" min="40" max="180" step="5" value="${speed}" id="lookSpeed"></div>
     <div id="steerRow">Touch steering<div><button>Buttons</button><button>Stick</button></div></div>`);
-  el('sensitivity').textContent=speed+'%';
+  function showSpeed() {
+    el('sensitivity').textContent=speed+'%';
+    el('lookSpeed').style.setProperty('--level',(speed-40)/1.4+'%');
+  }
+  showSpeed();
   el('lookSpeed').oninput=e=>{
     speed=e.target.valueAsNumber;
-    el('sensitivity').textContent=speed+'%';
+    showSpeed();
     store.set('wfy.lookSpeed',speed);
   };
   const steerButtons=[...el('steerRow').querySelectorAll('button')];
@@ -223,7 +261,7 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
   selectPage('yard');
   const closeMenu=()=>el('menuClose').click();
   const isMenu=()=>panel.classList.contains('show');
-  const sheets='dialog[open], #menuPanel.show, [id$="Sheet"].show, #nameAsk.show, #cpcfg.show, #wWheel.show';
+  const sheets='dialog[open], #menuPanel.show, [id$="Sheet"].show, #nameAsk.show, #cpcfg.show, #wWheel.show, #thfRes.show';
   function blockGame(event) {
     const k=event.key;
     const open=document.querySelector(sheets);
@@ -231,7 +269,10 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
       if (open?.tagName==='DIALOG') return;
       if (isMenu()) closeMenu();
       else if (open?.id==='mapSheet') closeMap();
+      else if (open?.id==='thfRes') open.querySelector('[data-a=x]').click();
       else if (open?.id==='wWheel') open.classList.remove('show');
+      else if (open?.id==='cpcfg') open.querySelector('.done').click();
+      else if (open?.id==='nameAsk') el('nameSolo').click();
       else if (open?.id==='mmSheet') return; // Madman's own shortcuts
       else if (open) open.querySelector('#mpX,#chalX,#wX,#lookX,[aria-label="Close"]')?.click();
       else if (document.body.classList.contains('em-open')) closeEmotes();
@@ -244,23 +285,43 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
       open.querySelectorAll('[data-mm]')[Number(k)-1]?.click();
       event.preventDefault();
     }
-    if (isMenu() && k==='Tab') {
-      const list=[...panel.querySelectorAll('button,input')].filter(n=>!n.disabled && n.getClientRects().length);
-      const i=list.indexOf(document.activeElement);
-      if (i<0 || (event.shiftKey?i===0:i===list.length-1)) {
-        event.preventDefault(); list[event.shiftKey?list.length-1:0].focus();
-      }
-    }
+    const wheel = document.body.classList.contains('em-open');
+    if (wheel && !open && !['m','y'].includes(k.toLowerCase())) event.stopPropagation();
     if (open || event.ctrlKey || event.altKey || event.metaKey || event.target.matches?.('input,textarea,select,[contenteditable]')) event.stopPropagation();
   }
+  // Text fields stop key events to avoid sending them to the game.
+  // Trap Tab in capture phase so keyboard users can still cycle past them.
+  document.addEventListener('keydown',event=>{
+    if (event.key!=='Tab') return;
+    const root=document.querySelector(sheets) || document.querySelector('body.em-open #emwheel');
+    if (!root || root.tagName==='DIALOG') return;
+    const list=[...root.querySelectorAll('button,input,a[href]')].filter(n=>!n.disabled && n.getClientRects().length);
+    const i=list.indexOf(document.activeElement);
+    if (list.length && (i<0 || (event.shiftKey?i===0:i===list.length-1))) {
+      event.preventDefault(); list[event.shiftKey?list.length-1:0].focus();
+    }
+  },true);
   document.addEventListener('keydown',blockGame);
   document.addEventListener('pointerdown',e=>{
     if (el('act').classList.contains('expanded') && !e.target.closest('#act')) collapse();
   });
   // Stop held input when a sheet opens, including a sheet opened by an NPC.
-  const observer=new MutationObserver(()=>{ if (document.querySelector(sheets)) release(); });
-  for (const node of document.querySelectorAll('dialog,#menuPanel,[id$="Sheet"],#nameAsk,#cpcfg,#wWheel'))
+  const roots='dialog,#menuPanel,[id$="Sheet"],#nameAsk,#cpcfg,#wWheel,#thfRes';
+  const observer=new MutationObserver(changes=>{
+    if (changes.some(m=>m.target.matches(sheets))) release();
+  });
+  function watch(node) {
     observer.observe(node,{attributes:true,attributeFilter:['class','open']});
+  }
+  for (const node of document.querySelectorAll(roots)) watch(node);
+  // Conversations, the creator, picker and mission results are built on demand.
+  new MutationObserver(changes=>{
+    for (const change of changes) for (const node of change.addedNodes) {
+      if (!node.matches?.(roots)) continue;
+      watch(node);
+      if (node.matches(sheets)) release();
+    }
+  }).observe(document.body,{childList:true});
   let lastWeather;
   return {
     get sensitivity() {return speed/100;},

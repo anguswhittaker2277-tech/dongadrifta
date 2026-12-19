@@ -1,3 +1,4 @@
+// Up to three steps a frame, so real time down to 10 FPS.
 // With Playwright and Chromium available, serve the repo on port 3000, then run
 // node tools/check-frame-timing.cjs. Uses a fresh, solo browser context.
 const assert = require('node:assert/strict');
@@ -62,12 +63,12 @@ async function check() {
     let lap = 0;
     for (const [delta, count, elapsed] of [
       [1 / 60, 60, 1], [1 / 30, 30, 1], [1 / 24, 24, 1], [1 / 20, 20, 1],
-      [1 / 15, 15, 1], [0.1, 1, 1 / 15], [5, 1, 1 / 30], [1 / 60, 1, 1 / 60],
+      [1 / 15, 15, 1], [1 / 12, 12, 1], [1 / 10, 10, 1], [0.15, 1, 0.1], [5, 1, 1 / 30], [1 / 60, 1, 1 / 60],
     ]) {
       const result = await page.evaluate(([dt, n]) => window.runFrames(dt, n), [delta, count]);
       lap += elapsed;
       assert.ok(result.times.every(t => t > 0 && t <= 1 / 30));
-      assert.equal(result.times.length, elapsed / count > 1 / 30 ? count * 2 : count);
+      assert.equal(result.times.length, count * Math.min(3, Math.max(1, Math.ceil(elapsed / count * 30 - 1e-6))));
       assert.deepEqual(result.calls, { draw: count, peer: count, host: count });
       assert.ok(Math.abs(result.elapsed - elapsed) < 1e-6, 'NPC simulation time');
       assert.ok(Math.abs(result.lap - lap) < 1e-6, 'Yard loop timer');
