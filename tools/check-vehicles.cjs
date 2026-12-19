@@ -2,6 +2,7 @@
 // Runs in a fresh solo game. Use --mobile to tap the camera button.
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const installDoorChecks = require('./check-doors.cjs');
 const mobile = process.argv.includes('--mobile');
 
 async function check() {
@@ -24,6 +25,8 @@ async function check() {
     await page.route(url, async route => {
       const response = await route.fetch();
       const body = (await response.text()).replace('renderer.setAnimationLoop(frame);', `
+        (${installDoorChecks.toString()})();
+        window.refreshActions=updateActions;
         window.checkCamera = (draw=false) => {
           advanceWorld(1/30);
           if (draw) drawFrame(1/30);
@@ -84,6 +87,27 @@ async function check() {
     });
     await page.goto(url, {waitUntil:'domcontentloaded', timeout:120000});
     await page.waitForFunction(() => window.__game?.ready, null, {timeout:240000});
+    await page.waitForFunction(() => ['bmw','ute','buggy','mack','rx','cx','exc','picker','tele']
+      .every(n=>__game.VEH[n].model.root.userData.ready), null, {timeout:180000});
+    await page.evaluate(()=>checkOpenings());
+    const toggle = async () => {
+      if (mobile) {
+        if (!await page.locator('#act [data-id="doors"]').count()) {
+          await page.tap('#act [data-id="more"]');
+          // The test pauses the frame loop that normally redraws this menu.
+          await page.evaluate(()=>refreshActions());
+        }
+        await page.tap('#act [data-id="doors"]');
+      } else await page.keyboard.press('o');
+    };
+    for (const [key,x,z] of [['FR',-1.65,1.76],['RR',-1.65,.66],['FL',1.65,1.76],['RL',1.65,.66]]) {
+      assert.match(await page.evaluate(([x,z])=>parkBMW(x,z),[x,z]),/Open/);
+      await toggle();
+      assert.deepEqual(await page.evaluate(()=>openBMW()),[key]);
+      await toggle();
+      assert.deepEqual(await page.evaluate(()=>openBMW()),[]);
+    }
+    console.log('30 openings, BMW selection and crash shading passed',await page.evaluate(()=>checkDamage()));
     const cycle = async draw => {
       // Software WebGL can still be drawing the first frame when the next tap is queued.
       if (mobile) await page.tap('#viewbtn', {timeout:120000});
@@ -97,6 +121,10 @@ async function check() {
       assert.equal(driver,false);
       if (!['bike','scooter','flyer'].includes(name)) {
         assert.ok(inside && !body, name);
+        await toggle();
+        assert.ok((await page.evaluate(()=>cabDoors())).every(a=>a===1),name+' open');
+        await toggle();
+        assert.ok((await page.evaluate(()=>cabDoors())).every(a=>a===0),name+' closed');
         assert.deepEqual((await cycle()).slice(0,3), ['cine',false,true]);
       } else assert.equal((await cycle())[0], 'cine');
       assert.equal((await cycle())[0], 'chase');

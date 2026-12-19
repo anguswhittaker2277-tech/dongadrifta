@@ -241,6 +241,18 @@ function buildCab(v) {
   const floor=-1.12, sill=-.32, glass=heavy ? .89 : .98;
   shell.position.set(0,v.seat.hip+.86*v.seat.k,v.seat.z+.06);
   root.add(shell);
+  // The exterior is hidden for this camera. Follow its hinge (including
+  // a door lost in a crash) instead of animating a second set of controls.
+  const hinges=[];
+  function leaf(key,x,y,z) {
+    const pivot=new THREE.Group(), panel=new THREE.Group();
+    pivot.position.set(x,y,z);
+    panel.position.copy(pivot.position).negate();
+    pivot.add(panel); shell.add(pivot);
+    pivot.name='Cab hinge '+key;
+    hinges.push([key,pivot]);
+    return {panel,...parts(panel)};
+  }
   const nose = v.spec.front-shell.position.z;
   // The bonnet drops away under the windscreen. Heavy vehicles have a
   // narrower engine cover and raised wings, race cars have external bracing.
@@ -275,24 +287,40 @@ function buildCab(v) {
     tube(rubber,.012,foot.clone().add(vec(-.035*s,0,0)),top.clone().add(vec(-.035*s,0,0)));
     tube(graphite,.045,vec(side,sill,-.37),vec(side,roof,-.37));
     tube(graphite,.044,vec(side,-.56,-.87),vec(side,roof,-.87));
-    box(leather,.086,.79,1.81,side,-.72,.02,.024);
-    box(rubber,.12,.076,1.84,side,-.34,.04,.017);
+    const key=s>0?'L':'R';
+    const net=v.name==='trophy';
+    const front=leaf('F'+key,side,net?sill:0,net || race ? -.37 : .923);
+    const back=!race && !heavy ? leaf('R'+key,side,0,-.37) : null;
+    const skin=net ? {box} : front;
+    skin.box(leather,.086,.79,1.29,side,-.72,.278,.024);
+    skin.box(rubber,.12,.076,1.33,side,-.34,.295,.017);
+    if(net) {
+      for(let i=0;i<=10;i++) front.box(rubber,.012,roof-sill-.04,.013,side,sill+(roof-sill-.04)/2,-.37+.104*i);
+      for(let i=0;i<=5;i++) front.box(rubber,.014,.012,1.05,side,sill+i*(roof-sill-.04)/5,.15);
+      front.box(red,.023,.041,.084,side,roof-.062,-.244);
+    }
+    const rearSkin=back || {box};
+    rearSkin.box(leather,.086,.79,.52,side,-.72,-.63,.024);
+    rearSkin.box(rubber,.12,.076,.51,side,-.34,-.625,.017);
+    if(back) back.finish();
     if (race) {
       tube(trim,.03,vec(side,-.33,.84),vec(side,-.168,-.35));
       tube(trim,.03,vec(side,-.77,.76),vec(side,-.18,-.34));
       tube(trim,.029,vec(side,-.69,-.85),vec(-side,roof,-.85));
       tube(trim,.03,vec(side,roof,-.39),top);
     } else {
-      box(leather,.16,.084,.55,side-.05*s,-.558,.15,.025);
-      box(trim,.015,.032,.79,side-.048*s,-.428,.27,.006);
-      box(rubber,.024,.076,.24,side-.063*s,-.443,.383,.014);
-      box(alloy,.018,.025,.165,side-.078*s,-.444,.4,.007);
+      front.box(leather,.16,.084,.55,side-.05*s,-.558,.15,.025);
+      front.box(trim,.015,.032,.79,side-.048*s,-.428,.27,.006);
+      front.box(rubber,.024,.076,.24,side-.063*s,-.443,.383,.014);
+      front.box(alloy,.018,.025,.165,side-.078*s,-.444,.4,.007);
       box(graphite,.51,.032,.16,half*.52*s,roof-.068,.60,.012,-.16);
     }
     // Side mirrors and window seals.
-    tube(rubber,.019,vec(side,-.3,.78),vec(side+s*.175,-.155,.78));
-    box(rubber,.236,heavy ? .33 : .155,.067,side+s*.22,-.119,.79,.029,0,s*.46);
-    mirror(shell,s,side+s*.22,heavy);
+    const mount=race ? {tube,box,panel:shell} : front;
+    mount.tube(rubber,.019,vec(side,-.3,.78),vec(side+s*.175,-.155,.78));
+    mount.box(rubber,.236,heavy ? .33 : .155,.067,side+s*.22,-.119,.79,.029,0,s*.46);
+    mirror(mount.panel,s,side+s*.22,heavy);
+    front.finish();
     // Bolstered seats with headrest mounts and contrasting seams.
     const seat=Math.abs(x)*s;
     box(leather,.49,.145,.50,seat,-.75,0,.061);
@@ -367,6 +395,12 @@ function buildCab(v) {
   });
   let phase=0, fracture;
   return { root, update(st,dt,wx,hp,rpm,screen) {
+    for (const [key,pivot] of hinges) {
+      const d=v.doors?.[key];
+      if (!d) continue;
+      pivot.visible=!d.off;
+      pivot.rotation[d.axis]=d.obj.rotation[d.axis];
+    }
     root.position.copy(v.model.body.position);
     root.quaternion.copy(v.model.body.quaternion);
     wheel.rotation.z=-(st.steer || 0)*(race?3.5:6.8);

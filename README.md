@@ -21,6 +21,12 @@ The 4WD, ute, buggy, trophy truck and red truck have 3D interiors with steering 
 
 The bike and scooter have rider views. The flyer has a pilot view. Existing machinery cameras are unchanged.
 
+## Opening doors
+
+Stand beside a parked vehicle and press **O** or tap **Open door**. On the BMW, ute and 4WD the button names the nearest door. Use the same control again to close it. While seated and stopped, press **O** or find **Open doors** in the action menu under **⋯** to move all the doors together.
+
+The buggy has half-doors. The trophy truck releases its window nets, and the gyro and crop duster lift their canopies. Doors open during normal entry and exit and close when you drive off. An impact can tear off a door. Repairing the vehicle restores it.
+
 ## Collisions and repairs
 
 Closing speed, vehicle mass and where you hit determine how much a ground vehicle slows, turns and crumples. A light nudge can move a parked car without damaging it. A hard front impact can crack a windscreen. A severe crash can disable the engine and leave the vehicle smoking. Fire and fuel tank explosions are separate hazards.
@@ -29,7 +35,7 @@ Matt can repair eligible machines near his shed. **Reset everything** restores a
 
 ### Running the vehicle checks
 
-Run `node tools/check-impacts.mjs` for the physics tests. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
+Run `node tools/check-impacts.mjs` for the physics tests. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
 
 ```sh
 node tools/check-vehicles.cjs
