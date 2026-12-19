@@ -2,6 +2,32 @@
 
 Free roam around the Wingfield yard. Open the live site or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game downloads Three.js from a CDN.
 
+## Controls
+
+Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help with the vehicle you're using. Tap **More** to see additional actions. Hold the button or its number key for continuous actions like extending a boom.
+
+| Action | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Move or drive | WASD | Left stick, or steering buttons and pedals in a car |
+| Look around | Click the yard, move the mouse, press Esc to release | Drag outside the controls |
+| Interact or exit | E | Tap the action beside the vehicle |
+| Change camera | Q in a vehicle | Camera icon |
+| Open the map | N | Tap the minimap |
+| Tilly’s tricks | Y on foot | Tap the paw in the emote wheel |
+| Throw the ball | Shift+N | Choose Fetch in the paw menu or Throw Tilly the ball in a vehicle |
+| Open settings | P | Menu icon |
+| Operate equipment | Arrow keys for the bucket or blade | Right stick |
+
+On foot, use **Shift** to run, **Space** to jump, **Q** to punch and **X** to kick. **R** reloads when armed. Otherwise it asks before resetting the game. In a car, **Space** pulls the handbrake.
+
+Choose **Menu → Driving** for touch steering, car slide and assists. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
+
+## Performance and multiplayer
+
+If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. It can raise the resolution again when the frame rate stabilises. For a lighter graphics setting, select **Menu → Settings → Graphics → Normal**.
+
+Choose **Menu → Play with a mate** to host or join a yard. Player movement updates up to 15 times per second and the shared world updates up to 10 times per second. The game smooths the movement between updates. During a brief interruption it estimates up to 90 ms of movement, then holds the last estimate until a new update arrives. Switching vehicles or resetting interrupts that prediction.
+
 ## Sky and weather
 
 Open **Menu → Weather** to change conditions while you play.
@@ -48,14 +74,23 @@ Closing speed, vehicle mass and where you hit determine how much a ground vehicl
 
 Matt can repair eligible machines near his shed. **Reset everything** restores all vehicles and restarts the whole game.
 
-### Running the vehicle checks
+### Running the game checks
 
 Run `node tools/check-impacts.mjs` for the physics tests. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
 
 ```sh
 node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
+node tools/check-controls.cjs
+node tools/check-controls.cjs --mobile
+node tools/check-weather.cjs
+node tools/check-weather.cjs --mobile
+node tools/check-frame-timing.cjs
+node tools/check-scene.cjs
+node tools/check-multiplayer.cjs
 ```
+
+The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, leaving and rejoining. It does not connect to the public yard. Run `node tools/check-network.mjs` without a server for deterministic tests of packet loss, latency, reordering and send rates.
 
 ## Sound credits
 
@@ -239,11 +274,15 @@ are the game's own, built in code from simple shapes on the same joints. No outs
 Tilly is your black Labrador, in a red collar. She follows you on foot, jumps in whatever you drive (the passenger seat, the
 ute's tray, the cab floor of the big machines, your lap in the aircraft), runs beside a bike or scooter, and sits by you while
 you fly a drone. Tap the paw in the middle of the emote wheel (or press **Y**) for her tricks: sit, lie down, shake, high five,
-roll over, play dead, spin, beg, speak, stay / come and fetch. **N** throws her the ball, on foot or out the window; she brings it
+roll over, play dead, spin, beg, speak, stay / come and fetch. **Shift+N** throws her the ball, on foot or out the window; she brings it
 back to you, or to the machine and jumps back in. Mates see your Tilly, and you see theirs.
 
 She is built in code (no outside models or textures): one smooth skinned body over a skeleton with a bending spine and three-part dog legs, and walk, trot and gallop gaits with the footfall order real dogs use.
 Her barks are the CC0 dog recordings already credited above for Madman's dogs.
+
+## Typeface
+
+The instruments and menus use a local copy of Barlow Condensed ExtraBold Italic by the Barlow Project Authors, distributed under the [SIL Open Font License](fonts/OFL.txt).
 
 ## Libraries
 
