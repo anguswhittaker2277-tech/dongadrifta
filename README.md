@@ -1,6 +1,6 @@
 # Donga Drifta
 
-Free roam around the Wingfield yard. Open the live site or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game downloads Three.js from a CDN.
+Free roam around the Wingfield yard. [Play Donga Drifta on GitHub Pages](https://anguswhittaker2277-tech.github.io/dongadrifta/) or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game downloads Three.js from a CDN.
 
 ## Controls
 
@@ -41,7 +41,7 @@ The cloud texture is generated offline. The build commands are in [tools/clouds.
 
 ## Diesel thieves (night mission)
 
-Open **Menu → Missions & time trials** and tap **Start** under **Diesel thieves**. It goes to night and you wake up at the dongas.
+Open **Menu → Missions & time trials** and tap **Start mission** under **Diesel thieves**. It goes to night and you wake up at the dongas.
 Two townies are siphoning the diesel tank by the red container. The Agbot fuel monitor on the tank pings your phone. From the
 alert you can switch on the yard floodlight or call 000. The police are forty minutes out, so you're on your own.
 
