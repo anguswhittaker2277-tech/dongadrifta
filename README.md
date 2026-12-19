@@ -218,6 +218,17 @@ The data used in this project was obtained from mocap.cs.cmu.edu. The database w
 The odd characters that "Surprise me" sometimes rolls (an emu, a cane toad, a roo, a blowfly, a sheep, a drop bear and a galah)
 are the game's own, built in code from simple shapes on the same joints. No outside models or textures.
 
+## Tilly
+
+Tilly is your black Labrador, in a red collar. She follows you on foot, jumps in whatever you drive (the passenger seat, the
+ute's tray, the cab floor of the big machines, your lap in the aircraft), runs beside a bike or scooter, and sits by you while
+you fly a drone. Tap the paw in the middle of the emote wheel (or press **Y**) for her tricks: sit, lie down, shake, high five,
+roll over, play dead, spin, beg, speak, stay / come and fetch. **N** throws her the ball, on foot or out the window; she brings it
+back to you, or to the machine and jumps back in. Mates see your Tilly, and you see theirs.
+
+She is built in code from smooth shapes (no outside models or textures), with each leg solved so the paw lands where it's put.
+Her barks are the CC0 dog recordings already credited above for Madman's dogs.
+
 ## Libraries
 
 Loaded from jsDelivr: [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT),

@@ -290,6 +290,7 @@ body.c-drone .tick.l,body.c-drone .tick.rt,body.c-flyer .tick.l,body.c-flyer .ti
 body.em-open #emwheel{display:block}
 #emwheel button{position:absolute;left:calc(50% + var(--x));top:calc(50% + var(--y));transform:translate(-50%,-50%) scale(var(--s,1));width:86px;height:70px;border:0;border-radius:18px;background:var(--card);box-shadow:var(--shadow);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;touch-action:manipulation;font:700 11px var(--font);color:var(--ink);text-align:center;line-height:1.1}
+#emwheel button.emmid{left:50%;top:50%;width:74px;height:74px;border-radius:999px;background:var(--accent);color:#fff}
 #emwheel button .ei{font-size:24px;line-height:1}#emwheel button:active{transform:translate(-50%,-50%) scale(calc(var(--s,1) * .95))}
 @media (max-height:420px){#emwheel button .ei{font-size:22px}}#viewbtn svg{width:20px;height:20px;stroke:var(--accent);flex:none}
 body.c-foot #viewbtn{display:none}body.c-foot.ride #viewbtn{display:flex}
@@ -3693,7 +3694,9 @@ addEventListener('keydown', e => {
   if (k === 'b' && activeName === 'racer') doAction('flip');
   if (k === 'b' && activeName === 'truck') doAction('tip');
   if (k === 'j' && activeName === 'truck') doAction('jake');
-  if (k === 'm' && activeName === 'foot') { EM.open ? closeEmoteWheel() : openEmoteWheel(); }
+  if (k === 'm' && activeName === 'foot') { EM.open ? closeEmoteWheel() : openEmoteWheel(false); }
+  if (k === 'y' && activeName === 'foot') { EM.open ? closeEmoteWheel() : openEmoteWheel(true); }      // Tilly's tricks
+  if (k === 'n') tlThrow();                                                                         // a ball for Tilly (out the window, too)
   dismissHint();
 });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -7532,6 +7535,7 @@ function updateActions() {
       else items.push(A.landed ? { id: 'out', label: 'Get out', cls: 'dark' } : { id: 'out', label: 'Bail out!', cls: 'neg' });
     }
   }
+  tlActions(items);
   if (activeName!=='foot' && !seqBusy()) {
     const action=doorControl(activeVeh());
     if (action) items.push({id:'doors',label:action.label,cls:'ghost'});
@@ -7561,6 +7565,8 @@ function doAction(id) {
   if (id.startsWith('in:')) enterVehicle(id.slice(3));
   else if (id.startsWith('jack:')) mpJack(id.slice(5));
   else if (id.startsWith('px:')) rideAct(id);
+  else if (id === 'tl:throw') tlThrow();
+  else if (id === 'tl:come') tlCmd('stay');
   else if (id.startsWith('lad:')) ladAct(id);
   else if (id === 'npc:kick') npcKick();
   else if (id.startsWith('mm:')) mmAct(id);
@@ -7879,6 +7885,7 @@ function resetAll() {
   crashBigT = 0; $('crashbig').classList.remove('show'); toastT = 0; $('toast').classList.remove('show'); camShake = 0;
   activeName = 'none'; setActive('foot');
   camYawF = F.yaw; camPitchF = 0.3; camInit = false;
+  if (typeof tlReset === 'function') tlReset();
   quietMode = false;
 }
 function resetTractor() { resetAll(); }
@@ -7938,7 +7945,7 @@ function updateWorld(dt, frameDt = dt) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
   hudStep(dt); npcStep(dt, frameDt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); hpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt);
   if (frameDt) mpStep(frameDt);
-  rideStep(dt);
+  rideStep(dt); tlStep(dt);
   const inside = RIDE.v ? (F.fp ? RIDE.v : null) : VIEW.cur === 'cab' && !seqBusy() ? activeVeh() : null;
   updateCab(inside, RIDE.v ? RIDE.v.state : S, dt, WX, inside && WPN.VD[inside.name],
     inside && AU.eng[inside.name]?.rpm, inside && DMG.v[inside.name]?.screen);
@@ -9974,6 +9981,8 @@ const EMOTES = [
   { id: 'shear', label: "Shearer's Shuffle", icon: '\u{1F411}', bpm: 126, style: 'pubrock' },
   { id: 'guitar', label: 'Air Guitar', icon: '\u{1F3B8}', bpm: 132, style: 'rock' },
   { id: 'point', label: 'Dad Point', icon: '☝', bpm: 116, style: 'disco' },
+  // (not on the wheel: what you do when you ask Tilly for something)
+  { id: 'tlCmd', hide: 1, once: 0.9 }, { id: 'tlCall', hide: 1, once: 0.9 }, { id: 'tlThrow', hide: 1, once: 0.75 }, { id: 'tlPaw', hide: 1, once: 2.3 }, { id: 'tlBang', hide: 1, once: 1.0 },
 ];
 const EM = { cur: null, t: 0, src: null, gain: null, bufs: {}, yaw0: 0, open: false };
 const sm = (a, b, k) => a + (b - a) * k;
@@ -9982,6 +9991,24 @@ const pulse = (t, bpm, ph = 0) => 0.5 - 0.5 * Math.cos(((t * bpm / 60 + ph) % 1)
 function emotePose(id, t) {
   const p = { hipL: 0, hipR: 0, kneeL: 0, kneeR: 0, shLx: 0.05, shRx: 0.05, shLz: 0.32, shRz: -0.32, elL: -0.25, elR: -0.3, torsoX: 0, torsoY: 0, bodyRz: 0, headX: 0, headY: 0, bodyY: 0, flip: 0, lift: 0, spin: 0 };
   const E = EMOTES.find(e => e.id === id), beat = E && E.bpm ? t * E.bpm / 60 : 0, b = Math.floor(beat), f = beat - b;
+  if (id === 'tlCmd') {                  // a hand signal: arm out, palm down, a little drop
+    const u = sstep(t / 0.2) * (1 - sstep((t - 0.7) / 0.2)); p.shRx = -1.25 * u + 0.05 * (1 - u); p.shRz = -0.32 + 0.12 * u; p.elR = -0.3 - 0.15 * u + 0.25 * Math.sin(Math.min(1, t / 0.5) * Math.PI) * u; p.headX = 0.25 * u; p.torsoX = 0.12 * u; return p;
+  }
+  if (id === 'tlCall') {                  // hand slapped on the thigh, "come on!"
+    const u = sstep(t / 0.15) * (1 - sstep((t - 0.7) / 0.2)), slap = Math.abs(Math.sin(t * 9)) * u; p.shRx = 0.1 + 0.25 * slap; p.shRz = -0.2; p.elR = -0.2; p.torsoX = 0.2 * u; p.headX = 0.2 * u; p.kneeL = p.kneeR = 0.15 * u; p.hipL = p.hipR = -0.1 * u; return p;
+  }
+  if (id === 'tlThrow') {                 // overarm: wind back, whip through, follow through
+    const wb = sstep(t / 0.22), th = sstep((t - 0.22) / 0.12), rc = sstep((t - 0.5) / 0.25);
+    p.shRx = sm(sm(0.05, -2.7, wb), -0.7, th); p.shRx = sm(p.shRx, 0.05, rc); p.shRz = sm(-0.32, -0.15, wb); p.elR = sm(sm(-0.3, -1.6, wb), -0.2, th); p.elR = sm(p.elR, -0.3, rc);
+    p.shLx = sm(0.05, -0.9, wb) * (1 - rc); p.torsoY = sm(sm(0, -0.4, wb), 0.35, th) * (1 - rc); p.torsoX = sm(0, 0.25, th) * (1 - rc); p.hipL = -0.3 * th * (1 - rc); p.kneeR = 0.25 * th * (1 - rc); return p;
+  }
+  if (id === 'tlPaw') {                   // down on one knee, hand out for her paw
+    const u = sstep(t / 0.35) * (1 - sstep((t - 1.95) / 0.3)); p.hipL = -1.25 * u; p.kneeL = 1.5 * u; p.hipR = 0.35 * u; p.kneeR = 1.9 * u; p.bodyY = -0.42 * u; p.torsoX = 0.25 * u;
+    p.shRx = -0.95 * u + 0.05 * (1 - u); p.elR = -0.35 - 0.15 * Math.sin(t * 9) * u; p.headX = 0.4 * u; return p;
+  }
+  if (id === 'tlBang') {                  // finger gun: bang!
+    const u = sstep(t / 0.15) * (1 - sstep((t - 0.8) / 0.2)), kick = t > 0.25 && t < 0.4 ? 0.35 : 0; p.shRx = -1.45 * u - kick * u; p.shRz = -0.12; p.elR = -0.05; p.headX = 0.15 * u; return p;
+  }
   if (id === 'chop') {                    // an axe swing: up over the shoulder, down hard, recover
     const up = Math.min(1, t / 0.24), dn = THREE.MathUtils.clamp((t - 0.24) / 0.12, 0, 1), rec = THREE.MathUtils.clamp((t - 0.42) / 0.2, 0, 1);
     const sh = -0.4 - 2.6 * up + 2.3 * dn + 0.7 * rec; p.shLx = p.shRx = sh; p.shLz = 0.12; p.shRz = -0.12; p.elL = p.elR = -0.5 + 0.3 * dn; p.torsoX = -0.15 * up + 0.5 * dn - 0.35 * rec; p.headX = 0.2 * dn;
@@ -10155,16 +10182,17 @@ function emoteRoot(R) {
   const h = 0.95; R.position.set(0, -h, 0).applyQuaternion(R.quaternion).add(F.pos); R.position.y += h + p.lift;
 }
 // the wheel
-function openEmoteWheel() {
+function openEmoteWheel(tlWant) {
   if (activeName !== 'foot') return;
-  const w = $('emwheel'); if (!w.children.length) {
-    EMOTES.forEach((E, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.em = E.id;
-      b.innerHTML = `<span class="ei">${E.icon}</span><span class="el">${E.label}</span>`; w.appendChild(b); });
-    w.addEventListener('click', e => { const b = e.target.closest('button'); if (b) startEmote(b.dataset.em); else closeEmoteWheel(); });
+  const w = $('emwheel'); if (!EM.wired) { EM.wired = true;
+    w.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) { closeEmoteWheel(); return; }
+      if (b.dataset.mid) { openEmoteWheel(!EM.tl); return; } if (b.dataset.tl) tlCmd(b.dataset.tl); else startEmote(b.dataset.em); });
   }
+  tlWheel(typeof tlWant === 'boolean' ? tlWant : !!EM.tl);           // your moves, or Tilly's tricks (the paw in the middle swaps them)
   // round in a ring, as big as the screen allows (eleven moves: a phone held either way shrinks it a little)
-  const n = w.children.length, rr = Math.max(118, n * 95 / (Math.PI * 2)), k = Math.min(1, (innerWidth / 2 - 6) / (rr + 44), (innerHeight / 2 - 6) / (rr + 36));
-  [...w.children].forEach((b, i) => { const a = -Math.PI / 2 + i / n * Math.PI * 2; b.style.setProperty('--x', (Math.cos(a) * rr * k).toFixed(0) + 'px'); b.style.setProperty('--y', (Math.sin(a) * rr * k).toFixed(0) + 'px'); b.style.setProperty('--s', k.toFixed(3)); });
+  const ring = [...w.children].filter(b => !b.dataset.mid), n = ring.length, rr = Math.max(118, n * 95 / (Math.PI * 2)), k = Math.min(1, (innerWidth / 2 - 6) / (rr + 44), (innerHeight / 2 - 6) / (rr + 36));
+  w.querySelector('.emmid').style.setProperty('--s', k.toFixed(3));
+  ring.forEach((b, i) => { const a = -Math.PI / 2 + i / n * Math.PI * 2; b.style.setProperty('--x', (Math.cos(a) * rr * k).toFixed(0) + 'px'); b.style.setProperty('--y', (Math.sin(a) * rr * k).toFixed(0) + 'px'); b.style.setProperty('--s', k.toFixed(3)); });
   EM.open = true; document.body.classList.add('em-open'); dismissHint();
 }
 function closeEmoteWheel() { EM.open = false; document.body.classList.remove('em-open'); }
@@ -10668,7 +10696,7 @@ function fpvHud(v, tilt, dt) {
   $('fpvGimT').textContent = Math.round(tilt * 57.3) + '°';
 }
 $('viewbtn').addEventListener('click', e => { e.preventDefault(); cycleView(); });
-$('emobtn').addEventListener('click', e => { e.preventDefault(); EM.open ? closeEmoteWheel() : openEmoteWheel(); });
+$('emobtn').addEventListener('click', e => { e.preventDefault(); EM.open ? closeEmoteWheel() : openEmoteWheel(false); });
 addEventListener('keydown', e => { if (!e.repeat && e.key && e.key.toLowerCase() === 'q' && collider) cycleView(); });
 
 /* ================================================================
@@ -12783,7 +12811,7 @@ function mpTint(p) {
 function mpDrop(p) {
 
   if (p.veh) mpRelease(p, p.veh);
-  scene.remove(p.av.root);
+  scene.remove(p.av.root); tlPeerDrop(p);
 }
 // a machine a mate was driving goes back to being an ordinary parked (or coasting) machine where they left it
 function mpRelease(p, name) {
@@ -12812,6 +12840,7 @@ function mpState() {
   const idl = afkIdle(); if (idl >= 60) o.id = Math.floor(idl / 30) * 30;          // idle a minute or more: everyone sees "AFK"
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap) o.mc = [EM.cur.mocap, mpR(EM.t)];          // breaking: which move, and how far in
   if (F.gw > 0.01) o.gt = mpGaitSnap(F.gph, F.speedH, F.gw, F.gArms);                            // walking / running: where in the step, how fast
+  tlMpOut(o);                                                                                     // Tilly: where she is and what she's doing
   if (LOOKC !== MP.lkSent || MP.clock - (MP.lkT || -9) > 2) { o.lk = LOOKC; MP.lkSent = LOOKC; MP.lkT = MP.clock; }   // your look: when it changes, and every 2 s for anyone new
   return o;
 }
@@ -12837,7 +12866,7 @@ function mpStep(dt) {
   { const now = performance.now() / 1000, rd = MP.wall ? Math.min(Math.max(now - MP.wall, 0), 0.25) : dt; MP.wall = now; dt = rd; MP.rdt = rd; }
   MP.clock += dt; MP.sendT -= dt; MP.hitCD -= dt;
   // 15 updates a second while anything about you changes; standing still, three (so they know you're still there)
-  if (MP.sendT <= 0) { MP.sendT = 1 / 15; const o = mpState(), sig = JSON.stringify([o.a, o.m, o.c, o.rm, o.r, o.j, o.g, o.ai, o.w, o.id, o.px, o.sq, o.mc, o.gt, o.mx]);
+  if (MP.sendT <= 0) { MP.sendT = 1 / 15; const o = mpState(), sig = JSON.stringify([o.a, o.m, o.c, o.rm, o.r, o.j, o.g, o.ai, o.w, o.id, o.px, o.sq, o.mc, o.gt, o.mx, o.tl]);
     if (sig !== MP.sig || MP.clock - (MP.sentT || 0) > 0.33) { MP.sig = sig; MP.sentT = MP.clock; mpSend(o, true); }
     mpImpactFlush(); }
   // a guest whose host has gone silent (phone locked, app switched away, signal gone) stops waiting after 20 seconds
@@ -12862,6 +12891,7 @@ function mpStep(dt) {
     if (cur.mc && PPL.mv) { const ta = A.mc && A.mc[0] === cur.mc[0] ? A.mc[1] : cur.mc[1], tb = Bb && Bb.mc && Bb.mc[0] === cur.mc[0] ? Bb.mc[1] : ta;
       pplMocap(P, cur.mc[0], ta + (tb - ta) * k, 1); } else if (P.mc) pplSettle(P, 1);
     if (cur.gt && !cur.mc) mpGaitPlay(P, A.gt || cur.gt, Bb && Bb.gt ? Bb.gt : null, k);      // their walk or run, in step
+    tlPeer(p, A, Bb, k, dt);                                                                     // their Tilly
     if (typeof wpnHold === 'function') wpnHold(p.av, cur.w || null, p.gun || (p.gun = {}));
     // what they're driving
     let vn = VEH[cur.a] ? cur.a : null;
@@ -22775,6 +22805,509 @@ function mhDogStep(d, dt) {
 function mmTrayW(d) { const R = UTE_RIG.dogs[d.i], v = VEH.ute; v.model.body.updateMatrixWorld(true); return v.model.body.localToWorld(new THREE.Vector3(R.x, UTE_RIG.deck, R.z)); }
 const mhDogsHome = () => MM.dogs.every(d => d.mode === 'tray');
 
+
+/* ================================================================
+   TILLY: your black Labrador, in a red collar. She follows you about on foot, hops in whatever you drive (a seat, the
+   ute's tray, the cab floor; she runs beside a bike or a scooter, and waits by you while you fly a drone), does tricks off
+   the emote wheel (the paw in its middle, or Y on a keyboard) and plays fetch (N throws the ball, on foot or out the window).
+   She's built like Madman's dogs, from smooth vertex-coloured parts on pivots, but her legs are two-bone chains solved so each
+   paw lands where it's put: a walk, a trot and a gallop, and every trick, are paw targets and a pelvis. Your mates see your
+   Tilly (the 'tl' field of your updates); theirs come with them.
+   ================================================================ */
+const TLG = { sph: new THREE.SphereGeometry(1, 18, 12), cyl: new THREE.CylinderGeometry(1, 1, 1, 12), cyt: new THREE.CylinderGeometry(0.55, 1, 1, 12), tor: new THREE.TorusGeometry(1, 0.2, 8, 24) };
+const TLMAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0 });     // a black coat with a bit of shine where the sun catches it
+const TL_COAT = 0x16120f, TL_COAT2 = 0x231c16, TL_COLLAR = 0xc4161c;
+function tlP(geo, col, p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0], vary) {
+  const g = TLG[geo].clone(); g.deleteAttribute('uv');
+  _fm.compose(_fp.set(...p), _fq.setFromEuler(_fe.set(r[0], r[1], r[2], 'XYZ')), _fs.set(...s)); g.applyMatrix4(_fm);
+  const c = new THREE.Color(col), c2 = new THREE.Color(TL_COAT2), P = g.attributes.position, n = P.count, a = new Float32Array(n * 3), t = new THREE.Color();
+  for (let i = 0; i < n; i++) { t.copy(c); if (vary) t.lerp(c2, 0.5 + 0.5 * Math.sin(P.getX(i) * 61 + P.getY(i) * 47 + P.getZ(i) * 53)); a[i * 3] = t.r; a[i * 3 + 1] = t.g; a[i * 3 + 2] = t.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+}
+// a smooth body piece: rings along z ([z, y centre, x radius, y radius] at each station, eased between), closed at both ends
+function tlLoft(prof, col, rot = [0, 0, 0], vary = true, N = 22, R = 16) {
+  const at = u => { const f = u * (prof.length - 1), i = Math.min(prof.length - 2, Math.floor(f)), k = f - i, a = prof[Math.max(0, i - 1)], b = prof[i], c = prof[i + 1], d = prof[Math.min(prof.length - 1, i + 2)];
+    return b.map((_, j) => { const p0 = a[j], p1 = b[j], p2 = c[j], p3 = d[j], k2 = k * k, k3 = k2 * k; return 0.5 * (2 * p1 + (-p0 + p2) * k + (2 * p0 - 5 * p1 + 4 * p2 - p3) * k2 + (-p0 + 3 * p1 - 3 * p2 + p3) * k3); }); };
+  const pos = [], idx = [];
+  for (let i = 0; i <= N; i++) { const [z, yc, rx, ry] = at(i / N), cap = i === 0 || i === N;
+    for (let j = 0; j <= R; j++) { const a = j / R * Math.PI * 2; pos.push(cap ? 0 : Math.sin(a) * Math.max(0, rx), yc + (cap ? 0 : Math.cos(a) * Math.max(0, ry)), z); } }
+  for (let i = 0; i < N; i++) for (let j = 0; j < R; j++) { const a = i * (R + 1) + j, b = a + R + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  g.applyMatrix4(_fm.makeRotationFromEuler(_fe.set(rot[0], rot[1], rot[2], 'XYZ'))); g.computeVertexNormals();
+  const c = new THREE.Color(col), c2 = new THREE.Color(TL_COAT2), P = g.attributes.position, n = P.count, ca = new Float32Array(n * 3), t = new THREE.Color();
+  for (let i = 0; i < n; i++) { t.copy(c); if (vary) t.lerp(c2, 0.5 + 0.5 * Math.sin(P.getX(i) * 61 + P.getY(i) * 47 + P.getZ(i) * 53)); ca[i * 3] = t.r; ca[i * 3 + 1] = t.g; ca[i * 3 + 2] = t.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(ca, 3)); return g;
+}
+const tlMesh = parts => { const m = new THREE.Mesh(mergeGeometries(parts), TLMAT); m.castShadow = true; m.userData.noWreck = true; return m; };
+const TL_RC = 0.2;                                   // how high her middle is lying down: what she rolls over about
+function buildLab() {
+  const K = TL_COAT, V = true, root = new THREE.Group(); root.userData.noWreck = true; root.name = 'tilly';
+  const roll = faGroup(root, [0, TL_RC, 0]), base = faGroup(roll, [0, -TL_RC, 0]);
+  // the body hangs off her hips: sitting tips it up about them
+  const pel = faGroup(base, [0, 0.5, -0.24], tlMesh([tlLoft([[-0.175, 0.03, 0.0, 0.0], [-0.15, 0.03, 0.075, 0.09], [-0.09, 0.02, 0.122, 0.142], [0.0, 0.012, 0.135, 0.152], [0.12, 0.0, 0.135, 0.15],
+    [0.26, -0.012, 0.155, 0.172], [0.4, -0.03, 0.158, 0.194], [0.5, -0.015, 0.138, 0.18], [0.57, 0.02, 0.105, 0.14], [0.615, 0.05, 0.05, 0.07], [0.63, 0.055, 0.0, 0.0]], K)]));
+  const neck = faGroup(pel, [0, 0.07, 0.54], tlMesh([tlLoft([[-0.03, 0, 0, 0], [-0.01, 0, 0.09, 0.1], [0.08, 0, 0.088, 0.096], [0.17, 0, 0.074, 0.08], [0.23, 0, 0.06, 0.066], [0.25, 0, 0, 0]], K, [-Math.PI / 2, 0, 0])]));
+  neck.add(tlMesh([tlP('tor', TL_COLLAR, [0, 0.075, 0.0], [0.092, 0.092, 0.07], [Math.PI / 2, 0, 0]), tlP('cyl', 0xd8a62a, [0, 0.006, 0.096], [0.017, 0.004, 0.017], [Math.PI / 2, 0, 0]), tlP('sph', 0xc9c9c9, [0, 0.03, 0.093], [0.008, 0.008, 0.008])]));
+  const head = faGroup(neck, [0, 0.19, 0.01], tlMesh([tlLoft([[-0.105, 0.035, 0, 0], [-0.085, 0.035, 0.06, 0.06], [-0.03, 0.035, 0.083, 0.08], [0.03, 0.028, 0.08, 0.074], [0.075, 0.012, 0.06, 0.058],
+    [0.105, 0.0, 0.056, 0.05], [0.15, -0.004, 0.052, 0.046], [0.182, 0.0, 0.044, 0.038], [0.196, 0.003, 0.022, 0.018], [0.2, 0.003, 0, 0]], K), tlP('sph', 0x080707, [0, 0.022, 0.19], [0.027, 0.021, 0.017]),
+    tlP('sph', 0x3a2414, [0.046, 0.043, 0.07], [0.012, 0.011, 0.01]), tlP('sph', 0x3a2414, [-0.046, 0.043, 0.07], [0.012, 0.011, 0.01]),
+    tlP('sph', 0xf4f0ea, [0.05, 0.046, 0.076], [0.0035, 0.0035, 0.003]), tlP('sph', 0xf4f0ea, [-0.044, 0.046, 0.076], [0.0035, 0.0035, 0.003])]));
+  const jaw = faGroup(head, [0, -0.035, 0.07], tlMesh([tlP('sph', K, [0, -0.012, 0.06], [0.04, 0.02, 0.07], [0, 0, 0], V)]));
+  const tongue = faGroup(jaw, [0, -0.004, 0.03], tlMesh([tlP('sph', 0xd46a76, [0, 0, 0.06], [0.026, 0.007, 0.06])]));
+  const ear = sx => { const e = faGroup(head, [sx * 0.078, 0.07, -0.02], tlMesh([tlP('sph', K, [sx * 0.008, -0.065, 0.014], [0.02, 0.078, 0.056], [0, 0, 0], V)])); e.rotation.set(0.1, 0, sx * 0.12); return e; };
+  const earL = ear(1), earR = ear(-1);
+  // an otter tail: thick at the root, tapering, carried low; two pieces so a wag curves
+  const tail = faGroup(pel, [0, 0.06, -0.12]); tail.rotation.order = 'XZY';
+  const tail1 = faGroup(tail, [0, 0, 0], tlMesh([tlP('cyt', K, [0, 0.11, 0], [0.04, 0.22, 0.04], [0, 0, 0], V)])), tail2 = faGroup(tail1, [0, 0.21, 0], tlMesh([tlP('cyt', K, [0, 0.1, 0], [0.024, 0.2, 0.024], [0, 0, 0], V)]));
+  // legs: an upper and a lower piece each; [x, y, z] of the joint in the hip frame, upper and lower lengths
+  const legs = [[0.085, -0.02, 0.44, 1], [-0.085, -0.02, 0.44, 1], [0.078, -0.03, 0.03, 0], [-0.078, -0.03, 0.03, 0]].map(([x, y, z, front]) => {
+    const a = front ? 0.22 : 0.25, b = front ? 0.25 : 0.265, dn = [Math.PI / 2, 0, 0];      // (a loft along z, turned to hang down -y)
+    const up = faGroup(pel, [x, y, z], tlMesh([front ? tlLoft([[-0.06, 0, 0, 0], [-0.03, 0.0, 0.05, 0.06], [0.05, -0.004, 0.052, 0.062], [0.15, 0.0, 0.04, 0.045], [0.22, 0.0, 0.032, 0.034], [0.25, 0, 0, 0]], K, dn)
+      : tlLoft([[-0.07, 0.0, 0, 0], [-0.04, 0.01, 0.06, 0.08], [0.05, 0.015, 0.068, 0.095], [0.15, 0.01, 0.05, 0.065], [0.24, 0.0, 0.033, 0.036], [0.27, 0, 0, 0]], K, dn)]));
+    const lo = faGroup(up, [0, -a, 0], tlMesh([tlLoft([[-0.02, 0, 0, 0], [0.0, 0, 0.03, 0.032], [0.12, 0, 0.026, 0.028], [b - 0.05, 0, 0.024, 0.026], [b - 0.01, 0, 0.022, 0.024], [b + 0.005, 0, 0, 0]], K, dn), tlP('sph', 0x15110e, [0, -b + 0.014, 0.024], [0.034, 0.02, 0.052])]));
+    return { up, lo, front: !!front, sx: Math.sign(x), hip: new THREE.Vector3(x, y, z), a, b };
+  });
+  return { root, roll, base, pel, neck, head, jaw, tongue, earL, earR, tail, tail1, tail2, legs, ball: null };
+}
+// two-bone leg: put the paw at a point given in the root frame (rolled frame, really: roll and base ride under the root)
+const _tlA = new THREE.Vector3(), _tlB = new THREE.Vector3(), _tlX = new THREE.Vector3(1, 0, 0);
+function tlLeg(M, L, tx, ty, tz) {
+  const pel = M.pel; _tlA.set(tx - pel.position.x, ty - pel.position.y, tz - pel.position.z).applyAxisAngle(_tlX, -pel.rotation.x).sub(L.hip);
+  const dy = _tlA.y, dz = _tlA.z, a = L.a, b = L.b, d = THREE.MathUtils.clamp(Math.hypot(dy, dz), Math.abs(a - b) + 0.02, a + b - 0.004);
+  const th = Math.atan2(-dz, -dy), al = Math.acos(THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1)), be = Math.acos(THREE.MathUtils.clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1));
+  if (L.front) { L.up.rotation.x = th + al; L.lo.rotation.x = -(Math.PI - be); } else { L.up.rotation.x = th - al; L.lo.rotation.x = Math.PI - be; }
+}
+// where each joint sits in the root frame for the pelvis as it is now
+function tlJoint(M, L, out) { return out.copy(L.hip).applyAxisAngle(_tlX, M.pel.rotation.x).add(M.pel.position); }
+
+/* ---------- poses: a pelvis, four paws, head, ears, tail and mouth, eased toward each frame ----------
+   D (what she's doing, all anyone else needs to draw her): st posture, tr trick and tt its time, sp speed and ph step phase,
+   hy head turn toward what she's watching. */
+const TL_TRICKS = [
+  { id: 'sit', label: 'Sit', icon: '\u{1F415}', hold: 6 },
+  { id: 'down', label: 'Lie down', icon: '\u{1F4A4}', hold: 9 },
+  { id: 'shake', label: 'Shake', icon: '\u{1F91D}', hold: 2.6 },
+  { id: 'five', label: 'High five', icon: '\u{1F590}', hold: 2.2 },
+  { id: 'roll', label: 'Roll over', icon: '\u{1F504}', hold: 2.2 },
+  { id: 'dead', label: 'Play dead', icon: '\u{1F52B}', hold: 4.2 },
+  { id: 'spin', label: 'Spin', icon: '\u{1F300}', hold: 1.4 },
+  { id: 'beg', label: 'Beg', icon: '\u{1F64F}', hold: 3.2 },
+  { id: 'speak', label: 'Speak', icon: '\u{1F4E2}', hold: 2.0 },
+  { id: 'fetch', label: 'Fetch', icon: '\u{1F3BE}', hold: 0 },
+  { id: 'stay', label: 'Stay', icon: '\u270B', hold: 0 },
+];
+const TL_ST = ['stand', 'sit', 'lie', 'ride', 'jump', 'play'];
+const sstep = x => { x = THREE.MathUtils.clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+function tlPose(M, D, dt, Z) {
+  // Z: the eased values carried between frames (one per Tilly)
+  const sp = D.sp || 0, t = D.tt || 0, tr = D.tr || '', L = 1 - Math.exp(-(D.snap ? 60 : 9) * dt), e = (k, v) => { Z[k] = Z[k] === undefined ? v : Z[k] + (v - Z[k]) * L; return Z[k]; };
+  let st = D.st || 'stand'; if (tr === 'sit' || tr === 'shake' || tr === 'five' || tr === 'speak' && D.st !== 'stand' || tr === 'stay') st = 'sit'; if (tr === 'down' || tr === 'roll') st = 'lie'; if (tr === 'beg') st = 'beg';
+  // the pelvis: height, how far back, pitch; the roll about her middle; the head and neck
+  let pY = 0.5, pZ = -0.24, pX = 0, roll = 0, nX = 0.72, hX = 0.12, hY = (D.hy || 0) * 0.55, hZ = 0, tailX = -2.15, wag = 0.25, wagF = 7, jaw = 0.12, tongue = 0, ears = 0, yawAdd = 0;
+  const paws = [];                                        // [x, y, z] per leg in the root frame; null = hang free / tuck
+  const run = sp > 0.25, gal = sp > 4.2;
+  if (st === 'sit') { pY = 0.2; pZ = -0.2; pX = -0.62; nX = 0.32; hX = 0.05; tailX = -1.75; }
+  else if (st === 'lie' || st === 'ride' && D.lie) { pY = 0.21; pZ = -0.26; pX = -0.04; nX = 0.95; hX = 0.1; tailX = -1.6; wag = 0.12; }
+  else if (st === 'beg') { pY = 0.2; pZ = -0.16; pX = -1.25; nX = 0.1; hX = -0.15; tailX = -1.4; }
+  else if (st === 'play') { pY = 0.47; pZ = -0.26; pX = 0.32; nX = 1.2; hX = -0.2; tailX = -2.7; wag = 0.7; wagF = 14; }      // a play bow: front down, bum up
+  else if (st === 'ride') { pY = 0.2; pZ = -0.2; pX = -0.62; nX = 0.32; hX = 0.05; tailX = -1.75; }
+  if (run) { const g = Math.sin(D.ph * Math.PI * 2 * 2); pY += (gal ? 0.035 : 0.015) * g; if (gal) pX += 0.09 * Math.sin(D.ph * Math.PI * 2 + 0.6); nX = gal ? 1.12 : 0.95; hX = gal ? 0.3 : 0.2; tailX = gal ? -2.5 : -2.25; wag = gal ? 0.12 : 0.35; }
+  // tricks
+  if (tr === 'roll') { const u = t / 2.0; pY = 0.21; pZ = -0.26; nX = 0.95; hX = 0.1; roll = sstep((u - 0.12) / 0.7) * Math.PI * 2; }
+  if (tr === 'dead') { const fall = sstep((t - 0.15) / 0.35), up = sstep((t - 3.6) / 0.4); pY = 0.5 - 0.33 * fall; pZ = -0.25; nX = 0.72 + 0.4 * fall; hX = 0.12 + 0.2 * fall; roll = Math.PI / 2 * fall * (1 - up); tailX = -2.15 + 0.6 * fall; wag = up > 0 ? 0.8 : 0; tongue = fall * (1 - up); jaw = 0.12 + 0.2 * fall * (1 - up); pY = pY + (0.5 - pY) * up; }
+  if (tr === 'spin') { yawAdd = sstep(t / 1.2) * Math.PI * 2; }
+  if (tr === 'speak') { const b = t % 0.9 < 0.22 && t < 1.8; jaw = b ? 0.5 : 0.12; hX += b ? -0.3 : -0.1; }
+  if (tr === 'shake' || tr === 'five') { hZ = 0.18 * Math.sin(Math.min(t, 1.2) * 2.6); hX -= 0.1; }
+  if (tr === 'beg') { const w = Math.sin(t * 5) * 0.03; pY += w; }
+  if (tr === 'stay') { ears = 0.15; }
+  if (D.st === 'jump') { pX = -0.25 + 0.5 * THREE.MathUtils.clamp(D.ju || 0, 0, 1); }
+  if (D.mouth) jaw = Math.max(jaw, 0.22);
+  if (D.pant && !D.mouth && jaw < 0.3) { Z.pT = (Z.pT || 0) + dt * 7; jaw = 0.22 + 0.06 * Math.sin(Z.pT); tongue = Math.max(tongue, 0.75); }
+  if (D.wag) { wag = Math.max(wag, 0.75); wagF = 15; }
+  pY = e('pY', pY); pZ = e('pZ', pZ); pX = e('pX', pX); M.pel.position.set(0, pY, pZ); M.pel.rotation.x = pX;
+  if (tr === 'roll' || tr === 'dead') Z.roll = roll; else { Z.roll = faAng(Z.roll || 0); e('roll', 0); } M.roll.rotation.z = Z.roll;
+  M.root.rotation.y = (D.yaw || 0) + yawAdd;
+  // paws
+  const tmp = _tlB;
+  M.legs.forEach((Lg, i) => {
+    const j = tlJoint(M, Lg, tmp), sx = Lg.sx;
+    let x = sx * (Lg.front ? 0.08 : 0.08), y = 0.02, z = j.z;
+    if (st === 'sit' || st === 'ride' && !D.lie) { if (Lg.front) z = j.z + 0.04; else { z = j.z + 0.2; x = sx * 0.1; } }
+    if (st === 'lie' || st === 'ride' && D.lie) { if (Lg.front) { z = j.z + 0.3; y = 0.025; } else { z = j.z + 0.2; x = sx * 0.14; y = 0.03; } }
+    if (st === 'beg') { if (Lg.front) { y = j.y - 0.17; z = j.z + 0.1; } else { z = j.z + 0.2; x = sx * 0.1; } }
+    if (st === 'play') { if (Lg.front) { z = j.z + 0.3; y = 0.025; } }
+    if (st === 'stand' && run) {
+      const off = gal ? (Lg.front ? (sx > 0 ? 0 : 0.1) : (sx > 0 ? 0.55 : 0.65)) : sp < 0.9 ? (Lg.front ? (sx > 0 ? 0.25 : 0.75) : (sx > 0 ? 0 : 0.5)) : (Lg.front === (sx > 0) ? 0 : 0.5);
+      const u = ((D.ph + off) % 1 + 1) % 1, S = Math.min(gal ? 0.36 : 0.24, sp / (4 * Math.min(3.2, 1.3 + sp * 0.45))), h = gal ? 0.13 : 0.075;
+      const reach = Lg.front ? 0.04 : -0.02;
+      if (u < 0.58) { z += reach + S - 2 * S * (u / 0.58); } else { const w = (u - 0.58) / 0.42; z += reach - S + 2 * S * sstep(w); y += h * Math.sin(w * Math.PI); }
+    }
+    if (tr === 'shake' && Lg.front && sx < 0 && t > 0.25 && t < 2.2) { const k = sstep((t - 0.25) / 0.3) * (1 - sstep((t - 1.9) / 0.3)); y = y + (j.y - 0.12 + 0.035 * Math.sin(t * 9) - y) * k; z = z + (j.z + 0.3 - z) * k; }
+    if (tr === 'five' && Lg.front && sx < 0 && t > 0.2 && t < 1.9) { const k = sstep((t - 0.2) / 0.3) * (1 - sstep((t - 1.6) / 0.3)); y = y + (j.y + 0.08 - y) * k; z = z + (j.z + 0.3 - z) * k; }
+    if (tr === 'roll' || tr === 'dead' && Z.roll > 0.2) {      // legs tucked rolling over; playing dead, stuck out stiff
+      const out = tr === 'dead'; y = j.y - (out ? 0.47 : 0.24); z = j.z + (out ? (Lg.front ? 0.12 : -0.08) : (Lg.front ? 0.14 : 0.1)); x = sx * (out ? 0.1 : 0.08);
+    }
+    if (D.st === 'jump') { const u = THREE.MathUtils.clamp(D.ju || 0, 0, 1); if (u > 0.05 && u < 0.95) { y = j.y - 0.36; z = j.z + (Lg.front ? 0.18 : -0.2); } }
+    const k = 'l' + i; tlLeg(M, Lg, x, e(k + 'y', y), e(k + 'z', z)); Lg.up.rotation.z = -sx * 0.04;
+  });
+  // neck, head, ears, tail, mouth
+  M.neck.rotation.x = e('nX', nX - pX); M.neck.rotation.y = e('nY', hY * 0.5);
+  M.head.rotation.x = e('hX', hX - nX); M.head.rotation.y = e('hY', hY * 0.5); M.head.rotation.z = e('hZ', hZ);
+  const flop = run ? Math.sin(D.ph * Math.PI * 4) * (gal ? 0.35 : 0.15) : 0;
+  M.earL.rotation.x = 0.1 - (gal ? 0.6 : 0) + e('ear', ears) * -1 + flop; M.earR.rotation.x = M.earL.rotation.x;
+  M.tail.rotation.x = e('tX', tailX); Z.wp = (Z.wp || 0) + dt * wagF; const wa = e('wag', wag);
+  M.tail.rotation.z = Math.sin(Z.wp) * wa; M.tail2.rotation.z = Math.sin(Z.wp - 0.8) * wa * 0.7; M.tail2.rotation.x = e('t2', st === 'sit' || st === 'beg' ? -0.6 : -0.15);
+  M.jaw.rotation.x = e('jaw', jaw); M.tongue.rotation.x = e('tg', tongue * 0.7); M.tongue.scale.z = 1 + e('tgs', tongue) * 0.8;
+}
+
+/* ---------- where she rides in each machine (the machine's own frame: +Z forward, +X left; y = what she sits or lies on) ---------- */
+const TL_RUN = new Set(['bike', 'scooter', 'dirtbike']);          // she runs beside these
+const _tlSeat = (s, dx = 0, dz = 0, pose = 'sit', sc = 1) => ({ x: s.x + dx, y: s.hip - 0.12 * s.k, z: s.z + dz, yaw: 0, pose, s: sc });
+const TL_SPOTS = {
+  ute: [{ x: 0.06, y: UTE_RIG.deck, z: -0.08, yaw: 0, pose: 'stand', s: 1, tray: 1 }, { ..._tlSeat(UTE_RIG.passenger) }],
+  suv: [_tlSeat(_rideMir(VEH.suv.seat))], bmw: [_tlSeat(RIDE_SEATS.bmw[0]), _tlSeat(RIDE_SEATS.bmw[1]), _tlSeat(RIDE_SEATS.bmw[2])],
+  buggy: [_tlSeat(_rideMir(VEH.buggy.seat))], trophy: [_tlSeat(_rideMir(VEH.trophy.seat))], truck: [_tlSeat(_rideMir(VEH.truck.seat))],
+  mack: [_tlSeat(_rideMir(VEH.mack.seat))],
+  // (the cab floors and free corners below were found by casting rays about each driver's seat)
+  tractor: [{ x: 0.42, y: VEH.tractor.seat.hip - 0.15, z: VEH.tractor.seat.z + 0.3, yaw: 0.3, pose: 'sit', s: 0.9 }],
+  rx: [{ x: -0.5, y: VEH.rx.seat.hip - 0.12, z: VEH.rx.seat.z + 0.1, yaw: 0, pose: 'sit', s: 0.9 }],
+  picker: [{ x: VEH.picker.seat.x + 0.45, y: VEH.picker.seat.hip - 0.45, z: VEH.picker.seat.z + 0.5, yaw: 0.4, pose: 'sit', s: 0.85 }],
+  cx: [{ x: VEH.cx.seat.x + 0.25, y: VEH.cx.seat.hip - 0.39, z: VEH.cx.seat.z + 0.45, yaw: 0, pose: 'sit', s: 0.78 }],
+  exc: [{ x: VEH.exc.seat.x + 0.2, y: VEH.exc.seat.hip - 0.54, z: VEH.exc.seat.z + 0.42, yaw: 0, pose: 'sit', s: 0.72 }],
+  dozer: [{ x: 0.42, y: VEH.dozer.seat.hip - 0.48, z: VEH.dozer.seat.z + 0.25, yaw: 0.3, pose: 'sit', s: 0.85 }],
+  tele: [{ x: VEH.tele.seat.x + 0.18, y: VEH.tele.seat.hip - 0.53, z: VEH.tele.seat.z + 0.42, yaw: 0, pose: 'sit', s: 0.72 }],
+  flyer: [{ x: 0, y: VEH.flyer.seat.hip - 0.1, z: VEH.flyer.seat.z + 0.42, yaw: 0, pose: 'sit', s: 0.8 }],
+  gyro: [{ x: 0, y: VEH.gyro.seat.hip + 0.22, z: VEH.gyro.seat.z - 0.45, yaw: 0, pose: 'sit', s: 0.8 }],
+  duster: [{ x: 0.38, y: VEH.duster.seat.hip - 0.6, z: VEH.duster.seat.z + 0.3, yaw: 0, pose: 'sit', s: 0.75 }],
+  para: [{ x: 0, y: VEH.para.seat.hip - 0.12, z: VEH.para.seat.z + 0.36, yaw: 0, pose: 'sit', s: 0.78 }],
+};
+// the machine she should be in, and its frame: the one you're driving or flying, or the mate's you're riding with (null: on foot)
+function tlOwnVeh() {
+  if (RIDE.v) return RIDE.v;
+  const v = activeVeh(); if (!v || isRemote(v)) return null;
+  return v;
+}
+function tlParent(v) { return v.kind === 'air' ? v.model.tilt : v.model.body; }
+// the free spot: not a seat you or a mate are in
+function tlSpotIdx(v, riding) {
+  const L = TL_SPOTS[v.name]; if (!L) return -1; const taken = rideTaken(v.name), mine = riding && RIDE.v === v ? RIDE_SEATS[v.name][RIDE.i] : null;
+  for (let i = 0; i < L.length; i++) { const s = L[i];
+    if (mine && Math.abs(mine.x - s.x) < 0.2 && Math.abs(mine.z - s.z) < 0.4) continue;
+    const rs = RIDE_SEATS[v.name]; if (rs && rs.some((q, k) => taken.has(k) && Math.abs(q.x - s.x) < 0.2 && Math.abs(q.z - s.z) < 0.4)) continue;
+    if (v.name === 'ute' && s.tray && typeof MM !== 'undefined' && MM.dogs.some(d => d.mode === 'tray') && false) continue;
+    return i; }
+  return -1;
+}
+function tlSpotWorld(v, i, out) { const s = TL_SPOTS[v.name][i], P = tlParent(v); P.updateMatrixWorld(true); return P.localToWorld(out.set(s.x, s.y, s.z)); }
+
+/* ---------- the state ---------- */
+const TL = { on: true, M: null, Z: {}, D: { st: 'sit', tr: '', tt: 0, sp: 0, ph: 0, hy: 0, yaw: 0 }, pos: new THREE.Vector3(), yaw: 0, spd: 0,
+  mode: 'foot', v: null, si: -1, jump: null, trail: [], tn: 0, tiN: -1, idleT: 0, stay: false, trick: null, trT: 0, queue: null, boardT: 0,
+  ball: null, fetch: null, best: 0, fetches: 0, barkT: 0, wagT: 0, pantT: 0, gy: null, gT: 0, mpSeen: false };
+const _tlV = new THREE.Vector3(), _tlW = new THREE.Vector3(), _tlU = new THREE.Vector3();
+function tlInit() {
+  if (TL.M) return; TL.M = buildLab(); scene.add(TL.M.root);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10), new THREE.MeshStandardMaterial({ color: 0xc8e033, roughness: 0.85 })); b.castShadow = true; b.visible = false; b.userData.noWreck = true; scene.add(b);
+  TL.ball = { m: b, st: 'hand', pos: new THREE.Vector3(), vel: new THREE.Vector3(), t: 0, from: new THREE.Vector3(), veh: false };
+  tlReset();
+  try { if (!localStorage.getItem('wfy.tilly')) { localStorage.setItem('wfy.tilly', '1'); setTimeout(() => toast('Meet Tilly! Her tricks are behind the paw on the emote wheel', 3.5), 25000); } } catch (e) { /* (private browsing) */ }
+}
+function tlReset() {
+  if (!TL.M) return; const M = TL.M; if (M.root.parent !== scene) scene.attach(M.root);
+  M.root.scale.setScalar(1); M.root.rotation.set(0, 0, 0);
+  const p = tlMe(), yaw = F.yaw || 0; TL.pos.set(p.x - Math.sin(yaw) * 1.3 + Math.cos(yaw) * 0.7, p.y, p.z - Math.cos(yaw) * 1.3 - Math.sin(yaw) * 0.7);
+  const g = groundAt(TL.pos.x, TL.pos.z, p.y + 1.2, p.y); TL.pos.y = g; TL.gy = g; TL.yaw = yaw;
+  Object.assign(TL, { mode: 'foot', v: null, si: -1, jump: null, trail: [], tiN: -1, stay: false, trick: null, queue: null, fetch: null, spd: 0 }); TL.D.snap = true;
+  if (TL.ball) { TL.ball.st = 'hand'; TL.ball.m.visible = false; }
+}
+const tlMe = () => { const v = activeVeh(); return v && isRemote(v) ? F.pos : plRealPos(); };     // (flying a drone, you're still stood there)
+const tlNear = (r = 7) => TL.M && TL.mode === 'foot' && Math.hypot(TL.pos.x - F.pos.x, TL.pos.z - F.pos.z) < r;
+// a bark (Madman's dogs' recordings, a touch brighter for a Lab)
+function tlBark(loud) {
+  if (typeof AU === 'undefined' || !AU.buf || typeof sfx !== 'function') return;
+  if (!AU.buf.mm_tank1 && typeof mmSynth === 'function') mmSynth();
+  const pool = (loud ? ['mm_tank2', 'mm_tankD', 'mm_tank1'] : ['mm_tank1', 'mm_dusty1', 'mm_tank2']).filter(n => AU.buf[n]); if (!pool.length) return;
+  const n = pool[Math.floor(Math.random() * pool.length)]; TL.M.head.getWorldPosition(_tlU);
+  sfx(n, _tlU, loud ? 0.9 : 0.6, 1.1 + Math.random() * 0.08, 14); TL.barkPh = 0.22;
+}
+
+/* ---------- commands: the wheel, keys and buttons ---------- */
+function tlCmd(id) {
+  if (!TL.M) return; closeEmoteWheel();
+  if (id === 'fetch') { tlThrow(); return; }
+  if (id === 'stay') { if (TL.stay) { TL.stay = false; toast('Tilly, come!', 1.2); tlGesture('tlCall'); } else { TL.stay = true; TL.trick = null; toast('Tilly, stay', 1.2); tlGesture('tlCmd'); } return; }
+  if (TL.mode !== 'foot' || activeName !== 'foot') { toast('Get out with Tilly first', 1.4); return; }
+  if (TL.fetch) { toast('She\u2019s after the ball', 1.2); return; }
+  const T = TL_TRICKS.find(q => q.id === id); if (!T) return;
+  const d = Math.hypot(TL.pos.x - F.pos.x, TL.pos.z - F.pos.z);
+  tlGesture(id === 'shake' || id === 'five' ? 'tlPaw' : id === 'dead' ? 'tlBang' : 'tlCmd');
+  if (d > 3.2) { TL.queue = id; TL.stay = false; return; }        // she comes over first, then does it
+  tlStartTrick(id);
+}
+function tlStartTrick(id) {
+  TL.trick = id; TL.trT = 0; TL.queue = null; TL.idleT = 0;
+  TL.yaw = Math.atan2(F.pos.x - TL.pos.x, F.pos.z - TL.pos.z);       // facing you
+  if (id === 'speak') { setTimeout(() => tlBark(true), 120); setTimeout(() => tlBark(true), 1020); }
+  if (id === 'dead' && AU.buf && AU.buf.mm_whine) { /* (she just drops) */ }
+}
+function tlGesture(id) { if (activeName === 'foot' && F.onGround && F.mode === 'walk') { startEmote(id); EM.yaw0 = Math.atan2(TL.pos.x - F.pos.x, TL.pos.z - F.pos.z); } }
+
+/* ---------- fetch ---------- */
+function tlThrow() {
+  if (!TL.M) return; closeEmoteWheel(); const B = TL.ball;
+  if (B.st !== 'hand') { toast(TL.fetch ? 'She\u2019s still after it' : 'Tilly\u2019s got the ball', 1.2); return; }
+  const v = tlOwnVeh(), dir = camera.getWorldDirection(_tlV); dir.y = 0; if (dir.lengthSq() < 1e-4) dir.set(Math.sin(F.yaw), 0, Math.cos(F.yaw)); dir.normalize();
+  if (v) {
+    if (TL.mode !== 'veh' || TL.v !== v) { toast('Tilly\u2019s not in with you', 1.3); return; }
+    const P = tlParent(v), s = RIDE.v === v ? RIDE_SEATS[v.name][RIDE.i] : v.seat, side = s.x >= 0 ? 1 : -1; P.updateMatrixWorld(true);
+    P.localToWorld(B.pos.set(s.x + side * 0.75, s.hip + 0.45, s.z + 0.2));
+    const st = v.kind === 'air' ? v.st : (v === activeVeh() ? S : v.state), vx = v.kind === 'air' ? st.vel.x : st.vx || 0, vz = v.kind === 'air' ? st.vel.z : st.vz || 0;
+    B.vel.set(dir.x * 13 + vx, 5.5 + (v.kind === 'air' ? st.vel.y : 0), dir.z * 13 + vz); B.veh = true;
+  } else {
+    if (activeName !== 'foot' || !F.onGround) { toast('Get your feet on the ground first', 1.2); return; }
+    if (F.mode === 'walk') { startEmote('tlThrow'); EM.yaw0 = Math.atan2(dir.x, dir.z); }
+    DAZZA.root.updateMatrixWorld(true); B.pos.copy(F.pos).add(_tlW.set(dir.x * 0.25 - dir.z * 0.2, 1.7, dir.z * 0.25 + dir.x * 0.2));
+    B.vel.set(dir.x * 14, 6.2, dir.z * 14); B.veh = false; B.delay = 0.3;
+  }
+  B.st = 'fly'; B.t = 0; B.from.copy(B.pos); B.m.visible = !B.delay; B.m.position.copy(B.pos); B.far = 0;
+  TL.trick = null; TL.queue = null; TL.stay = false; TL.fetch = { ph: 'wait', t: 0 }; TL.fetches = TL.fetches || 0;
+}
+// the ball: flies, bounces off the ground and walls, rolls to a stop
+function tlBallStep(dt) {
+  const B = TL.ball; if (!B) return;
+  if (B.st === 'mouth') { TL.M.jaw.updateMatrixWorld(true); TL.M.jaw.localToWorld(B.pos.set(0, -0.01, 0.13)); B.m.position.copy(B.pos); B.m.visible = TL.M.root.visible; return; }
+  if (B.st !== 'fly' && B.st !== 'ground') { B.m.visible = false; return; }
+  if (B.delay > 0) { B.delay -= dt; if (B.delay > 0) return; B.m.visible = true; DAZZA.root.updateMatrixWorld(true); if (DAZZA.can) DAZZA.can.getWorldPosition(B.pos); B.from.copy(B.pos); }
+  B.t += dt; if (B.st === 'ground') { B.m.position.copy(B.pos); return; }
+  for (let n = 0, N = Math.ceil(dt / 0.02); n < N; n++) {
+    const h = dt / N; B.vel.y -= 9.8 * h; const L = B.vel.length() * h;
+    if (L > 1e-4) { _tlV.copy(B.vel).normalize(); const hit = castHit(B.pos, _tlV, L + 0.035);
+      if (hit && hit.distance < L + 0.035 && hit.face) { const nn = _tlW.copy(hit.face.normal).transformDirection(hit.object.matrixWorld); if (nn.dot(_tlV) > 0) nn.negate();
+        B.pos.addScaledVector(_tlV, Math.max(0, hit.distance - 0.04)); B.vel.reflect(nn).multiplyScalar(0.55); continue; } }
+    B.pos.addScaledVector(B.vel, h);
+    const g = groundAt(B.pos.x, B.pos.z, B.pos.y + 0.5, -1e9);
+    if (g > -1e8 && B.pos.y < g + 0.034) { B.pos.y = g + 0.034; if (B.vel.y < 0) B.vel.y = -B.vel.y * 0.5; B.vel.x *= 0.86; B.vel.z *= 0.86; if (Math.abs(B.vel.y) < 0.6) B.vel.y = 0;
+      if (B.vel.lengthSq() < 0.05) { B.vel.set(0, 0, 0); B.st = 'ground'; } }
+    if (g < -1e8 && B.pos.y < -50) { B.st = 'ground'; B.lost = true; }
+  }
+  B.far = Math.max(B.far, Math.hypot(B.pos.x - B.from.x, B.pos.z - B.from.z));
+  B.m.position.copy(B.pos); B.m.rotation.x += dt * B.vel.length() * 8;
+}
+
+/* ---------- on her feet: steering ---------- */
+function tlGround(x, z, y) { return groundAt(x, z, y + 1.1, y); }
+// one step toward a point at a speed, round what's in the way; returns how far is left
+function tlSteer(tx, tz, sp, dt, avoid = true) {
+  const dx = tx - TL.pos.x, dz = tz - TL.pos.z, L = Math.hypot(dx, dz); if (L < 0.05 || sp <= 0) { TL.spd += (0 - TL.spd) * Math.min(1, dt * 8); return L; }
+  let h = Math.atan2(dx, dz); const step = Math.min(L, sp * dt);
+  if (avoid && sp > 0.5) { _tlV.set(TL.pos.x, TL.pos.y + 0.38, TL.pos.z);
+    for (const o of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) { const hh = h + o; _tlW.set(Math.sin(hh), 0, Math.cos(hh)); const hit = castHit(_tlV, _tlW, 0.55 + step); if (!hit) { h = hh; break; } if (o === -1.5) h = Math.atan2(dx, dz); } }
+  const nx = TL.pos.x + Math.sin(h) * step, nz = TL.pos.z + Math.cos(h) * step;
+  TL.pos.x = nx; TL.pos.z = nz; TL.yaw += faAng(h - TL.yaw) * Math.min(1, dt * 9); TL.spd += (step / dt - TL.spd) * Math.min(1, dt * 10);
+  return L - step;
+}
+function tlFaceTo(x, z, dt) { TL.yaw += faAng(Math.atan2(x - TL.pos.x, z - TL.pos.z) - TL.yaw) * Math.min(1, dt * 5); }
+
+/* ---------- per frame ---------- */
+function tlStep(dt) {
+  if (!TL.on || !collider) return; tlInit(); const M = TL.M, D = TL.D; D.snap = false; TL.yaw = faAng(TL.yaw);
+  tlBallStep(dt);
+  const ov = tlOwnVeh(), me = tlMe();
+  TL.barkPh = Math.max(0, (TL.barkPh || 0) - dt); TL.wagT = Math.max(0, TL.wagT - dt); TL.pantT = Math.max(0, TL.pantT - dt);
+  // the trail you leave on foot: she follows it, so she goes round what you went round
+  if (activeName === 'foot' && !RIDE.v && (F.mode === 'walk' || F.mode === 'emote')) { const last = TL.trail[TL.trail.length - 1];
+    if (!last || Math.hypot(F.pos.x - last.x, F.pos.z - last.z) > 0.3 || Math.abs(F.pos.y - last.y) > 0.4) {
+      if (last && Math.hypot(F.pos.x - last.x, F.pos.z - last.z) > 6) { TL.trail.length = 0; TL.tiN = -1; }
+      TL.trail.push({ x: F.pos.x, y: F.pos.y, z: F.pos.z, n: TL.tn++ }); if (TL.trail.length > 240) TL.trail.shift(); } }
+  // jumping in or out of something
+  if (TL.mode === 'jump') {
+    const J = TL.jump; J.t += dt; const u = Math.min(1, J.t / J.dur);
+    const to = J.into ? tlSpotWorld(J.v, J.si, _tlU) : J.to; M.root.position.lerpVectors(J.from, to, sstep(u)); M.root.position.y += Math.sin(u * Math.PI) * J.h;
+    TL.yaw += faAng(J.yaw - TL.yaw) * Math.min(1, dt * 10); M.root.rotation.set(0, TL.yaw, 0); M.root.scale.setScalar(J.s0 + (J.s1 - J.s0) * u);
+    D.st = 'jump'; D.ju = u; D.tr = ''; D.sp = 0; D.yaw = TL.yaw; tlPose(M, D, dt, TL.Z);
+    if (u >= 1) { if (J.into) tlSeat(J.v, J.si); else { TL.mode = 'foot'; TL.pos.copy(J.to); TL.gy = J.to.y; M.root.scale.setScalar(1); } }
+    return;
+  }
+  // riding
+  if (TL.mode === 'veh') {
+    const v = TL.v;
+    if (ov !== v || !v || v.wrecked || (v.kind === 'air' && v.st.crashed)) { tlHopOut(v); return; }
+    const s = TL_SPOTS[v.name][TL.si], st = v.kind === 'air' ? v.st : (v === activeVeh() ? S : v.state), spd = v.kind === 'air' ? st.vel.length() : Math.abs(st.v || 0);
+    D.st = 'ride'; D.lie = s.pose === 'lie'; D.tr = ''; D.sp = 0; D.yaw = s.yaw; D.pant = spd > 6 && !s.pose.startsWith('lie');
+    if (s.pose === 'stand') { D.st = 'stand'; D.lie = false; }
+    // she looks out the side she's on, more when you get going
+    D.hy = THREE.MathUtils.clamp((s.x >= 0 ? 1 : -1) * Math.min(1, spd / 10) * 0.9 + Math.sin(performance.now() / 2300) * 0.3, -1.2, 1.2);
+    tlPose(M, D, dt, TL.Z);
+    if (TL.fetch && TL.ball.st === 'fly') { /* the ball's out the window: off she goes once it lands */ }
+    if (TL.fetch && (TL.ball.st === 'ground' || (TL.ball.st === 'fly' && TL.ball.t > 0.6)) && spd < 3.5) tlHopOut(v, true);
+    return;
+  }
+  // you're in something (or about to be) and she isn't: over she goes and in
+  const boardV = ov || (SEQ.phase && SEQ.dir === 'in' && SEQ.veh && !isRemote(SEQ.veh) ? SEQ.veh : null);
+  if (boardV && !TL.fetch && !TL.stay) {
+    if (TL_RUN.has(boardV.name) || !TL_SPOTS[boardV.name]) { if (ov) { tlAlongside(ov, dt); return; } }
+    else { const si = tlSpotIdx(boardV, !!RIDE.v); if (si >= 0) {
+      const tgt = tlSpotWorld(boardV, si, _tlU), fr = vehFrame(boardV), loc = toLocal2(fr, tgt.x, tgt.z), side = TL_SPOTS[boardV.name][si].tray ? -1 : (loc.x >= 0 ? 1 : -1);
+      const L = TL_SPOTS[boardV.name][si].tray ? toWorld2(fr, loc.x * 0.4, -(boardV.spec.rear || 1.5) - 0.7) : toWorld2(fr, side * ((boardV.kind === 'air' ? (boardV.P.obb || [1, 1.2])[1] : boardV.spec.halfW || 1) + 0.6), loc.z);
+      const vs = boardV.kind === 'air' ? boardV.st.vel.length() : Math.abs((boardV === activeVeh() ? S.v : boardV.state && boardV.state.v) || 0);
+      TL.boardT = ov ? TL.boardT + dt : 0;
+      const d = Math.hypot(L.x - TL.pos.x, L.z - TL.pos.z), far = Math.hypot(tgt.x - TL.pos.x, tgt.z - TL.pos.z);
+      if (ov && (far > 70 || TL.boardT > 9)) { tlSeat(boardV, si); return; }            // she got left behind: she turns up in her spot
+      if (ov && d < 1.3 && vs < 2.2) { tlJumpIn(boardV, si); return; }
+      if (ov && far < 1.6 && vs < 2.2) { tlJumpIn(boardV, si); return; }
+      const sp = far > 8 ? 8.5 : d > 2 ? 5 : 2.5; tlSteer(L.x, L.z, sp, dt);
+      tlFootPose(dt, me); return; } }
+  }
+  TL.boardT = 0;
+  // on foot
+  if (TL.fetch) { tlFetchStep(dt, me); return; }
+  if (TL.trick) { TL.trT += dt; const T = TL_TRICKS.find(q => q.id === TL.trick);
+    if (TL.trick === 'spin') { /* on the spot */ }
+    const moved = Math.hypot(me.x - TL.pos.x, me.z - TL.pos.z) > (TL.trick === 'down' || TL.trick === 'sit' ? 4.5 : 9);
+    if (TL.trT > T.hold || (moved && TL.trT > 0.8)) { if (TL.trick === 'roll' || TL.trick === 'dead' || TL.trick === 'shake' || TL.trick === 'five' || TL.trick === 'spin') TL.wagT = 2.5; TL.trick = null; }
+    else { TL.spd = 0; D.st = 'stand'; D.tr = TL.trick; D.tt = TL.trT; D.sp = TL.trick === 'spin' && TL.trT < 1.2 ? 1.6 : 0; D.ph = ((D.ph || 0) + dt * 2) % 1; D.yaw = TL.yaw; D.hy = 0; D.wag = TL.wagT > 0; D.pant = false; M.root.position.copy(TL.pos); tlGroundY(dt); M.root.position.y = TL.pos.y; tlPose(M, D, dt, TL.Z); return; } }
+  if (TL.stay) { TL.spd = 0; D.st = 'sit'; D.tr = 'stay'; D.tt = 0; D.sp = 0; D.yaw = TL.yaw; D.hy = THREE.MathUtils.clamp(faAng(Math.atan2(me.x - TL.pos.x, me.z - TL.pos.z) - TL.yaw), -1.3, 1.3); D.wag = false;
+    M.root.position.copy(TL.pos); tlPose(M, D, dt, TL.Z); return; }
+  tlFollow(dt, me);
+}
+function tlGroundY(dt) { TL.gT -= dt; if (TL.gT <= 0 || TL.gy === null) { TL.gT = 0.1; TL.gy = tlGround(TL.pos.x, TL.pos.z, TL.pos.y); } TL.pos.y += (TL.gy - TL.pos.y) * Math.min(1, dt * 14); }
+function tlFootPose(dt, me, look) {
+  const M = TL.M, D = TL.D; tlGroundY(dt);
+  M.root.position.copy(TL.pos); M.root.scale.setScalar(1);
+  const sp = TL.spd; D.sp = sp; D.ph = ((D.ph || 0) + dt * Math.min(3.2, 1.3 + sp * 0.45) * (sp > 0.2 ? 1 : 0)) % 1; D.tr = ''; D.tt = 0; D.yaw = TL.yaw; D.mouth = TL.ball && TL.ball.st === 'mouth';
+  if (sp > 0.3) { D.st = 'stand'; TL.idleT = 0; if (sp > 4) TL.pantT = Math.max(TL.pantT, 6); }
+  else { TL.idleT += dt; D.st = TL.idleT < 1.5 ? 'stand' : TL.idleT < 16 ? 'sit' : 'lie'; }
+  if (activeName === 'foot' && F.mode === 'emote' && EM.cur && EM.cur.bpm && sp < 0.3) { D.st = Math.sin(performance.now() / 600) > -0.2 ? 'play' : 'stand'; D.wag = true; if (Math.random() < dt * 0.25) tlBark(false); }
+  const lk = look || me; D.hy = THREE.MathUtils.clamp(faAng(Math.atan2(lk.x - TL.pos.x, lk.z - TL.pos.z) - TL.yaw), -1.3, 1.3) * (sp > 3 ? 0.2 : 1);
+  D.wag = D.wag || TL.wagT > 0 || (sp < 0.3 && Math.hypot(me.x - TL.pos.x, me.z - TL.pos.z) < 3 && F.speedH > 0.5); D.pant = TL.pantT > 0;
+  tlPose(M, D, dt, TL.Z);
+}
+// following you along your trail
+function tlFollow(dt, me) {
+  const T = TL.trail, d0 = Math.hypot(me.x - TL.pos.x, me.z - TL.pos.z);
+  if (activeName !== 'foot' && !tlOwnVeh()) { /* (flying a drone: she waits by you) */ }
+  if (d0 > 45 || Math.abs(me.y - TL.pos.y) > 6 && d0 > 6) { tlReset(); return; }        // teleported away (the homestead, a reset): she's there too
+  // the trail point about 1.7 m behind you
+  let gi = T.length - 1, acc = 0; while (gi > 0 && acc < 1.7) { acc += Math.hypot(T[gi].x - T[gi - 1].x, T[gi].z - T[gi - 1].z); gi--; }
+  let ti = TL.tiN >= 0 ? T.findIndex(q => q.n === TL.tiN) : -1;
+  if (ti < 0 && T.length) { let bd = 4; for (let i = Math.max(0, T.length - 160); i < T.length; i++) { const q = T[i], dd = Math.hypot(q.x - TL.pos.x, q.z - TL.pos.z); if (dd < bd) { bd = dd; ti = i; } } }
+  let goal = null, sp = 0, want = d0 - 1.7;
+  if (ti >= 0 && ti < gi && T.length) { while (ti < gi && Math.hypot(T[ti].x - TL.pos.x, T[ti].z - TL.pos.z) < 0.45) ti++; goal = T[ti]; TL.tiN = T[ti].n;
+    let rem = Math.hypot(goal.x - TL.pos.x, goal.z - TL.pos.z); for (let i = ti; i < gi; i++) rem += Math.hypot(T[i + 1].x - T[i].x, T[i + 1].z - T[i].z); want = rem; }
+  else if (d0 > 2.4) { goal = me; TL.tiN = -1; }
+  if (goal && (want > 0.15 || d0 > 2.4)) { sp = THREE.MathUtils.clamp(F.speedH * 1.05 + Math.max(0, want - 0.3) * 1.8, 1.1, 9); if (d0 < 2.2 && want < 0.6) sp = Math.min(sp, 1.4);
+    tlSteer(goal.x, goal.z, sp, dt, goal === me); }
+  else { TL.spd += (0 - TL.spd) * Math.min(1, dt * 8); if (d0 > 0.9) tlFaceTo(me.x, me.z, dt * 0.4); }
+  if (d0 < 0.75 && activeName === 'foot') { const a = Math.atan2(TL.pos.x - me.x, TL.pos.z - me.z); TL.pos.x = me.x + Math.sin(a) * 0.75; TL.pos.z = me.z + Math.cos(a) * 0.75; }   // not under your feet
+  if (TL.queue && d0 < 2.6) tlStartTrick(TL.queue);
+  tlFootPose(dt, me);
+}
+// a bike or a scooter: she lopes along beside and a bit behind
+function tlAlongside(v, dt) {
+  const st = v === activeVeh() ? S : v.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), sp = Math.hypot(st.vx || 0, st.vz || 0);
+  const tx = st.pos.x - fx * 1.6 - fz * 1.3, tz = st.pos.z - fz * 1.6 + fx * 1.3, d = Math.hypot(tx - TL.pos.x, tz - TL.pos.z);
+  if (d > 40) { const fr = vehFrame(v), w = toWorld2(fr, -1.3, -6); TL.pos.set(w.x, tlGround(w.x, w.z, st.pos.y + 0.5), w.z); TL.yaw = st.yaw; TL.gy = TL.pos.y; }
+  tlSteer(tx, tz, Math.min(11, sp + d * 1.5), dt, false); tlFootPose(dt, st.pos, _tlW.set(st.pos.x + fx * 10, 0, st.pos.z + fz * 10));
+}
+// in she goes
+function tlJumpIn(v, si) {
+  const M = TL.M, sp = TL_SPOTS[v.name][si]; if (M.root.parent !== scene) scene.attach(M.root);
+  const to = tlSpotWorld(v, si, new THREE.Vector3()), from = M.root.position.clone();
+  TL.mode = 'jump'; TL.jump = { t: 0, dur: 0.5 + Math.min(0.35, Math.abs(to.y - from.y) * 0.15), from, to, into: true, v, si, h: 0.4 + Math.max(0, to.y - from.y) * 0.22, yaw: Math.atan2(to.x - from.x, to.z - from.z), s0: 1, s1: sp.s || 1 };
+  TL.wagT = 2;
+}
+function tlSeat(v, si) {
+  const M = TL.M, s = TL_SPOTS[v.name][si], P = tlParent(v); P.add(M.root); M.root.position.set(s.x, s.y, s.z); M.root.rotation.set(0, s.yaw, 0);
+  P.updateMatrixWorld(true); M.root.scale.setScalar((s.s || 1) / (P.getWorldScale(_tlW).x || 1));
+  TL.mode = 'veh'; TL.v = v; TL.si = si; TL.jump = null; TL.trick = null; TL.queue = null; TL.D.snap = true; TL.spd = 0;
+  if (!TL.toldVeh && !TL.fetch) { TL.toldVeh = true; toast('Tilly\u2019s in! Throw her the ball from the \u22ef buttons (or N)', 2.6); }
+}
+// out she gets: next to you, or (after the ball) straight off
+function tlHopOut(v, toBall) {
+  const M = TL.M; M.root.updateMatrixWorld(true); const from = M.root.getWorldPosition(new THREE.Vector3()); scene.attach(M.root); M.root.rotation.set(0, TL.yaw, 0);
+  let to; const me = tlMe();
+  if (v && !toBall) { const fr = vehFrame(v), loc = toLocal2(fr, from.x, from.z), side = loc.x >= 0 ? 1 : -1, hw = (v.kind === 'air' ? (v.P.obb || [1, 1.2])[1] : v.spec.halfW || 1) + 0.7;
+    const w = TL_SPOTS[v.name] && TL_SPOTS[v.name][TL.si] && TL_SPOTS[v.name][TL.si].tray ? toWorld2(fr, loc.x, -(v.spec.rear || 1.5) - 0.8) : toWorld2(fr, side * hw, loc.z); to = new THREE.Vector3(w.x, 0, w.z); }
+  else if (v) { const fr = vehFrame(v), loc = toLocal2(fr, from.x, from.z), side = loc.x >= 0 ? 1 : -1, w = toWorld2(fr, side * ((v.kind === 'air' ? 1.2 : v.spec.halfW || 1) + 0.9), loc.z); to = new THREE.Vector3(w.x, 0, w.z); }
+  else to = new THREE.Vector3(me.x + 1, 0, me.z);
+  if (!v || Math.hypot(to.x - from.x, to.z - from.z) > 5) to.set(me.x + 0.9, 0, me.z + 0.4);
+  to.y = tlGround(to.x, to.z, Math.max(from.y, me.y) + 0.5); if (!Number.isFinite(to.y)) to.y = me.y;
+  TL.mode = 'jump'; TL.jump = { t: 0, dur: 0.55, from, to, into: false, h: 0.45, yaw: Math.atan2(to.x - from.x, to.z - from.z), s0: M.root.scale.x, s1: 1 };
+  TL.v = null; TL.si = -1; TL.trail.length = 0; TL.tiN = -1; TL.idleT = 0; TL.wagT = 1.5;
+}
+// after the ball, back with it, and the drop
+function tlFetchStep(dt, me) {
+  const Fe = TL.fetch, B = TL.ball; Fe.t += dt;
+  const ov = tlOwnVeh(), home = ov ? null : me;
+  if (Fe.ph === 'wait') { tlFootPose(dt, me, B.pos); if (Fe.t > 0.35) { Fe.ph = 'chase'; Fe.t = 0; tlBark(false); } return; }
+  if (Fe.ph === 'chase') {
+    if (B.lost || Fe.t > 16) { toast('Tilly couldn\u2019t find it. You had a spare in your pocket', 2.2); B.st = 'hand'; B.m.visible = false; B.lost = false; TL.fetch = null; return; }
+    const gx = B.pos.x + B.vel.x * 0.25, gz = B.pos.z + B.vel.z * 0.25, d = Math.hypot(B.pos.x - TL.pos.x, B.pos.z - TL.pos.z);
+    tlSteer(gx, gz, d > 2 ? 9 : 4.5, dt); TL.pantT = 8;
+    const reachY = TL.pos.y + 0.9;
+    if (d < 0.5 && B.pos.y < reachY && (B.st === 'ground' || B.pos.y < TL.pos.y + 0.35 || B.vel.y < 1)) {     // got it (in the air, if it's low enough)
+      const caught = B.st === 'fly' && B.pos.y > TL.pos.y + 0.3; B.st = 'mouth'; B.vel.set(0, 0, 0); Fe.ph = 'back'; Fe.t = 0; Fe.caught = caught;
+      if (caught) toast('Caught it!', 1.1);
+    }
+    tlFootPose(dt, me, B.pos); return;
+  }
+  if (Fe.ph === 'back') {
+    let tx = me.x, tz = me.z;
+    if (ov) { if (TL_SPOTS[ov.name] && !TL_RUN.has(ov.name)) { const si = tlSpotIdx(ov, !!RIDE.v); if (si >= 0) { const w = tlSpotWorld(ov, si, _tlU), fr = vehFrame(ov), loc = toLocal2(fr, w.x, w.z), side = TL_SPOTS[ov.name][si].tray ? 0 : loc.x >= 0 ? 1 : -1;
+          const L = side ? toWorld2(fr, side * ((ov.kind === 'air' ? 1.2 : ov.spec.halfW || 1) + 0.6), loc.z) : toWorld2(fr, loc.x, -(ov.spec.rear || 1.5) - 0.7); tx = L.x; tz = L.z;
+          const vs = ov.kind === 'air' ? ov.st.vel.length() : Math.abs((ov === activeVeh() ? S.v : ov.state.v) || 0);
+          if ((Math.hypot(tx - TL.pos.x, tz - TL.pos.z) < 1.3 && vs < 2.5) || Fe.t > 25) { tlFetchDone(true); tlJumpIn(ov, si); return; } } } }
+    const d = tlSteer(tx, tz, Math.hypot(tx - TL.pos.x, tz - TL.pos.z) > 3 ? 6.5 : 2.2, dt);
+    if (!ov && (d < 1.1 || Fe.t > 30)) { Fe.ph = 'drop'; Fe.t = 0; }
+    tlFootPose(dt, me); return;
+  }
+  if (Fe.ph === 'drop') { TL.spd = 0; tlFaceTo(me.x, me.z, dt); const D = TL.D; D.st = 'sit'; D.tr = 'sit'; D.tt = Fe.t; D.sp = 0; D.yaw = TL.yaw; D.hy = 0; D.wag = true; D.mouth = Fe.t < 0.5;
+    TL.M.root.position.copy(TL.pos); tlPose(TL.M, D, dt, TL.Z); if (Fe.t > 0.5) tlFetchDone(false); }
+}
+function tlFetchDone(veh) {
+  const B = TL.ball, far = Math.round(B.far || 0); B.st = 'hand'; B.m.visible = false; TL.fetch = null; TL.wagT = 3; TL.fetches++;
+  const best = far > TL.best; if (best) TL.best = far;
+  toast('Good girl, Tilly! ' + far + ' m' + (B.veh ? ' \u00b7 out the window' : '') + (best && TL.fetches > 1 ? ' \u00b7 your longest yet' : ''), 2);
+}
+
+/* ---------- multiplayer: your Tilly goes out with your updates; a mate's Tilly is drawn from theirs ---------- */
+function tlMpOut(o) {
+  if (!TL.M || !TL.on) return; const M = TL.M, D = TL.D; M.root.updateMatrixWorld(true); M.root.getWorldPosition(_tlU);
+  const st = TL_ST.indexOf(D.st), b = TL.ball;
+  o.tl = [mpC(_tlU.x), mpC(_tlU.y), mpC(_tlU.z), mpR(TL.mode === 'veh' ? (TL_SPOTS[TL.v.name][TL.si].yaw || 0) : D.yaw || 0), st < 0 ? 0 : st, D.tr || '', mpR(D.tt || 0), mpJ(D.sp || 0), mpR(D.ph || 0), mpR(D.hy || 0),
+    (D.wag ? 1 : 0) + (D.pant ? 2 : 0) + (D.mouth ? 4 : 0) + (D.lie ? 8 : 0), TL.mode === 'veh' ? TL.v.name : '', TL.si, mpR(D.ju || 0), mpR(M.root.scale.x),
+    b && (b.st === 'fly' || b.st === 'ground') ? [mpC(b.pos.x), mpC(b.pos.y), mpC(b.pos.z)] : 0];
+}
+function tlPeer(p, A, B, k, dt) {
+  const a = A.tl, bb = B && B.tl ? B.tl : a; if (!a) { if (p.tl) p.tl.M.root.visible = false; return; }
+  if (!p.tl) { const M = buildLab(); scene.add(M.root); const m = new THREE.Mesh(TL.ball ? TL.ball.m.geometry : new THREE.SphereGeometry(0.034, 12, 8), TL.ball ? TL.ball.m.material : new THREE.MeshStandardMaterial({ color: 0xc8e033 })); m.visible = false; scene.add(m);
+    p.tl = { M, Z: {}, D: { ph: 0 }, ball: m, wp: 0 }; }
+  const T = p.tl, M = T.M, D = T.D, cur = k > 0.5 ? bb : a, L = i => a[i] + (bb[i] - a[i]) * k; M.root.visible = true;
+  D.st = TL_ST[cur[4]] || 'stand'; D.tr = cur[5] || ''; D.tt = cur[5] === a[5] && cur[5] === bb[5] ? L(6) : cur[6]; D.sp = L(7); const dph = bb[8] - a[8]; D.ph = a[8] + (dph - Math.round(dph)) * k; D.hy = L(9);
+  const f = cur[10] | 0; D.wag = !!(f & 1); D.pant = !!(f & 2); D.mouth = !!(f & 4); D.lie = !!(f & 8); D.ju = L(13);
+  const vn = cur[11], v = vn && VEH[vn], s = v && TL_SPOTS[vn] && TL_SPOTS[vn][cur[12]];
+  if (v && s) { const P = tlParent(v); if (M.root.parent !== P) P.add(M.root); M.root.position.set(s.x, s.y, s.z); P.updateMatrixWorld(true); M.root.scale.setScalar((s.s || 1) / (P.getWorldScale(_tlW).x || 1)); D.yaw = s.yaw; }
+  else { if (M.root.parent !== scene) scene.attach(M.root); M.root.position.set(L(0), L(1), L(2)); D.yaw = mpLerpA(a[3], bb[3], k); M.root.scale.setScalar(cur[14] || 1); }
+  tlPose(M, D, dt, T.Z); tlPeerBark(T, D);
+  const bp = cur[15]; if (D.mouth) { M.jaw.updateMatrixWorld(true); M.jaw.localToWorld(T.ball.position.set(0, -0.01, 0.13)); T.ball.visible = true; }
+  else if (bp) { T.ball.position.set(bp[0], bp[1], bp[2]); T.ball.visible = true; } else T.ball.visible = false;
+}
+function tlPeerBark(T, D) { if (D.tr === 'speak') { const b = Math.floor((D.tt + 0.78) / 0.9); if (b !== T.bk && D.tt < 1.8 && D.tt % 0.9 < 0.3 && typeof sfx === 'function' && AU.buf && AU.buf.mm_tank2) { T.M.head.getWorldPosition(_tlU); sfx('mm_tank2', _tlU, 0.8, 1.12, 14); } T.bk = b; } else T.bk = -1; }
+function tlActions(items) {
+  if (!TL.M) return;
+  if (activeName === 'foot' && !RIDE.v) { if (TL.stay && (F.mode === 'walk' || F.mode === 'air') && Math.hypot(TL.pos.x - F.pos.x, TL.pos.z - F.pos.z) > 4) items.push({ id: 'tl:come', label: 'Call Tilly', cls: 'ghost' }); return; }
+  if (TL.mode === 'veh' && TL.v === tlOwnVeh() && TL.ball && TL.ball.st === 'hand') items.push({ id: 'tl:throw', label: 'Throw Tilly the ball', cls: 'ghost' });
+}
+function tlPeerDrop(p) { if (!p.tl) return; const r = p.tl.M.root; if (r.parent) r.parent.remove(r); scene.remove(p.tl.ball); p.tl = null; }
+
+/* ---------- the paw in the middle of the emote wheel: Tilly's tricks ---------- */
+function tlWheel(on) {
+  const w = $('emwheel'); EM.tl = on; w.textContent = '';
+  const list = on ? TL_TRICKS.map(T => ({ id: T.id, icon: T.icon, label: T.id === 'stay' && TL.stay ? 'Come' : T.label })) : EMOTES.filter(E => !E.hide);
+  for (const E of list) { const b = document.createElement('button'); b.type = 'button'; b.dataset[on ? 'tl' : 'em'] = E.id; b.innerHTML = `<span class="ei">${E.icon}</span><span class="el">${E.label}</span>`; w.appendChild(b); }
+  const c = document.createElement('button'); c.type = 'button'; c.className = 'emmid'; c.dataset.mid = '1'; c.innerHTML = on ? '<span class="ei">\u{1F642}</span><span class="el">You</span>' : '<span class="ei">\u{1F43E}</span><span class="el">Tilly</span>'; w.appendChild(c);
+}
+
 /* ================= starting a hunt ================= */
 function mhMenuState() {
   const cross = MM.anger >= 30 || MM.refuseT > 0, ute = VEH.ute;
@@ -23489,7 +24022,7 @@ function mpwSnd(o, pos) { if (!MPW.sim || !MP.on || !MP.host || !pos) return; fo
   const _occ = saOccupants; saOccupants = function () { const out = _occ.apply(this, arguments); if (MP.on) for (const p of MP.peers.values()) if (!p.veh && saInside(p.av.root.position)) out.push(p.name); return out; };
 }
 
-window.__game = { snOpen, teleApply2: () => teleApply(), exApply2: (n) => exApply(n), EX_get: () => EX, TK_L_get: () => TK_L, VOX_get: () => VOX, voxSay2: (...a) => voxSay(...a), PCL_get: () => PCL, buildFarmer, LOOK_get: () => LOOK, RIDE, RIDE_SEATS, rideIn, rideOut, rideable, doorSwing, allDoors, enterVehicle, DOFF, doorHit, doorKnock, doorAt, vehDoorList, groundImpact, wpnVehDamage2: (...a) => wpnVehDamage(...a), saSitDown, startTumble, ladAct, ladNear, ladBase, LAD, DMG, dmgPop, dmgDent, damageContact, dentRound, treePush, structImpact, dmgResetAll, HS, hsIn, hsScrub, hsRel, padHeight, TREES, mxGo, MEL, melStart, melTarget, FOOT, homeY, shedFloorAt, HUNT_ST, PICKUPS, WPN, WEAPONS, wpnVehDamage, wpnSelect, wpnTake, wpnBoom, wpnTrace, wpnShoot, wpnDetonate, wpnStartFire, MP, mpStart, mpLeave, mpJack, mpJackable, MX, WX, MOTO, mxHeight, mxIn, wxCycle, FA, faunaScare, faWalk, faTop, IMPL, CULT, TIP, DAZZA, startEmote, DZ, TREES, STRUCTS, BLAST, structImpact, structRay, setView(v) { VIEW.cur = v; VIEW.sel[activeName] = v; VIEW.for = activeName; VIEW.cine = null; viewChanged(); }, viewNow: () => currentView(), VIEW, AU, VOX, voxSay, sndPick, playAt, footstep, sfx: (...a) => sfx(...a), TR, COURSES, TB, PILES, SCRAPES, coverPct, hornStart, hornStop, S, F, VEH, input, drift, DRIFT, clearMarks, ready: false, camera, scene, renderer, keys, THREE, groundAt, castHit, insidePoly, HOME, get boundary() { return boundary; },
+window.__game = { TL, tlCmd, tlThrow, tlReset, TL_SPOTS, tlSeat, tlSpotIdx, buildLab, tlPose, tlMpOut, tlPeer, tlPeerDrop, openEmoteWheel, exitVehicle, snOpen, teleApply2: () => teleApply(), exApply2: (n) => exApply(n), EX_get: () => EX, TK_L_get: () => TK_L, VOX_get: () => VOX, voxSay2: (...a) => voxSay(...a), PCL_get: () => PCL, buildFarmer, LOOK_get: () => LOOK, RIDE, RIDE_SEATS, rideIn, rideOut, rideable, doorSwing, allDoors, enterVehicle, DOFF, doorHit, doorKnock, doorAt, vehDoorList, groundImpact, wpnVehDamage2: (...a) => wpnVehDamage(...a), saSitDown, startTumble, ladAct, ladNear, ladBase, LAD, DMG, dmgPop, dmgDent, damageContact, dentRound, treePush, structImpact, dmgResetAll, HS, hsIn, hsScrub, hsRel, padHeight, TREES, mxGo, MEL, melStart, melTarget, FOOT, homeY, shedFloorAt, HUNT_ST, PICKUPS, WPN, WEAPONS, wpnVehDamage, wpnSelect, wpnTake, wpnBoom, wpnTrace, wpnShoot, wpnDetonate, wpnStartFire, MP, mpStart, mpLeave, mpJack, mpJackable, MX, WX, MOTO, mxHeight, mxIn, wxCycle, FA, faunaScare, faWalk, faTop, IMPL, CULT, TIP, DAZZA, startEmote, DZ, TREES, STRUCTS, BLAST, structImpact, structRay, setView(v) { VIEW.cur = v; VIEW.sel[activeName] = v; VIEW.for = activeName; VIEW.cine = null; viewChanged(); }, viewNow: () => currentView(), VIEW, AU, VOX, voxSay, sndPick, playAt, footstep, sfx: (...a) => sfx(...a), TR, COURSES, TB, PILES, SCRAPES, coverPct, hornStart, hornStop, S, F, VEH, input, drift, DRIFT, clearMarks, ready: false, camera, scene, renderer, keys, THREE, groundAt, castHit, insidePoly, HOME, get boundary() { return boundary; },
   reset: () => resetAll(), setCamYawF: y => { camYawF = y; lookIdleT = 0; }, setCamPitchF: p => { camPitchF = p; }, enter: n => enterVehicle(n), enterNow: n => enterVehicle(n, true), exit: () => exitVehicle(), seq: () => SEQ.phase + (SEQ.dir ? ':' + SEQ.dir : ''), act: id => doAction(id), active: () => activeName,
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); drawFrame(n / 60); bubDom(); } };
