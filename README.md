@@ -13,6 +13,8 @@ Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help w
 | Interact or exit | E | Tap the action beside the vehicle |
 | Change camera | Q in a vehicle | Camera icon |
 | Open the map | N | Tap the minimap |
+| Tilly’s tricks | Y on foot | Tap the paw in the emote wheel |
+| Throw the ball | Shift+N | Choose Fetch in the paw menu or Throw Tilly the ball in a vehicle |
 | Open settings | P | Menu icon |
 | Operate equipment | Arrow keys for the bucket or blade | Right stick |
 
@@ -36,6 +38,21 @@ Open **Menu → Weather** to change conditions while you play.
 - Turn off **Lightning flashes** to keep the thunder without the flashes. The game also respects the device’s reduced motion setting.
 
 The cloud texture is generated offline. The build commands are in [tools/clouds.cpp](tools/clouds.cpp). The checked-in texture is ready to use.
+
+## Diesel thieves (night mission)
+
+Open **Menu → Missions & time trials** and tap **Start** under **Diesel thieves**. It goes to night and you wake up at the dongas.
+Two townies are siphoning the diesel tank by the red container. The Agbot fuel monitor on the tank pings your phone. From the
+alert you can switch on the yard floodlight or call 000. The police are forty minutes out, so you're on your own.
+
+- They spot you if you walk close, come in with an engine running, sound the horn, sweep past the lookout's torch, or put the floodlight on. They leave by themselves once the boot's full.
+- They run for their car and head south down the main road, through the **front gate** and off the place. Jerry cans bounce out of the open boot as they go.
+- Stop the car: ram it about four times, shoot out two tyres, or shoot the radiator (it steams and then cooks). You can also **shut the front gate** on the road south of the yard, or park a machine across the road.
+- Once they bail they run for the scrub. Knock them over (shoot them, punch them, bump them with a vehicle) and they give up. Nobody dies and there's no blood. Walk up and tap **Cable-tie**.
+- The cops come up the road with lights and siren and take them away. The score counts diesel saved, thieves caught, time taken from the alert, the damage bill on whatever you drove, and +250 if the gate stopped them. Your phone keeps the top ten.
+- With mates, the host runs it and anyone can start it from the same menu. Everyone gets a job on the chip (chase, shut the gate, floodlight), but anyone can do anything.
+
+Tilly barks when the alert comes in. Once you're on foot she goes after the nearest thief who's running, gets him by the trackies and holds him till you've cable-tied him.
 
 ## Driving from the cab
 
@@ -166,6 +183,7 @@ They were trimmed, layered, compressed and level-matched, and converted to MP3 h
 Madman's, the backpackers', Dima's and the urea truckie's voices were generated with [Kokoro-82M](https://github.com/hexgrad/kokoro)
 (Apache-2.0), using phonemes from espeak-ng. See `tools/voices/README.md` for how the voice pack is made.
 Matt's voice was made in Voicebox from his own voice profile (the recordings are in `tools/voices/rec_mt/`).
+The diesel thieves and the cops were generated with Kokoro-82M too, into their own small pack (`voices-thf.bin`). The game loads it when the mission starts.
 
 ## The BMW
 
@@ -250,6 +268,17 @@ The data used in this project was obtained from mocap.cs.cmu.edu. The database w
 
 The odd characters that "Surprise me" sometimes rolls (an emu, a cane toad, a roo, a blowfly, a sheep, a drop bear and a galah)
 are the game's own, built in code from simple shapes on the same joints. No outside models or textures.
+
+## Tilly
+
+Tilly is your black Labrador, in a red collar. She follows you on foot, jumps in whatever you drive (the passenger seat, the
+ute's tray, the cab floor of the big machines, your lap in the aircraft), runs beside a bike or scooter, and sits by you while
+you fly a drone. Tap the paw in the middle of the emote wheel (or press **Y**) for her tricks: sit, lie down, shake, high five,
+roll over, play dead, spin, beg, speak, stay / come and fetch. **Shift+N** throws her the ball, on foot or out the window; she brings it
+back to you, or to the machine and jumps back in. Mates see your Tilly, and you see theirs.
+
+She is built in code (no outside models or textures): one smooth skinned body over a skeleton with a bending spine and three-part dog legs, and walk, trot and gallop gaits with the footfall order real dogs use.
+Her barks are the CC0 dog recordings already credited above for Madman's dogs.
 
 ## Typeface
 

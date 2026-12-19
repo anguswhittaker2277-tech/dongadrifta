@@ -89,7 +89,7 @@ export function placePins(pins,projectionY) {
 }
 
 function shortcuts(name) {
-  if (name==='foot') return [['WASD','Move'],['Shift','Run'],['Space','Jump'],['E','Interact'],['O','Door'],['Q','Punch'],['X','Kick'],['Z','Headbutt'],['M','Emotes'],['G','Cycle weapon'],['R','Reload when armed']];
+  if (name==='foot') return [['WASD','Move'],['Shift','Run'],['Space','Jump'],['E','Interact'],['O','Door'],['Q','Punch'],['X','Kick'],['Z','Headbutt'],['M','Emotes'],['Y','Tilly’s tricks'],['G','Cycle weapon'],['R','Reload when armed']];
   const common=[['Q','Camera'],['E','Exit']];
   const base=[['WASD','Drive'],...common];
   const drive=[...base,['Space','Brake'],['H','Horn']];
@@ -162,12 +162,13 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
   function describe() {
     const list=shortcuts(current);
     if (!['foot','bike','scooter','dirtbike','drone','flyer','racer','spray','para'].includes(current)) list.push(['O','Doors when stopped']);
+    if (!['bike','scooter','dirtbike','drone','spray','racer'].includes(current)) list.push(['Shift+N','Throw ball']);
     el('controlGuideTitle').textContent=current==='foot'?'On foot':names[current];
     el('keyList').hidden=touchGuide;
     el('keyList').innerHTML=keys([...list,['1–9','Actions'],['N','Map'],['P','Menu'],['Esc','Back / free mouse']]);
     el('tips').innerHTML=touchGuide ? hints[current] || '' :
       'Use the numbered actions to work equipment. Hold the key for continuous actions. Press <b>?</b> for this guide.';
-    if (touchGuide && current==='foot') el('tips').innerHTML='Push the stick to walk. Hold it all the way to sprint. Drag outside the controls to look around. Walk up to a vehicle and tap its name to get in, or tap a door to open it.';
+    if (touchGuide && current==='foot') el('tips').innerHTML='Push the stick to walk. Hold it all the way to sprint. Drag outside the controls to look around. Walk up to a vehicle and tap its name to get in, or tap a door to open it. Tap the paw in the emote wheel for Tilly’s tricks and fetch.';
     if (!touchGuide && current==='foot') el('tips').innerHTML='Click the yard to capture the mouse. Move to look, left-click to punch or fire, and right-click to kick or aim. Press <b>Esc</b> to release the mouse.';
     el('guideSwitch').textContent=touchGuide?'Keyboard controls':'Touch controls';
   }
@@ -223,7 +224,7 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
   selectPage('yard');
   const closeMenu=()=>el('menuClose').click();
   const isMenu=()=>panel.classList.contains('show');
-  const sheets='dialog[open], #menuPanel.show, [id$="Sheet"].show, #nameAsk.show, #cpcfg.show, #wWheel.show';
+  const sheets='dialog[open], #menuPanel.show, [id$="Sheet"].show, #nameAsk.show, #cpcfg.show, #wWheel.show, #thfRes.show';
   function blockGame(event) {
     const k=event.key;
     const open=document.querySelector(sheets);
@@ -231,6 +232,7 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
       if (open?.tagName==='DIALOG') return;
       if (isMenu()) closeMenu();
       else if (open?.id==='mapSheet') closeMap();
+      else if (open?.id==='thfRes') open.querySelector('[data-a=x]').click();
       else if (open?.id==='wWheel') open.classList.remove('show');
       else if (open?.id==='mmSheet') return; // Madman's own shortcuts
       else if (open) open.querySelector('#mpX,#chalX,#wX,#lookX,[aria-label="Close"]')?.click();

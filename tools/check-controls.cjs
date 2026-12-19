@@ -31,6 +31,7 @@ function checkLayout() {
     'jump','mPunch','mKick','mHead','trick','gas','brake','hbrake','stL','stR','exTr',
     'rudL','rudR','thr','sprayBig','machineName','bucketLoad','cpchip','mxchip','cultchip'];
   for (const name of ['foot',...Object.keys(__game.VEH)]) {
+    if (__game.VEH[name]?.npcOnly) continue;
     controls.enter(name);
     const boxes = [];
     for (const node of document.querySelectorAll(selectors.map(id=>'#'+id).join(',')+', #act button')) {
@@ -84,6 +85,59 @@ async function check() {
     }
     if (issues.length) console.log(JSON.stringify(issues));
     await page.setViewportSize(viewport);
+    await enter('foot');
+    const click = selector=>mobile?tap(selector):page.click(selector,{timeout:4000});
+    assert.deepEqual(await page.evaluate(()=>[__game.DTL.PX,__game.SLOD.PX]),mobile?[2,1]:[1,.5]);
+    assert.equal(await page.evaluate(()=>{
+      __game.enterNow('bomb');
+      return __game.active();
+    }),'foot','the mission car is reserved for NPCs');
+    await press('n');
+    assert.ok(await visible('#mapSheet'));
+    assert.equal(await page.evaluate(()=>__game.TL.ball.st),'hand','map does not throw the ball');
+    await press('n');
+    if (mobile) { await tap('#emobtn'); await tap('#emwheel .emmid'); }
+    else await press('y');
+    await click('#emwheel [data-tl=sit]');
+    assert.equal(await page.evaluate(()=>__game.TL.trick || __game.TL.queue),'sit');
+    if (mobile) {
+      await tap('#emobtn');
+      await tap('#emwheel .emmid');
+      await tap('#emwheel [data-tl=fetch]');
+    } else await press('Shift+n');
+    assert.equal(await visible('#mapSheet'),false);
+    assert.equal(await page.evaluate(()=>__game.TL.ball.st),'fly');
+
+    await enter('foot');
+    const daylight=await page.textContent('#gameTime');
+    await click('#menubtn');
+    await click('#chal');
+    await click('#thfGo');
+    assert.ok(await visible('#thfchip'));
+    assert.notEqual(await page.textContent('#gameTime'),daylight);
+    await page.evaluate(()=>{ for(let i=0;i<210;i++) controls.step(); });
+    assert.equal(await page.evaluate(()=>__game.THF.ph),'raid');
+    for (const [width,height] of layouts) {
+      await page.setViewportSize({width,height});
+      const overlap=await page.evaluate(()=>{
+        const c=document.querySelector('#thfchip').getBoundingClientRect();
+        return [...document.querySelectorAll('#minimap,#conditions,#topright,#stick,#act button')].filter(el=>{
+          const b=el.getBoundingClientRect();
+          return b.width && c.left<b.right && c.right>b.left && c.top<b.bottom && c.bottom>b.top;
+        }).map(el=>el.id||el.dataset.id);
+      });
+      assert.deepEqual(overlap,[], 'mission HUD '+width+'x'+height);
+    }
+    await page.setViewportSize(viewport);
+    await click('#thfPhone.show [data-a=flood]');
+    await page.evaluate(()=>controls.step());
+    assert.equal(await page.evaluate(()=>__game.THF.ph),'escape');
+    await page.keyboard.down('w');
+    assert.equal((await read()).ky,1,'closed alert releases keyboard focus');
+    await page.keyboard.up('w');
+    await page.evaluate(()=>{ __game.thfEnd(true); controls.step(); });
+    assert.equal(await visible('#thfchip'),false);
+    assert.equal(await page.textContent('#gameTime'),daylight);
     await enter('bmw');
     if (mobile) {
       const cdp=await page.context().newCDPSession(page);
@@ -191,7 +245,7 @@ async function check() {
     }
     assert.deepEqual(errors,[]);
     assert.equal(issues.length,0,'HUD overlaps');
-    console.log('Controls passed on '+(mobile?'touch':'desktop')+' at '+layouts.length+' viewport sizes');
+    console.log('Controls, Tilly and Diesel thieves passed on '+(mobile?'touch':'desktop')+' at '+layouts.length+' viewport sizes');
   } finally {await browser.close();}
 }
 check().catch(e=>{console.error(e);process.exitCode=1;});
