@@ -194,6 +194,8 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
   let current='foot', touchGuide=mobile;
   function describe() {
     const list=shortcuts(current);
+    const diesel=!el('thfHud').hidden;
+    if (diesel) list.push(['I','Mission details']);
     if (!['foot','bike','scooter','dirtbike','drone','flyer','racer','spray','para'].includes(current)) list.push(['O','Doors when stopped']);
     if (!['bike','scooter','dirtbike','drone','spray','racer'].includes(current)) list.push(['Shift+N','Throw ball']);
     el('controlGuideTitle').textContent=current==='foot'?'On foot':names[current];
@@ -203,6 +205,7 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
       'Use the numbered actions to work equipment. Hold the key for continuous actions. Press <b>?</b> for this guide.';
     if (touchGuide && current==='foot') el('tips').innerHTML='Push the stick to walk. Hold it all the way to sprint. Drag outside the controls to look around. Walk up to a vehicle and tap its name to get in, or tap a door to open it. Tap the paw in the emote wheel for Tilly’s tricks and fetch.';
     if (!touchGuide && current==='foot') el('tips').innerHTML='Click the yard to capture the mouse. Move to look, left-click to punch or fire, and right-click to kick or aim. Press <b>Esc</b> to release the mouse.';
+    if (diesel && touchGuide) el('tips').textContent+=' Tap the objective to open the mission phone.';
     el('guideSwitch').textContent=touchGuide?'Keyboard controls':'Touch controls';
   }
   el('guideSwitch').onclick=()=>{touchGuide=!touchGuide;describe();};
@@ -276,6 +279,7 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
       else if (open?.id==='mmSheet') return; // Madman's own shortcuts
       else if (open) open.querySelector('#mpX,#chalX,#wX,#lookX,[aria-label="Close"]')?.click();
       else if (document.body.classList.contains('em-open')) closeEmotes();
+      else if (el('thfPhone').classList.contains('show')) el('thfPhone').querySelector('[data-a=x]').click();
       else collapse();
       event.stopPropagation(); return;
     }
