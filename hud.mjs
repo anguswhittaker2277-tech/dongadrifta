@@ -9,6 +9,7 @@ const paths = {
   out:'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5',
   in:'M14 4h6v16h-6M3 12h12m-5-5 5 5-5 5',
   doors:'M3 19v-8l6-7h11v15H3zm0-8h17m-5 3h2',
+  darts:'M14 5a9 9 0 1 0 5 5M11 8a5 5 0 1 0 5 5M11 13l9-9M16 8V5l4-3v3h3l-4 3z',
   radio:'M3 8h18v12H3zM3 8l16-5M6 12h6m-6 4h3M18 15a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   horn:'M3 10h4l6-5v14l-6-5H3zM16 9q3 3 0 6m3-9q6 6 0 12',
   hook:'M12 3v11c0 6-9 6-9 0v-2l3 2m3-8h6m1 6h5m-2-2v4',
