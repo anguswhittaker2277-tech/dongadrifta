@@ -625,6 +625,20 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
   <button id="nameGo" type="button" class="mp-btn pri">Join public yard</button>
   <button id="nameSolo" type="button">Play solo</button>
 </div></div>
+<div id="thfHud" class="ui" hidden>
+  <button type="button" id="thfchip" aria-controls="thfPhone" aria-expanded="false" title="Mission details (I)">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 22 22 12 17 2 22Z"/></svg>
+    <span><strong>Diesel thieves</strong><b></b></span><i aria-hidden="true"></i>
+  </button>
+  <div id="thfPhone">
+    <div id="thfBrief" hidden><h3>Diesel thieves</h3><p></p><small></small></div>
+    <div class="btns">
+      <button type="button" data-a="flood">Floodlight</button>
+      <button type="button" data-a="call">Call 000</button>
+      <button type="button" data-a="x" aria-label="Dismiss mission information">&times;</button>
+    </div>
+  </div>
+</div>
 <div id="chalSheet" class="yardOverlay" role="dialog" aria-modal="true" aria-label="Missions, time trials and pickups"><div class="yardCard" id="chalCard"><div class="ch-head"><h2>Missions &amp; time trials</h2><button id="chalX" type="button" aria-label="Close">&times;</button></div><div class="sectionNav" id="challengeNav" role="group" aria-label="Challenges">
   <button type="button" data-section="missions">Missions</button>
   <button type="button" data-section="trials">Time trials</button>
@@ -650,6 +664,8 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 <script type="module">
 import * as THREE from 'three';
 import { hold, releasePointers, stickControl } from './controls.mjs';
+import { missionHud } from './diesel-hud.mjs';
+import { patrolSiren } from './siren.mjs';
 import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs';
 import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs';
 import { updateCab, renderMirrors } from './interiors.mjs';
@@ -3666,6 +3682,7 @@ addEventListener('keydown', e => {
   if (k === 'r' && !wpnArmed()) hud.requestReset();
   if (k === 'p') $('menubtn').click();
   if (k === '?') hud.showGuide();
+  if (k === 'i' && THF.meOn) dieselHud.toggle();
   if (k === 'n') {
     e.preventDefault();
     if (e.shiftKey) tlThrow();
@@ -6267,7 +6284,7 @@ const NOTICE = { slow: 'Slow down to get out', edge: "That's the edge of the sca
 let toastT = 0;
 function toast(msg, dur = 2.2) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); toastT = dur; }
 function say(key, force) {
-  if (quietMode) return;
+  if (quietMode || (THF.meOn && !force)) return;
   const list = SAYINGS[key];
   if ((!list || !list.length) && NOTICE[key]) { if (toastT <= 0 || force) toast(NOTICE[key]); return; }
   if (!list || !list.length) return;
@@ -15567,10 +15584,10 @@ function bubDom() {
     const sp = B.sp; let show = sp.visible && B.time > 0 && sp.material.opacity > 0.01;
     if (show) { _bubV.set(sp.position.x, sp.position.y - sp.scale.y / 2 + 0.02 * sp.scale.y, sp.position.z);           // the tip of the tail
       _bubC.copy(_bubV).applyMatrix4(camera.matrixWorldInverse); const depth = -_bubC.z, far = _bubV.distanceTo(camera.position);
-      if (depth < 0.15 || far > 38) show = false;               // further off than you'd hear them (a mate chatting to Matt across the farm): no bubble
+      if (depth < 0.15 || far > 38 || (THF.meOn && far > SPK.HEAR)) show = false;               // further off than you'd hear them (a mate chatting to Matt across the farm): no bubble
       else { _bubV.project(camera); const x = (_bubV.x + 1) / 2 * W, y = (1 - _bubV.y) / 2 * H, k = THREE.MathUtils.clamp(H / (2 * depth * tf) * sp.scale.x * 0.98 / 300, 0.56 - 0.14 * THREE.MathUtils.clamp((depth - 15) / 25, 0, 1), 1.5);      // (never too small to read when they're about)
         if (x < -200 || x > W + 200 || y < -40 || y > H + 300) show = false;
-        else { B.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(3)})`; B.el.style.opacity = (Math.min(1, sp.material.opacity) * THREE.MathUtils.clamp((38 - far) / 8, 0, 1)).toFixed(2); } } }
+        else { B.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${(THF.meOn ? Math.min(k, .87, W / 375) : k).toFixed(3)})`; B.el.style.opacity = (Math.min(1, sp.material.opacity) * THREE.MathUtils.clamp((38 - far) / 8, 0, 1)).toFixed(2); } } }
     if (show !== B.shown) { B.shown = show; B.el.style.display = show ? 'block' : 'none'; } }
 }
 /* ================================================================
@@ -23299,7 +23316,7 @@ function tlInit() {
   const b = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10), new THREE.MeshStandardMaterial({ color: 0xc8e033, roughness: 0.85 })); b.castShadow = true; b.visible = false; b.userData.noWreck = true; scene.add(b);
   TL.ball = { m: b, st: 'hand', pos: new THREE.Vector3(), vel: new THREE.Vector3(), t: 0, from: new THREE.Vector3(), veh: false };
   tlReset();
-  try { if (!localStorage.getItem('wfy.tilly')) { localStorage.setItem('wfy.tilly', '1'); setTimeout(() => toast('Meet Tilly! Her tricks are behind the paw on the emote wheel', 3.5), 25000); } } catch (e) { /* (private browsing) */ }
+  try { if (!localStorage.getItem('wfy.tilly')) { localStorage.setItem('wfy.tilly', '1'); setTimeout(() => { if (!THF.meOn) toast('Meet Tilly! Her tricks are behind the paw on the emote wheel', 3.5); }, 25000); } } catch (e) { /* (private browsing) */ }
 }
 function tlReset() {
   if (!TL.M) return; const M = TL.M; if (M.root.parent !== scene) scene.attach(M.root);
@@ -23533,7 +23550,7 @@ function tlSeat(v, si) {
   const M = TL.M, s = TL_SPOTS[v.name][si], P = tlParent(v); P.add(M.root); M.root.position.set(s.x, s.y, s.z); M.root.rotation.set(0, s.yaw, 0);
   P.updateMatrixWorld(true); M.root.scale.setScalar((s.s || 1) / (P.getWorldScale(_tlW).x || 1));
   TL.mode = 'veh'; TL.v = v; TL.si = si; TL.jump = null; TL.trick = null; TL.queue = null; TL.D.snap = true; TL.spd = 0;
-  if (!TL.toldVeh && !TL.fetch) { TL.toldVeh = true; toast('Tilly\u2019s in! Throw her the ball with the action button or Shift+N', 2.6); }
+  if (!TL.toldVeh && !TL.fetch && !THF.meOn) { TL.toldVeh = true; toast('Tilly\u2019s in! Throw her the ball with the action button or Shift+N', 2.6); }
 }
 // out she gets: next to you, or (after the ball) straight off
 function tlHopOut(v, toBall) {
@@ -24408,8 +24425,11 @@ const THF_COPS = [
 ];
 const THF = { on: false, ph: 'off', t: 0, clock: 0, tAlert: -1, tEnd: 0, n: [], cops: [], car: null, cop: null, wx: null, litres: 0, stolen: 0, inCar: 0, dropped: 0, onGround: 0,
   gate: { closed: false, a: 0, root: null, leaves: [], ready: false }, flood: false, called: false, lights: null, flat: [0, 0, 0, 0], rad: 0, radT: -1, steam: 0, cans: [], spook: '',
-  drv: { i: 0, stuckT: 0, revT: 0, tries: 0, wob: 0, sayT: 0, dropT: 4, rams: 0, hp0: 0, gateT: 0 }, hud: null, chip: null, phoneEl: null, resEl: null, role: '', score: null, best: null,
+  drv: { i: 0, stuckT: 0, revT: 0, tries: 0, wob: 0, sayT: 0, dropT: 4, rams: 0, hp0: 0, gateT: 0 }, resEl: null, role: '', score: null, best: null,
   vd0: {}, lineT: 0, net: null, sawCops: false, copT: 0, copPath: null, copI: 0, copPos: new THREE.Vector3(), copYaw: 0, copV: 0, copPh: '', siren: null };
+const dieselHud = missionHud(THF, {
+  tank: { x: THF_TANK[0], z: THF_TANK[1] }, gate: THF_GATE, flood: thfFlood, call: thfCall
+});
 const thfHost = () => !MP.on || MP.host;
 const thfDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const thfPick = a => a[Math.floor(Math.random() * a.length)];
@@ -24482,7 +24502,7 @@ function thfLights(on) {
       g.position.set(THF_FLOOD.x, gy, THF_FLOOD.z); g.rotation.y = Math.atan2(THF_FLOOD.aim[0] - THF_FLOOD.x, THF_FLOOD.aim[1] - THF_FLOOD.z); scene.add(g); THF.pole = g; THF.poleY = gy; }
     if (!THF.hose) { const g = (x, z) => groundAt(x, z, 30, 0), c = new THREE.CatmullRomCurve3([new THREE.Vector3(44.75, g(44.75, -1.15) + 0.85, -1.15), new THREE.Vector3(44.1, g(44.1, -0.8) + 0.45, -0.85), new THREE.Vector3(43.6, g(43.6, -0.5) + 0.12, -0.3), new THREE.Vector3(42.85, g(42.85, 0.1) + 0.47, 0.1)]);
       THF.hose = new THREE.Mesh(new THREE.TubeGeometry(c, 24, 0.016, 6), new THREE.MeshLambertMaterial({ color: 0x2f4a2a })); scene.add(THF.hose); }
-  } else if (!on && THF.lights) { if (THF.hose) THF.hose.visible = false; const { torch, flood } = THF.lights; scene.remove(torch, torch.target, flood, flood.target); torch.dispose(); flood.dispose(); THF.lights = null; GROUND_LIGHT.lamp2Power.value = GROUND_LIGHT.lamp3Power.value = 0; }
+  } else if (!on && THF.lights) { if (THF.lens) THF.lens.material.color.setHex(0x404448); if (THF.hose) THF.hose.visible = false; const { torch, flood } = THF.lights; scene.remove(torch, torch.target, flood, flood.target); torch.dispose(); flood.dispose(); THF.lights = null; GROUND_LIGHT.lamp2Power.value = GROUND_LIGHT.lamp3Power.value = 0; }
 }
 function thfLightStep(dt) {
   const L = THF.lights; if (!L) return; const night = 1 - SKY.daylight.value;
@@ -24519,7 +24539,26 @@ function thfPeople() {
   for (const n of [...THF.n, ...THF.cops]) if (!NPC.list.includes(n)) NPC.list.push(n);
 }
 function thfPeopleOut() {
-  for (const n of [...THF.n, ...THF.cops]) { const i = NPC.list.indexOf(n); if (i >= 0) NPC.list.splice(i, 1); if (n.veh) { if (n.veh.npc === n) n.veh.npc = THF; n.veh = null; } if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); n.root.visible = false; n.st = 'thGone'; if (n.bub) { n.bub.time = 0; n.bub.sp.visible = false; } }
+  // Removed NPCs no longer participate in bubDom. Explicitly retire their
+  // subtitles and any dialogue still waiting for a turn on the audio channel.
+  SPK.q = SPK.q.filter(({n}) => !n.thief && !n.cop);
+  if (SPK.floor?.n.thief || SPK.floor?.n.cop) SPK.floor = null;
+  for (const n of [...THF.n, ...THF.cops]) {
+    n.bub.el.style.display = 'none';
+    n.bub.shown = false;
+    n.voiceRequest = null;
+    if (n.vox) { n.vox.stop(); n.vox = null; }
+    n.bub.time = 0;
+    n.bub.sp.visible = false;
+    const i = NPC.list.indexOf(n);
+    if (i >= 0) NPC.list.splice(i, 1);
+    if (n.veh) { if (n.veh.npc === n) n.veh.npc = THF; n.veh = null; }
+    if (n.root.parent !== scene) scene.attach(n.root);
+    n.root.scale.setScalar(n.s);
+    n.root.quaternion.identity();
+    n.root.visible = false;
+    n.st = 'thGone';
+  }
 }
 function thfPlace(n, x, z, yaw, st) { if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); n.veh = null; n.pos.set(x, 0, z); n.gy = n.pos.y = standY(x, z); n.yaw = yaw; n.sp = 0; n.vel.set(0, 0, 0); n.tilt = 0; n.st = st; n.t = 0; n.hp = n.max; n.route = null; n.root.visible = true; n.downs = 0; n.ko = false; n.angry = false; n.caught = false; n.hide = null; n.stam = undefined; n.corner = 0; n.leader = null; n.job = null; n.sqT = 0; n.sayT = 2; }
 
@@ -24588,20 +24627,28 @@ function thfStart() {
   for (let k = 0; k < 2; k++) { thfCanDrop(false); THF.onGround++; }
   thfRoles(); thfMe(true); THF.best = thfBoard()[0] || null;
 }
-// your own side of it (every player): night, the lights, the card, waking up at the dongas
+// your own side of it (every player): night, the lights, the objective, waking up at the dongas
 function thfMe(on) {
   if (on) {
-    if (THF.meOn) return; THF.meOn = true; thfVoxLoad(); thfNightLocal(true); thfLights(true); thfHud(true); thfGateBuild();
+    if (THF.meOn) return; THF.meOn = true; thfVoxLoad(); thfNightLocal(true); thfLights(true); thfGateBuild();
+    THF.resEl?.classList.remove('show');
+    THF.called = false; THF.tl = null;
+    $('say').classList.remove('show'); sayT = 0;
+    $('toast').classList.remove('show'); toastT = 0;
+    dieselHud.show(true);
     if (activeName === 'foot' && F.dead <= 0) { const h = HOME.farmer; if (h) standFarmerAt({ x: h.x, y: farmerHomeY(h), z: h.z }, h.yaw); }
-    thfCard('11:47 pm', 'Late-night dunny run. Something’s not right out by the diesel tank…', 3.4);
+    dieselHud.update(0, plRealPos(), VEH.bomb.state.pos, camera);
   } else {
     if (!THF.meOn) return; THF.meOn = false;
-    clearTimeout(THF.cardT); THF.cardEl?.classList.remove('show');
-    thfNightLocal(false); thfLights(false); thfHud(false); thfPhone(false); thfSirenStop();
+    clearTimeout(THF.finishTimer);
+    clearTimeout(THF.barkTimer);
+    clearTimeout(THF.copTimer);
+    THF.tl = null;
+    thfNightLocal(false); thfLights(false); dieselHud.show(false); thfSirenStop();
   }
 }
 function thfNightLocal(on) {
-  if (on) { if (!THF.wx) THF.wx = { hour: WX.hour, mode: WX.mode, cycle: WX.cycle }; WX.hour = 23.78; WX.cycle = false; if (WX.mode !== 'clear' && Object.hasOwn(WX_PRESETS, 'clear')) { WX.mode = 'clear'; WX.manualUntil = WX.t + 5; } }
+  if (on) { if (!THF.wx) THF.wx = { hour: WX.hour, mode: WX.mode, cycle: WX.cycle }; WX.hour = 23 + 47/60; WX.cycle = false; if (WX.mode !== 'clear' && Object.hasOwn(WX_PRESETS, 'clear')) { WX.mode = 'clear'; WX.manualUntil = WX.t + 5; } }
   else if (THF.wx) { WX.hour = THF.wx.hour; WX.cycle = THF.wx.cycle; if (WX.mode !== THF.wx.mode) { WX.mode = THF.wx.mode; WX.manualUntil = WX.t + 5; } THF.wx = null; }
   hud.weather(WX);
   if (wxSheet.open) wxReadout();
@@ -24611,7 +24658,6 @@ function thfRoles() {
   const R = (MP.roster || []).slice().sort((a, b) => a.slot - b.slot), jobs = ['chase', 'gate', 'chase', 'flood'];
   R.forEach((r, i) => { THF.roles[r.id] = jobs[i % jobs.length]; }); THF.role = THF.roles[MP.me] || 'chase';
 }
-const THF_ROLE_TXT = { chase: 'Your job: run them down', gate: 'Your job: shut the front gate on the road south', flood: 'Your job: light up the yard (phone)' };
 function thfEnd(quiet) {
   if (!THF.on && !THF.meOn) return; THF.on = false; THF.ph = 'off';
   thfPeopleOut(); thfCarHide(); thfCansClear(); THF.gate.closed = false; thfGateApply(true); thfCopHide();
@@ -24622,7 +24668,7 @@ function thfAbort() { if (!thfHost()) { mpSend({ k: 'thf', f: MP.me, a: 'abort' 
 // the Agbot level sensor on the tank (and your phone)
 function thfAlert() {
   THF.tAlert = THF.clock; THF.ph = THF.ph === 'intro' ? 'raid' : THF.ph;
-  thfPhone(true); thfBuzz();
+  dieselHud.alert(); thfBuzz();
   thfDog('bark');
 }
 // spooked: they run for the car
@@ -24674,7 +24720,7 @@ function thfThink(n, dt) {
   if (n.st === 'thRun2Car') { const v = VEH.bomb; if (thfCarDead() || !v.model.root.visible) { n.st = 'thFlee'; n.hide = null; return; }
     const drv = !THF.n.some(m => m !== n && m.st === 'drive'), side = drv ? -1.2 : 1.2, p = thfCarW(side, 1.2);
     if (npcGoTo(n, p.x, p.z, 4.6, dt, 0.8) === 'done' || Math.hypot(p.x - n.pos.x, p.z - n.pos.z) < 1.1) thfGetIn(n, drv);
-    if (n.t > 14) { n.st = 'thFlee'; n.hide = null; }
+    else if (n.t > 14) { n.st = 'thFlee'; n.hide = null; }
     return; }
   if (n.st === 'thFlee') { thfFleeThink(n, dt); return; }
 }
@@ -24683,7 +24729,7 @@ function thfPark(n) { n.root.visible = false; n.pos.set(-2000 - (n.ti || n.ci ||
 /* Tilly (your black Lab: TL, further up) joins in: she barks when the fuel alert comes in, and once you're on foot she goes after a
    thief who's running (near her and near you), gets him by the trackies and holds him there till you've cable-tied him. Your own
    Tilly does it on your own phone; a mate's Tilly tells the host who she's got. */
-function thfDog(kind) { if (kind === 'bark' && typeof TL !== 'undefined' && TL.on && TL.M) { tlBark(true); setTimeout(() => { if (TL.M) tlBark(true); }, 450); } }
+function thfDog(kind) { if (kind === 'bark' && typeof TL !== 'undefined' && TL.on && TL.M) { tlBark(true); THF.barkTimer = setTimeout(() => { if (THF.meOn && TL.M) tlBark(true); }, 450); } }
 function thfTilly(dt, me) {
   if (!THF.meOn || TL.mode !== 'foot' || TL.fetch || TL.stay || TL.trick) { THF.tl = null; return false; }
   const H = THF.tl;
@@ -24812,10 +24858,10 @@ function thfCopsGo() {
   THF_ROUTE.forEach((p, i) => { const d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < bd) { bd = d; bi = i; } });
   THF.copPath = THF_ROUTE.slice(bi).reverse().map(p => [p[0] - 2.2, p[1]]); THF.copI = 0; const s = THF.copPath[0]; THF.copPos.set(s[0], groundAt(s[0], s[1], 30, 0), s[1]); THF.copV = 0;
   const s2 = THF.copPath[1] || s; THF.copYaw = Math.atan2(s2[0] - s[0], s2[1] - s[1]);
-  thfCopBuild(); THF.cop.root.visible = true; thfToast('The cops are on their way', 2.6);
+  thfCopBuild(); THF.cop.root.visible = true;
 }
 function thfCopBuild() { if (THF.cop) return; const M = buildBomb(true); scene.add(M.root); M.root.visible = false; THF.cop = M; }
-function thfCopHide() { if (THF.cop) THF.cop.root.visible = false; THF.copPh = ''; for (const c of THF.cops) { c.st = 'cpOff'; c.root.visible = false; } }
+function thfCopHide() { thfSirenStop(); if (THF.cop) THF.cop.root.visible = false; THF.copPh = ''; for (const c of THF.cops) { c.st = 'cpOff'; c.root.visible = false; } }
 function thfCopCarStep(dt) {
   const M = THF.cop; if (!M || !THF.copPh) return; const P = THF.copPath;
   // Only the host has a route. Guests render the pose in the world update.
@@ -24842,9 +24888,9 @@ function thfCopsOut() {
 }
 function thfCopThink(c, dt) {
   if (c.st === 'cpOff' || c.st === 'cpRide') { thfPark(c); return; }
-  if (c.st === 'cpWait') { npcFace(c, THF.cops[0].pos.x, THF.cops[0].pos.z, 3, dt); c.sp = 0; return; }
+  if (c.st === 'cpWait') { if (THF.cops[0].st === 'cpRide') { c.st = 'cpBack'; return; } npcFace(c, THF.cops[0].pos.x, THF.cops[0].pos.z, 3, dt); c.sp = 0; return; }
   const n = c.job;
-  if (c.st === 'cpWalk') { if (!n || n.st !== 'thTied') { c.st = 'cpBack'; return; } if (npcGoTo(c, n.pos.x - 0.6, n.pos.z, 2.6, dt) === 'done' || Math.hypot(n.pos.x - c.pos.x, n.pos.z - c.pos.z) < 1.3) { c.st = 'cpLead'; c.t = 0; n.st = 'thLed'; n.cop = null; n.leader = c; thfSay(n, 'toCop', 2.6); if (c.say) setTimeout(() => { if (THF.on) thfSay(c, 'copLead', 2.6); }, 2400); } return; }
+  if (c.st === 'cpWalk') { if (!n || n.st !== 'thTied') { c.st = 'cpBack'; return; } if (npcGoTo(c, n.pos.x - 0.6, n.pos.z, 2.6, dt) === 'done' || Math.hypot(n.pos.x - c.pos.x, n.pos.z - c.pos.z) < 1.3) { c.st = 'cpLead'; c.t = 0; n.st = 'thLed'; n.cop = null; n.leader = c; thfSay(n, 'toCop', 2.6); if (c.say) THF.copTimer = setTimeout(() => { if (THF.on && c.st === 'cpLead') thfSay(c, 'copLead', 2.6); }, 2400); } return; }
   if (c.st === 'cpLead' || c.st === 'cpBack') { const [x, z] = thfCopW(c.ci ? 1.4 : -1.4, 1.3); if (npcGoTo(c, x, z, c.st === 'cpLead' ? 1.6 : 2.4, dt) === 'done' || Math.hypot(x - c.pos.x, z - c.pos.z) < 1.0) {
       if (c.st === 'cpLead' && n) { n.st = 'thGone'; n.caught = true; n.root.visible = false; sfx('thud', c.pos, 0.4, 1.2, 10); }
       c.st = 'cpRide'; c.root.visible = false; sfx('thud', c.pos, 0.4, 1.2, 10); } return; }
@@ -24863,7 +24909,7 @@ function thfStep(dt) {
   if (!THF.gate.ready && STRUCTS.ready) thfGateBuild();
   if (!THF.on && !THF.meOn) { if (THF.gate.root && THF.gate.a !== (THF.gate.closed ? 0 : 1)) thfGateApply(false); return; }
   thfGateApply(false); thfLightStep(dt); thfCansStep(dt);
-  if (THF.meOn) thfHudStep(dt);
+  if (THF.meOn) dieselHud.update(dt, plRealPos(), VEH.bomb.state.pos, camera);
   if (!THF.on || !thfHost()) { if (THF.copPh) thfCopCarStep(dt); return; }
   THF.t += dt; THF.clock += dt;
   for (const q of plList()) if (q.veh && THF.vd0[q.veh] !== undefined) THF.used[q.veh] = 1;
@@ -24875,13 +24921,17 @@ function thfStep(dt) {
       if (THF.onGround >= 3) { THF.inCar += THF.onGround; THF.onGround = 0; for (const C of THF.cans.filter(C => !C.car)) scene.remove(C.o); THF.cans = THF.cans.filter(C => C.car); thfBootShow(); sfx('thud', thfCarW(0, -0.8, 0.8), 0.5, 1.1, 10); } }
     THF.lineT -= dt; if (THF.lineT <= 0) { THF.lineT = 6 + Math.random() * 6; const n = THF.n[Math.random() < 0.5 ? 0 : 1]; if (n.st === 'thSiphon' || n.st === 'thWatch') thfSay(n, 'siphon', 3.4); } }
   thfHearPlayers(); if (THF.spook && (THF.ph === 'raid' || THF.ph === 'intro')) thfAlarm(THF.spook);
+  // Both suspects may abandon a disabled car before either reaches a seat.
+  // A lone runner can also be left behind when the other drives off.
+  if ((THF.ph === 'escape' || THF.ph === 'chase') &&
+      !THF.n.some(n => n.st === 'drive' || n.st === 'thRide' || n.st === 'thRun2Car')) THF.ph = 'foot';
   if (THF.ph === 'escape' || THF.ph === 'chase') thfCarStep(dt);
   else if (VEH.bomb.state) { const st = VEH.bomb.state; if (THF.radT >= 0) thfCarStep(dt); void st; }
   thfCopCarStep(dt);
   // how it ends
   const caught = THF.n.filter(n => n.st === 'thTied' || n.st === 'thLed' || n.caught).length, gone = THF.n.filter(n => n.st === 'thGone' && !n.caught).length;
   if (THF.ph !== 'cops' && THF.ph !== 'done' && caught + gone >= THF.n.length && THF.ph !== 'intro') { if (caught) thfCopsGo(); else thfFinish(); }
-  if (THF.ph === 'cops' && THF.copPh === 'park' && THF.cops.every(c => c.st === 'cpRide' || c.st === 'cpOff' || (c.st === 'cpWait' && THF.cops[0].st === 'cpRide'))) { THF.copPh = 'leave'; THF.copPath = THF.copPath.slice().reverse(); THF.copI = 0; thfFinish(); }
+  if (THF.ph === 'cops' && THF.copPh === 'park' && THF.cops.every(c => c.st === 'cpRide' || c.st === 'cpOff')) { THF.copPh = 'leave'; THF.copPath = THF.copPath.slice().reverse(); THF.copI = 0; thfFinish(); }
 }
 function thfFinish() {
   if (THF.ph === 'done') return; THF.ph = 'done';
@@ -24894,7 +24944,7 @@ function thfFinish() {
   THF.res = { win: caught > 0, caught, of: THF.n.length, stolen, saved, secs, repairs, score, stars, gate: THF.gateStop ? 1 : 0, names, at: Date.now() };
   thfBoardAdd(THF.res);
   if (MP.on && MP.host) mpSend({ k: 'thf', f: MP.me, a: 'res', r: THF.res });
-  setTimeout(() => { if (THF.ph === 'done') thfEnd(false); }, caught ? 7000 : 2500);
+  THF.finishTimer = setTimeout(() => { if (THF.ph === 'done') thfEnd(false); }, caught ? 7000 : 2500);
 }
 
 /* ---------- the actions: cable ties, the gate, the floodlight, the cops ---------- */
@@ -24903,8 +24953,7 @@ function thfItems(items) {
   const n = thfTieTarget(); if (n) items.push({ id: 'thf:tie:' + n.name, label: 'Cable-tie ' + n.name, cls: 'warn' });
   const me = plRealPos();
   if (thfGateNear(me, activeName === 'foot' ? 7 : 10) && (activeName === 'foot' || Math.abs(S.v) < 1)) items.push({ id: 'thf:gate', label: THF.gate.closed ? 'Open the gate' : 'Shut the gate', cls: activeName === 'foot' ? 'warn' : 'ghost' });
-  if (THF.ph === 'raid' && !THF.flood) items.push({ id: 'thf:flood', label: 'Floodlight on', cls: 'ghost', sub: 'from your phone' });
-  if (THF.ph === 'cops' && THF.copPh === 'park') items.push({ id: 'thf:skip', label: 'Let the cops finish up', cls: 'ghost' });
+  if (THF.ph === 'cops' && THF.copPh === 'park') items.push({ id: 'thf:skip', label: 'Finish arrest', cls: 'ghost' });
 }
 function thfAct(id) {
   const [, a, nm] = id.split(':'); const by = MP.on ? MP.name : '';
@@ -24913,13 +24962,17 @@ function thfAct(id) {
   else if (a === 'flood') thfFlood();
   else if (a === 'skip') thfCopsSkip();
 }
-function thfFlood() { if (!thfHost()) { mpSend({ k: 'thf', f: MP.me, a: 'flood' }); return; } if (THF.flood) return; THF.flood = true; sfx('beep', new THREE.Vector3(THF_FLOOD.x, (THF.poleY || 0) + THF_FLOOD.h, THF_FLOOD.z), 0.7, 0.6, 40); thfToast('Yard floodlight’s on', 1.8); }
-function thfCall() { if (THF.called) return; THF.called = true; toast('000: “Police are about forty minutes out. Don’t do anything stupid, mate.”', 4.5); }
+function thfFlood() { if (!THF.meOn || THF.ph !== 'raid') return; if (!thfHost()) { mpSend({ k: 'thf', f: MP.me, a: 'flood' }); return; } if (THF.flood) return; THF.flood = true; sfx('beep', new THREE.Vector3(THF_FLOOD.x, (THF.poleY || 0) + THF_FLOOD.h, THF_FLOOD.z), 0.7, 0.6, 40);  }
+function thfCall() {
+  if (!THF.meOn || THF.called) return;
+  THF.called = true;
+  toast('000 notified · Secure the suspects', 2);
+}
 
 /* ---------- multiplayer: the host's state for everyone, a mate's taps for the host ---------- */
 function thfNetOut() {
   if (!THF.on) return null;
-  return { ph: THF.ph, st: Math.round(THF.stolen), ic: THF.inCar, dr: THF.dropped, g: THF.gate.closed ? 1 : 0, fl: THF.flood ? 1 : 0, f: THF.flat.join(''), rd: THF.radT >= 0 ? 1 : 0, a: Math.round(THF.tAlert), c: Math.round(THF.clock),
+  return { ph: THF.ph, caught: THF.n.map(n => n.caught ? 1 : 0), st: Math.round(THF.stolen), ic: THF.inCar, dr: THF.dropped, g: THF.gate.closed ? 1 : 0, fl: THF.flood ? 1 : 0, f: THF.flat.join(''), rd: THF.radT >= 0 ? 1 : 0, a: r1(THF.tAlert), c: THF.copPh ? r1(THF.clock) : Math.round(THF.clock),
     og: THF.onGround, cp: THF.copPh ? [THF.copPh, mpC(THF.copPos.x), mpC(THF.copPos.y), mpC(THF.copPos.z), mpR(THF.copYaw), r1(THF.copV)] : null, ro: THF.roles || {}, bt: VEH.bomb && VEH.bomb.model.boot ? r2(VEH.bomb.model.boot.rotation.x) : 0 };
 }
 function thfNetIn(o) {
@@ -24934,12 +24987,13 @@ function thfNetIn(o) {
   // The raid starts several seconds before the phone rings. A guest can
   // receive both events separately, or miss the first alert packet.
   const alert = THF.tAlert < 0 && o.a >= 0;
+  THF.n.forEach((n,i) => { n.caught = !!o.caught?.[i]; });
   THF.ph = o.ph; THF.stolen = o.st; THF.inCar = o.ic; if (o.dr > THF.dropped) for (let k = THF.dropped; k < o.dr; k++) thfCanDrop(true); THF.dropped = o.dr;
   THF.gate.closed = !!o.g; THF.flood = !!o.fl; THF.flat = String(o.f || '0000').split('').map(Number); thfFlatApply(); THF.radT = o.rd ? Math.max(THF.radT, 0) : -1; THF.tAlert = o.a; THF.clock = o.c; THF.roles = o.ro || {}; THF.role = THF.roles[MP.me] || 'chase';
   if (o.cp) { thfCopBuild(); THF.cop.root.visible = o.cp[0] !== 'gone'; THF.copPh = o.cp[0]; THF.copPos.set(o.cp[1], o.cp[2], o.cp[3]); THF.copYaw = o.cp[4]; THF.copV = o.cp[5]; } else if (THF.cop) thfCopHide();
   thfBootShow(); if (VEH.bomb) VEH.bomb.model.boot.rotation.x = o.bt || 0;
   { const G0 = THF.cans.filter(C => !C.car); if (G0.length !== (o.og || 0)) { for (const C of G0) scene.remove(C.o); THF.cans = THF.cans.filter(C => C.car); THF.onGround = 0; for (let k = 0; k < (o.og || 0); k++) { thfCanDrop(false); THF.onGround++; } } }
-  if (alert && THF.ph === 'raid') { thfPhone(true); thfBuzz(); thfDog('bark'); }
+  if (alert && THF.ph === 'raid' && o.c - o.a < 6) { dieselHud.alert(); thfBuzz(); thfDog('bark'); }
 }
 function thfNetMsg(m) {
   if (m.a === 'res') { THF.res = m.r; thfBoardAdd(m.r); return; }
@@ -24967,56 +25021,14 @@ function thfPoseHook(n, Q, dt) {
 }
 // npcPose's own leg swing etc. still runs for the rest (running, tumbling, down)
 
-/* ---------- the HUD: a chip up top, the phone, the night card, the results ---------- */
-function thfCss() {
-  if (THF.css) return; THF.css = true; const s = document.createElement('style');
-  s.textContent = '#thfchip{position:fixed;z-index:9;left:calc(120px + env(safe-area-inset-left,0px));top:calc(80px + env(safe-area-inset-top,0px));display:none;flex-direction:column;gap:2px;background:rgba(14,16,22,.82);color:#fff;border-radius:10px;padding:7px 11px;font:600 13px/1.3 system-ui,sans-serif;max-width:min(330px,60vw);pointer-events:none;border-left:3px solid #ff5a3c}'
-    + '#thfchip.show{display:flex}#thfchip .h{color:#ffb4a6;font-size:11px;letter-spacing:.06em;text-transform:uppercase}#thfchip b{color:#ffc928;font-variant-numeric:tabular-nums}#thfchip .r{color:#9fd0ff;font-weight:500}';
-  document.head.appendChild(s);
-}
-function thfHud(on) {
-  thfCss();
-  if (on && !THF.chip) { const c = document.createElement('div'); c.id = 'thfchip'; c.innerHTML = '<div class="h">Diesel thieves</div><div class="l1"></div><div class="l2"></div><div class="r"></div>'; document.body.appendChild(c); THF.chip = c; }
-  if (THF.chip) THF.chip.classList.toggle('show', !!on);
-  THF.hudT = 0;
-}
-function thfHudStep(dt) {
-  THF.hudT -= dt; if (THF.hudT > 0 || !THF.chip) return; THF.hudT = 0.2;
-  const me = plRealPos(), dT = Math.round(Math.hypot(me.x - THF_TANK[0], me.z - THF_TANK[1]));
-  const tank = 4820 - Math.round(THF.stolen), lbl = (n) => n.st === 'thTied' || n.st === 'thLed' ? 'cable-tied' : n.caught ? 'in the cop car' : n.st === 'thGone' ? 'got away' : ['ko', 'down', 'thGiveUp'].includes(n.st) ? 'down' : n.st === 'drive' || n.st === 'thRide' ? 'in the car' : 'running';
-  let l1 = '', l2 = '';
-  if (THF.ph === 'intro' || THF.ph === 'raid') { l1 = THF.tAlert >= 0 ? 'Someone’s at the diesel tank' : 'Quiet night…'; l2 = THF.tAlert >= 0 ? 'Tank <b>' + tank.toLocaleString() + ' L</b> ▼ · ' + dT + ' m away' + (THF.gate.closed ? '' : '<br>Tip: shut the front gate on the road south first') : ''; }
-  else if (THF.ph === 'escape' || THF.ph === 'chase') { const st = VEH.bomb.state, dC = st ? Math.round(Math.hypot(me.x - st.pos.x, me.z - st.pos.z)) : 0; l1 = 'Stop their car · <b>' + dC + ' m</b>'; l2 = 'Ram it, shoot the tyres or radiator, or shut the gate · cans out: <b>' + THF.dropped + '</b>'; }
-  else if (THF.ph === 'foot') { l1 = 'Catch them on foot'; l2 = THF.n.map(n => n.name + ': ' + lbl(n) + (n.root.visible && !n.veh ? ' ' + Math.round(Math.hypot(me.x - n.pos.x, me.z - n.pos.z)) + ' m' : '')).join(' · '); }
-  else if (THF.ph === 'cops') { l1 = THF.copPh === 'drive' ? 'Cops are coming up the road' : 'Cops are taking them away'; l2 = THF.n.map(n => n.name + ': ' + lbl(n)).join(' · '); }
-  else if (THF.ph === 'done') { l1 = THF.res ? (THF.res.win ? 'Got ’em' : 'They got away') : ''; }
-  // anyone down and not tied yet: say so
-  if (THF.n.some(n => ['ko', 'down', 'thGiveUp'].includes(n.st)) && THF.ph !== 'cops') l2 = (l2 ? l2 + '<br>' : '') + 'Walk up and cable-tie them';
-  const c = THF.chip; c.querySelector('.l1').innerHTML = l1; c.querySelector('.l2').innerHTML = l2; c.querySelector('.r').textContent = THF.role ? THF_ROLE_TXT[THF.role] || '' : '';
-}
-function thfPhone(on) {
-  thfCss(); let el = THF.phoneEl;
-  if (on && !el) { el = THF.phoneEl = document.createElement('div'); el.id = 'thfPhone'; el.className = 'ui yardCard';
-    el.innerHTML = '<div class="app"><i></i>Agbot · Fuel monitor<span>now</span></div><b>Diesel tank: level dropping fast</b><div class="tx"></div><div class="btns"><button type="button" class="p" data-a="flood">Floodlight on</button><button type="button" class="r" data-a="call">Call 000</button><button type="button" data-a="x">Close</button></div>';
-    el.addEventListener('click', e => { const a = e.target && e.target.dataset && e.target.dataset.a; if (!a) return; if (a === 'flood') thfFlood(); else if (a === 'call') thfCall(); thfPhone(false); });
-    for (const ev of ['keydown', 'keyup', 'pointerdown', 'touchstart']) el.addEventListener(ev, e => e.stopPropagation());
-    document.body.appendChild(el); }
-  if (!el) return;
-  el.inert = !on;
-  if (on) { const t = 4820 - Math.round(THF.stolen); el.querySelector('.tx').textContent = (t + 96).toLocaleString() + ' L → ' + t.toLocaleString() + ' L in the last few minutes. No refuel booked. Pump’s off.'; requestAnimationFrame(() => { if (!el.inert) el.classList.add('show'); }); clearTimeout(THF.phoneT); THF.phoneT = setTimeout(() => thfPhone(false), 14000); }
-  else { clearTimeout(THF.phoneT); el.classList.remove('show'); }
-}
-function thfCard(big, txt, dur) {
-  thfCss(); let el = THF.cardEl; if (!el) { el = THF.cardEl = document.createElement('div'); el.id = 'thfCard'; el.innerHTML = '<big></big><p></p>'; document.body.appendChild(el); }
-  el.querySelector('big').textContent = big; el.querySelector('p').textContent = txt; el.classList.add('show'); clearTimeout(THF.cardT); THF.cardT = setTimeout(() => el.classList.remove('show'), (dur || 3) * 1000);
-}
+/* ---------- mission results and records ---------- */
 const THF_LB = 'wfy.thf.lb';
 function thfBoard() { try { const a = JSON.parse(localStorage.getItem(THF_LB) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
 function thfBoardAdd(r) { if (!r || !r.win) return; const a = thfBoard(); if (a.some(e => e.at === r.at && e.score === r.score)) return; a.push({ n: String(r.names || 'You').slice(0, 40), s: r.score, l: r.saved, c: r.caught, t: r.secs, at: r.at }); a.sort((x, y) => y.s - x.s); try { localStorage.setItem(THF_LB, JSON.stringify(a.slice(0, 10))); } catch (_) {} }
 const thfMMSS = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
 function thfResults(r) {
   releaseControls();
-  thfCss(); let el = THF.resEl;
+  let el = THF.resEl;
   if (!el) { el = THF.resEl = document.createElement('div'); el.id = 'thfRes'; el.className = 'ui yardOverlay';
     el.setAttribute('role','dialog'); el.setAttribute('aria-label','Mission results'); el.setAttribute('aria-modal','true');
     el.innerHTML = '<div class="c yardCard"></div>'; document.body.appendChild(el);
@@ -25037,7 +25049,7 @@ function thfChalHtml() {
   const action = THF.on ? 'Call it off' : MP.on && !MP.host ? 'Ask host to start' : 'Start mission';
   return `<section class="nightJob">
     <header><small>Night mission</small><h3>Diesel thieves</h3></header>
-    <p>Two townies are siphoning diesel. Shut the front gate or stop their car, then cable-tie them for the cops.</p>
+    <p>Stop the fuel thieves and cable-tie them for the cops. Tap the objective to open your phone.</p>
     <div class="row"><span>${b ? 'Best score <b>' + b.s.toLocaleString() + '</b>' : 'No score yet'}</span>
     <button type="button" id="thfGo" class="${THF.on ? 'stop' : ''}">${action}</button></div>
   </section>`;
@@ -25062,7 +25074,10 @@ function thfVoxSay(n, text) {
   const key = who + e[0]; let pr = THF_VOX.bufs.get(key);
   if (!pr) { pr = new Promise((ok, bad) => { const b = THF_VOX.data.slice(THF_VOX.base + e[0], THF_VOX.base + e[0] + e[1]); const r = AU.ctx.decodeAudioData(b, ok, bad); if (r && r.catch) r.catch(bad); }).catch(() => null); THF_VOX.bufs.set(key, pr); }
   if (n.vox) { try { n.vox.stop(); } catch (_) {} n.vox = null; }
-  pr.then(buf => { if (!buf || !AU.ctx) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = buf; g.gain.value = THREE.MathUtils.clamp(1.25 - d / 26, 0.12, 1) * 0.95; s.connect(g); g.connect(AU.master); s.start(); n.vox = s; s.onended = () => { if (n.vox === s) n.vox = null; }; });
+  const request = n.voiceRequest = {};
+  pr.then(buf => {
+    if (!buf || n.voiceRequest !== request || !THF.meOn || !AU.ctx || !AU.on || !VOX.on || document.hidden) return;
+    const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = buf; g.gain.value = THREE.MathUtils.clamp(1.25 - d / 26, 0.12, 1) * 0.95; s.connect(g); g.connect(AU.master); s.start(); n.vox = s; s.onended = () => { if (n.vox === s) n.vox = null; }; });
   return e[2];
 }
 
@@ -25074,13 +25089,22 @@ function thfBuzz() {
   try { navigator.vibrate && navigator.vibrate([350, 150, 350]); } catch (_) {}
 }
 function thfSirenStep() {
-  if (!AU.ctx || AU.on === false || !THF.copPh || THF.copPh === 'gone') { thfSirenStop(); return; }
-  const c = AU.ctx; if (!THF.siren) { const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 0.8; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(AU.master); o.start(); THF.siren = { o, g }; }
-  const me = plRealPos(), d = Math.hypot(me.x - THF.copPos.x, me.z - THF.copPos.z), on = THF.copPh === 'drive' || THF.copPh === 'leave' ? 1 : 0.25;
-  const w = 0.5 + 0.5 * Math.sin(c.currentTime * Math.PI * 2 / 2.6); THF.siren.o.frequency.setTargetAtTime(640 + 760 * w, c.currentTime, 0.05);
-  THF.siren.g.gain.setTargetAtTime(on * 0.11 * THREE.MathUtils.clamp(1 - d / 700, 0, 1) ** 2, c.currentTime, 0.2);
+  if (!AU.ctx || !AU.on || THF.copPh !== 'drive') { thfSirenStop(); return; }
+  if (!THF.siren) THF.siren = patrolSiren(AU.ctx, AU.master);
+  const me = plRealPos(), dx = THF.copPos.x - me.x, dz = THF.copPos.z - me.z;
+  const d = Math.max(1, Math.hypot(dx, dz)), axes = camera.matrixWorld.elements;
+  const side = (dx * axes[0] + dz * axes[2]) / d;
+  // Project relative velocity onto the line of sight. Use the transmitted
+  // police speed for guests instead of differentiating sparse positions.
+  const car = activeVeh()?.kind === 'ground' ? S : null;
+  const vx = (car?.vx || 0) - Math.sin(THF.copYaw) * THF.copV;
+  const vz = (car?.vz || 0) - Math.cos(THF.copYaw) * THF.copV;
+  THF.siren.update(d, side, (vx * dx + vz * dz) / d);
 }
-function thfSirenStop() { if (THF.siren) { try { THF.siren.o.stop(); THF.siren.g.disconnect(); } catch (_) {} THF.siren = null; } }
+function thfSirenStop() {
+  THF.siren?.stop();
+  THF.siren = null;
+}
 
 // Input cleanup also covers focus changes that never deliver a matching up event.
 function releaseControls() {
