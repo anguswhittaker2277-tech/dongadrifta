@@ -22,6 +22,18 @@ On foot, use **Shift** to run, **Space** to jump, **Q** to punch and **X** to ki
 
 Choose **Menu → Driving** for touch steering, car slide and assists. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
 
+## Around the dongas
+
+The paraglider is on the open ground beside **Bunks**, past the 4WD end of the car park. Walk up to the harness, press **E** or tap the action, then choose **Take off**. The wing stays clear of the parked vehicles when you reset.
+
+Walk into the **Rec Room** across the breezeway from Bunks. Use **Stereo** to switch between Techno, House and off. Music stops when you leave.
+
+Press **E** or tap **Play darts** for a nine-dart challenge. Beat Madman’s mark of 144 in three rounds of three throws.
+
+- Click to throw, or drag and release on a touchscreen. Time the throw with the moving sight. On a keyboard use the arrow keys, hold **Shift** for small adjustments, and press **Space** to throw.
+- The narrow outer ring doubles the number and the inner ring trebles it. The green bull scores 25 and the red centre scores 50.
+- The TV shows your last completed game and your best on this device. Choose **Play again** for another go, or close with **Esc** or **×**.
+
 ## Performance and multiplayer
 
 If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. It can raise the resolution again when the frame rate stabilises. For a lighter graphics setting, select **Menu → Settings → Graphics → Normal**.
@@ -90,6 +102,8 @@ node tools/check-frame-timing.cjs
 node tools/check-scene.cjs
 node tools/check-multiplayer.cjs
 node tools/check-diesel.cjs
+node tools/check-rec-room.cjs
+node tools/check-rec-room.cjs --mobile
 ```
 
 The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, leaving and rejoining. It does not connect to the public yard. Run `node tools/check-network.mjs` without a server for deterministic tests of packet loss, latency, reordering and send rates.

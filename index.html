@@ -493,6 +493,7 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 
 <link rel="stylesheet" href="./hud.css">
 <link rel="stylesheet" href="./menus.css">
+<link rel="stylesheet" href="./darts.css">
 <div id="view"></div>
 
 <div id="loader" role="status" aria-live="polite">
@@ -664,6 +665,7 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 <script type="module">
 import * as THREE from 'three';
 import { hold, releasePointers, stickControl } from './controls.mjs';
+import { buildRecRoom } from './rec-room.mjs';
 import { missionHud } from './diesel-hud.mjs';
 import { patrolSiren } from './siren.mjs';
 import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs';
@@ -5163,7 +5165,7 @@ function footCam(dt) {
   if (typeof mtCam === 'function' && mtCam(dt)) return;          // welding: over your shoulder at the seam
   const fresh = !camInit; lookIdleT += dt;
   camYawF -= input.kLR * 1.9 * dt; camPitchF = THREE.MathUtils.clamp(camPitchF - input.kUD * 1.2 * dt, camPitchLo(), 1.15);
-  if (input.kLR || input.kUD) lookIdleT = 0;
+  if (input.kLR || input.kUD || inRecRoom()) lookIdleT = 0;  // Keep the view steady while backing through the narrow door.
   if (lookIdleT > 1.5 && F.speedH > 0.6 && F.mode === 'walk') {
     let d = F.yaw - camYawF; d = Math.atan2(Math.sin(d), Math.cos(d));
     camYawF += d * (1 - Math.exp(-1.4 * dt));
@@ -5824,31 +5826,33 @@ function paraPilotPose0() {
   return { hipL: -1.3 + 1.05 * f, hipR: -1.3 + 1.05 * f, kneeL: 0.45 - 0.2 * f, kneeR: 0.45 - 0.2 * f,
            shLx: -2.25 + 1.25 * bl, shRx: -2.25 + 1.25 * br, elL: -0.45 - 0.35 * bl, elR: -0.45 - 0.35 * br, torso: 0.05 - 0.05 * f, head: 0.1 };
 }
-// where it sits: the flattest clear run near the dongas' car park, into the open (worked out once the yard's built)
+// The dirt beside the bunkhouse, north of the through lane. Keep the wing
+// and its lines entirely off the gravel, even before the scan is ready.
+const PARA_PAD = { x: 165.5, z: 30, yaw: -Math.PI / 2 };
 function paraSpot() {
-  const def = { x: 150.5, z: 47, yaw: -Math.PI / 2 };
   let best = null;
   const ok = (x, z, y0) => insidePoly(x, z) && insideWorld(x, z) && Math.abs(groundAt(x, z, y0 + 3, -1e9) - y0) < 0.7;
   const clear = (x, y, z, dx, dz, L) => !castHit(_v2.set(x, y, z), _v1.set(dx, 0, dz), L);
-  for (let x = 141; x <= 158; x += 1.5) for (let z = 36; z <= 60; z += 1.5) {
+  for (let x = 161; x <= 170; x += 1.5) for (let z = 27; z <= 33; z += 1.5) {
     if (!insidePoly(x, z)) continue;
     const y0 = groundAt(x, z, 30, -1e9); if (y0 < -1e8) continue;
-    for (const yaw of [-Math.PI / 2, -Math.PI / 2 + 0.35, -Math.PI / 2 - 0.35, -Math.PI / 2 + 0.7, -Math.PI / 2 - 0.7, 0, Math.PI]) {
+    for (const yaw of [PARA_PAD.yaw, PARA_PAD.yaw - 0.35, PARA_PAD.yaw + 0.35]) {
       const fx = Math.sin(yaw), fz = Math.cos(yaw), lx = fz, lz = -fx;
+      if (z + Math.max(0, -fz * 9.1) + Math.abs(lz) * 4.6 > DG_PAD.z0 - 1) continue;
       // clear of the parked cars, the wing's spot behind him flat and clear, then a 40 m run ahead flat and clear to well above head height
       let far = Infinity; for (const n of ['suv', 'bmw', 'ute', 'buggy']) { const h = HOME[n]; if (h) far = Math.min(far, Math.hypot(h.x - (x - fx * 4), h.z - (z - fz * 4))); }
       if (far < 8.5) continue;
       let good = true;
-      for (const [f, l] of [[-4.8, -4.5], [-6.6, 0], [-4.8, 4.5], [-6, -2.4], [-6, 2.4], [8, 0], [16, 0], [24, 0], [32, 0], [40, 0]]) if (!ok(x + fx * f + lx * l, z + fz * f + lz * l, y0)) { good = false; break; }
+      for (const [f, l] of [[-4.8, -4.5], [-6.6, 0], [-9.1, 0], [-4.8, 4.5], [-6, -2.4], [-6, 2.4], [8, 0], [16, 0], [24, 0], [32, 0], [40, 0]]) if (!ok(x + fx * f + lx * l, z + fz * f + lz * l, y0)) { good = false; break; }
       if (!good) continue;
-      if (!clear(x - fx * 0.5, y0 + 0.4, z - fz * 0.5, -fx, -fz, 7.5) || !clear(x, y0 + 1, z, fx, fz, 40) || !clear(x, y0 + 4, z, fx, fz, 40) || !clear(x, y0 + 8, z, fx, fz, 40)) continue;
+      if (!clear(x - fx * 0.5, y0 + 0.4, z - fz * 0.5, -fx, -fz, 9) || !clear(x, y0 + 1, z, fx, fz, 40) || !clear(x, y0 + 4, z, fx, fz, 40) || !clear(x, y0 + 8, z, fx, fz, 40)) continue;
       if (!clear(x + lx * 4.5, y0 + 5, z + lz * 4.5, fx, fz, 30) || !clear(x - lx * 4.5, y0 + 5, z - lz * 4.5, fx, fz, 30)) continue;
       if (!clear(x, y0 + 0.4, z, lx, lz, 4.8) || !clear(x, y0 + 0.4, z, -lx, -lz, 4.8)) continue;
-      const cost = Math.hypot(x - 157, z - 47) + Math.abs(Math.atan2(Math.sin(yaw + Math.PI / 2), Math.cos(yaw + Math.PI / 2))) * 6;
+      const cost = Math.hypot(x - PARA_PAD.x, z - PARA_PAD.z) + Math.abs(yaw - PARA_PAD.yaw) * 6;
       if (!best || cost < best.cost) best = { x, z, yaw, cost };
     }
   }
-  return best ? { x: best.x, z: best.z, yaw: best.yaw, found: true } : def;
+  return best ? { x: best.x, z: best.z, yaw: best.yaw, found: true } : { ...PARA_PAD };
 }
 // what the flight card says it's doing
 function paraMode(A) {
@@ -6267,7 +6271,7 @@ function shedParking() {
   { const D = STRUCT_DEFS.find(d => d.id === 'shedB'), t = D.ang * Math.PI / 180, U = [Math.cos(t), Math.sin(t)], u = D.hu + 2.5;
     HOME.shedStart = { x: D.cx + U[0] * u, z: D.cz + U[1] * u, yaw: Math.atan2(-U[0], -U[1]) }; }   // out the front of the machinery shed, looking in at the machines
   { const [x, z] = dgW(0, 0.12, DN); HOME.farmer = { x, z, yaw: DN.yaw, indoors: true, dunny: true }; }   // you wake up in the dunny south of the water tanks, facing the door (not in the bunks: they might be on fire)
-  HOME.para = PARA_SPOT ? { ...PARA_SPOT } : { x: 150.5, z: 47, yaw: -Math.PI / 2 };   // the paraglider: laid out on the open ground west of the dongas' gravel, into the open (the spot is checked once the yard's built: paraSpot)
+  HOME.para = { ...(PARA_SPOT || PARA_PAD) };
   HOME.bomb = { x: -1500, z: -1400, yaw: 0 };   // the diesel thieves' car: well out of the way until the mission brings it in
   HOME.ute = { x: 166.3, z: 50.4, yaw: -Math.PI / 2 };   // on the gravel beside the BMW, nose out to the open ground (tailgate to the dongas)   // on the headland at the bottom of Field 6's wheat, facing up into it       // the road train sits out on the open ground where the old row was
 }
@@ -6719,7 +6723,7 @@ function vehWorldTop(v) {
 const visiblePins=[];
 function updatePins() {
   visiblePins.length=0;
-  const show=activeName==='foot' && !MH.pax;
+  const show=activeName==='foot' && !MH.pax && !inRecRoom();
   if (show) camera.updateMatrixWorld();
   for (const name in PINS) {
     const s=PINS[name], v=VEH[name];
@@ -7543,6 +7547,10 @@ const ACT = { more: false, for: '' };
 function updateActions() {
   let items = [];
   if (activeName === 'foot') {
+    if (canPlayDarts()) {
+      items.push({id:'darts', label:'Play darts', cls:'warn'});
+      items.push({id:'radio', label:RAD.st ? '♪ '+RADIO_ST[RAD.st-1].short : 'Stereo', cls:'ghost', pressed:!!RAD.st});
+    }
     rideActions(items); ladderActions(items); npcActions(items); mmActions(items); mhActions(items); saActions(items); bbActions(items); bpActions(items); mtActions(items); agActions(items); hpItems(items); thfItems(items);
     if ((F.mode === 'walk' || F.mode === 'air') && !seqBusy()) {
       const jk = mpJackable(); if (jk) items.push({ id: 'jack:' + jk.v.name, label: 'Pull ' + jk.p.name + ' out', cls: 'neg' });
@@ -7603,7 +7611,7 @@ function updateActions() {
   // keep the right-hand column short: the essentials up front, everything else behind a ⋯ button
   if (activeName !== ACT.for) { ACT.for = activeName; ACT.more = false; }
   const fun = activeName === 'dirtbike' || activeName === 'trophy';
-  const pri = it => (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp|thf):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
+  const pri = it => it.id==='darts' || (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp|thf):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
   if (items.length <= 3) ACT.more = false;
   else {
     const keep = items.filter(pri).slice(0,3), rest = items.filter(it => !keep.includes(it));
@@ -7639,6 +7647,7 @@ function doAction(id) {
   else if (id.startsWith('bp:')) bpAct(id);
   else if (id.startsWith('mt:')) mtAct(id);
   else if (id.startsWith('ag:')) agAct(id);
+  else if (id === 'darts' && canPlayDarts()) recGame.open();
   else if (id === 'radio') radioCycle();
   else if (id === 'locker') wpnOpenLocker();
   else if (id === 'mxgo') mxGo(true);
@@ -7711,7 +7720,7 @@ addEventListener('keyup',e=>{
   endHeld(e.key);
 });
 
-function primaryAction() { if (seqBusy()) return; if (activeName === 'foot') { if (RIDE.v) { rideOut(); return; } if (MH.pax) return; if (mmTalkable()) { mmMenuOpen(); return; } const v = nearestVehicle(); if (v) enterVehicle(v.name); } else exitVehicle(); }
+function primaryAction() { if (seqBusy()) return; if (activeName === 'foot') { if (RIDE.v) { rideOut(); return; } if (MH.pax) return; if (canPlayDarts()) { recGame.open(); return; } if (mmTalkable()) { mmMenuOpen(); return; } const v = nearestVehicle(); if (v) enterVehicle(v.name); } else exitVehicle(); }
 
 /* ---------- touch: right stick (flying), look-drag (on foot), jump ---------- */
 const lookZ = $('lookZone'); let lookId = null, lkx = 0, lky = 0, lookTouch = false;
@@ -7915,6 +7924,7 @@ function drawMinimap(cvArg, rFix) {
 
 /* ---------- reset everything back to the start ---------- */
 function resetAll() {
+  recGame?.close();
   releaseControls();
   updateCab(null);
   quietMode = true; cancelSeq(); if (TR.c) endTrial(); hornStop();
@@ -16122,7 +16132,7 @@ function npcTrace(o, d, best) {
 /* ================================================================
    BMW RADIO: two stations playing real tracks (music/techno.mp3, music/house.mp3; see radioReal). The generated music below only plays
    if those files can't be fetched.
-   Button in the BMW cycles Off > Tallinn Techno FM > Pärnu House Radio > Off.
+   BMW radio and rec room stereo cycle Off > Tallinn Techno FM > Pärnu House Radio > Off.
    ================================================================ */
 const RAD = { st: 0, next: 0, step: 0, bar: 0, bus: null, duck: null, noise: null, timer: 0, fade: 0 };
 const RADIO_ST = [            // (the generated stations below are only the fallback now: radioReal() plays real tracks)
@@ -16176,7 +16186,7 @@ function radioStep() {
 }
 function radioTick() {
   if (!RAD.st) return;
-  if (activeName !== 'bmw' || !AU.ctx) { radioSet(0, true); return; }
+  if ((activeName !== 'bmw' && !inRecRoom()) || !AU.ctx) { radioSet(0, true); return; }
   const c = AU.ctx; if (c.state === 'suspended') c.resume();
   if (RAD.real) { RAD.next = c.currentTime + 0.08; return; }          // a real track is playing (or on its way): no generated music
   while (RAD.next < c.currentTime + 0.12) radioStep();
@@ -18016,6 +18026,16 @@ function dgCut(x, y, z) {
 }
 // which donga's room a point is in (null outside)
 function dgRoom(p) { if (!DG.root || p.y > DG.gy + 2 || p.y < DG.gy - 0.3) return null; for (const U of DG_UNITS) { if (U.burnt) continue; const [u, v] = dgL(p.x, p.z, U); if (Math.abs(u) < DG.L / 2 - 0.02 && Math.abs(v) < DG.W / 2 + 0.05) return U; } return null; }
+const REC_ROOM = DG_UNITS.find(u => u.kind === 'rec');
+let recGame;
+function inRecRoom() {
+  const room = REC_ROOM;
+  return activeName === 'foot' && Math.abs(F.pos.x - room.x) <= DG.L / 2 &&
+    Math.abs(F.pos.z - room.z) < DG.W / 2 && dgRoom(F.pos) === room;
+}
+function canPlayDarts() {
+  return recGame && F.mode === 'walk' && F.dead <= 0 && !MH.pax && !RIDE.v && !seqBusy() && inRecRoom();
+}
 // under the block's roofs: in a room or in the breezeway
 function dgUnder(p) { if (dgRoom(p) || (typeof saInside === 'function' && saInside(p)) || dnInside(p)) return true; const B = DG_BLOCK; return !!DG.root && p.y < DG.gy + 2 && p.y > DG.gy - 0.3 && p.x > B.x0 - 0.3 && p.x < B.x1 + 0.3 && p.z > DG_UNITS[2].z && p.z < DG.z; }
 // the walk map over the block: the breezeway and the car park are open, the rooms and the furniture aren't (null = not ours to say)
@@ -18333,15 +18353,14 @@ function dgUnit(U, gy, group) {
     poster(0.7, 0.22, (g, w, h) => { g.fillStyle = '#d63a3a'; g.fillRect(0, 0, w, h); words(g, 'LEG DAY EVERY DAY', 128, h / 2, 22, '#fff'); }, 0.6, fl + 2.0, zf, Math.PI);
     box(0.5, 0.012, 0.3, M.white, xe - 0.02, fl + 1.5, -0.4, Math.PI / 2);                                              // a training log pinned up
   } else {
-    // rec room: a couch, the telly on a cabinet, a dartboard, a rug and an esky
-    box(1.9, 0.38, 0.8, M.blanket, -L / 2 + 1.2, fl + 0.24, -W / 2 + 0.55); box(1.9, 0.5, 0.2, M.blanket, -L / 2 + 1.2, fl + 0.6, -W / 2 + 0.25);
-    for (const s of [-1, 1]) box(0.2, 0.55, 0.8, M.blanket, -L / 2 + 1.2 + s * 1.05, fl + 0.32, -W / 2 + 0.55);
-    box(0.42, 0.5, 1.2, M.wood, L / 2 - 0.3, fl + 0.25, -0.35); box(0.06, 0.58, 1.0, M.dark, L / 2 - 0.3, fl + 0.84, -0.35); box(0.02, 0.5, 0.92, M.glass, L / 2 - 0.34, fl + 0.84, -0.35);
-    const db = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.04, 20), M.dark); db.rotation.x = Math.PI / 2; db.position.set(2.35, fl + 1.6, -W / 2 + 0.09); root.add(db);
-    const d2 = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.045, 20), M.red); d2.rotation.x = Math.PI / 2; d2.position.copy(db.position); root.add(d2);
-    const d3 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 14), M.green); d3.rotation.x = Math.PI / 2; d3.position.copy(db.position); root.add(d3);
-    box(1.8, 0.012, 1.1, M.red, -0.6, fl + 0.006, 0.45); box(0.6, 0.36, 0.38, M.blue, 0.6, fl + 0.18, -W / 2 + 0.4); box(0.62, 0.05, 0.4, M.white, 0.6, fl + 0.385, -W / 2 + 0.4);
-    can(0.5, fl + 0.47, -W / 2 + 0.4);
+    const start = root.children.length;
+    recGame = buildRecRoom({root, box, can, fl, M, store:STORE, release:releaseControls,
+      sound:points => sfx(points ? 'thud' : 'tin', F.pos, .52, points ? 1.6 : .9, 3)});
+    // Batch static fittings by material and skip the entire interior at yard distances.
+    U.fittings = new THREE.Group();
+    U.fittings.add(...root.children.slice(start));
+    weldKids(U.fittings, new Set());
+    root.add(U.fittings);
   }
   // the bulb
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), M.bulb); bulb.position.set(0, fl + H - 0.2, 0); root.add(bulb); U.bulb = bulb;
@@ -18351,6 +18370,11 @@ function dgUnit(U, gy, group) {
   const c = Math.cos(U.yaw), s = Math.sin(U.yaw), eU = new THREE.Vector3(c, 0, -s), eY = new THREE.Vector3(0, 1, 0), eV = new THREE.Vector3(s, 0, c);
   const solid = (u, y, v, hu, hy, hv) => { const [x, z] = dgW(u, v, U), p = addPart(group, { kind: 'donga', obj: root, fixed: true }); boxPart(p, new THREE.Vector3(x, gy + y, z), eU, eY, eV, hu, hy, hv); return p; };
   solid(0, fl / 2, 0, L / 2 + 0.05, fl / 2, W / 2 + 0.05); solid(0, fl / 2, W / 2 + DG.deck / 2 + 0.05, L / 2, fl / 2, DG.deck / 2);
+  if (U.kind === 'rec') {
+    // Lounge and entertainment cabinet, leaving the door and throwing lane clear.
+    solid(.25, fl+.35, -1, 1.24, .35, .42);
+    solid(2.68, fl+.45, -.18, .23, .45, 1.15);
+  }
   U.shell = [solid(0, fl + H / 2, -W / 2, L / 2, H / 2, 0.06), solid(-L / 2, fl + H / 2, 0, 0.06, H / 2, W / 2), solid(L / 2, fl + H / 2, 0, 0.06, H / 2, W / 2),
     solid(-L / 2 + aW / 2, fl + H / 2, W / 2, aW / 2, H / 2, 0.06), solid(L / 2 - bW / 2, fl + H / 2, W / 2, bW / 2, H / 2, 0.06), solid(du, fl + 2.05 + (H - 2.05) / 2, W / 2, dw / 2, (H - 2.05) / 2, 0.06),
     solid(0, fl + H + 0.04, 0, L / 2 + 0.17, 0.05, W / 2 + 0.17)];
@@ -21422,7 +21446,10 @@ function dgStuckIn(n, dt) {
 }
 // the door, the light, and you walking in on him
 function dgStep(dt) {
-  if (!DG.root) return; const n = MM.n;
+  if (!DG.root) return;
+  if (REC_ROOM.fittings) REC_ROOM.fittings.visible = camera.position.distanceToSquared(REC_ROOM.root.position) < 35 * 35;
+  if (recGame?.playing && !canPlayDarts()) recGame.close();
+  const n = MM.n;
   const [dx, dz] = dgPt('step'), near = (p) => Math.hypot(p.x - dx, p.z - dz) < 1.9;
   const want = DG.want || plAnyNear(dx, dz, 1.9) || (n && near(n.pos)); DG.want = 0;
   DG.doorA += ((want ? 1 : 0) - DG.doorA) * Math.min(1, dt * 4); DG.door.rotation.y = -1.45 * DG.doorA;
