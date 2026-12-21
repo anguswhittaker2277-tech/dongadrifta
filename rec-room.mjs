@@ -81,7 +81,7 @@ function tv(g,score,best) {
 
 export function buildRecRoom({root,box,can,fl,M,store,sound,release}) {
   const face=dartboard();
-  const best=store.get('wfy.darts.best',0);
+  const best=store.get('wfy.darts.timedBest',0);
   const screen=art(512,288,g=>tv(g,null,best||null));
   const halfPi=Math.PI/2;
   function picture(canvas,w,h,x,y,z,yaw=0,floor=false) {
@@ -205,7 +205,7 @@ export function buildRecRoom({root,box,can,fl,M,store,sound,release}) {
   build(.49,1.78,1.575,1.1,.25,.045,M.dark);
   picture(badge,1.04,.183,.49,1.78,1.606);
   return createDarts({face,best,sound,release,record(score,high) {
-    store.set('wfy.darts.best',high);
+    store.set('wfy.darts.timedBest',high);
     tv(screen.getContext('2d'),score,high);
     live.needsUpdate=true;
   }});
