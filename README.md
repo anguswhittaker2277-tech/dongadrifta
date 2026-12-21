@@ -37,7 +37,7 @@ Press **E** or tap **Play darts** for a nine-dart challenge. Beat Madman’s mar
 
 ## Matt’s workshop
 
-Follow the painted arrows past the old chassis into **01 Service**. After Matt’s parts run, stop a damaged vehicle between the blue posts and hop out. Choose **Repair** beside the bay to fix that vehicle, including flat tyres and lost doors. The hoist stays lowered. Matt still handles larger machines through his regular dialogue. Keep the striped centre lane clear for the rocket trolley.
+Drive through the second opening from the left and follow the painted arrows into **01 Service**. After Matt’s parts run, stop a damaged vehicle between the blue posts and hop out. Choose **Repair** beside the bay to fix that vehicle, including flat tyres and lost doors. The hoist stays lowered. Matt still handles larger machines through his regular dialogue. Keep the striped centre lane clear for the rocket trolley. The launch pad and controls only appear in the yard during a launch job.
 
 ## Performance and multiplayer
 
