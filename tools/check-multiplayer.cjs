@@ -15,6 +15,10 @@ function install() {
       tx.send=(m,q)=>{
         this.sent[m.k]=(this.sent[m.k]||0)+1;
         if (m.k==='s') this.latest=m;
+        if (m.wx) {
+          if (this.dropWeather) { this.dropWeather=false; this.dropped=true; return; }
+          this.lastWeather=m;
+        }
         send(m,q);
       };
     },
@@ -26,6 +30,18 @@ function install() {
       return {on:MP.on, players:MP.roster.length, peers:MP.peers.size, vehicle:p?.veh, stamp:p?.buf.at(-1)?.t,
         owner:VEH.bmw.mp||null, driver:activeName, npc:MPW.buf.size, world:MPW.wt, parked:MPW.pvt,
         time:MP.clock, sent:this.sent, boom:TB.ext, bmw:VEH.bmw.model.root.position.toArray()};
+    },
+    storm() { this.setSky('storm',1260,true); WX.wet=.72; wxAdvance(0,true); },
+    resetFront() { WX.next=0; wxReset(); this.tick(3); },
+    weather() {
+      const {mode,front,hour,cycle,grip,wet,wind,rain,flash,thunderT}=WX;
+      return {mode,front,hour,cycle,grip,wet,wind,rain,flash,thunderT,
+        drift:SKY.driftPhase.value,bolt:WX.strike?.bearing};
+    },
+    setSky(mode,minutes,cycle=false) {
+      wxSet(mode); wxSetTime(minutes);
+      const toggle=$('wxCycle');
+      if (toggle.checked!==cycle) toggle.click();
     },
     late() {
       const p=[...MP.peers.values()][0], packet=p.buf.at(-1), stamp=packet.t, world=MPW.wt;
@@ -51,6 +67,12 @@ async function run() {
     });
     const pages=await Promise.all([context.newPage(),context.newPage()]);
     const [host,guest]=pages;
+    const mobile=process.argv.includes('--mobile');
+    const cdp=mobile && await context.newCDPSession(guest);
+    if (mobile) {
+      await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:2,mobile:true});
+    }
     await Promise.all(pages.map(async page=>{
       page.on('pageerror',e=>errors.push(String(e.stack||e).slice(0,350)));
       await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
@@ -65,6 +87,9 @@ async function run() {
         await new Promise(r=>setTimeout(r,26));
       }
     };
+    const weather=page=>page.evaluate(()=>net.weather());
+    await guest.evaluate(()=>net.setSky('fog',375));
+    await host.evaluate(()=>net.storm());
     await host.evaluate(code=>net.join(true,code),code);
     await host.evaluate(()=>net.tick(10));
     assert.equal((await info(host)).sent.w,undefined,'host waits for guests');
@@ -78,6 +103,56 @@ async function run() {
       assert.ok(state.npc && state.parked>=0 && state.world>=0,'initial full world');
     };
     await join();
+    const original=await host.evaluate(()=>net.lastWeather);
+    const matchesHost=async()=>{
+      const [a,b]=await Promise.all(pages.map(weather));
+      for (const k of ['mode','front','cycle']) assert.equal(b[k],a[k],k);
+      for (const [k,tol] of Object.entries({wet:.01,grip:.005,hour:.006,rain:.08,wind:.55,drift:.01})) {
+        assert.ok(Math.abs(a[k]-b[k])<tol,k+' '+a[k]+' vs '+b[k]);
+      }
+    };
+    await matchesHost();
+    assert.ok((await weather(guest)).grip<.8,'wet grip on late join');
+    // Both pages must share a context for the local yard. Only emulate
+    // a touch screen on the guest, leaving the host on mouse and keyboard.
+    const press=async selector=>{
+      if (!mobile) return guest.click(selector,{timeout:4000});
+      const button=guest.locator(selector);
+      await button.scrollIntoViewIfNeeded({timeout:4000});
+      const r=await button.boundingBox();
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    };
+    await press('#conditions');
+    await guest.waitForSelector('#wxSheet[open]',{timeout:4000});
+    assert.match(await guest.textContent('#wxTitle'),/Host/);
+    assert.ok(await guest.isDisabled('#wxTime') && await guest.isDisabled('#wxCycle'));
+    assert.ok(await guest.isDisabled('#wxModes [data-mode=clear]'));
+    assert.ok(!await guest.isDisabled('#wxFlash'));
+    await press('#wxClose');
+    await guest.waitForSelector('#wxSheet',{state:'hidden',timeout:4000});
+    await guest.evaluate(()=>net.setSky('clear',780,false));
+    assert.equal((await weather(guest)).mode,'storm','host controls weather');
+    await guest.emulateMedia({reducedMotion:'reduce'});
+    await host.evaluate(()=>{__game.WX.strikeT=0;});
+    await step(6);
+    const strike=await weather(guest);
+    assert.ok((await weather(host)).flash>0 && strike.flash===0 && strike.thunderT>0,'local flash preference');
+    assert.equal(strike.bolt,(await weather(host)).bolt,'same lightning bearing');
+    await guest.emulateMedia({reducedMotion:'no-preference'});
+    await host.evaluate(()=>{net.setSky('auto',780); __game.WX.next=0;});
+    await step(8);
+    await matchesHost();
+    assert.equal((await weather(guest)).front,'cloudy','host rolls automatic front');
+    await guest.evaluate(()=>net.resetFront());
+    assert.equal((await weather(guest)).front,'cloudy','guest cannot reset or reroll');
+    await guest.evaluate(o=>__game.mpRecv(o),original);
+    assert.equal((await weather(guest)).mode,'auto','stale weather ignored');
+    await host.evaluate(()=>{net.dropWeather=true; net.setSky('rain',1060);});
+    await step(41);
+    assert.ok(await host.evaluate(()=>net.dropped));
+    await matchesHost();
+    assert.equal((await weather(guest)).mode,'rain','lost change repaired by periodic refresh');
     assert.ok(await guest.evaluate(()=>__game.MP.peers.get('alpha').tl?.M.root.visible),'host’s Tilly visible');
     await host.keyboard.press('Shift+n');
     await step(12);
@@ -109,10 +184,14 @@ async function run() {
     assert.ok((await info(host)).boom>0,'remote boom extended');
     const stale=await guest.evaluate(()=>net.latest);
     await guest.evaluate(()=>net.leave());
+    const solo=await weather(guest);
+    assert.deepEqual([solo.mode,solo.hour,solo.cycle,solo.wet],['fog',6.25,false,0],'solo settings restored');
+    assert.ok(!await guest.isDisabled('#wxTime'));
     await host.waitForFunction(()=>net.info().peers===0,null,{timeout:3000});
     await host.evaluate(m=>__game.mpRecv(m),stale);
     assert.equal((await info(host)).peers,0,'late state after departure');
     await join();
+    await matchesHost();
     await host.evaluate(m=>{
       __game.mpRecv({k:'bye',f:m.f,run:m.run});
       __game.mpRecv(m);
@@ -128,6 +207,8 @@ async function run() {
     await host.waitForFunction(()=>__game.THF.on,null,{timeout:3000});
     await host.evaluate(()=>{ __game.THF.t=3.4; });
     await step(10);
+    await matchesHost();
+    assert.equal((await weather(guest)).mode,'clear');
     assert.equal(await guest.evaluate(()=>__game.THF.ph),'raid');
     assert.equal(await guest.evaluate(()=>__game.THF.role),'gate');
     assert.ok(await guest.evaluate(()=>__game.VEH.bomb.model.root.visible));
@@ -136,7 +217,7 @@ async function run() {
     assert.ok(await guest.isVisible('#thfPhone.show'),'guest receives the fuel alert during the raid');
     assert.equal(await guest.textContent('#thfchip strong'),'Shut gate');
     assert.equal(await host.textContent('#thfchip strong'),'Fuel alert');
-    await guest.click('#thfPhone [data-a=flood]',{timeout:4000});
+    await press('#thfPhone [data-a=flood]');
     await step(10);
     assert.ok(await host.evaluate(()=>__game.THF.flood),'guest operates floodlight');
     assert.ok(await guest.evaluate(()=>__game.THF.on && __game.THF.flood));
@@ -148,9 +229,10 @@ async function run() {
     await guest.evaluate(()=>net.leave());
     assert.ok(await guest.evaluate(()=>!__game.THF.meOn && !__game.VEH.bomb.model.root.visible),'mission cleanup on leave');
     assert.ok(!await guest.isVisible('#thfchip'));
+    assert.equal((await weather(guest)).mode,'fog','leaving a mission restores solo sky');
     await host.evaluate(()=>net.leave());
     assert.deepEqual(errors,[]);
-    console.log('Local host and guest passed join, world sync, driving, late packets, driver conflict, equipment, leave, rejoin, Tilly and Diesel thieves.');
+    console.log(mobile?'Touch':'Desktop','host and guest passed join, shared sky, wet grip, host controls, lost weather, world sync, driving, late packets, driver conflict, equipment, leave, rejoin, Tilly and Diesel thieves.');
   } finally { await browser.close(); }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

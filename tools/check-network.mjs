@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nextSend, recordPlayer, samplePlayer, placeRemote, skipSnapshot } from '../multiplayer.mjs';
+import { nextSend, recordPlayer, samplePlayer, placeRemote, skipSnapshot, sendNpcPose } from '../multiplayer.mjs';
 
 const player=()=>({buf:[],offs:[]});
 const state=(t,x=t*18,a='bmw')=>({t,a,r:[x,1,0],g:[x,0,0]});
@@ -89,5 +89,40 @@ test('backpressure only drops replaceable snapshots',()=>{
   }
   for (const k of ['act','chat','si','hi','bye','swing','jack','ros']) {
     assert.equal(skipSnapshot({k},65536),false);
+  }
+});
+
+test('steady delivery sheds 30 ms of buffering and jitter gets more room',()=>{
+  const p=player();
+  for (let i=0;i<=45;i++) {
+    recordPlayer(p,state(i/15),i/15+.025);
+    position(p,i/15+.025,1/15);
+  }
+  assert.ok(Math.abs(p.dly-.07)<1e-6 && p.dlyS<.071);
+  for (let i=46;i<=75;i++) recordPlayer(p,state(i/15),i/15+.025+(i%2)*.05);
+  assert.ok(p.dly>=.14 && p.dly<=.16);
+  for (let i=76;i<=105;i++) recordPlayer(p,state(i/15),i/15+.025+(i%2)*.2);
+  assert.equal(p.dly,.25);
+});
+
+test('a busy connection prioritises players over background updates',()=>{
+  for (const k of ['pg','pv','w']) assert.ok(skipSnapshot({k},5000));
+  assert.ok(!skipSnapshot({k:'s'},5000));
+  assert.ok(skipSnapshot({k:'s'},9000));
+  assert.ok(!skipSnapshot({k:'act'},9000));
+});
+
+test('idle NPCs refresh after a loss and transitions go out immediately',()=>{
+  const poses=new Map();
+  const pose=(arm=0)=>['Matt','',1,2,3,0,0,0,1,1,[arm,0],'home',4,100];
+  assert.ok(sendNpcPose(poses,pose(),0));
+  assert.ok(!sendNpcPose(poses,pose(.01),.1));
+  assert.ok(!sendNpcPose(poses,pose(.04),.2));
+  assert.ok(sendNpcPose(poses,pose(.04),.3));
+  assert.ok(sendNpcPose(poses,pose(.23),.4));
+  for (const [i,v] of [[1,'bmw'],[2,4],[10,0],[11,'drive'],[12,0],[13,85]]) {
+    const next=[...poses.get('Matt').pose];
+    next[i]=v;
+    assert.ok(sendNpcPose(poses,next,.45));
   }
 });

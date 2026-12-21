@@ -23,7 +23,11 @@ export function recordPlayer(p, m, now) {
   if (p.offs.length>30) p.offs.shift();
   const sorted=p.offs.slice().sort((a,b)=>a-b);
   p.off=sorted[0];
-  p.dly=Math.min(.35,.10+sorted[Math.floor(sorted.length*.85)]-p.off);
+  // On a steady connection keep just over one 15 Hz interval in reserve.
+  // Restore the larger buffer when packets arrive unevenly.
+  const jitter=sorted[Math.floor(sorted.length*.85)]-p.off;
+  const reserve=sorted.length<6 ? .10 : .07+Math.min(.03,jitter);
+  p.dly=Math.min(.25,reserve+jitter);
   return true;
 }
 
@@ -88,5 +92,28 @@ export function placeRemote(out, a, b, k, prev, lead) {
 // Do not build a backlog of obsolete transforms on a congested connection.
 // Each of these streams periodically refreshes in full. Never skip actions.
 export function skipSnapshot(message, queuedBytes) {
-  return queuedBytes>32768 && (message.k==='s' || message.k==='w' || message.k==='pg' || message.k==='pv');
+  // Reserve space for driver input before shedding movement as well.
+  // 32 KiB of old updates could leave a slow connection seconds behind.
+  if (message.k==='s') return queuedBytes>8192;
+  return queuedBytes>4096 && (message.k==='w' || message.k==='pg' || message.k==='pv');
+}
+
+// NPCs that hold their position only need occasional idle pose updates.
+// Compare against the last transmitted pose, so small movements accumulate.
+// A change of vehicle, behaviour, health, position or visibility always wins.
+export function sendNpcPose(cache, pose, now) {
+  const last=cache.get(pose[0]);
+  if (last && now-last.t<.29 && last.pose.length===pose.length) {
+    const prev=last.pose;
+    let same=true;
+    for (let i=1;i<pose.length;i++) {
+      if (i===10 || pose[i]===prev[i]) continue;
+      same=false;
+      break;
+    }
+    const a=pose[10], b=prev[10];
+    if (same && (a===b || (a && b && a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<.06)))) return false;
+  }
+  cache.set(pose[0],{t:now,pose});
+  return true;
 }

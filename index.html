@@ -389,6 +389,8 @@ body.nospray #sprayBig,body.nospray #fcovRow{display:none!important}
 #wxSheet #wxClose{width:38px;border-radius:50%}
 #wxSheet button:focus-visible,#wxSheet input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #wxSheet button:active{background:var(--inset)}
+#wxSheet :disabled{cursor:default}
+#wxSheet button:disabled:not([aria-pressed=true]),#wxSheet #wxTime:disabled{opacity:.65}
 #wxModes,#wxHours{display:grid;gap:6px;grid-template-columns:repeat(3,1fr);margin-top:12px}
 #wxModes button{flex-direction:column;min-height:60px;color:var(--accent)}
 #wxModes button[aria-pressed=true]{background:var(--accent);color:white}
@@ -672,7 +674,7 @@ import { patrolSiren } from './siren.mjs';
 import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs';
 import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs';
 import { updateCab, renderMirrors } from './interiors.mjs';
-import { nextSend, recordPlayer, sampleAt, samplePlayer, placeRemote, skipSnapshot } from './multiplayer.mjs';
+import { nextSend, recordPlayer, sampleAt, samplePlayer, placeRemote, skipSnapshot, sendNpcPose } from './multiplayer.mjs';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -8026,7 +8028,10 @@ function updateWorld(dt, frameDt = dt) {
   camShake = Math.max(0, camShake - dt * 1.6);
   if (crashBigT > 0) { crashBigT -= dt; if (crashBigT <= 0) $('crashbig').classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
-  hudStep(dt); npcStep(dt, frameDt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); hpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); thfStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); wxStep(dt); motoUI(dt);
+  hudStep(dt); npcStep(dt, frameDt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); hpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); thfStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); melStep(dt); hsStep(dt); mxStep(dt); motoUI(dt);
+  // A slow frame can take three physics steps. Draw the rain and update
+  // wet materials just once, advancing weather by the whole frame.
+  if (frameDt) wxStep(frameDt);
   if (frameDt) mpStep(frameDt);
   rideStep(dt); tlStep(dt);
   const inside = RIDE.v ? (F.fp ? RIDE.v : null) : VIEW.cur === 'cab' && !seqBusy() ? activeVeh() : null;
@@ -10884,7 +10889,7 @@ function updateHud() {
    LOOP
    ================================================================ */
 const clock = new THREE.Clock();
-let ftAvg = 16, lowFor = 0, highFor = 0; const PRA = { t: 0, upAt: -99, downAt: -99, cap: 9 };
+let ftAvg = 16, lowFor = 0, highFor = 0; const PRA = { t: 0, upAt: -99, downAt: -99, cap: 9, lite: false, pressure: 0 };
 /* ---------- soft contact shadows under the ground machines ----------
    A dark smudge on the ground under each machine's footprint, so they sit on the dirt instead of floating over it. One draw for
    all of them; it multiplies the ground darker (a factor, so it's kept out of the colour grade), follows the machine's tilt while
@@ -10955,6 +10960,8 @@ if (HIGH) Promise.all(['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'Shade
 }).catch(e => console.warn('High graphics: glow unavailable', e));
 function ddShadowStep(raw) {
   const D = DDSH;
+  // Reuse one sun-shadow pass on alternate frames only under sustained load.
+  sun.shadow.autoUpdate = !PRA.lite || !sun.shadow.map || !sun.shadow.autoUpdate;
   D.t -= raw; if (D.t <= 0) { D.t = 2; ddShadowScan(); }
   // centre it a little ahead of the camera, snapped to whole texels of the shadow map
   camera.getWorldDirection(D.F); D.F.y = 0; if (D.F.lengthSq() < 1e-4) D.F.set(0, 0, -1); D.F.normalize();
@@ -11006,9 +11013,17 @@ function adjustResolution(raw) {
   if (collider && raw>0 && raw<=.25) {
     ftAvg=ftAvg*.95+raw*1000*.05;
     PRA.t+=raw;
+    // At the resolution floor, reduce distant detail and particles before
+    // cutting any more pixels. Use hysteresis to ignore short spikes.
+    const pressure = PRA.lite ? ftAvg<22 : pixelRatio<=PR_MIN && ftAvg>32;
+    PRA.pressure = pressure ? PRA.pressure+raw : 0;
+    if (PRA.pressure > (PRA.lite ? 8 : 1.5)) {
+      PRA.lite = !PRA.lite;
+      PRA.pressure = 0;
+    }
     const ceiling=Math.min(DPR,PRA.cap);
     lowFor=ftAvg>20 && pixelRatio>PR_MIN ? lowFor+raw : 0;
-    highFor=ftAvg<17.5 && pixelRatio<ceiling && PRA.t-PRA.downAt>20 ? highFor+raw : 0;
+    highFor=!PRA.lite && ftAvg<17.5 && pixelRatio<ceiling && PRA.t-PRA.downAt>20 ? highFor+raw : 0;
     if (lowFor>2) {
       pixelRatio=Math.max(PR_MIN,pixelRatio-.25);
       if (PRA.t-PRA.upAt<15) PRA.cap=pixelRatio;
@@ -11078,7 +11093,7 @@ function dtlScan() {
 function dtlStep(dt) {
   DTL.scanT -= dt; if (DTL.scanT <= 0) { DTL.scanT = HIGH && !DTL.scan ? 1 : 2; dtlScan(); }
   const L = DTL.list, n = L.length; if (!n) return;
-  const f = innerHeight * 0.5 / Math.tan(camera.fov * Math.PI / 360) / DTL.PX, far = scene.fog ? scene.fog.far : Infinity;
+  const f = innerHeight * 0.5 / Math.tan(camera.fov * Math.PI / 360) / (DTL.PX * (PRA.lite ? 1.75 : 1)), far = scene.fog ? scene.fog.far : Infinity;
   const all = Math.abs(camera.fov - DTL.fov) > DTL.fov * 0.15; if (all) DTL.fov = camera.fov;      // zoomed in or out: check them all now
   _dtlC.setFromMatrixPosition(camera.matrixWorld);
   for (let k = 0, N = all ? n : Math.min(n, 400); k < N; k++) {
@@ -11184,7 +11199,7 @@ function instLod(geos, errs, mat, items, cell) {
   ILOD.push(L); return L;
 }
 function slodStep() {
-  const f = innerHeight * 0.5 / Math.tan(camera.fov * Math.PI / 360) / SLOD.PX; _slC.setFromMatrixPosition(camera.matrixWorld); const c = _slC;
+  const f = innerHeight * 0.5 / Math.tan(camera.fov * Math.PI / 360) / (SLOD.PX * (PRA.lite ? 1.75 : 1)); _slC.setFromMatrixPosition(camera.matrixWorld); const c = _slC;
   for (const L of ILOD) for (const C of L.chunks) { const d = boxDist(C.bb, c); let pick = 0; for (let k = L.errs.length - 1; k > 0; k--) if (L.errs[k] * f < d) { pick = k; break; }
     if (pick !== C.pick) { C.ms[C.pick].visible = false; C.ms[pick].visible = true; C.pick = pick; } }
   if (!SLOD.any) return;
@@ -12236,7 +12251,7 @@ const WX = {
   hour: Number.isFinite(wxHour) && wxHour >= 0 && wxHour < 24 ? wxHour : 15.5,
   cycle: STORE.get('wfy.cycle', false) === true, lightning: STORE.get('wfy.lightning', true) !== false,
   rain: 0, wet: 0, grip: 1, deck: 0, fog: 0, cloud: 1, storm: 0, wind: 3, t: 0,
-  next: 210, manualUntil: 0, strikeT: 5, thunderT: 0, flash: 0, mats: [], ready: false, splashCD: [], N: 0, voice: null
+  next: 210, manualUntil: 0, windOffset: 0, strike: null, strikeT: 5, thunderT: 0, flash: 0, mats: [], ready: false, splashCD: [], N: 0, voice: null
 };
 const wxReduced = matchMedia('(prefers-reduced-motion: reduce)');
 const wxTint = new THREE.Color(), wxTintWhite = new THREE.Color(1,1,1);
@@ -12317,7 +12332,8 @@ function wxThunder() {
 function wxAdvance(dt, instant = false) {
   WX.t += dt;
   if (WX.cycle) WX.hour = (WX.hour + dt/60) % 24;
-  if (WX.mode === 'auto' && (WX.next -= dt) <= 0) {
+  if (!mpwCli() && WX.mode === 'auto' && (WX.next -= dt) <= 0) {
+    WX.dirty = true;
     const r = Math.random();
     if (WX.front === 'cloudy') {
       WX.front = r < .23 ? 'storm' : r < .75 ? 'rain' : 'auto';
@@ -12335,16 +12351,19 @@ function wxAdvance(dt, instant = false) {
   WX.storm += (Number(name === 'storm') - WX.storm) * blend;
   if (WX.storm < .0001) WX.storm = 0;
   else if (WX.storm > .9999) WX.storm = 1;
-  WX.wind += (target.wind * (1 + .16*Math.sin(WX.t*.83) + .19*Math.sin(WX.t*.22)) - WX.wind) * blend;
+  const windTime = WX.t + WX.windOffset;
+  WX.wind += (target.wind * (1 + .16*Math.sin(windTime*.83) + .19*Math.sin(windTime*.22)) - WX.wind) * blend;
   SKY.driftPhase.value += dt * WX.wind * .0025;
   DUST_WIND.set(.24*WX.wind,0,.055*WX.wind);
   WX.flash = WX.flash < .0001 ? 0 : WX.flash * Math.exp(-dt*5);
   if (WX.thunderT > 0 && (WX.thunderT -= dt) <= 0) wxThunder();
-  if (name === 'storm' && WX.storm > .8 && (WX.strikeT -= dt) <= 0) {
+  if (!mpwCli() && name === 'storm' && WX.storm > .8 && (WX.strikeT -= dt) <= 0) {
     WX.strikeT = 14 + Math.random()*24;
     const bearing = Math.random()*Math.PI*2;
     SKY.strike.value.set(Math.sin(bearing),.32,Math.cos(bearing)).normalize();
     WX.flash = .72; WX.thunderT = 1.5 + Math.random()*3.5;
+    WX.strike = { at: WX.t, bearing, delay: WX.thunderT };
+    WX.dirty = true;
   }
   if (!WX.lightning || wxReduced.matches) WX.flash = 0;
   WX.wet = THREE.MathUtils.clamp(WX.wet + (WX.rain > .05 ? dt*WX.rain/45 : -dt/300), 0, 1);
@@ -12453,8 +12472,57 @@ function wxButton() {
   $('wxlbl').textContent = label;
   for (const b of $('wxModes').children) b.setAttribute('aria-pressed', String(b.dataset.mode === WX.mode));
 }
+// Host snapshots travel with the ordered world state. Between updates
+// each machine runs the same blend locally. Drops stay camera-relative.
+function wxNetOut() {
+  const {mode,front,hour,cycle,t,manualUntil,rain,cloud,deck,fog,storm,wind,wet,strike} = WX;
+  return {mode,front,hour,cycle,t,manualUntil,rain,cloud,deck,fog,storm,wind,wet,
+    drift: SKY.driftPhase.value, strike: strike && t-strike.at < 5 ? strike : null};
+}
+function wxNetIn(w) {
+  if (!w || !Object.hasOwn(WX_PRESETS,w.mode) || !Object.hasOwn(WX_PRESETS,w.front) ||
+      typeof w.cycle !== 'boolean' || ![w.hour,w.t,w.manualUntil,w.wind,w.drift].every(Number.isFinite) ||
+      w.hour<0 || w.hour>=24 || w.wind<0 || w.wind>20 ||
+      ![w.rain,w.cloud,w.deck,w.fog,w.storm,w.wet].every(v=>Number.isFinite(v) && v>=0 && v<=1)) return;
+  const changed = WX.mode !== w.mode;
+  const {mode,front,hour,cycle,rain,cloud,deck,fog,storm,wind,wet} = w;
+  Object.assign(WX,{mode,front,hour,cycle,rain,cloud,deck,fog,storm,wind,wet,grip:1-.38*wet});
+  // Keep WX.t monotonic. Mirrors, material collection and HUD timers use it.
+  WX.windOffset = w.t - WX.t;
+  WX.manualUntil = w.manualUntil - WX.windOffset;
+  SKY.driftPhase.value = w.drift;
+  const bolt = w.strike;
+  if (bolt && bolt.at !== WX.strike?.at && [bolt.at,bolt.bearing,bolt.delay].every(Number.isFinite)) {
+    const age = w.t - bolt.at;
+    if (age >= 0 && age < 5) {
+      WX.strike = bolt;
+      SKY.strike.value.set(Math.sin(bolt.bearing),.32,Math.cos(bolt.bearing)).normalize();
+      WX.flash = WX.lightning && !wxReduced.matches ? .72*Math.exp(-5*age) : 0;
+      WX.thunderT = Math.max(0,bolt.delay-age);
+    }
+  }
+  if (changed) wxButton();
+  $('wxCycle').checked = cycle;
+  WX.uiT = 0;
+}
+function wxFollowHost(follow) {
+  if (follow) {
+    WX.solo = wxNetOut();
+    WX.strike = null;
+  } else if (WX.solo) {
+    // Leave the player's own weather and saved preferences intact.
+    const saved = WX.solo;
+    wxNetIn({...saved,t:WX.t,manualUntil:WX.t+saved.manualUntil-saved.t,strike:null});
+    WX.solo = null;
+    WX.strike = null;
+  }
+  WX.flash = WX.thunderT = 0;
+  $('wxTitle').textContent = follow ? 'Host controls sky & weather' : 'Sky & weather';
+  for (const control of wxSheet.querySelectorAll('#wxModes button,#wxHours button,#wxTime,#wxCycle')) control.disabled = follow;
+}
 function wxSet(mode) {
-  if (mode === WX.mode) return;
+  if (mpwCli() || mode === WX.mode) return;
+  WX.dirty = true;
   WX.mode = mode; WX.front = 'auto'; WX.next = 210; WX.manualUntil = WX.t + 5;
   STORE.set('wfy.wx', mode);
   wxButton();
@@ -12464,6 +12532,8 @@ function wxCycle() {
   wxSet(modes[(modes.indexOf(WX.mode) + 1) % modes.length]);
 }
 function wxSetTime(minutes) {
+  if (mpwCli()) return;
+  WX.dirty = true;
   WX.hour = minutes / 60;
   STORE.set('wfy.hour', WX.hour);
   wxReadout();
@@ -12489,6 +12559,8 @@ for (const b of $('wxModes').children) b.addEventListener('click', () => wxSet(b
 for (const b of $('wxHours').children) b.addEventListener('click', () => wxSetTime(Number(b.dataset.min)));
 $('wxTime').addEventListener('input', e => wxSetTime(e.target.valueAsNumber));
 $('wxCycle').addEventListener('change', e => {
+  if (mpwCli()) return;
+  WX.dirty = true;
   WX.cycle = e.target.checked;
   STORE.set('wfy.cycle', WX.cycle); STORE.set('wfy.hour', WX.hour);
 });
@@ -12534,7 +12606,8 @@ function wxStep(dt) {
   if (R > .01) {
     WX.lineMat.opacity = (.22+.16*R) * Math.min(1,R*5) * (.62+.38*SKY.daylight.value);
     const cp = camera.position, D = WX.drops, P = WX.lines.geometry.attributes.position.array;
-    const n = Math.floor(WX.N * Math.min(1, .12 + R));
+    const density = PRA.lite ? .6 : 1;
+    const n = Math.floor(WX.N * density * Math.min(1, .12 + R));
     WX.lines.geometry.setDrawRange(0, n*2);
     // Move the sampling volume with the camera but leave rain in world space.
     const dx = cp.x-WX.origin.x, dy = cp.y-WX.origin.y, dz = cp.z-WX.origin.z;
@@ -12556,7 +12629,7 @@ function wxStep(dt) {
     }
     WX.lines.geometry.attributes.position.needsUpdate = true;
     // splashes
-    const Sp = WX.spl, sa = WX.splMesh.geometry.attributes.position.array; Sp.acc += dt * 900 * R;
+    const Sp = WX.spl, sa = WX.splMesh.geometry.attributes.position.array; Sp.acc += dt * 900 * R * density;
     while (Sp.acc >= 1) { Sp.acc -= 1; const a = Math.random() * 6.283, d = 1.5 + Math.sqrt(Math.random()) * 16, x = cp.x + Math.sin(a) * d, z = cp.z + Math.cos(a) * d;
       const y = wxSurface(x, z); const i = Sp.i; Sp.i = (i + 1) % Sp.n; sa[i * 3] = x; sa[i * 3 + 1] = y + 0.05; sa[i * 3 + 2] = z; Sp.life[i] = 0.12; }
     for (let i = 0; i < Sp.n; i++) if (Sp.life[i] > 0) { Sp.life[i] -= dt; sa[i * 3 + 1] += dt * 0.6; if (Sp.life[i] <= 0) sa[i * 3 + 1] = -1e4; }
@@ -12586,7 +12659,7 @@ function wxSynth() {
   normRms(d, 0.2); let pk = 0; for (const x of d) pk = Math.max(pk, Math.abs(x)); if (pk > 0.95) for (let i = 0; i < n; i++) d[i] *= 0.95 / pk;
   AU.buf.fa_splash = toBuf(d);
 }
-function wxReset() { WX.front = 'auto'; WX.next = 210; }
+function wxReset() { if (!mpwCli()) { WX.front = 'auto'; WX.next = 210; WX.dirty = true; } }
 
 /*MP-START*/
 /* ================================================================
@@ -16080,10 +16153,11 @@ function spawnShedPig(first) {
     vel: new THREE.Vector3(), spin: new THREE.Vector3(), q: new THREE.Quaternion(), side: 1, chargeCD: 20, gruntT: 2 + Math.random() * 6, stuck: 0, downT: 0, ambT: 14 + Math.random() * 40 };
   a.gy = a.pos.y = groundAt(p[0], p[1], 30, 0); G.pigs.push(a); FA.pigs.push(a);
 }
-function npcStep(dt) {
+function npcStep(dt, frameDt = dt) {
   if (!NPC.ready) { if (FA.ready && STRUCTS.ready && HOME.bmw && VEH.bmw && VEH.bmw.state) npcBuild(); else return; }
   dt = Math.min(dt, 0.05); NPC.t += dt;
-  if (mpwCli()) { mpwCliNpc(dt); return; }
+  // Intermediate physics steps share one playback time on the guest.
+  if (mpwCli()) { if (frameDt) mpwCliNpc(frameDt); return; }
   spkStep();
   for (const n of NPC.list) { plBegin(MP.on ? plFocus(n) : plList()[0]);
     try { if (n.thief || n.cop) thfThink(n, dt); else if (n.mm) mmThink(n, dt); else if (n.matt) { mtThink(n, dt); mtSolid(n); } else if (n.angus) agThink(n, dt); else if (n.dima) { if (saNpc(n, dt)) { n.t += dt; n.lineT = (n.lineT || 0) - dt; } else dmThink(n, dt); } else npcThink(n, dt); } finally { plEnd(); }
@@ -24137,7 +24211,7 @@ function mpwNpcSnap(n, joints = true) {
 }
 function mpwDogSnap(d) { const M = d.M, R = M.root; if (d.mode === 'tray' || R.parent !== scene) return [0]; return [1, mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(R.rotation.y), d.st, mpJ(d.spd || 0), mpC(M.body.position.y), d.barkPh > 0 ? 1 : 0]; }
 function mpFreshWorld() {
-  Object.assign(MPW,{sendT:0,pigT:0,parkT:0,secT:null,pgFull:null,pvFull:null,wN:0});
+  Object.assign(MPW,{sendT:0,pigT:0,parkT:0,secT:null,pgFull:null,pvFull:null,wN:0,npcSent:new Map()});
   if (!MP.host) Object.assign(MPW,{hostId:null,lastW:0,wt:-Infinity,pgt:-Infinity,pvt:-Infinity});
 }
 function mpwHostSend(dt) {
@@ -24148,7 +24222,13 @@ function mpwHostSend(dt) {
   if (MPW.sendT <= 1e-8) { MPW.sendT = nextSend(MPW.sendT,0.1); MPW.wN = (MPW.wN || 0) + 1;
     // the people, ten times a second; past 160 m from every guest (where they're not drawn) twice a second, and past 50 m without
     // their joints (too far to see the limbs; the guest keeps the last pose)
-    const N = []; for (const n of NPC.list) { const d = near(n.pos.x, n.pos.z); if (d > 160 && MPW.wN % 5) continue; N.push(mpwNpcSnap(n,d<=50)); }
+    const N = [];
+    for (const n of NPC.list) {
+      const d = near(n.pos.x, n.pos.z);
+      if (d > 160 && MPW.wN % 5 && MPW.wN !== 1) continue;
+      const pose = mpwNpcSnap(n,d<=50);
+      if (sendNpcPose(MPW.npcSent,pose,MP.clock)) N.push(pose);
+    }
     const o = { k: 'w', f: MP.me, t: mpR(MP.clock), n: N, d: MM.ready ? MM.dogs.map(mpwDogSnap) : [], v: {} };
     for (const v of Object.values(VEH)) if (v.kind === 'ground' && v.npc && v.state) o.v[v.name] = mpwG(v);
     // the sauna, the quests, the hunt, Madman's mood, the bunks, the bench, Matt: only when they change, and every second anyway
@@ -24159,6 +24239,8 @@ function mpwHostSend(dt) {
       mm: [r1(MM.anger), r1(MM.refuseT), r1(MM.hostileT), VEH.ute && VEH.ute.wrecked ? 1 : 0, WPN.VD.ute?.disabled ? 1 : 0], bb: bbNetOut(), bp: bpNetOut(), mt: mtNetOut(), th: thfNetOut() };
     const full = MP.clock - (MPW.secT == null ? -9 : MPW.secT) > 1; if (full) MPW.secT = MP.clock; const was = MPW.sec || (MPW.sec = {});
     for (const k in sec) { const v = sec[k] === undefined ? null : sec[k], j = JSON.stringify(v); if (full || j !== was[k]) { o[k] = v; was[k] = j; } }
+    // Send changes promptly and refresh once a second for packet loss and late joins.
+    if (full || WX.dirty) { o.wx = wxNetOut(); WX.dirty = false; }
     mpSend(o, true); }
   // the pigs anybody's near, five times a second: only the ones that moved or changed, and all of them every second
   MPW.pigT -= MP.rdt || dt;
@@ -24199,6 +24281,7 @@ function mpwRecv(m) {
     const h = m.mh; if (h) Object.assign(MH, { mode: h[0], ph: h[1], kills: h[2], goal: h[3], left: h[4], paxId: h[5] || null, cdG: h[6], cdS: h[7] });
     if (m.mm) { MM.anger = m.mm[0]; MM.refuseT = m.mm[1]; MM.hostileT = m.mm[2]; if (VEH.ute) mpwUteWreckIn(!!m.mm[3], !!m.mm[4]); }
     if ('bb' in m) bbNetIn(m.bb); if ('bp' in m) bpNetIn(m.bp); if ('mt' in m) mtNetIn(m.mt); if ('th' in m) thfNetIn(m.th);
+    if (m.wx) wxNetIn(m.wx);
     return true; }
   if (m.k === 'pg') { mpwPigsIn(m); return true; }
   if (m.k === 'pv') { for (const nm in m.v) { const v = VEH[nm], g = m.v[nm]; if (!v || !v.state || v.npc || v.mp || nm === activeName || SEQ.veh === v || v.coast) continue;
@@ -24372,11 +24455,13 @@ function mpwFrame(dt, frameDt) {
   MPW.frame++;
   const cli = mpwCli();
   if (cli !== MPW.cli) { MPW.cli = cli; if (cli) mpwCliBegin(); else mpwCliEnd(); }
-  if (cli) { mpwCliVeh(dt); if (MP.clock - MPW.lastW > 6 && MPW.lastW > 0) { /* the host has gone quiet: mpLeave will sort it */ } }
-  else if (frameDt) mpwHostSend(frameDt);
+  if (!frameDt) return;
+  if (cli) mpwCliVeh(frameDt);
+  else mpwHostSend(frameDt);
 }
 function mpwCliBegin() {
   thfEnd(true); // A guest always follows the host’s mission, even after playing solo.
+  wxFollowHost(true);
   // the host's world replaces ours: our own pigs go (theirs arrive), the quests and hunts are theirs to run
   for (const a of FA.pigs.slice()) if (!a.mirror) removePig(a);
   if (typeof PH !== 'undefined' && PH.mobs) { PH.buildQ.length = 0; for (const mob of PH.mobs) { for (const m of mob.members) m.a = null; mob.G = null; } }
@@ -24389,6 +24474,7 @@ function mpwCliBegin() {
 }
 function mpwCliEnd() {
   thfEnd(true);
+  wxFollowHost(false);
   // back on our own: the mirrors become ordinary again
   for (const a of FA.pigs.slice()) if (a.mirror) removePig(a); MPW.pigs.clear();
   for (const nm of MPW.vbuf.keys()) { const v = VEH[nm]; if (v && v.mp === '#npc') { v.mp = null; v.npc = null; } } MPW.vbuf.clear(); MPW.buf.clear(); MPW.dbuf.length = 0;
@@ -24721,8 +24807,11 @@ function thfMe(on) {
   }
 }
 function thfNightLocal(on) {
+  WX.dirty = true;
   if (on) { if (!THF.wx) THF.wx = { hour: WX.hour, mode: WX.mode, cycle: WX.cycle }; WX.hour = 23 + 47/60; WX.cycle = false; if (WX.mode !== 'clear' && Object.hasOwn(WX_PRESETS, 'clear')) { WX.mode = 'clear'; WX.manualUntil = WX.t + 5; } }
   else if (THF.wx) { WX.hour = THF.wx.hour; WX.cycle = THF.wx.cycle; if (WX.mode !== THF.wx.mode) { WX.mode = THF.wx.mode; WX.manualUntil = WX.t + 5; } THF.wx = null; }
+  wxButton();
+  $('wxCycle').checked = WX.cycle;
   hud.weather(WX);
   if (wxSheet.open) wxReadout();
 }

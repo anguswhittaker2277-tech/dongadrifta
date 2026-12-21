@@ -41,13 +41,15 @@ Follow the painted arrows past the old chassis into **01 Service**. After Matt�
 
 ## Performance and multiplayer
 
-If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. It can raise the resolution again when the frame rate stabilises. For a lighter graphics setting, select **Menu → Settings → Graphics → Normal**.
+If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. If the frame rate stays low at the minimum resolution, the game draws fewer distant details and raindrops. On High, it also updates sun shadows every other frame. Detail and resolution recover as the frame rate stabilises. For a lighter graphics setting, select **Menu → Settings → Graphics → Normal**.
 
-Choose **Menu → Play with a mate** to host or join a yard. Player movement updates up to 15 times per second and the shared world updates up to 10 times per second. The game smooths the movement between updates. During a brief interruption it estimates up to 90 ms of movement, then holds the last estimate until a new update arrives. Switching vehicles or resetting interrupts that prediction.
+Choose **Menu → Play with a mate** to host or join a yard. Player movement updates up to 15 times per second and the shared world updates up to 10 times per second. The game buffers about 70 ms of movement on a steady connection and increases the buffer when packets arrive unevenly. On a busy connection it prioritises player movement over background updates. During a brief interruption it estimates up to 90 ms of movement, then holds the last estimate until a new update arrives. Switching vehicles or resetting interrupts that prediction.
 
 ## Sky and weather
 
 Open **Menu → Weather** to change conditions while you play.
+
+In multiplayer, the **host** controls weather, time of day and the day cycle. Everyone shares the same storm, wind and wet ground, including players joining mid-game. Guests can still switch lightning flashes off on their own screen. Leaving restores the guest’s previous solo weather and clock.
 
 - **Auto** starts with scattered clouds and brings in weather fronts over time. Choose **Clear**, **Cloudy**, **Fog**, **Rain** or **Storm** to hold a particular forecast.
 - Drag the clock slider or tap **Dawn**, **Day**, **Sunset** or **Night**. Enable **24-minute day cycle** for a full day every 24 minutes of game time. The browser saves your chosen time, cycle setting and weather.
@@ -106,6 +108,7 @@ node tools/check-weather.cjs --mobile
 node tools/check-frame-timing.cjs
 node tools/check-scene.cjs
 node tools/check-multiplayer.cjs
+node tools/check-multiplayer.cjs --mobile
 node tools/check-diesel.cjs
 node tools/check-rec-room.cjs
 node tools/check-rec-room.cjs --mobile
