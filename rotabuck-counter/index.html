@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0E1211">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Rotabuck Counter</title>
+<meta name="claude:search" content="A live camera counter for irrigated cotton fields. Point the phone at the head ditch bank from a moving vehicle, tap two adjacent rotabuck mounds, and the page tracks the repeating mounds and counts rotabucks and rows in real time. Dark full-screen camera view with a big tabular count, a lock indicator and correction buttons. Also runs on a recorded video file for testing.">
+<style>
+/* VOICE: a field instrument riding in the ute — one huge number, nothing to read twice
+   IDEA: a tally counter clipped over a camera viewfinder
+   PICTURE: the live camera itself, with a tracking band and tick marks sitting on the mounds
+   COLOUR and TYPE: field-instrument dark tokens, teal accent, system stack, mono tabular figures
+   LAYOUT: solid HUD top, viewfinder fills the middle, glove-sized controls at the bottom */
+:root{--bg:#0E1211;--card:#171C1B;--card-2:#1E2423;--inset:#232928;--sep:rgba(255,255,255,.09);--ink:#F2F4F3;--ink-2:#A0A6A4;--ink-3:#6F7674;--accent:#4ECFC0;--accent-soft:#14302D;--pos:#4CD787;--neg:#FF6B57;--warn:#E5A33D;color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#hud{position:fixed;inset:0 0 auto 0;z-index:5;background:var(--card);border-bottom:1px solid var(--sep);padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px}
+.lab{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+#rb{font-size:clamp(56px,17vw,96px);line-height:.95;font-weight:700;color:var(--ink)}
+.side{text-align:right}
+#rows{font-size:30px;font-weight:600;color:var(--accent)}
+#lock{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);margin-top:6px}
+#lock i{width:10px;height:10px;border-radius:50%;background:var(--ink-3)}
+</style>
+<header id="hud">
+  <div><div class="lab">Rotabucks</div><div id="rb" class="mono">0</div></div>
+  <div class="side"><div class="lab">Rows</div><div id="rows" class="mono">0</div><div id="lock"><i></i><span>Not started</span></div></div>
+</header>
+
+<style>
+#stage{position:fixed;inset:0;background:#000}
+#v,#ov{position:absolute;left:0;width:100%;object-fit:contain}
+#ov{touch-action:none}
+#msg{position:fixed;left:50%;transform:translateX(-50%);z-index:4;max-width:min(92vw,440px);background:rgba(14,18,17,.92);border:1px solid var(--sep);border-radius:11px;padding:10px 14px;font-size:15px;text-align:center;pointer-events:none}
+#msg:empty{display:none}
+</style>
+<div id="stage"><video id="v" playsinline muted autoplay></video><canvas id="ov"></canvas></div>
+<div id="msg"></div>
+
+<style>
+#bar{position:fixed;inset:auto 0 0 0;z-index:5;background:var(--card);border-top:1px solid var(--sep);padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#bar button{min-height:56px;border-radius:11px;background:var(--card-2);font-size:17px;font-weight:600}
+#bar button.pri{background:var(--accent);color:#04201D}
+#bar button:disabled{opacity:.35}
+</style>
+<nav id="bar">
+  <button id="minus" class="mono" aria-label="Minus one rotabuck">−1</button>
+  <button id="pause" class="pri">Pause</button>
+  <button id="plus" class="mono" aria-label="Plus one rotabuck">+1</button>
+  <button id="reset">Re-tap</button>
+</nav>
+
+<style>
+#start{position:fixed;inset:0;z-index:10;background:var(--bg);overflow:auto;padding:calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 28px);display:flex;flex-direction:column;gap:18px;max-width:560px;margin:0 auto}
+#start h1{font-size:34px;line-height:1.05;margin:0;text-wrap:balance}
+#start p{margin:0;color:var(--ink-2)}
+.card{background:var(--card);border:1px solid var(--sep);border-radius:16px;padding:16px}
+ol{margin:0;padding-left:22px;display:grid;gap:8px}
+.big{display:flex;align-items:center;justify-content:center;width:100%;min-height:60px;border-radius:14px;font-size:18px;font-weight:700}
+#cam{background:var(--accent);color:#04201D}
+#filelab{background:var(--card-2);border:1px solid var(--sep);cursor:pointer}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#err{color:var(--warn);font-size:15px}
+#err:empty{display:none}
+.tip{font-size:14px;color:var(--ink-3)}
+</style>
+<section id="start">
+  <h1>Rotabuck counter</h1>
+  <p>Counts rotabucks (and rows, 2 per rotabuck) live from the camera as you drive along the head ditch.</p>
+  <div class="card"><ol>
+    <li>Hold the phone out the window, square-on to the far bank, with the rotabucks across the middle of the screen.</li>
+    <li>Tap the centre of the <b>first rotabuck</b>, then the <b>next one along</b>. Counting starts at 1 on the first.</li>
+    <li>Drive. The teal ticks should sit on the mounds; if they slide off, the count is drifting.</li>
+  </ol></div>
+  <button id="cam" class="big">Start camera</button>
+  <label id="filelab" class="big">Test on a recorded video<input id="file" type="file" accept="video/*"></label>
+  <div id="err"></div>
+  <p class="tip">Most accurate when the phone is steady and the mounds fill a band across the screen. Tested at about 35–40 km/h. Use −1 / +1 to correct, Re-tap to restart.</p>
+</section>
+
+<script>
+// Rotabuck counter core: horizontal shift tracking on a thin band + period tracking.
+// Works on greyscale band images (Uint8 / Float arrays, width W, height BH).
+(function (root) {
+  function highpass(src, W, BH, win) {
+    // per-row: subtract running box mean, returns Float32Array
+    const out = new Float32Array(W * BH), h = win >> 1;
+    for (let r = 0; r < BH; r++) {
+      const o = r * W; let s = 0, n = 0;
+      const cs = new Float32Array(W + 1);
+      for (let x = 0; x < W; x++) cs[x + 1] = cs[x] + src[o + x];
+      for (let x = 0; x < W; x++) {
+        const a = Math.max(0, x - h), b = Math.min(W, x + h + 1);
+        out[o + x] = src[o + x] - (cs[b] - cs[a]) / (b - a);
+      }
+    }
+    return out;
+  }
+  // NCC of prev vs cur shifted by lag L (cur[x+L] ~ prev[x])
+  function ncc(p, c, W, BH, L, margin) {
+    let num = 0, pp = 0, cc = 0;
+    const x0 = Math.max(margin, -L + margin), x1 = Math.min(W - margin, W - L - margin);
+    if (x1 - x0 < W * 0.3) return -1;
+    for (let r = 0; r < BH; r++) {
+      const o = r * W;
+      for (let x = x0; x < x1; x++) {
+        const a = p[o + x], b = c[o + x + L];
+        num += a * b; pp += a * a; cc += b * b;
+      }
+    }
+    return pp > 0 && cc > 0 ? num / Math.sqrt(pp * cc) : -1;
+  }
+  function bestLag(p, c, W, BH, lo, hi) {
+    lo = Math.round(lo); hi = Math.round(hi);
+    let best = -2, bl = 0; const sc = {};
+    for (let L = lo; L <= hi; L++) { const s = ncc(p, c, W, BH, L, 4); sc[L] = s; if (s > best) { best = s; bl = L; } }
+    let sub = bl;
+    if (sc[bl - 1] !== undefined && sc[bl + 1] !== undefined) {
+      const a = sc[bl - 1], b = sc[bl], d = sc[bl + 1], den = a - 2 * b + d;
+      if (den < 0) sub = bl + 0.5 * (a - d) / den;
+    }
+    return { lag: sub, score: best };
+  }
+  // complex coefficient of the band's column profile at spatial period P (Hann windowed)
+  function colProfile(c, W, BH) {
+    const p = new Float32Array(W);
+    for (let x = 0; x < W; x++) { let m = 0; for (let r = 0; r < BH; r++) m += c[r * W + x]; p[x] = m / BH; }
+    return p;
+  }
+  function coef(prof, W, P) {
+    let re = 0, im = 0; const k = 2 * Math.PI / P;
+    for (let x = 0; x < W; x++) {
+      const m = prof[x];
+      const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * x / (W - 1));
+      re += w * m * Math.cos(k * x); im -= w * m * Math.sin(k * x);
+    }
+    return { re: re, im: im, ph: Math.atan2(im, re), amp: Math.hypot(re, im) };
+  }
+  function RotabuckCounter(W, H, BH) {
+    this.W = W; this.H = H; this.BH = BH; this.reset();
+  }
+  function rowMeans(fr, W, H) {
+    const m = new Float32Array(H);
+    for (let y = 0; y < H; y++) { let s = 0; const o = y * W; for (let x = 0; x < W; x++) s += fr[o + x]; m[y] = s / W; }
+    return m;
+  }
+  function vShift(p, c, y0, y1, R, base) {
+    base = base || 0;
+    // returns dy such that c[y+dy] ~ p[y]; local-mean removed
+    const hp = (a) => { const o = new Float32Array(a.length); for (let y = 0; y < a.length; y++) { let s = 0, n = 0; for (let k = -6; k <= 6; k++) { const j = y + k; if (j >= 0 && j < a.length) { s += a[j]; n++; } } o[y] = a[y] - s / n; } return o; };
+    const P = hp(p), C = hp(c); let best = -2, bd = 0; const sc = {};
+    for (let d = base - R; d <= base + R; d++) {
+      let num = 0, pp = 0, cc = 0;
+      for (let y = y0; y < y1; y++) { const j = y + d; if (j < 0 || j >= C.length) continue; num += P[y] * C[j]; pp += P[y] * P[y]; cc += C[j] * C[j]; }
+      const v = pp > 0 && cc > 0 ? num / Math.sqrt(pp * cc) : -1; sc[d] = v; if (v > best) { best = v; bd = d; }
+    }
+    let sub = bd; if (sc[bd - 1] !== undefined && sc[bd + 1] !== undefined) { const a = sc[bd - 1], b = sc[bd], e = sc[bd + 1], den = a - 2 * b + e; if (den < 0) sub = bd + 0.5 * (a - e) / den; }
+    return { dy: sub, score: best };
+  }
+  RotabuckCounter.prototype.reset = function () {
+    this.prev = null; this.period = null; this.acc = 0; this.vel = 0;
+    this.frames = 0; this.quality = 0; this.x1 = 0; this.dir = 0; this.offset = 0;
+    this.refRM = null; this.dyTot = 0;
+  };
+  // x1, x2: band x of two adjacent rotabucks (tapped). Count starts at 1 on the first.
+  RotabuckCounter.prototype.calibrate = function (x1, x2, y) {
+    this.reset(); this.x1 = x1; this.yc = y; this.y0c = y; this.period = Math.abs(x2 - x1); this.basePeriod = this.period;
+    this.cand = []; this.spec = [];
+    for (let i = 0; i < 48; i++) { this.cand.push(this.period * 0.65 * Math.pow(1.5 / 0.65, i / 47)); this.spec.push(0); }
+  };
+  // frame: full greyscale frame W x H
+  RotabuckCounter.prototype.push = function (frame) {
+    const W = this.W, H = this.H, BH = this.BH;
+    const rm = rowMeans(frame, W, H);
+    if (!this.refRM) { this.refRM = rm; this.dyTot = 0; }
+    else {
+      // compare to the calibration frame's row profile (scene repeats along the ditch, so no drift)
+      const m = Math.round(H * 0.105), y0 = Math.max(0, Math.round(this.y0c - m)), y1 = Math.min(H, Math.round(this.y0c + m));
+      const R = Math.max(6, Math.round(H * 0.025)), base = Math.round(this.dyTot);
+      const v = vShift(this.refRM, rm, y0, y1, R, base);
+      if (v.score > 0.3) this.dyTot = 0.6 * this.dyTot + 0.4 * v.dy;
+      this.yc = Math.max(BH, Math.min(H - BH, this.y0c + this.dyTot));
+    }
+    const top = Math.round(this.yc - BH / 2);
+    const gray = frame.subarray(top * W, (top + BH) * W);
+    const c = highpass(gray, W, BH, 15);
+    // spectral profile from the raw band (the texture high-pass would suppress the mound frequency)
+    const prof = colProfile(gray, W, BH); { let mu = 0; for (let x = 0; x < W; x++) mu += prof[x]; mu /= W; for (let x = 0; x < W; x++) prof[x] -= mu; }
+    if (this.prev && this.period) {
+      const P = this.period;
+      // search around predicted velocity, never wider than ±0.45 period around it
+      const R = Math.max(4, Math.min(0.45 * P, W * 0.15));
+      const lo = Math.max(-W * 0.35, this.vel - R), hi = Math.min(W * 0.35, this.vel + R);
+      const m = bestLag(this.prev, c, W, BH, lo, hi);
+      if (m.score > 0.15) this.vel = 0.6 * this.vel + 0.4 * m.lag;
+      this.quality = 0.9 * this.quality + 0.1 * Math.max(0, m.score);
+      // phase of the mound pattern: counts real mound cycles, independent of exact spacing estimate
+      const a = coef(this.prevProf, W, P), b = coef(prof, W, P);
+      const pred = -2 * Math.PI * this.vel / P;            // shift +s => phase -2πs/P
+      let d = b.ph - a.ph;
+      d += 2 * Math.PI * Math.round((pred - d) / (2 * Math.PI));
+      this.acc += -d / (2 * Math.PI);
+      // spacing = peak of a time-averaged spectrum over 0.65–1.5x the tapped spacing
+      const cand = this.cand, sp = this.spec;
+      for (let i = 0; i < cand.length; i++) { const q = coef(prof, W, cand[i]); sp[i] = 0.97 * sp[i] + q.amp * q.amp; }
+      let bi = 0; for (let i = 1; i < cand.length; i++) if (sp[i] > sp[bi]) bi = i;
+      let pk = cand[bi];
+      if (bi > 0 && bi < cand.length - 1) { const l = sp[bi - 1], mm = sp[bi], r = sp[bi + 1], den = l - 2 * mm + r; if (den < 0) { const o = 0.5 * (l - r) / den; pk = cand[bi] * Math.pow(cand[1] / cand[0], o); } }
+      if (this.frames > 5) this.period = 0.85 * P + 0.15 * pk;
+    }
+    this.prev = c; this.prevProf = prof; this.frames++;
+    if (!this.dir && Math.abs(this.acc) > 0.6) this.dir = Math.sign(this.acc);
+    return this.state();
+  };
+  RotabuckCounter.prototype.state = function () {
+    const moved = this.dir ? this.acc * this.dir : Math.abs(this.acc);
+    const rb = Math.max(1, 1 + Math.floor(moved + 1e-6)) + this.offset;
+    return { y: this.yc, rotabucks: rb, rows: rb * 2, moved: moved, period: this.period, quality: this.quality, acc: this.acc, vel: this.vel };
+  };
+  // x positions (band coords) where the counter believes rotabucks currently sit
+  RotabuckCounter.prototype.markers = function () {
+    if (!this.period) return [];
+    const P = this.period, base = this.x1 + (this.acc - Math.floor(this.acc)) * P, out = [];
+    for (let x = base - Math.ceil(base / P) * P; x < this.W + P; x += P) if (x >= 0 && x <= this.W) out.push(x);
+    return out;
+  };
+  root.RotabuckCounter = RotabuckCounter;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const v = $('v'), ov = $('ov'), oc = ov.getContext('2d');
+const pc = document.createElement('canvas'), px = pc.getContext('2d', { willReadFrequently: true });
+let W = 0, H = 0, gray = null, counter = null, mode = 'idle', taps = [], source = null, paused = false, wake = null, stream = null;
+
+function layout() {
+  const top = $('hud').offsetHeight, bot = $('bar').offsetHeight, h = innerHeight - top - bot;
+  for (const el of [v, ov]) { el.style.top = top + 'px'; el.style.height = h + 'px'; }
+  $('msg').style.top = (top + 12) + 'px';
+  const d = devicePixelRatio || 1; ov.width = Math.round(innerWidth * d); ov.height = Math.round(h * d);
+}
+addEventListener('resize', layout);
+
+// displayed video rectangle inside the element (object-fit: contain), in overlay CSS px
+function vrect() {
+  const cw = ov.clientWidth, ch = ov.clientHeight, vw = v.videoWidth || 1, vh = v.videoHeight || 1;
+  const s = Math.min(cw / vw, ch / vh);
+  return { x: (cw - vw * s) / 2, y: (ch - vh * s) / 2, s: s * vw / W };   // s: CSS px per processing px
+}
+function say(t) { $('msg').textContent = t; }
+
+function ensureDims() {
+  const vw = v.videoWidth, vh = v.videoHeight; if (!vw || !vh) return false;
+  const nW = vw > vh ? 480 : 320, nH = Math.round(nW * vh / vw);
+  if (nW !== W || nH !== H) {
+    W = nW; H = nH; pc.width = W; pc.height = H; gray = new Float32Array(W * H);
+    if (mode === 'count') { setMode('tap1'); say('View changed — tap the first rotabuck again'); }
+  }
+  return true;
+}
+
+function setMode(m) {
+  mode = m; paused = false; $('pause').textContent = 'Pause';
+  if (m === 'tap1') { taps = []; counter = null; say('Tap the centre of the first rotabuck'); }
+  if (m === 'tap2') say('Now tap the next rotabuck along');
+  if (m === 'count') say('');
+  last = ''; if (W) drawOverlay(); else render();
+}
+
+ov.addEventListener('pointerdown', e => {
+  if (mode !== 'tap1' && mode !== 'tap2') return;
+  if (!ensureDims()) return;
+  const r = ov.getBoundingClientRect(), R = vrect();
+  const x = (e.clientX - r.left - R.x) / R.s, y = (e.clientY - r.top - R.y) / R.s;
+  if (x < 0 || y < 0 || x > W || y > H) return;
+  taps.push({ x, y });
+  if (mode === 'tap1') return setMode('tap2');
+  const [a, b] = taps;
+  if (Math.abs(b.x - a.x) < W * 0.06) { taps.pop(); say('Too close together — tap the NEXT rotabuck along'); return; }
+  const BH = Math.max(8, Math.round(Math.min(W, H) * 0.044));
+  counter = new RotabuckCounter(W, H, BH);
+  counter.calibrate(a.x, b.x, Math.max(BH, Math.min(H - BH, (a.y + b.y) / 2)));
+  setMode('count');
+  if (source === 'file') v.play().catch(() => {});
+});
+
+function frame() {
+  if (ensureDims() && mode !== 'idle') {
+    px.drawImage(v, 0, 0, W, H);
+    const d = px.getImageData(0, 0, W, H).data;
+    for (let i = 0, j = 0; i < gray.length; i++, j += 4) gray[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+    if (mode === 'count' && !paused && counter) counter.push(gray);
+    drawOverlay();
+  }
+  next();
+}
+function next() { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(frame); else requestAnimationFrame(frame); }
+
+function drawOverlay() {
+  const d = devicePixelRatio || 1, R = vrect();
+  oc.setTransform(d, 0, 0, d, 0, 0); oc.clearRect(0, 0, ov.width, ov.height);
+  const X = x => R.x + x * R.s, Y = y => R.y + y * R.s;
+  oc.lineWidth = 3; oc.lineCap = 'round';
+  if (mode === 'count' && counter) {
+    const yc = counter.yc, h = counter.BH * R.s, y0 = Y(yc) - h / 2;
+    oc.strokeStyle = 'rgba(78,207,192,.55)'; oc.lineWidth = 1.5; oc.strokeRect(X(0) + 1, y0, W * R.s - 2, h);
+    oc.strokeStyle = '#E5A33D'; oc.lineWidth = 3;
+    oc.beginPath(); oc.moveTo(X(counter.x1), y0 - 16); oc.lineTo(X(counter.x1), y0 + h + 16); oc.stroke();
+    oc.strokeStyle = '#4ECFC0';
+    for (const mx of counter.markers()) { oc.beginPath(); oc.moveTo(X(mx), y0 - 10); oc.lineTo(X(mx), y0 + h + 10); oc.stroke(); }
+  }
+  if (mode !== 'count') for (const t of taps) { oc.fillStyle = '#4ECFC0'; oc.beginPath(); oc.arc(X(t.x), Y(t.y), 9, 0, 7); oc.fill(); oc.strokeStyle = '#04201D'; oc.lineWidth = 2; oc.stroke(); }
+  render();
+}
+
+let last = '';
+function render() {
+  const s = counter ? counter.state() : null;
+  const rb = s ? s.rotabucks : 0, key = rb + mode + paused + (s ? Math.round(s.quality * 10) : '');
+  if (key === last) return; last = key;
+  $('rb').textContent = rb; $('rows').textContent = rb * 2;
+  const dot = $('lock').querySelector('i'), lt = $('lock').querySelector('span');
+  if (!s) { dot.style.background = 'var(--ink-3)'; lt.textContent = mode === 'idle' ? 'Not started' : 'Waiting for taps'; }
+  else if (paused) { dot.style.background = 'var(--ink-3)'; lt.textContent = 'Paused'; }
+  else { const q = s.quality; dot.style.background = q > 0.5 ? 'var(--pos)' : q > 0.3 ? 'var(--warn)' : 'var(--neg)'; lt.textContent = q > 0.5 ? 'Locked' : q > 0.3 ? 'Weak lock' : 'Lost — steady the phone'; }
+  const on = mode === 'count';
+  $('minus').disabled = $('plus').disabled = $('pause').disabled = !on;
+  $('reset').disabled = mode === 'idle';
+}
+
+$('plus').onclick = () => { if (counter) { counter.offset++; last = ''; render(); } };
+$('minus').onclick = () => { if (counter && counter.state().rotabucks > 1) { counter.offset--; last = ''; render(); } };
+$('pause').onclick = () => {
+  if (!counter) return; paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause';
+  if (!paused) { counter.prev = null; counter.prevProf = null; }      // pick up cleanly from the current view
+  if (source === 'file') paused ? v.pause() : v.play().catch(() => {});
+  last = ''; render();
+};
+$('reset').onclick = () => { if (source === 'file') { v.pause(); } setMode('tap1'); };
+
+async function keepAwake() { try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && source === 'camera') keepAwake(); });
+
+function begin(src) {
+  source = src; $('start').style.display = 'none'; layout(); setMode('tap1');
+}
+$('cam').onclick = async () => {
+  $('err').textContent = '';
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } });
+    v.srcObject = stream; await v.play(); keepAwake(); begin('camera');
+  } catch (e) {
+    $('err').textContent = 'Camera not available here. Open this page in Safari from its https link (not inside another app’s preview) and allow camera access. You can still test with a recorded video.';
+  }
+};
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  v.srcObject = null; v.src = URL.createObjectURL(f); v.loop = false;
+  v.onloadeddata = () => { v.pause(); v.currentTime = 0; begin('file'); };
+  v.onended = () => { if (counter) say('Video finished — ' + counter.state().rotabucks + ' rotabucks'); };
+  v.load();
+};
+layout(); render(); next();
+}
+</script>
+</body>
+</html>
