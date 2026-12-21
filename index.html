@@ -2619,6 +2619,15 @@ function cpApplyCfg(C) {
    Frame: origin on the ground under the middle of the back tracks, +Z forward, +X left, like every other vehicle.
    ================================================================ */
 const RX_BACK_Z = -2.6115, RX_HINGE_Z = -0.567, RX_POD = { x: 1.12, y: 0.563, half: 0.941, R: 0.5 };
+// the handling runs a plain front-and-rear-axle model with its rear axle where the back tracks are; its "steer" angle d is the
+// one that gives the same turning circle as the real hinge. rxArtic turns d into the hinge angle the model is drawn at:
+// for hinge angle g, the back axle circles at (Lf + Lr cos g) / sin g = wb / tan d.
+const RX_LR = RX_HINGE_Z - RX_BACK_Z, RX_LF = (2.949 + 1.067) / 2 - RX_HINGE_Z, RX_HZ = -RX_BACK_Z + RX_HINGE_Z;      // back tracks to hinge, hinge to front tracks, hinge in the body's frame
+function rxArtic(d) {
+  const k = Math.tan(Math.min(Math.abs(d), 1.2)); if (k < 1e-6) return 0;
+  const wb = RX_LF + RX_LR, A = Math.hypot(wb, k * RX_LR);
+  return Math.sign(d) * (Math.atan2(k * RX_LR, wb) + Math.asin(Math.min(1, k * RX_LF / A)));
+}
 function rxTrackPod(mats, inner) {
   // the 9RX's pod: a big drive wheel up high at the inner end (towards the hinge), idlers at both ends on the ground,
   // mid rollers between; the belt is the hull round the wheels (top run sloping down to the outer idler)
@@ -2683,6 +2692,7 @@ function buildRX() {
   for (const m of Object.values(mats)) m.userData.wet = 1;
   // the front half turns about the hinge: everything forward of it hangs off this pivot
   const pivot = new THREE.Group(); pivot.position.z = RX_HINGE_Z; frame.add(pivot);
+  const cabFrame = new THREE.Group(); cabFrame.position.z = -RX_HZ; pivot.add(cabFrame);      // the body's own frame, carried round with the cab (for whoever rides in it)
   const wheels = [], pods = [];
   for (const [zc, front] of [[(2.949 + 1.067) / 2, true], [RX_BACK_Z, false]]) for (const s of [1, -1]) {
     const pod = rxTrackPod(mats, front ? -1 : 1); pod.g.position.set(s * RX_POD.x, RX_POD.y, zc - (front ? RX_HINGE_Z : 0)); (front ? pivot : frame).add(pod.g);
@@ -2690,7 +2700,13 @@ function buildRX() {
     const spin = new THREE.Group(); pod.g.add(spin); pods.push({ pod, spin });
     wheels.push({ spin, r: RX_POD.R + 0.06, rear: !front });
   }
-  const C = { root, body, wheels, steerPivots: [{ rotation: { set y(v) { pivot.rotation.y = v; }, get y() { return pivot.rotation.y; } } }],
+  // the steering sets the hinge (from the handling's equivalent wheel angle); the driver's seat is on the front half, so whoever's
+  // sitting in it swings with the cab
+  const setHinge = d => { const g = rxArtic(d); pivot.rotation.y = g; try {
+    const R = typeof DAZZA !== 'undefined' && DAZZA.root, s = typeof VEH !== 'undefined' && VEH.rx && VEH.rx.seat;
+    if (R && s && R.parent === body && typeof F !== 'undefined' && F.mode === 'seated' && !(typeof RIDE !== 'undefined' && RIDE.v)) {
+      const c = Math.cos(g), sn = Math.sin(g), dz = s.z - RX_HZ; R.position.x = s.x * c + dz * sn; R.position.z = RX_HZ - s.x * sn + dz * c; R.rotation.y = g; } } catch (_) {} };      // (not while the page is still setting up)
+  const C = { root, body, wheels, steerPivots: [{ rotation: { set y(v) { setHinge(v); }, get y() { return pivot.rotation.y; } } }], pivot, cabFrame, hingeZ: RX_HZ, artic: true,
     halo: null, dome: null, door: null, exhaustTip: new THREE.Vector3(-1.21, 3.9, 1.5 - RX_BACK_Z), nodes: {}, ready: false };
   pods[0].pod.g.children[0].onBeforeRender = () => { for (const p of pods) p.pod.set(p.spin.rotation.x * (RX_POD.R + 0.06)); };
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
@@ -2705,7 +2721,12 @@ function buildRX() {
   }, e => console.warn('9RX model', e))).catch(e => console.warn('9RX file', e));
   return C;
 }
-SPECS.rx = Object.assign({}, SPECS.tractor, { top: 40 / 3.6, rev: 15 / 3.6, accel: 1.7, brake: 6, wb: 4.62, steer: 0.58, steerFast: 0.24, steerRate: 1.2,
+// Steering like the real thing: about 40 deg of hinge each way (a 6.4 m turning circle at the back tracks, as Deere quotes), and the
+// hydraulic rams swing the hinge over at about 24 deg/s, so full lock takes a second and a half from straight and lock to lock three.
+// At speed it won't let you have the lot: full stick asks for no more than about 0.3 g of cornering, about what a driver puts a tall
+// 25-tonne tractor through without sliding it or lifting a side (artRate is the wheel-angle rate the hinge rate works out to; artLat the cornering at full stick).
+SPECS.rx = Object.assign({}, SPECS.tractor, { top: 40 / 3.6, rev: 15 / 3.6, accel: 1.7, brake: 6, wb: 4.62, steer: 0.62, steerFast: 0.24, steerRate: 1.2,
+  artic: true, artRate: 0.42, artLat: 0.3,
   front: 7.05, rear: 1.85, halfW: 1.6, rayH: [0.5, 1.3, 2.4, 3.6], lanes: [-1.5, -0.75, 0, 0.75, 1.5], noseLane: 0.9, rF: 0.56, rR: 0.56, step: 0.55,
   trackR: 1.12, trackF: 1.12, roll: 0.012, rollMax: 0.05, grip: 3.6, susK: 130, susC: 12, camBack: 13.5, camUp: 6.2, camPivot: 2.6, look: 4.2, lookH: 2.2 });
 
@@ -3796,15 +3817,19 @@ const HND = {
         def:     { g: 1.25, cs: 14, fw: 0.5, h: 0.8, drv: 'a', lk: 1.1 } };
 const tyreCurve = (x) => x / Math.sqrt(1 + x * x);          // rises straight, then leans over to the limit: no cliff to fall off
 function carMotion(dt, throttle, steerIn, braking, handbrake) {
+  const ART = !!V.artic;                // an articulated tractor (the 9RX): no drift tricks; its handbrake is just the park brake
+  if (ART && handbrake) { braking = true; handbrake = false; }
   const H = HND[activeName] || HND.def, DS = V.drift || (activeName === 'suv' ? DRIFT : null), dm = DMG.v[activeName];
   const m = VEH_MASS[activeName] || 1500, wb = V.wb, a = wb * (1 - H.fw), b = wb - a, g = 9.8, Iz = m * a * b * 0.95;
-  const top = DS ? DS.top : V.top, rev = DS ? DS.rev : V.rev, pull = DS ? DS.drive : V.accel, loose = DRIFTM && !!DS;
+  const top = DS ? DS.top : V.top, rev = DS ? DS.rev : V.rev, pull = DS ? DS.drive : V.accel, loose = DRIFTM && !!DS && !ART;
   const MU = H.g * WX.grip * slideGm() * (dm && dm.s0 ? V.grip / dm.s0.grip : 1) * (loose ? 0.88 : 1), rearK = loose ? 0.72 : 1;
   // the wheel eases toward the stick (quicker coming off than going on); the lock shrinks with speed
   // (keys are all-or-nothing so they get eased; a stick or the steering buttons are already smooth, so they go nearly straight through)
   const sn0 = S.steerN || 0, off = Math.abs(steerIn) < Math.abs(sn0) || steerIn * sn0 < 0, sr = (input.kx ? (off ? 12 : 9.5) : 24) * dt;
   S.steerN = sn0 + THREE.MathUtils.clamp(steerIn - sn0, -sr, sr);
-  const sp0 = Math.hypot(S.vx, S.vz), lock = Math.min(V.steer * (H.lk || 1), Math.atan(wb * H.g * g * 1.5 / Math.max(sp0 * sp0, 16)) + (loose ? 3.4 : 3.0) / H.cs);      // the turn the tyres can hold, plus the slip it takes to get there
+  const sp0 = Math.hypot(S.vx, S.vz), lock = ART ? Math.min(V.steer, Math.atan(wb * V.artLat * g / Math.max(sp0 * sp0, 1)))      // (articulated: the lock it lets you have at this speed)
+    : Math.min(V.steer * (H.lk || 1), Math.atan(wb * H.g * g * 1.5 / Math.max(sp0 * sp0, 16)) + (loose ? 3.4 : 3.0) / H.cs);      // the turn the tyres can hold, plus the slip it takes to get there
+  let dA = S.steer || 0;                // (articulated: where the hinge is now; the rams move it at their own pace)
   const n = Math.max(2, Math.ceil(dt / 0.005)), h = dt / n, RS = !!V.rs;      // RS: the back wheels steer (the cotton picker)
   // the machine's origin is its rear axle; the sums are done at its centre of mass, b ahead of that, so it turns about its middle
   let yaw = S.yaw, r = S.r || 0, vx = S.vx + r * b * Math.cos(yaw), vz = S.vz - r * b * Math.sin(yaw), x = S.pos.x + b * Math.sin(yaw), z = S.pos.z + b * Math.cos(yaw), vF = 0, vL = 0, axF = S.axF || 0, d = 0, slipR = 0, spin = false;
@@ -3814,6 +3839,7 @@ function carMotion(dt, throttle, steerIn, braking, handbrake) {
     vF = vx * fx + vz * fz; vL = vx * lx + vz * lz;
     const speed = Math.hypot(vF, vL), beta = Math.atan2(vL, Math.max(Math.abs(vF), 0.5));
     d = -S.steerN * lock;
+    if (ART) { dA += THREE.MathUtils.clamp(d - dA, -V.artRate * h, V.artRate * h); d = dA; }
     if (loose && vF > 3 && !handbrake) d = THREE.MathUtils.clamp(d + (0.42 + 0.55 * (1 - Math.abs(steerIn))) * dasK() * THREE.MathUtils.clamp(beta, -0.6, 0.6), -V.steer * (H.lk || 1), V.steer * (H.lk || 1));   // drift mode's counter-steer assist
     // weight on each axle: braking loads the front, power the rear
     const shift = THREE.MathUtils.clamp(m * axF * H.h / wb * 0.32, -0.2 * m * g, 0.2 * m * g), Nf = m * g * b / wb - shift, Nr = m * g * a / wb + shift;
@@ -7805,7 +7831,7 @@ const HINTS = {
   exc: 'John Deere 50G. <b>Left stick</b>: swing and reach. <b>Right stick</b>: boom up and down, curl or dump. <b>Track levers</b>: both up to go, one each way to spin. Curl into the dirt to dig. <b>Camera</b> for cab and bucket views.',
   cx: 'Case CX350D, 35 tonnes. <b>Left stick</b>: swing and reach. <b>Right stick</b>: forward lowers the boom, back raises it, left curls, right dumps. <b>Track levers</b> drive it. Swing it through a shed wall, a silo or a car.',
   mack:    'The Mack grain truck. Order a load at the grain shed for the <b>urea job</b>: open the shed door, <b>reverse into the marked bay</b> without touching anything, stay under 10 km/h in the shed, and tip. Five levels; three stars each.',
-  rx:      'The 9RX: 690 hp on four tracks. It <b>bends in the middle</b> to steer, so it turns tighter than it looks. <b>Left thumb</b> drives.',
+  rx:      'The 9RX: 690 hp on four tracks. It <b>bends in the middle</b> to steer: the hinge swings over steadily, and at speed it won\u2019t give you full lock, so slow down for tight turns. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. The handbrake is the park brake.',
   picker:  '<b>Left thumb</b> drives; the <b>back wheels steer</b>, so the tail swings wide. <b>Start picking</b>, <b>Lower header</b> and drive up the cotton rows. The basket dumps into the chamber, a full chamber wraps a <b>module</b> and rolls it onto the handler: <b>Drop module</b> where you want it. <b>Configure</b> (stopped) picks the model and wrap colour.',
   dirtbike: '<b>Left thumb</b> steers and shifts your weight. <b>GAS</b> and <b>Brake</b> on the right. Lean back + gas = <b>wheelie</b>. Jumps: lean back up the face, <b>flick forward at the lip</b>. Stopped? Hold <b>Brake</b> to back up.',
   buggy:   'The buggy: same go as the BMW. <b>Hold GAS</b>, steer into a corner and <b>tap Handbrake</b> to hang the tail out. <b>Brake</b> reverses when stopped.',
@@ -10623,10 +10649,12 @@ function cabView(v, dt) {
   const M = v.model, body = M.body; M.root.updateMatrixWorld(true);
   if (M.cabNode === undefined) { M.cabNode = null; for (const k of CAB_NODES) { M.root.traverse(o => { if (!M.cabNode && o.name === k) M.cabNode = o; }); if (M.cabNode) break; } }
   if (M.cabNode === null && M.ready === false) M.cabNode = undefined;          // (a model still loading: look again next time)
-  const s = v.seat, seatEye = body.localToWorld(_vC.set(s.x, s.hip + 0.86 * s.k, s.z + 0.06));
+  const s = v.seat, art = M.artic && M.pivot ? M.pivot.rotation.y : 0;      // (articulated: the cab is on the front half, swung about the hinge)
+  let ex = s.x, ez = s.z + 0.06; if (art) { const c = Math.cos(art), sn = Math.sin(art), dz = ez - M.hingeZ; ex = s.x * c + dz * sn; ez = M.hingeZ - s.x * sn + dz * c; }
+  const seatEye = body.localToWorld(_vC.set(ex, s.hip + 0.86 * s.k, ez));
   const eye = M.cabNode && M.cabNode.getWorldPosition(_vK).distanceTo(seatEye) < 0.4 ? seatEye.copy(_vK) : seatEye;      // (the model's own camera, unless the seat's been moved: the Mack's right-hand drive)
   const pc = typeof PCL !== 'undefined' ? PCL : { vyaw: 0, vpitch: 0 }, yaw = THREE.MathUtils.clamp(pc.vyaw, -2.3, 2.3), pt = (v.name === 'bike' || v.name === 'scooter' ? -.32 : -.12) - pc.vpitch * .8;
-  const dir = _vA.set(Math.sin(yaw) * Math.cos(pt), Math.sin(pt), Math.cos(yaw) * Math.cos(pt)).applyQuaternion(body.getWorldQuaternion(_vq));
+  const dir = _vA.set(Math.sin(yaw) * Math.cos(pt), Math.sin(pt), Math.cos(yaw) * Math.cos(pt)).applyAxisAngle(UPV, art).applyQuaternion(body.getWorldQuaternion(_vq));
   camera.position.copy(eye); camera.lookAt(_vB.copy(eye).add(dir)); setFov(74, dt); setNear(0.04);
 }
 function setFov(f, dt) { const k = dt == null ? 1 : 1 - Math.exp(-6 * dt); const n = camera.fov + (f - camera.fov) * k; if (Math.abs(n - camera.fov) > 0.01) { camera.fov = n; camera.updateProjectionMatrix(); } }
@@ -16794,7 +16822,7 @@ ENG.exc = Object.assign({}, ENG.tele, { seed: 113 });
 ENG.cx = Object.assign({}, ENG.dozer, { seed: 127 });
 // two-handed controls like the X5 and the ute (left thumb steers, GAS and BRAKE on the right): a machine this big is
 // hard to hold on one stick. The numbers are its own, not a car's
-SPECS.rx.drift = Object.assign({}, DRIFT, { m: 24000, Iz: 60000, a: 2.3, top: 40 / 3.6, rev: 15 / 3.6, drive: 1.7, steer: 0.58, steerFast: 0.24, kick: 0.6, catch: 0.3 });
+SPECS.rx.drift = Object.assign({}, DRIFT, { m: 24000, Iz: 60000, a: 2.3, top: 40 / 3.6, rev: 15 / 3.6, drive: 1.7, steer: 0.62, steerFast: 0.24, kick: 0.6, catch: 0.3 });
 // The telehandler drives on the LEFT JOYSTICK (forward/back and steer, like the tractor and the dozer); the right stick works the
 // boom. The owner has asked for this twice: keep it off the car controls (no SPECS.tele.drift, no 'drift' class for it)
 SPECS.mack.drift = Object.assign({}, DRIFT, { m: 14000, Iz: 60000, a: 3.2, top: 100 / 3.6, rev: 12 / 3.6, drive: 1.5, steer: 0.6, steerFast: 0.14, kick: 0.5, catch: 0.3 });
@@ -23366,7 +23394,7 @@ function tlOwnVeh() {
   const v = activeVeh(); if (!v || isRemote(v)) return null;
   return v;
 }
-function tlParent(v) { return v.kind === 'air' ? v.model.tilt : v.model.body; }
+function tlParent(v) { return v.kind === 'air' ? v.model.tilt : v.model.cabFrame || v.model.body; }      // (the 9RX: she sits in the cab, which swings on the hinge)
 // the free spot: not a seat you or a mate are in
 function tlSpotIdx(v, riding) {
   const L = TL_SPOTS[v.name]; if (!L) return -1; const taken = rideTaken(v.name), mine = riding && RIDE.v === v ? RIDE_SEATS[v.name][RIDE.i] : null;
