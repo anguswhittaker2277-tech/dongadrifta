@@ -3,7 +3,24 @@
 const sectors = [20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
 const step = Math.PI / 10;
 const radius = 225;
-export const mark = 144;
+export const mark = 210;
+const target = .65, tolerance = .075;
+
+// All players see the same motion. Each round has a quicker backswing
+// and a little more sway. Inside the band the error is at most 6 mm.
+export function sampleThrow(now, index, held) {
+  const round = Math.floor(index / 3);
+  const cycle = held / (920 - round * 90) % 2;
+  const power = 1 - Math.abs(1 - cycle);
+  const error = target - power;
+  const lift = error * 80 + Math.sign(error) * Math.max(0, Math.abs(error) - tolerance) * 400;
+  const t = now * .003;
+  return {
+    dx: Math.sin(t) * (21 + 4 * round),
+    dy: Math.sin(t * 1.63) * (14 + 3 * round),
+    power, lift, onTarget: Math.abs(error) <= tolerance
+  };
+}
 
 export function scoreDart(x, y) {
   const r = Math.hypot(x, y);
@@ -77,6 +94,7 @@ export function createDarts({face, best, record, sound, release}) {
       <div class="dartScores"><div>You<b>0</b></div><div>Madman<b>${mark}</b></div><div>Best<b>–</b></div></div>
       <div class="dartRounds">${[1,2,3].map(n=>'<div><span>Round '+n+'</span><b>–</b><b>–</b><b>–</b><strong>–</strong></div>').join('')}</div>
       <output aria-live="polite"></output>
+      <div class="dartPower" aria-hidden="true"><div><i></i></div></div>
       <p id="dartHelp"></p>
       <button type="button" class="dartAgain" hidden>Play again</button>
     </section>
@@ -89,18 +107,21 @@ export function createDarts({face, best, record, sound, release}) {
   const rows=panel.querySelectorAll('.dartRounds > div');
   board.prepend(face);
   const touch = matchMedia('(pointer:coarse)').matches;
-  let count, sum, round, aimX, aimY, swayX, swayY, frame, pointer=null, readyAt, previous;
+  const meter=find('.dartPower'), needle=find('.dartPower i');
+  meter.style.setProperty('--low',(target-tolerance)*100+'%');
+  meter.style.setProperty('--high',(target+tolerance)*100+'%');
+  let count, sum, round, aimX, aimY, frame, hold=null;
 
-  function aim(now) {
-    // A visible hand sway. Release lands exactly where the sight is drawn.
-    const t=now*.003;
-    swayX=Math.sin(t)*12;
-    swayY=Math.sin(t*1.63)*9;
-    sight.style.left=(50+(aimX+swayX)/4.5)+'%';
-    sight.style.top=(50+(aimY+swayY)/4.5)+'%';
-    // A thumb can cover the sight on a small display.
-    if (pointer!==null && touch) {
-      const label=scoreDart(aimX+swayX,aimY+swayY).label;
+  function aim() {
+    const now=performance.now();
+    const {dx,dy,power,onTarget}=sampleThrow(now,count,hold ? now-hold.start : 0);
+    sight.style.left=(50+(aimX+dx)/4.5)+'%';
+    sight.style.top=(50+(aimY+dy)/4.5)+'%';
+    if (hold) needle.style.left=power*100+'%';
+    board.classList.toggle('sweet',onTarget);
+    if (hold?.touch) {
+      // A finger can cover the sight on small displays.
+      const label='Aim · '+scoreDart(aimX+dx,aimY+dy).label;
       if (label!==feedback.textContent) feedback.textContent=label;
     }
     frame=requestAnimationFrame(aim);
@@ -109,39 +130,57 @@ export function createDarts({face, best, record, sound, release}) {
     rows.forEach((row,i)=>row.classList.toggle('turn',i===Math.floor(count/3)));
   }
   function start() {
-    count=sum=round=aimX=aimY=readyAt=0;
+    count=sum=round=aimX=aimY=0;
     total.textContent='0';
     pb.textContent=best||'–';
     for (const cell of panel.querySelectorAll('.dartRounds b,.dartRounds strong')) cell.textContent='–';
     feedback.textContent='9 darts to beat '+mark;
-    help.textContent=touch ? 'Drag to aim. Release to throw.' : 'Click to throw, or aim with the arrow keys and press Space.';
+    help.textContent=touch ? 'Hold and drag to aim. Release in green.' : 'Aim with mouse or arrows. Hold mouse or Space. Release in green.';
+    meter.hidden=false;
     again.hidden=true; help.hidden=false;
     sight.hidden=false; hits.replaceChildren();
     highlight();
     board.focus({preventScroll:true});
-    aim(performance.now());
+    aim();
+  }
+  function begin(id,touch=false) {
+    hold={id,touch,start:performance.now(),previous:feedback.textContent};
+    board.classList.add('aiming');
+  }
+  function cancel() {
+    if (!hold) return;
+    feedback.textContent=hold.previous;
+    hold=null;
+    board.classList.remove('aiming','sweet');
+    needle.style.left='0%';
   }
   function throwDart() {
-    if (count>=9 || performance.now()<readyAt) return;
-    readyAt=performance.now()+230;
-    const x=aimX+swayX, y=aimY+swayY;
+    const now=performance.now(), held=now-hold.start;
+    cancel();
+    if (held<130) {
+      feedback.textContent='Hold to throw';
+      return;
+    }
+    const {dx,dy,lift,onTarget}=sampleThrow(now,count,held);
+    const x=aimX+dx, y=aimY+dy+lift;
     const {points,label}=scoreDart(x,y);
     const row=rows[Math.floor(count/3)];
     if (count%3===0) { round=0; hits.replaceChildren(); }
     const pin=document.createElement('i');
     pin.style.left=(50+x/4.5)+'%'; pin.style.top=(50+y/4.5)+'%';
-    hits.appendChild(pin);
+    if (Math.hypot(x,y)<=205) hits.appendChild(pin);
     round+=points; sum+=points;
     row.children[1+count%3].textContent=points;
     row.lastElementChild.textContent=round;
     total.textContent=sum;
     count++;
     sound(points);
-    feedback.textContent=label+(points ? '   +'+points : '');
+    const tip=onTarget ? '' : lift>0 ? 'Low · ' : 'High · ';
+    feedback.textContent=tip+label+(points ? ' +'+points : '');
     highlight();
     if (count===9) {
       cancelAnimationFrame(frame);
-      sight.hidden=true;
+      meter.hidden=sight.hidden=true;
       const result=sum>mark ? 'You beat Madman!' : sum===mark ? 'Dead heat' : 'Madman wins';
       feedback.textContent=result+(sum>best ? ' · New best' : '');
       best=Math.max(sum,best);
@@ -157,40 +196,38 @@ export function createDarts({face, best, record, sound, release}) {
     aimX=unit(e.clientX-r.left);
     aimY=unit(e.clientY-r.top);
   }
-  function cancel() {
-    if (pointer!==null && touch) feedback.textContent=previous;
-    pointer=null;
-    board.classList.remove('aiming');
-  }
   board.addEventListener('pointerdown',e=>{
-    if (pointer!==null || count>=9 || e.button!==0) return;
+    if (hold || count>=9 || e.button!==0) return;
     board.focus({preventScroll:true});
-    previous=feedback.textContent;
-    pointer=e.pointerId;
-    board.setPointerCapture(pointer);
+    begin(e.pointerId,e.pointerType==='touch');
+    board.setPointerCapture(e.pointerId);
     point(e);
-    board.classList.add('aiming');
   });
   board.addEventListener('pointermove',e=>{
-    if (pointer===e.pointerId || (pointer===null && e.pointerType==='mouse')) point(e);
+    if (hold?.id===e.pointerId || (!hold && e.pointerType==='mouse')) point(e);
   });
   board.addEventListener('pointerup',e=>{
-    if (pointer!==e.pointerId) return;
+    if (hold?.id!==e.pointerId) return;
     const r=board.getBoundingClientRect();
-    cancel();
-    if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) return;
-    // Include the last motion even on a tap between animation frames.
+    if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) return cancel();
     point(e);
     throwDart();
   });
   for (const type of ['pointercancel','lostpointercapture']) board.addEventListener(type,e=>{
-    if (pointer===e.pointerId) cancel();
+    if (hold?.id===e.pointerId) cancel();
+  });
+  board.addEventListener('blur',cancel);
+  board.addEventListener('keyup',e=>{
+    if (hold?.id===e.key) {
+      e.preventDefault();
+      throwDart();
+    }
   });
   panel.addEventListener('keydown',e=>{
     if (count>=9 || e.target!==board) return;
     if (e.key===' ' || e.key==='Enter') {
       e.preventDefault();
-      if (!e.repeat && pointer===null) throwDart();
+      if (!e.repeat && !hold) begin(e.key);
     } else if (e.key.startsWith('Arrow')) {
       e.preventDefault();
       const d=e.shiftKey?2:9;

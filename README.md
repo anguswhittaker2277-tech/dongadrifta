@@ -28,11 +28,16 @@ The paraglider is on the open ground beside **Bunks**, past the 4WD end of the c
 
 Walk into the **Rec Room** across the breezeway from Bunks. Use **Stereo** to switch between Techno, House and off. Music stops when you leave.
 
-Press **E** or tap **Play darts** for a nine-dart challenge. Beat Madman’s mark of 144 in three rounds of three throws.
+Press **E** or tap **Play darts** for a nine-dart challenge. Beat Madman’s mark of 210 in three rounds of three throws.
 
-- Click to throw, or drag and release on a touchscreen. Time the throw with the moving sight. On a keyboard use the arrow keys, hold **Shift** for small adjustments, and press **Space** to throw.
+- Hold the mouse button or touch and drag to aim. Release as the needle crosses the middle of the green band. Low power drops the dart and too much sends it high. The meter speeds up each round and the sight sways more.
+- On a keyboard aim with the arrow keys, hold **Shift** for small adjustments and hold then release **Space** or **Enter** to throw.
 - The narrow outer ring doubles the number and the inner ring trebles it. The green bull scores 25 and the red centre scores 50.
-- The TV shows your last completed game and your best on this device. Choose **Play again** for another go, or close with **Esc** or **×**.
+- The TV shows your last completed game and your best timed score on this device. Earlier scores stay saved separately. Choose **Play again** for another go, or close with **Esc** or **×**.
+
+## Matt’s workshop
+
+Follow the painted arrows past the old chassis into **01 Service**. After Matt’s parts run, stop a damaged vehicle between the blue posts and hop out. Choose **Repair** beside the bay to fix that vehicle, including flat tyres and lost doors. The hoist stays lowered. Matt still handles larger machines through his regular dialogue. Keep the striped centre lane clear for the rocket trolley.
 
 ## Performance and multiplayer
 

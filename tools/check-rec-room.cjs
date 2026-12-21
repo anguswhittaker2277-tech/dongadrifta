@@ -46,7 +46,7 @@ function install() {
 }
 
 async function run() {
-  const {scoreDart}=await import('../darts.mjs');
+  const {scoreDart,sampleThrow,mark}=await import('../darts.mjs');
   for (const [x,y,points] of [[0,0,50],[0,-15,25],[0,-103,60],[0,165,6],[140,0,6],[-110,0,11],[0,171,0]]) {
     assert.equal(scoreDart(x,y).points,points);
   }
@@ -58,7 +58,10 @@ async function run() {
     const errors=[];
     p.on('pageerror',e=>{console.error(e.message);errors.push(String(e.stack||e).slice(0,280));});
     const url='http://127.0.0.1:3000/?solo=1&mp=local';
-    await p.addInitScript(()=>localStorage.setItem('wfy.sound','0'));
+    await p.addInitScript(()=>{
+      localStorage.setItem('wfy.sound','0');
+      localStorage.setItem('wfy.darts.best','450');
+    });
     await p.route(url,async route=>{
       const response=await route.fetch();
       const body=(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();');
@@ -95,22 +98,74 @@ async function run() {
     await p.keyboard.press('ArrowRight');
     await p.keyboard.press('ArrowLeft');
     assert.deepEqual(await p.evaluate(()=>yardTest.state()),['walk',false,false,false,false]);
-    for (let i=0;i<9;i++) {
-      if (i) await p.waitForTimeout(250);
-      if (!mobile && i===0) await p.keyboard.press('Space');
-      else await click(board);
-      const pins=p.locator('.dartHits i');
-      assert.equal(await pins.count(),i%3+1);
-      assert.ok(await pins.last().isVisible(),'dart marker on board');
+    // Freeze just the throw clock so software rendering speed doesn't
+    // decide the result. Use browser mouse, touch and keyboard events.
+    await p.evaluate(()=>{
+      window.dartTime=10000;
+      Object.defineProperty(performance,'now',{configurable:true,value:()=>window.dartTime});
+    });
+    const time=t=>p.evaluate(t=>window.dartTime=t,t);
+    const r=await p.locator(board).boundingBox();
+    const cdp=await p.context().newCDPSession(p);
+    const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+    async function down(dx=0,dy=0) {
+      const x=r.x+r.width*(.5+dx/450), y=r.y+r.height*(.5+dy/450);
+      if (mobile) await touch('touchStart',{x,y});
+      else { await p.mouse.move(x,y); await p.mouse.down(); }
     }
+    const up=()=>mobile?touch('touchEnd'):p.mouse.up();
+    await down(); await up();
+    assert.equal(await p.textContent('#darts output'),'Hold to throw');
+    assert.equal(await p.textContent('.dartRounds b'),'–');
+    await down();
+    if (mobile) await touch('touchCancel');
+    else { await p.mouse.move(1,1); await up(); }
+    assert.equal(await p.textContent('.dartRounds b'),'–');
+    // A string of identical centre throws used to guarantee the win.
+    for (let i=0;i<9;i++) {
+      await time(11000+i*1000);
+      await down();
+      await time(11210+i*1000);
+      await up();
+    }
+    assert.match(await p.textContent('#darts output'),/Madman wins/);
+    await click('.dartAgain');
+    // Underpower, overpower, then seven accurate throws. Compensate
+    // for the displayed sway and follow the faster meter each round.
+    for (let i=0;i<9;i++) {
+      const start=21000+i*1500, duration=[920,830,740][Math.floor(i/3)];
+      const held=i===0 ? 175 : i===1 ? duration : duration*.65;
+      const {dx,dy}=sampleThrow(start+held,i,held);
+      const keyboard=!mobile && i===0;
+      await time(start);
+      if (keyboard) await p.keyboard.down('Space');
+      else await down(-dx,-dy);
+      await time(start+held);
+      if (i>=2) await p.waitForSelector('.dartFace.sweet',{timeout:2000});
+      if (keyboard) await p.keyboard.up('Space');
+      else await up();
+      if (i===0) assert.equal(await p.textContent('#darts output'),'Low · Miss');
+      if (i===1) assert.match(await p.textContent('#darts output'),/^High · /);
+      if (i>=2) {
+        assert.equal(await p.locator('.dartRounds b').nth(i).textContent(),'50');
+        assert.ok(await p.locator('.dartHits i').last().isVisible());
+      }
+    }
+    await p.evaluate(()=>{delete performance.now;});
     const score=Number(await p.textContent('.dartScores b'));
-    assert.ok(score>144,'nine bull throws beat the house score');
-    assert.equal(await p.evaluate(()=>Number(localStorage.getItem('wfy.darts.best'))),score);
+    assert.ok(score>mark && mark>9*20);
+    assert.match(await p.textContent('#darts output'),/beat Madman/);
+    assert.equal(await p.evaluate(()=>Number(localStorage.getItem('wfy.darts.timedBest'))),score);
+    assert.equal(await p.evaluate(()=>localStorage.getItem('wfy.darts.best')),'450');
     await click('.dartAgain');
     assert.equal(await p.textContent('.dartScores b'),'0');
     assert.equal(await p.textContent('.dartScores div:last-child b'),String(score));
     if (mobile) await click('.dartExit');
-    else await p.keyboard.press('Escape');
+    else {
+      await p.keyboard.down('Enter');
+      await p.keyboard.press('Escape');
+      await p.keyboard.up('Enter');
+    }
     assert.ok(!await p.isVisible(board));
     const outside=await p.evaluate(()=>yardTest.walk('s'));
     assert.ok(!outside[0],JSON.stringify(outside));
