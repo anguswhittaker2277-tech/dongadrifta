@@ -26,8 +26,9 @@ async function check() {
       const html = await response.text();
       const body = html.replace('renderer.setAnimationLoop(frame);', `
         window.runFrames = (delta, count) => {
-          const times = [], calls = { draw: 0, peer: 0, host: 0 };
-          const stepWorld = updateWorld;
+          const times = [], calls = { draw: 0, peer: 0, host: 0, weather: 0 };
+          const stepWorld = updateWorld, weather = wxStep;
+          wxStep = dt => { calls.weather++; weather(dt); };
           updateWorld = (dt, total) => { times.push(dt); stepWorld(dt, total); };
           drawFrame = () => calls.draw++;
           mpStep = () => calls.peer++;
@@ -35,7 +36,7 @@ async function check() {
           clock.getDelta = () => delta;
           const start = NPC.t;
           try { for (let i = 0; i < count; i++) frame(); }
-          finally { updateWorld = stepWorld; }
+          finally { updateWorld = stepWorld; wxStep = weather; }
           return { times, calls, elapsed: NPC.t - start, lap: TR.t };
         };
         window.checkResolution = () => {
@@ -48,6 +49,16 @@ async function check() {
           sample(1/25,70);   // reject a step up that brought back the stalls
           sample(1/60,2400);
           return results;
+        };
+        window.checkLoad = () => {
+          pixelRatio=PR_MIN; ftAvg=16;
+          wxSet('storm'); wxAdvance(0,true);
+          const pressure=(dt,n)=>{
+            for(let i=0;i<n;i++) adjustResolution(dt);
+            wxStep(1/30);
+            return [PRA.lite,WX.lines.geometry.drawRange.count,WX.rain];
+          };
+          return [pressure(1/20,10),pressure(1/20,50),pressure(1/60,120),pressure(1/60,480)];
         };
         window.startTestLap = () => startTrial(COURSES.ground, VEH.tractor);
       `);
@@ -69,11 +80,15 @@ async function check() {
       lap += elapsed;
       assert.ok(result.times.every(t => t > 0 && t <= 1 / 30));
       assert.equal(result.times.length, count * Math.min(3, Math.max(1, Math.ceil(elapsed / count * 30 - 1e-6))));
-      assert.deepEqual(result.calls, { draw: count, peer: count, host: count });
+      assert.deepEqual(result.calls, { draw: count, peer: count, host: count, weather: count });
       assert.ok(Math.abs(result.elapsed - elapsed) < 1e-6, 'NPC simulation time');
       assert.ok(Math.abs(result.lap - lap) < 1e-6, 'Yard loop timer');
     }
     assert.deepEqual(await page.evaluate(()=>checkResolution()),[2,1.75,2,1.75,1.75]);
+    const load=await page.evaluate(()=>checkLoad());
+    assert.deepEqual(load.map(e=>e[0]),[false,true,true,false]);
+    assert.ok(load[1][1]<load[0][1] && load[3][1]===load[0][1]);
+    assert.ok(load.every(e=>e[2]===1),'graphics must not change actual rainfall');
     assert.deepEqual(errors, []);
     console.log('Frame timing, NPC time, Yard loop per-frame calls and adaptive resolution passed.');
   } finally {
