@@ -114,9 +114,12 @@ function install() {
       vd('bmw').hp=20; mtAct('mt:service');
       expect(!WPN.VD.bmw,'health not restored');
       const p=MT.n.pos.clone();
-      MT.n.pos.copy(VEH.suv.state.pos);
+      MT.n.pos.copy(car.state.pos);
+      const parked=VEH.suv.state.pos.clone();
+      VEH.suv.state.pos.copy(car.state.pos).x+=7;
       vd('suv').hp=30;
       expect(mtFixLocal()==='suv' && !WPN.VD.suv,'regular repair away from bay');
+      VEH.suv.state.pos.copy(parked);
       MT.n.pos.copy(p);
       // No new obstacles through the rocket trolley route.
       for (const offset of [-.65,0,.65]) {

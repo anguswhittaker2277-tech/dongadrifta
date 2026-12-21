@@ -15,6 +15,7 @@ function install() {
       tx.send=(m,q)=>{
         this.sent[m.k]=(this.sent[m.k]||0)+1;
         if (m.k==='s') this.latest=m;
+        if (m.k==='crop' && this.dropCrop) { this.dropCrop=false; return; }
         if (m.wx) {
           if (this.dropWeather) { this.dropWeather=false; this.dropped=true; return; }
           this.lastWeather=m;
@@ -30,6 +31,44 @@ function install() {
       return {on:MP.on, players:MP.roster.length, peers:MP.peers.size, vehicle:p?.veh, stamp:p?.buf.at(-1)?.t,
         owner:VEH.bmw.mp||null, driver:activeName, npc:MPW.buf.size, world:MPW.wt, parked:MPW.pvt,
         time:MP.clock, sent:this.sent, boom:TB.ext, bmw:VEH.bmw.model.root.position.toArray()};
+    },
+    pick(k) { return cfPick(k); },
+    cotton() { return [CF.total-CF.left,CF.cut[2],CF.cut[7],CF.cut[9]]; },
+    park() { VEH.drone.st.pos.x+=7; return VEH.drone.st.pos.x; },
+    fly() {
+      __game.enterNow('spray');
+      const A=VEH.spray.st;
+      A.landed=A.autoTO=A.autoLand=false; A.pos.y+=20; A.tank=12;
+    },
+    air() {
+      const A=VEH.spray.st;
+      return [VEH.spray.mp || null,A.landed,A.autoLand,A.tank];
+    },
+    damage() {
+      const st=VEH.bmw.state, [x,z]=mtW(MT_BAY.u,MT_BAY.v);
+      MT.stage=1;
+      st.pos.x=x; st.pos.z=z; st.v=st.vx=st.vz=0;
+      F.pos.x=x+2; F.pos.z=z;
+      vd('bmw').hp=20; dmgPop('bmw',0);
+    },
+    service() { mtAct('mt:service'); },
+    fixed() { return !WPN.VD.bmw && !DMG.v.bmw; },
+    timeout() {
+      const hello={k:'hi',f:'lost',run:1,name:'Lost'};
+      mpRecv(hello);
+      MP.waiting.set('lost',MP.clock-9);
+      this.tick();
+      const counts=[MP.roster.length];
+      const state={...mpState(),a:'foot',f:'lost',t:1,run:1};
+      mpRecv(state);
+      counts.push(MP.roster.length);
+      MP.peers.get('lost').last=MP.clock-9;
+      this.tick(); mpRecv(state);
+      counts.push(MP.roster.length,MP.peers.size);
+      mpRecv({...state,t:2});
+      counts.push(MP.roster.length);
+      mpRecv({...hello,k:'bye'});
+      return counts;
     },
     storm() { this.setSky('storm',1260,true); WX.wet=.72; wxAdvance(0,true); },
     resetFront() { WX.next=0; wxReset(); this.tick(3); },
@@ -95,6 +134,10 @@ async function run() {
     const weather=page=>page.evaluate(()=>net.weather());
     await guest.evaluate(()=>net.setSky('fog',375));
     await host.evaluate(()=>net.storm());
+    const cotton=page=>page.evaluate(()=>net.cotton());
+    const droneX=await host.evaluate(()=>net.park());
+    await host.evaluate(()=>net.pick(7));
+    await guest.evaluate(()=>net.pick(2));
     await host.evaluate(code=>net.join(true,code),code);
     await host.evaluate(()=>net.tick(10));
     assert.equal((await info(host)).sent.w,undefined,'host waits for guests');
@@ -108,6 +151,22 @@ async function run() {
       assert.ok(state.npc && state.parked>=0 && state.world>=0,'initial full world');
     };
     await join();
+    assert.ok(Math.abs((await guest.evaluate(()=>__game.VEH.drone.st.pos.x))-droneX)<.02,'parked aircraft on join');
+    assert.deepEqual(await cotton(guest),[1,0,1,0],'host field replaces solo field');
+    await guest.evaluate(()=>{net.dropCrop=true; net.pick(9);});
+    await step(18);
+    assert.ok((await info(guest)).sent.crop>=2,'resend lost harvest');
+    for (const page of pages) assert.deepEqual(await cotton(page),[2,0,1,1]);
+    await guest.evaluate(()=>net.fly());
+    await step(12);
+    assert.deepEqual(await host.evaluate(()=>net.air()),['bravo',false,false,12]);
+    await guest.evaluate(()=>__game.exit());
+    await step(12);
+    assert.deepEqual(await host.evaluate(()=>net.air()),[null,false,true,12],'auto-land on release');
+    await Promise.all(pages.map(p=>p.evaluate(()=>net.damage())));
+    await guest.evaluate(()=>net.service());
+    await step(5);
+    for (const page of pages) assert.ok(await page.evaluate(()=>net.fixed()),'Matt repairs both copies');
     const original=await host.evaluate(()=>net.lastWeather);
     const matchesHost=async()=>{
       const [a,b]=await Promise.all(pages.map(weather));
@@ -189,12 +248,14 @@ async function run() {
     assert.ok((await info(host)).boom>0,'remote boom extended');
     const stale=await guest.evaluate(()=>net.latest);
     await guest.evaluate(()=>net.leave());
+    assert.deepEqual(await cotton(guest),[1,1,0,0],'solo cotton restored');
     const solo=await weather(guest);
     assert.deepEqual([solo.mode,solo.hour,solo.cycle,solo.wet],['fog',6.25,false,0],'solo settings restored');
     assert.ok(!await guest.isDisabled('#wxTime'));
     await host.waitForFunction(()=>net.info().peers===0,null,{timeout:3000});
     await host.evaluate(m=>__game.mpRecv(m),stale);
     assert.equal((await info(host)).peers,0,'late state after departure');
+    assert.deepEqual(await host.evaluate(()=>net.timeout()),[1,2,1,0,2],'lost guests and stale packets');
     // Rejoin while Matt is setting up a launch. Both players need the
     // same yard geometry, including the pad, control box and TV collisions.
     const gear=page=>page.evaluate(()=>net.gear());
@@ -202,6 +263,7 @@ async function run() {
     await host.evaluate(()=>net.launch());
     await join();
     await matchesHost();
+    assert.deepEqual(await cotton(guest),[0,0,0,0],'replanted field on rejoin');
     for (const page of pages) assert.deepEqual(await gear(page),[true,true,true,true]);
     await host.evaluate(m=>{
       __game.mpRecv({k:'bye',f:m.f,run:m.run});
@@ -246,7 +308,7 @@ async function run() {
     assert.equal((await weather(guest)).mode,'fog','leaving a mission restores solo sky');
     await host.evaluate(()=>net.leave());
     assert.deepEqual(errors,[]);
-    console.log(mobile?'Touch':'Desktop','host and guest passed join, shared sky, wet grip, host controls, lost weather, world sync, driving, late packets, driver conflict, equipment, leave, rejoin, launch gear, Tilly and Diesel thieves.');
+    console.log(mobile?'Touch':'Desktop','host and guest passed join, dropout, cotton, aircraft, repairs, shared sky, wet grip, host controls, lost weather, world sync, driving, late packets, driver conflict, equipment, leave, rejoin, launch gear, Tilly and Diesel thieves.');
   } finally { await browser.close(); }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

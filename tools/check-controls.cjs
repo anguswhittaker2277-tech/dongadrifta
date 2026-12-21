@@ -17,6 +17,13 @@ function install() {
       return {...input, left:STB.L, held:heldAction?.id, view:currentView(), name:activeName,
         reloading:WPN.reloadT>0, weapon:WPN.cur};
     },
+    fall(mode) {
+      cfPick(2);
+      F.mode=mode; F.pos.y=-65; F.onGround=false;
+      advanceWorld(1/30);
+      return F.mode==='walk' && F.pos.y>-60 && !!CF.cut[2];
+    },
+    keptField() { return !!CF.cut[2]; },
     openPicker() { cpCfgOpen(); },
     openLocker() { wpnOpenLocker(); },
     openName() { void pubAskName(); },
@@ -186,6 +193,13 @@ async function check() {
       __game.enterNow('bomb');
       return __game.active();
     }),'foot','the mission car is reserved for NPCs');
+    for (const mode of ['air','tumble']) {
+      assert.ok(await page.evaluate(m=>controls.fall(m),mode),'recover '+mode+' without resetting cotton');
+    }
+    await click('#menubtn'); await click('#reset');
+    await click('#recoverFoot');
+    assert.equal(await visible('#resetBox'),false);
+    assert.ok(await page.evaluate(()=>controls.keptField()),'manual recovery preserves the field');
     await checkMenus(page,click,layouts);
     await page.setViewportSize(viewport);
     await press('n');

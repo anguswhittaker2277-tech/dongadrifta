@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry, mergeGeometries } from './vendor/loaders.mjs';
 
 // These five models have sealed bodywork or photogrammetry across the windows.
 // Build the inside of just the occupied vehicle. All dimensions are metres,
