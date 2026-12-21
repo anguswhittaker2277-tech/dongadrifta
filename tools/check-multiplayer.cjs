@@ -49,6 +49,11 @@ function install() {
       mpRecv({k:'w',f:p.id,t:world-5,n:[],v:{},d:[]});
       return p.buf.at(-1).t===stamp && MPW.wt===world;
     },
+    launch() {
+      MT.stage=2; MT.welded=true; MT.sinceParts=0;
+      mtStart();
+    },
+    gear() { return [MT.launchGear.visible,...MT.launchParts.map(p=>p.alive)]; },
     leave() {mpLeave(true);},
   };
 }
@@ -190,8 +195,14 @@ async function run() {
     await host.waitForFunction(()=>net.info().peers===0,null,{timeout:3000});
     await host.evaluate(m=>__game.mpRecv(m),stale);
     assert.equal((await info(host)).peers,0,'late state after departure');
+    // Rejoin while Matt is setting up a launch. Both players need the
+    // same yard geometry, including the pad, control box and TV collisions.
+    const gear=page=>page.evaluate(()=>net.gear());
+    assert.deepEqual(await gear(guest),[false,false,false,false]);
+    await host.evaluate(()=>net.launch());
     await join();
     await matchesHost();
+    for (const page of pages) assert.deepEqual(await gear(page),[true,true,true,true]);
     await host.evaluate(m=>{
       __game.mpRecv({k:'bye',f:m.f,run:m.run});
       __game.mpRecv(m);
@@ -201,7 +212,10 @@ async function run() {
 
     // Start from the guest. The host runs the NPCs and sends the mission
     // alongside the normal world updates, including after a reconnect.
-    await Promise.all(pages.map(p=>p.evaluate(()=>__game.reset())));
+    await host.evaluate(()=>__game.reset());
+    await step(8);
+    for (const page of pages) assert.deepEqual(await gear(page),[false,false,false,false]);
+    await guest.evaluate(()=>__game.reset());
     await step(8);
     await guest.evaluate(()=>__game.thfStart());
     await host.waitForFunction(()=>__game.THF.on,null,{timeout:3000});
@@ -232,7 +246,7 @@ async function run() {
     assert.equal((await weather(guest)).mode,'fog','leaving a mission restores solo sky');
     await host.evaluate(()=>net.leave());
     assert.deepEqual(errors,[]);
-    console.log(mobile?'Touch':'Desktop','host and guest passed join, shared sky, wet grip, host controls, lost weather, world sync, driving, late packets, driver conflict, equipment, leave, rejoin, Tilly and Diesel thieves.');
+    console.log(mobile?'Touch':'Desktop','host and guest passed join, shared sky, wet grip, host controls, lost weather, world sync, driving, late packets, driver conflict, equipment, leave, rejoin, launch gear, Tilly and Diesel thieves.');
   } finally { await browser.close(); }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
