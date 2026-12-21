@@ -152,7 +152,7 @@ function dialog(id,html) {
   return d;
 }
 
-export function createHud({names,hints,store,steering,release,reset,closeMap,collapse,closeEmotes,mobile}) {
+export function createHud({names,hints,store,steering,release,reset,recover,canRecover,closeMap,collapse,closeEmotes,mobile}) {
   const panel=el('menuPanel'), tools=el('topright'), mini=el('minimap');
   const shortcut=document.createElement('button');
   shortcut.id='guideBtn'; shortcut.type='button'; shortcut.innerHTML=icon(mobile?'touch':'help');
@@ -182,9 +182,11 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
   el('hbrake').innerHTML='<span class="ring">Hand<br>brake</span>';
   const resetBox=dialog('resetBox',`<section>
     <h2 id="resetBoxTitle">Reset the yard?</h2>
-    <p>This restarts the game, clears current jobs and returns all vehicles to their starting positions.</p>
+    <button id="recoverFoot" hidden>Return to start on foot · Keep jobs</button>
+    <p>Resetting the yard clears current jobs and moves every vehicle back to its starting position.</p>
     <footer><button data-cancel autofocus>Cancel</button><button id="confirmReset">Reset everything</button></footer>
   </section>`);
+  el('recoverFoot').onclick=()=>{resetBox.close();recover();};
   el('confirmReset').onclick=()=>{resetBox.close();reset();};
   const guide=dialog('controlGuide',`<section>
     <header><div><small>Controls</small><h2 id="controlGuideTitle"></h2></div>
@@ -215,7 +217,7 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
   shortcut.onclick=el('keyDock').onclick=showGuide;
 
   panel.insertAdjacentHTML('afterbegin',`<header>
-    <strong>Donga <em>Drifta</em></strong>
+    <strong>Donga <em>Drifta</em></strong><span id="pauseState">Paused</span>
     <button id="menuClose" type="button" aria-label="Close menu">${icon('close')}</button>
   </header><nav aria-label="Menu sections">
     <button data-page="yard">Yard</button><button data-page="driving">Driving</button><button data-page="settings">Settings</button>
@@ -331,7 +333,13 @@ export function createHud({names,hints,store,steering,release,reset,closeMap,col
   return {
     get sensitivity() {return speed/100;},
     showGuide,
-    requestReset() { release(); resetBox.showModal(); },
+    requestReset() {
+      release();
+      const onFoot=canRecover();
+      el('recoverFoot').hidden=!onFoot;
+      el('resetBoxTitle').textContent=onFoot?'Recover or reset':'Reset the yard?';
+      resetBox.showModal();
+    },
     menuOpened() { selectPage('yard'); el('menuClose').focus({preventScroll:true}); },
     setMode(name) {
       current=name;

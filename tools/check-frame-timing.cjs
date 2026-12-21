@@ -13,7 +13,7 @@ async function check() {
   try {
     const page = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 2 });
     const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('pageerror', error => {console.error(error.stack||error.message); errors.push(error.message);});
     await page.addInitScript(() => {
       localStorage.setItem('wfy.sound', '0');
       localStorage.setItem('wfy.gfx', 'normal');
@@ -60,6 +60,18 @@ async function check() {
           };
           return [pressure(1/20,10),pressure(1/20,50),pressure(1/60,120),pressure(1/60,480)];
         };
+        window.testPause=()=>{
+          const menu=$('menubtn'), base=TR.t;
+          menu.click(); const stopped=runFrames(.05,4);
+          menu.click(); const resumed=runFrames(.05,1);
+          menu.click(); MP.on=true; const live=!soloPaused(); MP.on=false; menu.click();
+          return [stopped.elapsed,stopped.lap-base,resumed.lap-base,live];
+        };
+        window.testSevere=()=>{
+          pixelRatio=DPR; ftAvg=16; lowFor=0; PRA.lite=false;
+          for(let i=0;i<60;i++) adjustResolution(.32);
+          return [pixelRatio,PRA.lite];
+        };
         window.startTestLap = () => startTrial(COURSES.ground, VEH.tractor);
       `);
       await route.fulfill({ response, body });
@@ -89,6 +101,9 @@ async function check() {
     assert.deepEqual(load.map(e=>e[0]),[false,true,true,false]);
     assert.ok(load[1][1]<load[0][1] && load[3][1]===load[0][1]);
     assert.ok(load.every(e=>e[2]===1),'graphics must not change actual rainfall');
+    const [npc,paused,resumed,live]=await page.evaluate(()=>testPause());
+    assert.ok(!npc && !paused && Math.abs(resumed-.05)<1e-6 && live,'solo pause and resume');
+    assert.deepEqual(await page.evaluate(()=>testSevere()),[1,true]);
     assert.deepEqual(errors, []);
     console.log('Frame timing, NPC time, Yard loop per-frame calls and adaptive resolution passed.');
   } finally {

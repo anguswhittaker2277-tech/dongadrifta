@@ -1,6 +1,6 @@
 # Donga Drifta
 
-Free roam around the Wingfield yard. [Play Donga Drifta on GitHub Pages](https://anguswhittaker2277-tech.github.io/dongadrifta/) or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game downloads Three.js from a CDN.
+Free roam around the Wingfield yard. [Play Donga Drifta on GitHub Pages](https://anguswhittaker2277-tech.github.io/dongadrifta/) or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game serves its graphics libraries alongside the yard. If a map download stalls, the game retries the affected file twice. Choose **Try again** if the connection is still down when the retries finish.
 
 ## Controls
 
@@ -21,6 +21,10 @@ Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help w
 On foot, use **Shift** to run, **Space** to jump, **Q** to punch and **X** to kick. **R** reloads when armed. Otherwise it asks before resetting the game. In a car, **Space** pulls the handbrake.
 
 Choose **Menu → Driving** for touch steering, car slide and assists. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
+
+In a solo yard, opening the main menu pauses play, including the clock on a job or time trial. A multiplayer yard stays live. Switching apps no longer resets a running yard. Reloading the page still starts a new session.
+
+If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return to start on foot**. You keep your jobs and leave the vehicles where you parked them. **Reset everything** still restarts the yard.
 
 ## Around the dongas
 
@@ -44,6 +48,10 @@ Drive through the second opening from the left and follow the painted arrows int
 If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. If the frame rate stays low at the minimum resolution, the game draws fewer distant details and raindrops. On High, it also updates sun shadows every other frame. Detail and resolution recover as the frame rate stabilises. For a lighter graphics setting, select **Menu → Settings → Graphics → Normal**.
 
 Choose **Menu → Play with a mate** to host or join a yard. Player movement updates up to 15 times per second and the shared world updates up to 10 times per second. The game buffers about 70 ms of movement on a steady connection and increases the buffer when packets arrive unevenly. On a busy connection it prioritises player movement over background updates. During a brief interruption it estimates up to 90 ms of movement, then holds the last estimate until a new update arrives. Switching vehicles or resetting interrupts that prediction.
+
+Players share the standing cotton in the host's field. If another player picks a row, you see the stubble too. Leaving restores your solo rows. Picker loads, modules and personal jobs stay local. Only your own harvesting starts your timed picker job.
+
+Matt skips healthy and moving vehicles when looking for a repair. Repairs carry across the connected yard. A disconnected driver releases the seat after eight seconds of silence, and an airborne drone starts to land.
 
 ## Sky and weather
 
@@ -96,9 +104,13 @@ Matt can repair eligible machines near his shed. **Reset everything** restores a
 
 ### Running the game checks
 
-Run `node tools/check-impacts.mjs` for the physics tests. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
+Run `node tools/check-impacts.mjs` for physics, `node tools/check-field.mjs` for spray coverage and `node tools/check-scan.mjs` for map downloads. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
 
 ```sh
+node tools/check-startup.cjs
+node tools/check-startup.cjs --mobile
+node tools/check-workshop.cjs
+node tools/check-workshop.cjs --mobile
 node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
 node tools/check-controls.cjs
@@ -114,7 +126,7 @@ node tools/check-rec-room.cjs
 node tools/check-rec-room.cjs --mobile
 ```
 
-The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, leaving and rejoining. It does not connect to the public yard. Run `node tools/check-network.mjs` without a server for deterministic tests of packet loss, latency, reordering and send rates.
+The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. Run `node tools/check-network.mjs` without a server for deterministic tests of packet loss, latency, reordering and send rates.
 
 ## Sound credits
 
@@ -310,6 +322,6 @@ The instruments and menus use a local copy of Barlow Condensed ExtraBold Italic 
 
 ## Libraries
 
-Loaded from jsDelivr: [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT),
+The game ships with [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT),
 and [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT, by Arseny Kapoulkine), which works out the lighter far-off
-versions of the scan in the background once the game's running.
+versions of the scan in the background once the game's running. See the [licences](vendor/LICENSES.txt) and [rebuild instructions](tools/vendor-graphics.cjs). Internet multiplayer still uses PeerJS from jsDelivr.

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry, mergeGeometries } from './vendor/loaders.mjs';
 
 // Body coordinates in metres. +X is left, +Z is forward. Windows and
 // lower panels can have different outlines and thicknesses.
