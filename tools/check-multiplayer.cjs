@@ -340,6 +340,27 @@ async function run() {
     await step(12);
     assert.ok(await guest.evaluate(()=>__game.MP.peers.get('alpha').tl.ball.visible),'remote fetch');
     await host.evaluate(()=>__game.reset());
+    // The monster truck has its own suspension and four-wheel steering.
+    // Keep that packet intact alongside the machinery and position stream.
+    await step(10);
+    await guest.evaluate(()=>__game.enterNow('monster'));
+    await guest.keyboard.down('a');
+    await guest.keyboard.down('w');
+    await step(24);
+    await guest.keyboard.up('w');
+    await guest.keyboard.up('a');
+    const monster=await host.evaluate(()=>{
+      const v=__game.VEH.monster, p=__game.MP.peers.get('bravo');
+      return {owner:v.mp,packet:p.buf.at(-1).mx,steer:v.model.pose.steer[0],
+        position:v.model.root.position.toArray()};
+    });
+    assert.equal(monster.owner,'bravo');
+    assert.ok(monster.packet?.length===8 && monster.packet.every(Number.isFinite),'monster suspension packet');
+    assert.ok(Math.abs(monster.steer)>.01,'remote monster steering');
+    const truck=await guest.evaluate(()=>__game.VEH.monster.model.root.position.toArray());
+    assert.ok(Math.hypot(...monster.position.map((x,i)=>x-truck[i]))<5,'remote monster follows guest');
+    await host.evaluate(()=>__game.reset());
+    await step(12);
     await host.evaluate(()=>__game.enterNow('bmw'));
     await step(12);
     assert.equal((await info(guest)).owner,'alpha','guest sees driver');
@@ -426,7 +447,7 @@ async function run() {
     assert.equal((await weather(guest)).mode,'fog','leaving a mission restores solo sky');
     await host.evaluate(()=>net.leave());
     assert.deepEqual(errors,[]);
-    console.log(mobile?'Touch':'Desktop','host and guest passed join, dropout, cotton, aircraft, repairs, shared sky, wet grip, host controls, lost weather, world sync, driving, late packets, driver conflict, equipment, leave, rejoin, launch gear, Tilly and Diesel thieves.');
+    console.log(mobile?'Touch':'Desktop','host and guest passed join, dropout, cotton, aircraft, repairs, shared sky, wet grip, host controls, lost weather, world sync, driving, late packets, driver conflict, monster truck, equipment, leave, rejoin, launch gear, Tilly and Diesel thieves.');
   } finally { await browser.close(); }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

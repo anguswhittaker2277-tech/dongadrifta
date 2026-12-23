@@ -685,6 +685,8 @@ import { openYardLink } from './yard-transport.mjs';
 import { playbackTime, reconcileMotion, poseGroups, nextSend, recordPlayer, sampleAt, samplePlayer, placeRemote, skipSnapshot, sendNpcPose } from './multiplayer.mjs';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs';
+import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
+import { buildMonsterTruck } from './monster-model.mjs';
 import { GLTFLoader, DRACOLoader, mergeGeometries, toCreasedNormals, RoundedBoxGeometry,
   RoomEnvironment, MeshoptDecoder, MeshBVH, acceleratedRaycast } from './vendor/loaders.mjs';
 
@@ -3906,6 +3908,7 @@ try { drift.best = +localStorage.getItem('wingfield-drift-best') || 0; } catch (
 function step(dt) {
   dt = Math.max(dt, 1e-4);            // Safari's coarse timer can report two frames at the same instant
   if (!SIM.npc) { readKeys(); stbStep(dt); }           // the steering buttons wind the wheel on and off (the player's step only)
+  if (activeName === 'monster') { mtkStep(dt); return; }      // (its own physics)
   let throttle, steerIn, braking;
   const handbrake = drift.on && (input.hb || input.kb);
   if (drift.on) {
@@ -4204,7 +4207,7 @@ markGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MARK
 const marks = new THREE.Mesh(markGeo, new THREE.MeshBasicMaterial({ color: 0x15100b, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
 marks.frustumCulled = false; marks.renderOrder = 1; scene.add(marks);
 const markState = [{ last: null, slot: 0 }, { last: null, slot: 0 }];
-function addMark(w, on, x, y, z) {
+function addMark(w, on, x, y, z, wide = 0.17) {
   const st = markState[w];
   if (!on || !isFinite(x + y + z) || y < -50) { st.last = null; return; }
   const p = [x, y + 0.04, z];
@@ -4213,7 +4216,7 @@ function addMark(w, on, x, y, z) {
     const [ax, ay, az] = st.last, dx = p[0] - ax, dz = p[2] - az, len = Math.hypot(dx, dz);
     if (len < 0.25) return;
     if (len > 3 || Math.abs(p[1] - ay) > 1.2) { st.last = p; return; }     // a jump (reset, teleport, a long frame, off a ledge): start again here, no smear across the map
-    const hw = 0.17, ox = -dz / len * hw, oz = dx / len * hw;
+    const hw = wide, ox = -dz / len * hw, oz = dx / len * hw;
     const arr = markGeo.attributes.position.array, base = ((w * MARK_N) + st.slot) * 18;
     const v = [ax + ox, ay, az + oz, ax - ox, ay, az - oz, p[0] + ox, p[1], p[2] + oz,
                ax - ox, ay, az - oz, p[0] - ox, p[1], p[2] - oz, p[0] + ox, p[1], p[2] + oz];
@@ -6280,6 +6283,7 @@ const PARK = {
   duster:  { at: [192, -332], dir: [0.131, -0.991] },     // (on the road just past the spray pad turn-off, out of the way, lined up south for the take-off run on down the road and out over the paddock, inside the big gum ~30 m down on the left)
 };
 const HOME = {};
+const MTK_HOME = [1.5, -23.2];      // where the monster truck lives, in the big shed's own measurements (along the wall, then out behind it): change these to move it
 // THE SPRAY PAD (the spray pad flight, 29 Nov): the black cone mixing tank on its stand beside the chem shed, the concrete pad, the duster's
 // spot on the road and where Angus hangs about. Source (scan) coordinates like PARK; world positions in SPAD once the scan is in
 const SPAD_SRC = { mix: [217.8, -314.3], pad: [223.5, -315], strip: [192, -332], water: [216.5, -311], shed: [217.8, -317], drums: [221, -320.5], gym: [226, -322.5], tablet: [212.5, -317.5], look: [196.5, -318] };
@@ -6313,6 +6317,7 @@ function shedParking() {
   { const A = STRUCT_DEFS.find(d => d.id === 'shedA'), t = A.ang * Math.PI / 180, yaw = Math.atan2(Math.cos(t), Math.sin(t));
     for (const [name, v] of [['scooter', 5.2], ['bike', 7.3], ['dirtbike', 9.6]]) { const [x, z] = mtW(11.4, v); HOME[name] = { x, z, yaw }; } }
   HOME.mack = { x: 48, z: 50, yaw: -Math.PI / 2 };
+  { const A = STRUCT_DEFS.find(d => d.id === 'shedA'), t = A.ang * Math.PI / 180, [x, z] = mtW(MTK_HOME[0], MTK_HOME[1]); HOME.monster = { x, z, yaw: Math.atan2(-Math.cos(t), -Math.sin(t)) }; }      // the monster truck: out the back of Matt's shed, along its rear wall, nose to the silos
   { const D = STRUCT_DEFS.find(d => d.id === 'shedB'), t = D.ang * Math.PI / 180, U = [Math.cos(t), Math.sin(t)], V = [-Math.sin(t), Math.cos(t)], u = D.hu + 8, v = -D.hv + D.hv / D.bays;
     HOME.cx = { x: D.cx + U[0] * u + V[0] * v, z: D.cz + U[1] * u + V[1] * v, yaw: -Math.PI / 2 }; }   // the CX350D: out on the open ground in front of the machinery shed's first bay, boom towards the silos               // the Mack: waiting outside the grain shed, tail to the door
   { const D = STRUCT_DEFS.find(d => d.id === 'shedB'), t = D.ang * Math.PI / 180, U = [Math.cos(t), Math.sin(t)], V = [-Math.sin(t), Math.cos(t)], v = -D.hv + 2 * D.hv / D.bays * 4.5, yaw = Math.atan2(-U[0], -U[1]);
@@ -6549,6 +6554,272 @@ VEH.bomb = { name: 'bomb', kind: 'ground', npcOnly: true, label: 'the thieves\u2
   seat: { x: -0.38, hip: 0.48, z: 1.2, k: 0.82 }, exit: [[-1.8, 1.2], [1.8, 1.2], [0, -2.4]], range: 3.0, top: 1.45, icon: ['T', '#b3261e'] };
 GROUND.push('bomb');
 
+/* ================================================================
+   THE MONSTER TRUCK: parked out the back of Matt's shed. Its physics are its own (monster.mjs: a rigid body on four long-travel
+   springs and soft 66-inch tyres), stepped in place of step(); this is where that meets the yard: the ground under the tyres, walls,
+   the cars it flattens, dirt, noise, the camera and everyone else's screens. Model: "Monster Pickup" by vinish.dev, CC BY 4.0.
+   ================================================================ */
+const MTK = { sim: null, gc: null, out: null, near: [], prof: {}, crushQ: [], crushT: 0, crushed: {}, sayT: 0, roll: 0, air: null, dirt: 0.12, shake: 0, park: false, ex: { r: 0, p: 0 }, fov: 0, thump: 0, told: 0 };
+VEHICLES.monster = buildMonsterTruck({ high: HIGH, env: cpEnv, load: () => fetchLater('monster.glb').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+  .then(b => { const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); return l.parseAsync(b, ''); }) });
+scene.add(VEHICLES.monster.root);
+SPECS.monster = Object.assign({}, SPECS.x5, { top: 108 / 3.6, rev: 22 / 3.6, accel: 7, brake: 7.5, wb: MGEO.wb, steer: 0.5, steerFast: 0.12, steerRate: 1.05, front: MGEO.front, rear: MGEO.rear, halfW: MGEO.halfW,
+  rayH: [1.55, 2.1, 2.8], lanes: [-1.7, 0, 1.7], noseLane: 0.75, rF: MGEO.R, rR: MGEO.R, step: 1.2, trackR: MGEO.track, trackF: MGEO.track, camBack: 9.9, camUp: 4.1, camPivot: 2.4, look: 3.4, lookH: 1.9 });
+SPECS.monster.drift = Object.assign({}, DRIFT, { m: 5200, top: 108 / 3.6, rev: 22 / 3.6, drive: 7 });
+HND.monster = { g: 0.95, cs: 9, fw: 0.49, h: 1.24, drv: 'a', lk: 1 };
+VEH.monster = { name: 'monster', kind: 'ground', label: 'the monster truck', model: VEHICLES.monster, spec: SPECS.monster, state: null, pose: 'wheel', coast: false,
+  seat: { x: 0, hip: 1.95, z: 1.8, k: 0.85 }, exit: [[2.7, 1.8], [-2.7, 1.8], [0, -2.6]], range: 4.2, top: MGEO.top, icon: ['!', '#e8641a'] };
+GROUND.push('monster');
+// up between the tyres on the left: onto the chassis rail, then in through the window to the seat in the middle
+DOORS.monster = { side: 1, max: 0, bail: [2.3, 1.7, 1.8],
+  inn: v => ({ end: 2.5, ev: [], keys: [K(0, 2.35, 0, 1.8, -HP), K(0.4, 1.95, 0, 1.8, -HP, { reach: 1 }), K(0.95, 1.4, 0.72, 1.8, -HP, { climb: 1, reach: 1 }), K(1.5, 1.22, 1.3, 1.8, -HP, { climb: 1, reach: 0.6 }),
+    K(2.0, 0.7, 1.32, 1.85, -1.0, { climb: 0.4, duck: 0.5, sit: 0.3, sc: 0.8 }), seatKey(v, 2.5)] }),
+  out: v => ({ end: 2.1, ev: [], keys: [seatKey(v, 0), seatKey(v, 0.25), K(0.7, 0.7, 1.32, 1.85, 1.0, { duck: 0.5, sit: 0.3, sc: 0.8 }), K(1.15, 1.22, 1.3, 1.8, HP, { climb: 1 }), K(1.6, 1.4, 0.7, 1.8, HP, { climb: 1 }), K(2.1, 2.4, 0, 1.8, HP)] }) };
+
+// what it can climb on and flatten; anything heavier it bounces off like everything else does
+const MTK_SOFT = new Set(['bmw', 'suv', 'ute', 'buggy', 'trophy', 'bomb', 'dirtbike', 'bike', 'scooter']), MTK_C = 0.16;
+const mtkSoft = v => MTK_SOFT.has(v.name);
+/* How high a car stands, square by square, from its own model (its frame: x left, z forward), so the tyres climb the bonnet, the
+   windscreen and the roof it really has. Pressing it down lowers the squares, and the bodywork follows them. */
+function mtkProfile(v) {
+  let P = MTK.prof[v.name]; if (P) return P; if (v.model.root.userData.ready === false) return null;
+  const sp = v.spec, x0 = -sp.halfW - 0.2, z0 = -sp.rear - 0.2, nx = Math.ceil((sp.halfW * 2 + 0.4) / MTK_C) + 1, nz = Math.ceil((sp.front + sp.rear + 0.4) / MTK_C) + 1, h = new Float32Array(nx * nz);
+  const R = v.model.root; R.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(R.matrixWorld).invert(), M = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const walk = o => { if (!o.visible || o.isSkinnedMesh || o.isInstancedMesh || o.isSprite || o === DAZZA.root || (v.npc && o === v.npc.root)) return;
+    if (o.isMesh && o.geometry.attributes.position) { const g = o.geometry, p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count; M.multiplyMatrices(inv, o.matrixWorld);
+      for (let i = 0; i < n; i += 3) { const [A, B, C] = ix ? [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)] : [i, i + 1, i + 2];
+        a.fromBufferAttribute(p, A).applyMatrix4(M); b.fromBufferAttribute(p, B).applyMatrix4(M); c.fromBufferAttribute(p, C).applyMatrix4(M);
+        const i0 = Math.max(0, Math.ceil((Math.min(a.x, b.x, c.x) - x0) / MTK_C)), i1 = Math.min(nx - 1, Math.floor((Math.max(a.x, b.x, c.x) - x0) / MTK_C)), j0 = Math.max(0, Math.ceil((Math.min(a.z, b.z, c.z) - z0) / MTK_C)), j1 = Math.min(nz - 1, Math.floor((Math.max(a.z, b.z, c.z) - z0) / MTK_C));
+        const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Math.abs(d) < 1e-7) continue;
+        for (let q = i0; q <= i1; q++) for (let r = j0; r <= j1; r++) { const X = x0 + q * MTK_C, Z = z0 + r * MTK_C, u = ((b.z - c.z) * (X - c.x) + (c.x - b.x) * (Z - c.z)) / d, w = ((c.z - a.z) * (X - c.x) + (a.x - c.x) * (Z - c.z)) / d;
+          if (u < -0.02 || w < -0.02 || u + w > 1.02) continue; const y = u * a.y + w * b.y + (1 - u - w) * c.y; if (y > h[q * nz + r] && y < 3) h[q * nz + r] = y; } } }
+    for (const k of o.children) walk(k); };
+  walk(R); const h0 = h.slice();
+  // (a whip aerial or a mirror isn't something to drive up: nothing stands more than a step above the middling height round it)
+  for (let q = 0; q < nx; q++) for (let r = 0; r < nz; r++) { const L = []; for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) if (q + e >= 0 && q + e < nx && r + f >= 0 && r + f < nz) L.push(h0[(q + e) * nz + r + f]); L.sort((s, t) => s - t); h[q * nz + r] = Math.min(h0[q * nz + r], L[L.length >> 1] + 0.12); }
+  // what the tyre feels first is a door skin or a bumper folding in, not a wall: from the outside edge in, it's no steeper than this
+  const cap = new Float32Array(nx * nz); for (let k = 0; k < cap.length; k++) cap[k] = h[k] < 0.25 ? 0 : 9;
+  for (let pass = 0; pass < 14; pass++) for (let q = 0; q < nx; q++) for (let r = 0; r < nz; r++) { const k = q * nz + r; if (!cap[k]) continue; cap[k] = Math.min(cap[k], MTK_C + Math.min(q ? cap[k - nz] : 0, q < nx - 1 ? cap[k + nz] : 0, r ? cap[k - 1] : 0, r < nz - 1 ? cap[k + 1] : 0)); }
+  for (let k = 0; k < cap.length; k++) if (cap[k]) cap[k] = 0.2 + 0.8 * cap[k];
+  return MTK.prof[v.name] = P = { x0, z0, nx, nz, h, cap, h0: h.slice(), light: (VEH_MASS[v.name] || 1500) < 500 };
+}
+function mtkProfAt(P, lx, lz, soft) {
+  const u = (lx - P.x0) / MTK_C, w = (lz - P.z0) / MTK_C, i = Math.floor(u), j = Math.floor(w); if (i < 0 || j < 0 || i >= P.nx - 1 || j >= P.nz - 1) return 0;
+  const a = u - i, b = w - j, H = P.h, k = i * P.nz + j, y = (H[k] * (1 - b) + H[k + 1] * b) * (1 - a) + (H[k + P.nz] * (1 - b) + H[k + P.nz + 1] * b) * a; if (!soft) return y;
+  const C = P.cap; return Math.min(y, (C[k] * (1 - b) + C[k + 1] * b) * (1 - a) + (C[k + P.nz] * (1 - b) + C[k + P.nz + 1] * b) * a);
+}
+function mtkNear() {
+  const L = MTK.near; L.length = 0; const p = MTK.sim.p;
+  for (const n of GROUND) { const v = VEH[n]; if (!MTK_SOFT.has(n) || !v.state && v !== activeVeh()) continue; const st = vehSt(v); if (!st || Math.hypot(st.pos.x - p[0], st.pos.z - p[2]) > 9 || Math.abs(st.pos.y - p[1]) > 5 || !v.model.root.visible) continue;
+    const P = mtkProfile(v); if (P) L.push({ v, P, x: st.pos.x, y: st.pos.y, z: st.pos.z, fx: Math.sin(st.yaw), fz: Math.cos(st.yaw), st }); }
+}
+function mtkGround(x, z, y, from) {
+  for (const e of MTK.near) { const dx = x - e.x, dz = z - e.z; if (dx * dx + dz * dz > 30) continue; const h = mtkProfAt(e.P, dx * e.fz - dz * e.fx, dx * e.fx + dz * e.fz, true); if (h > 0.12) { const t = Math.min(e.y + h, from); if (t > y) y = t; } }
+  return y;
+}
+function mtkSim() {
+  if (MTK.sim) return MTK.sim;
+  const gc = MTK.gc = createGroundCache((x, z, from) => groundAt(x, z, from, MTK.sim ? MTK.sim.p[1] - 1.3 : 0)); gc.extra = mtkGround;
+  return MTK.sim = createMonster(gc.at);
+}
+
+// ---------- flattening cars ----------
+const _mkBox = new THREE.Box3();
+// press one square patch of a car (its own frame) down to at most `y`; true if anything gave
+function mtkPress(name, P, lx, lz, y, rx = 0.5, rz = 0.42) {
+  let gave = 0; const i0 = Math.max(0, Math.floor((lx - rx - 0.9 - P.x0) / MTK_C)), i1 = Math.min(P.nx - 1, Math.ceil((lx + rx + 0.9 - P.x0) / MTK_C)), j0 = Math.max(0, Math.floor((lz - rz - 0.9 - P.z0) / MTK_C)), j1 = Math.min(P.nz - 1, Math.ceil((lz + rz + 0.9 - P.z0) / MTK_C));
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * P.nz + j, h0 = P.h0[k]; if (h0 < 0.3) continue;
+    const u = Math.max(0, Math.abs(P.x0 + i * MTK_C - lx) - rx * 0.8), w = Math.max(0, Math.abs(P.z0 + j * MTK_C - lz) - rz * 0.8), lim = Math.max(0.4 + (h0 - 0.4) * 0.2, y + Math.hypot(u, w) * 0.62);      // (it folds down round the tyre rather than being punched through)
+    if (P.h[k] > lim + 0.002) { gave += P.h[k] - lim; P.h[k] = lim; } }
+  if (gave > 0) { const C = MTK.crushed[name] || (MTK.crushed[name] = { lo: [9, 9], hi: [-9, -9], dirty: false, sum: 0, t: 0, glass: null, sent: [] }); C.lo[0] = Math.min(C.lo[0], lx - rx - 1.1); C.hi[0] = Math.max(C.hi[0], lx + rx + 1.1); C.lo[1] = Math.min(C.lo[1], lz - rz - 1.1); C.hi[1] = Math.max(C.hi[1], lz + rz + 1.1); C.dirty = true; C.sum += gave; }
+  return gave;
+}
+// bend the bodywork to match: every panel vertex above the pressed height comes down to it, creasing and spreading a little
+function mtkBend(name) {
+  const C = MTK.crushed[name], P = MTK.prof[name], v = VEH[name]; if (!C || !C.dirty || !P) return; C.dirty = false;
+  const st = dmgSt(name), R = v.model.root; R.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(R.matrixWorld).invert(), M = new THREE.Matrix4(), Mi = new THREE.Matrix4(), p = new THREE.Vector3();
+  for (const m of dmgMeshes(name)) { m.updateMatrixWorld(true); if (!dmgPrep(m)) continue; const u = m.userData.dmg, g = m.geometry, pa = g.attributes.position, ca = g.attributes.color; M.multiplyMatrices(inv, m.matrixWorld); Mi.copy(M).invert(); let any = false;
+    for (let i = 0; i < pa.count; i++) { p.set(pa.getX(i), pa.getY(i), pa.getZ(i)).applyMatrix4(M); if (p.x < C.lo[0] || p.x > C.hi[0] || p.z < C.lo[1] || p.z > C.hi[1]) continue;
+      const lim = mtkProfAt(P, THREE.MathUtils.clamp(p.x, P.x0 + 0.25, -P.x0 - 0.25), THREE.MathUtils.clamp(p.z, P.z0 + 0.25, P.z0 + (P.nz - 2) * MTK_C - 0.1)); if (lim < 0.2 || p.y <= lim) continue;
+      const r = dmgHash(Math.round(p.x * 6), Math.round(p.z * 6), 1.7), over = p.y - lim, k = Math.min(1, over * 2.2); p.y = lim + Math.min(over * 0.12, 0.05) + (r - 0.5) * 0.07 * k; p.x += Math.sign(p.x) * over * (0.1 + 0.1 * r); p.z += (r - 0.5) * over * 0.12;
+      const s = Math.min(u.sc[i], 1 - 0.4 * k * (0.5 + 0.5 * r)); u.sc[i] = s; ca.setXYZ(i, u.c0[i * 3] * s, u.c0[i * 3 + 1] * s * 0.96, u.c0[i * 3 + 2] * s * 0.92); p.applyMatrix4(Mi); pa.setXYZ(i, p.x, p.y, p.z); any = true; }
+    if (any) { pa.needsUpdate = ca.needsUpdate = true; if (u.n0 && !m.material.isMeshBasicMaterial) { g.computeVertexNormals(); const n = g.attributes.normal.array; for (let i = 0, j = 0; i < pa.count; i++, j += 3) if (u.sc[i] === 1) { n[j] = u.n0[j]; n[j + 1] = u.n0[j + 1]; n[j + 2] = u.n0[j + 2]; } } g.computeBoundingSphere(); } }
+  st.dents++;
+  // the glass goes with the roof
+  if (!C.glass && C.sum > 6) { C.glass = []; const c = vehCentre(v, new THREE.Vector3()); const wh = new Set((v.model.wheels || []).map(w => w.spin)), walk = o => { if (wh.has(o) || !o.visible) return; const m = o.material; if (o.isMesh && m && !Array.isArray(m) && m.transparent && !o.userData.dent) { const q = o.geometry; if (!q.boundingBox) q.computeBoundingBox(); if (_mkBox.copy(q.boundingBox).applyMatrix4(o.matrixWorld).max.y - R.position.y > 1.05) { o.visible = false; C.glass.push(o); } } o.children.forEach(walk); }; walk(R);
+    if (c) { sfx('mk_glass', c, 0.65, 0.9 + Math.random() * 0.2, 16); for (let i = 0; i < 26; i++) wpnPart(WPN.spark, _dA.set(c.x + (Math.random() - 0.5) * 1.6, c.y + 0.5, c.z + (Math.random() - 0.5) * 1.6), 0.4 + Math.random() * 0.4, _dB.set((Math.random() - 0.5) * 5, 1 + Math.random() * 3, (Math.random() - 0.5) * 5)); } }
+}
+function mtkUncrush(name) { const C = MTK.crushed[name]; if (C && C.glass) for (const o of C.glass) o.visible = true; delete MTK.crushed[name]; if (name === 'monster') VEHICLES.monster.dirt.value = MTK.dirt = 0.12; const P = MTK.prof[name]; if (P) P.h.set(P.h0); }
+function mtkCrushStep(dt) {
+  const sim = MTK.sim; MTK.crushT -= dt; let loud = 0, at = null;
+  for (const e of MTK.near) { if (e.v.mp) continue; let gave = 0;
+    for (const k of sim.wheels) { if (!k.on || !k.c) continue; const dx = k.c[0] - e.x, dz = k.c[2] - e.z, lx = dx * e.fz - dz * e.fx, lz = dx * e.fx + dz * e.fz, h = mtkProfAt(e.P, lx, lz); if (h < 0.42 || k.c[1] < e.y + 0.32 || k.c[1] > e.y + h + 0.5) continue;
+      // sheet metal holds about a tonne a wheel, then folds: slowly under the weight, at once under a landing
+      const over = (k.N - (e.P.light ? 1500 : 9000)) / 15000; if (over <= 0) continue; const y = Math.min(h, k.c[1] - e.y) - Math.min(0.5, (1.3 * Math.min(2, over) + Math.max(0, k.land - 1.5) * 1.8) * dt * 2.2);
+      const hw = sim.toWorld(k.x, MGEO.hub + k.s, k.z), cx = hw[0] - e.x, cz = hw[2] - e.z, wx = cx * e.fz - cz * e.fx, g = mtkPress(e.v.name, e.P, wx * 0.8 + lx * 0.2, lz, y); if (g > 0) { gave += g; at = k.c; if (MP.on) MTK.crushQ.push([e.v.name, mpR(wx * 0.8 + lx * 0.2), mpR(lz), mpR(y)]); }
+      // and what it pushes against sideways gets shoved
+      const fh = Math.hypot(k.f[0], k.f[2]); if (fh > 26000 && e.v !== activeVeh()) { const m = VEH_MASS[e.v.name] || 1500, q = (fh - 26000) / fh / m * dt; e.st.vx = (e.st.vx || 0) - k.f[0] * q; e.st.vz = (e.st.vz || 0) - k.f[2] * q; e.st.v = e.st.vx * e.fx + e.st.vz * e.fz; if (!e.v.npc && Math.hypot(e.st.vx, e.st.vz) > 0.3) e.v.coast = true; } }
+    // the chassis comes down on whatever's left standing between the tyres
+    for (let z = 0.2; z <= 3.6; z += 0.68) { sim.toWorld(0, 0.98, z, _mkP); const dx = _mkP[0] - e.x, dz = _mkP[2] - e.z, lx = dx * e.fz - dz * e.fx, lz = dx * e.fx + dz * e.fz, y = _mkP[1] - e.y; if (y < 0.3 || mtkProfAt(e.P, lx, lz) < y + 0.03) continue; const g = mtkPress(e.v.name, e.P, lx, lz, y, 0.55, 0.55); if (g > 0) { gave += g; at = [_mkP[0], _mkP[1], _mkP[2]]; if (MP.on) MTK.crushQ.push([e.v.name, mpR(lx), mpR(lz), mpR(y)]); } }
+    if (gave > 0) { loud += gave; mtkGive(e.v, gave, false); } }
+  if (loud > 0) { MTK.noise = Math.min(1, (MTK.noise || 0) + loud * 0.05); if (at) MTK.crushAt = at; }
+  if (MTK.crushT <= 0) { const t0 = performance.now(); for (const n in MTK.crushed) mtkBend(n); MTK.crushT = Math.min(0.3, Math.max(0.08, (performance.now() - t0) * 0.008));      /* (no more than an eighth of a slow phone's time) */ if (MTK.crushQ.length && MP.on) { mpSend({ k: 'mk', f: MP.me, e: MTK.crushQ.splice(0, 40) }); } MTK.crushQ.length = 0; }
+}
+// what a crushing does to a car: hit points, flat tyres, doors off, and the word that it's done
+function mtkGive(v, gave, net) {
+  const C = MTK.crushed[v.name]; if (!C) return; const was = C.hurt || 0; C.hurt = C.sum;
+  if (!v.wrecked && !net) wpnVehDamage(v, gave * 5, new THREE.Vector3(0, -1, 0), 'crash');
+  if (was < 5 && C.sum >= 5) { const ty = dmgTyres(v.name); for (let i = 0; i < ty.length; i++) dmgPop(v.name, i, 'crush'); }
+  if (was < 9 && C.sum >= 9) for (const [k, d] of vehDoorList(v)) if (!d.off && d.obj) doorKnock(v, k, d, new THREE.Vector3((Math.random() - 0.5) * 5, 2, (Math.random() - 0.5) * 5), true);
+  if (was < 14 && C.sum >= 14 && !net) { if (!v.wrecked) wpnVehDamage(v, 9999, new THREE.Vector3(0, -1, 0), 'crash'); if (activeName === 'monster' && !SIM.npc) motoPop('<b>CRUSHED</b> ' + (PIN_NAMES[v.name] || v.label), 2.2, 'ok'); if (v === VEH.ute && MM.ready && typeof mmOffend === 'function') { mmSay('ram', 2.4, true); mmOffend('ram', 60, true); } }
+}
+function mtkCrushIn(m) { if (!Array.isArray(m.e)) return; for (const [n, lx, lz, y] of m.e) { const v = VEH[n]; if (!v || !MTK_SOFT.has(n) || ![lx, lz, y].every(Number.isFinite)) continue; const P = mtkProfile(v); if (!P) continue; const g = mtkPress(n, P, lx, lz, y); if (g) { mtkGive(v, g, true); const c = vehPos(v); if (c && Math.random() < 0.3) sfx('mk_crunch', c, 0.5, 0.8 + Math.random() * 0.4, 16); } } }
+
+// ---------- the step ----------
+const _mkA = new THREE.Vector3(), _mkB = new THREE.Vector3(), _mkC = new THREE.Vector3(), _mkP = [0, 0, 0];
+function mtkStep(dt) {
+  const sim = mtkSim(), gc = MTK.gc, mine = activeName === 'monster' && !SIM.npc, o = MTK.out, M = T;
+  gc.now += dt;
+  // moved by something else since last time (a reset, a mate had it, a shove): take that on
+  if (!o || Math.hypot(S.pos.x - o.x, S.pos.y - o.y, S.pos.z - o.z) > 0.05 || Math.abs(rideAng(S.yaw - o.yaw)) > 0.02) { gc.clear(); sim.place(S.pos.x, S.pos.y, S.pos.z, S.yaw, S.pitch, S.roll); sim.v[0] = S.vx; sim.v[2] = S.vz; sim.w[1] = S.r || 0; }
+  else { const dx = S.vx - o.vx, dz = S.vz - o.vz, dr = (S.r || 0) - o.r; if (Math.abs(dx) + Math.abs(dz) + Math.abs(dr) > 1e-4) { if (Math.abs(dx) + Math.abs(dz) + Math.abs(o.vx) + Math.abs(o.vz) > 0.01 || Math.abs(dr) > 0.01) sim.shove(dx, dz, dr, 0.12); } }
+  // controls: GAS, BRAKE (reverses once stopped) and HANDBRAKE; keys the same. Brake and gas together, standing still, winds it up for a launch
+  const kill = VEH.monster.wrecked || MTK.off; let thr = mine ? THREE.MathUtils.clamp((input.gas ? input.gasAmt : 0) + input.ky, -1, 1) : SIM.npc ? input.y : 0, steer = THREE.MathUtils.clamp((mine ? Math.sign(input.x) * Math.pow(Math.abs(input.x), 1.4) : input.x) + input.kx, -1, 1), brake = 0, park = 0, hold = false;
+  if (mine) { const hb = input.hb || input.kb; if (thr > 0.05 && (input.brake || hb) && Math.abs(sim.vF) < 1.6 && !sim.air) { hold = true; brake = 1; } else { if (input.brake) { if (sim.vF > 0.8) brake = 1; else thr = -1; } if (hb) park = 1; } }
+  if (kill) { thr = 0; brake = 0.6; hold = false; } sim.on = !kill && (mine || VEH.monster.coast || !!(SIM.npc && Math.abs(input.y) > 0.01)); 
+  if (mine && sim.on && sim.rpm < 300) { if (!(MTK.crank > 0)) { MTK.crank = 1.02; MTK.cranked = true; if (AU.mkV && AU.mkV.on) AU.mkV.stop(); } MTK.crank -= dt; if (MTK.crank > 0) { thr = 0; sim.on = false; } else sim.kick(); } else MTK.crank = 0;
+  { const ty = DMG.v.monster && DMG.v.monster.tyres; for (let i = 0; i < 4; i++) sim.wheels[i].flat = !!(ty && ty[i] && ty[i].popped); }
+  sim.grip = WX.grip * slideGm();
+  mtkNear(); const was = [...sim.p], fell = sim.v[1];
+  sim.step(dt, { throttle: thr, steer, brake, park, hold });
+  if (!sim.ok) { sim.ok = true; sim.place(S.pos.x, S.pos.y + 0.3, S.pos.z, S.yaw); }
+  const hit = mtkWalls(was, dt); mtkCrushStep(dt);
+  // back into the game's terms
+  const P = sim.pose(), fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), va = sim.velAt(sim.toWorld(0, MGEO.com[1], 0, _mkP), [0, 0, 0]);
+  S.pos.set(P.x, P.y, P.z); S.yaw = P.yaw; S.pitch = P.pitch; S.roll = P.roll; S.vx = va[0]; S.vz = va[2]; S.r = sim.w[1]; S.v = S.vx * fx + S.vz * fz; S.vy = sim.v[1]; S.steer = sim.steerF; S.air = sim.air; S.prevV = S.v; S.bodyRoll = S.bodyPitch = 0; S.sus = S.susV = 0;
+  MTK.out = { x: P.x, y: P.y, z: P.z, yaw: P.yaw, vx: S.vx, vz: S.vz, r: S.r };
+  let wAvg = 0, slip = 0; for (const k of sim.wheels) { wAvg += k.w / 4; slip = Math.max(slip, k.on ? k.slip : 0); } S.spinRear = wAvg * MGEO.R; S.slipA = slip; S.wspin = slip > 3; S.thr = kill ? 0 : thr; S.shake = Math.max(0, S.shake - dt * 2.2);
+  // draw
+  const D = M.pose; for (let i = 0; i < 4; i++) { const k = sim.wheels[i]; D.s[i] = THREE.MathUtils.clamp(k.s, -0.4, 0.45); D.spin[i] = k.spin; D.squash[i] = k.squash; } D.steer[0] = sim.steerF; D.steer[1] = sim.steerR; D.grow += (Math.min(1, Math.pow(Math.abs(wAvg) / 40, 2)) - D.grow) * Math.min(1, dt * 8);
+  M.root.position.copy(S.pos); M.root.rotation.set(S.pitch, S.yaw, S.roll, 'YXZ'); M.body.rotation.set(0, 0, 0); M.body.position.set(0, 0, 0);
+  if (sim.on) { const sh = 0.0011 * (1 + 2 * Math.max(0, 1 - Math.abs(sim.rpm - 1250) / 900)) + 0.0012 * sim.load; M.body.position.y = Math.sin(clock.elapsedTime * 61) * sh; M.body.rotation.z = Math.sin(clock.elapsedTime * 47) * sh * 0.6; }      // (it never sits still while it's running)
+  M.glow.value.set(sim.on ? 0.35 + 1.6 * GROUND_LIGHT.lampPower.value : 0.06, brake || park || hold ? 1.5 : sim.on ? 0.35 : 0.08, 0.05); M.apply();
+  if (SIM.settling) return; mtkFX(dt, sim, thr, mine, fell, hit);
+}
+// walls, trees, posts, the map's edge and the big machines: rays from the middle of the body along the way it moved
+function mtkWalls(was, dt) {
+  const sim = MTK.sim, dx = sim.p[0] - was[0], dz = sim.p[2] - was[2], dist = Math.hypot(dx, dz); if (dist < 1e-4) return 0;
+  const mx = dx / dist, mz = dz / dist, P = sim.pose(), fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), lx = fz, lz = -fx, al = Math.abs(mx * fx + mz * fz), ac = Math.abs(mx * lx + mz * lz), hl = (V.front + V.rear) / 2, mid = (V.front - V.rear) / 2;
+  const reach = Math.min(al > 0.02 ? hl / al : 99, ac > 0.02 ? V.halfW / ac : 99) + dist + 0.12, span = al * V.halfW * 0.86 + ac * hl * 0.8, cx = was[0] + (mid - MGEO.com[2]) * fx, cz = was[2] + (mid - MGEO.com[2]) * fz, floor = sim.p[1] - MGEO.com[1];
+  let best = null; _mkB.set(mx, 0, mz);
+  for (const h of V.rayH) for (const lane of [-1, 0, 1]) { _mkA.set(cx - mz * lane * span, floor + h, cz + mx * lane * span); const hit = castHit(_mkA, _mkB, reach); if (!hit || !hit.face || (!hit.struct && scanFringe(hit.point.x, hit.point.z))) continue;
+    _mkC.copy(hit.face.normal); if (!hit.struct) _mkC.transformDirection(collider.matrixWorld); if (_mkC.x * mx + _mkC.z * mz > 0) _mkC.negate(); if (Math.abs(_mkC.y) > 0.55) continue;
+    if (!hit.struct) { const hx = hit.point.x, hz = hit.point.z, g0 = groundAt(hx - mx * 0.4, hz - mz * 0.4, floor + 3.6, floor); if (Math.max(groundAt(hx + mx * 0.15, hz + mz * 0.15, floor + 3.6, g0), groundAt(hx + mx * 0.6, hz + mz * 0.6, floor + 3.6, g0)) - g0 < 1.7) continue; }
+    if (!best || hit.distance < best.d - 0.05) best = { d: hit.distance, p: hit.point.clone(), n: new THREE.Vector2(_mkC.x, _mkC.z).normalize(), s: hit.struct || null }; }
+  let veh = null, back = 0; if (best) back = reach - 0.12 - best.d;
+  if (!best) for (const [z, x] of [[V.front, V.halfW], [V.front, -V.halfW], [-V.rear, V.halfW], [-V.rear, -V.halfW]]) if (!insidePoly(P.x + fx * z + lx * x, P.z + fz * z + lz * x)) { best = { p: new THREE.Vector3(sim.p[0] + mx * 2, floor + 1.2, sim.p[2] + mz * 2), n: new THREE.Vector2(-mx, -mz), s: null }; back = dist; break; }
+  const keep = [S.pos.x, S.pos.z, S.yaw]; S.pos.set(P.x - dx, P.y, P.z - dz);
+  if (!best) { const h = groundVehicleHit(P.x, P.z, P.yaw); if (h) { veh = h.veh; best = { p: new THREE.Vector3(h.x, floor + 1.2, h.z), n: new THREE.Vector2(h.nx, h.nz), s: null }; back = dist * (1 - h.time) + 0.01; } }
+  if (!best || back <= 0) { S.pos.x = keep[0]; S.pos.z = keep[1]; return 0; }
+  // the same knock the other machines take (it wrecks sheds, shoves machines, dents both): hand it over, then feel the difference
+  S.yaw = P.yaw; S.vx = sim.v[0] - sim.w[1] * 0; S.vz = sim.v[2]; const v0 = [S.vx, S.vz, sim.w[1]], sv = S.v; S.v = S.vx * fx + S.vz * fz; S.r = sim.w[1];
+  const im = groundImpact({ x: best.p.x, y: best.p.y, z: best.p.z, nx: best.n.x, nz: best.n.y }, veh, best.s, { vx: S.vx, vz: S.vz }, sim.w[1], mx, mz);
+  const gone = best.s && !best.s.alive; if (im) sim.shove(S.vx - v0[0], S.vz - v0[1], THREE.MathUtils.clamp(S.r - v0[2], -1.5, 1.5) * 0.7, 0.16);
+  if (!gone) { const b = Math.min(back, dist + 0.3), k = Math.max(0, -(mx * best.n.x + mz * best.n.y)); sim.p[0] += best.n.x * b * k; sim.p[2] += best.n.y * b * k; }
+  return im || 0;
+}
+// on Normal graphics there's no sun shadow, and something that leaves the ground this much needs one: a soft dark patch on the dirt under it
+function mtkShade() {
+  if (HIGH) return; const R = VEHICLES.monster.root, c = MTK.shade; if (c && c.x === R.position.x && c.y === R.position.y && c.z === R.position.z && c.r === R.rotation.y) return;
+  let m = c && c.m; if (!m) { const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const g = cv.getContext('2d'), d = g.createImageData(64, 96); for (let j = 0; j < 96; j++) for (let i = 0; i < 64; i++) { const u = Math.abs(i - 31.5) / 32, v = Math.abs(j - 47.5) / 48, q = Math.pow(Math.pow(u, 4) + Math.pow(v, 4), 0.25), a = THREE.MathUtils.smoothstep(1 - q, 0, 0.5); d.data[(j * 64 + i) * 4 + 3] = 255 * a; } g.putImageData(d, 0, 0);
+    m = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 7.4, 3, 5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.geometry.rotateX(-Math.PI / 2); m.frustumCulled = false; m.renderOrder = 1; scene.add(m); }
+  MTK.shade = { m, x: R.position.x, y: R.position.y, z: R.position.z, r: R.rotation.y }; if (R.position.distanceToSquared(camera.position) > 14400) { m.visible = false; MTK.shade.x = NaN; return; } m.visible = R.visible;
+  const s = Math.sin(R.rotation.y), k = Math.cos(R.rotation.y), cz = 1.75 * Math.cos(R.rotation.x), ox = R.position.x + s * cz, oz = R.position.z + k * cz, p = m.geometry.attributes.position, b = MTK.shadeP || (MTK.shadeP = p.array.slice()); let top = 0;
+  for (let i = 0; i < p.count; i++) { const lx = b[i * 3], lz = b[i * 3 + 2], x = ox + lx * k + lz * s, z = oz - lx * s + lz * k, y = groundAt(x, z, R.position.y + 1.2, R.position.y - 0.02); p.setXYZ(i, x, y + 0.03, z); top += y / p.count; }
+  p.needsUpdate = true; m.material.opacity = 0.62 / (1 + 0.5 * Math.max(0, R.position.y - top));
+}
+// ---------- its noise ----------
+/* monster-sfx-v1.bin (built by tools/monster/sound.py, same layout as sfx-v1.bin): the V8 at five speeds, on and off the throttle, the
+   supercharger, the tyres, and the thumps and crunches. Each loop clip runs on past its own length at both ends, and is exactly periodic,
+   so one period cut from anywhere inside joins up whatever padding this phone's MP3 decoder leaves. */
+const MTK_ENG = [1150, 2300, 3800, 5400, 7200];
+function mtkSounds() {
+  if (AU.mkP) return; AU.mkP = Promise.all([fetchLater('monster-sfx-v1.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(([ab]) => {
+    const n = new DataView(ab).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))), L = {}, take = {};
+    return Promise.all(head.map(([k, o, l, sec, g]) => new Promise(res => {
+      const ok = b => { try { if (sec) { const d = b.getChannelData(0), sr = b.sampleRate, N = Math.round(sec * sr), O = Math.round(0.004 * sr), i0 = Math.max(0, Math.min(Math.round(0.06 * sr), d.length - N - O)), q = AU.ctx.createBuffer(1, N, sr), y = q.getChannelData(0);
+          for (let i = 0; i < N; i++) y[i] = d[i0 + i] * g; for (let i = 0; i < O && i0 + N + i < d.length; i++) y[i] = y[i] * (i / O) + d[i0 + N + i] * g * (1 - i / O); L[k] = q; }
+        else (take[k.replace(/v\d+$/, '')] = take[k.replace(/v\d+$/, '')] || []).push(realTrim(b)); } catch (e) {} res(); };
+      try { const pr = AU.ctx.decodeAudioData(ab.slice(4 + n + o, 4 + n + o + l), ok, () => res()); if (pr && pr.catch) pr.catch(() => res()); } catch (e) { res(); }
+    }))).then(() => { AU.real = AU.real || {}; AU.realVar = AU.realVar || {}; for (const k in take) { AU.real[k] = take[k][0]; AU.realVar[k] = take[k]; } if (AU.var) realAssign(); if (MTK_ENG.every(r => L['mkl_on_' + r] && L['mkl_off_' + r]) && L.mkl_blower_5000) AU.mkV = makeMonsterVoice(L); });
+  }).catch(e => { AU.mkP = null; console.warn('monster truck sounds', e); });
+}
+function makeMonsterVoice(L) {
+  const c = AU.ctx, sp = spatial(), bus = gn(1), tone = filt('lowpass', 5000, 0.4), V = { on: false, rpm: 0, load: 0, boost: 0, crank: 0, popT: 0, srcs: [] }; bus.connect(tone); tone.connect(sp.in);
+  V.start = crank => {
+    if (V.on) return; V.on = true; const t = c.currentTime; V.rpm = MTK.sim ? MTK.sim.rpm : 1150; V.load = V.boost = 0; V.crank = crank ? 1.02 : 0;
+    const go = b => { const s = src(b, true), g = gn(0); s.connect(g); g.connect(bus); s.start(t, Math.random() * b.duration * 0.9); return { s, g }; };
+    V.srcs = MTK_ENG.map(r => ({ r, a: go(L['mkl_on_' + r]), b: go(L['mkl_off_' + r]) })); V.blow = go(L.mkl_blower_5000); V.tyre = L.mkl_tyre_1 ? go(L.mkl_tyre_1) : null;
+    if (crank && AU.buf.mk_start) { V.cr = src(AU.buf.mk_start); const g = gn(0.8); V.cr.connect(g); g.connect(sp.in); V.cr.start(t); }
+  };
+  V.stop = () => { if (!V.on) return; V.on = false; const t = c.currentTime + 1.2, all = V.srcs.flatMap(q => [q.a, q.b]).concat(V.blow, V.tyre || []); for (const q of all) { ramp(q.g.gain, 0, 0.12); q.s.stop(t); } V.srcs = []; };
+  V.pop = () => { if (!V.on || c.currentTime < V.popT) return; V.popT = c.currentTime + 0.045; sfx('mk_pop', MTK.sim ? _mkC.set(...MTK.sim.p) : S.pos, 0.45 + Math.random() * 0.4, 0.8 + Math.random() * 0.45, 22); };
+  V.update = (dt, sim, pos, inside) => {
+    if (!V.on) return; sp.place(pos, inside ? 8 : 15, 1); if (V.crank > 0) { V.crank -= dt; if (V.crank > 0) return; }
+    const f = 1 - Math.exp(-28 * dt); V.rpm += (Math.max(600, sim.rpm) - V.rpm) * f; V.load += (sim.load - V.load) * (1 - Math.exp(-18 * dt)); V.boost += (sim.boost - V.boost) * (1 - Math.exp(-14 * dt));
+    let i = 0; while (i < MTK_ENG.length - 2 && V.rpm > MTK_ENG[i + 1]) i++; const x = THREE.MathUtils.clamp((V.rpm - MTK_ENG[i]) / (MTK_ENG[i + 1] - MTK_ENG[i]), 0, 1), on = Math.sqrt(V.load), off = Math.sqrt(1 - V.load), lvl = 0.92 * (0.5 + 0.62 * Math.min(1, V.rpm / 7000)) * (0.55 + 0.45 * V.load);
+    V.srcs.forEach((q, k) => { const w = k === i ? Math.cos(x * Math.PI / 2) : k === i + 1 ? Math.sin(x * Math.PI / 2) : 0, rate = THREE.MathUtils.clamp(V.rpm / q.r, 0.4, 2.2); ramp(q.a.g.gain, w * on * lvl, 0.02); ramp(q.b.g.gain, w * off * lvl * 0.8, 0.03); if (w > 0) { ramp(q.a.s.playbackRate, rate, 0.015); ramp(q.b.s.playbackRate, rate, 0.015); } });
+    ramp(V.blow.s.playbackRate, Math.max(0.1, V.rpm / 5000), 0.02); ramp(V.blow.g.gain, (0.05 + 0.13 * Math.min(1, V.rpm / 6000) + 0.42 * V.boost) * (inside ? 1.25 : 0.85), 0.04);
+    ramp(tone.frequency, (inside ? 0.55 : 1) * (3000 + 9000 * V.load + 2500 * Math.min(1, V.rpm / 7000)), 0.05);
+    if (V.tyre) { const n = sim.wheels.filter(k => k.on).length / 4, w = Math.abs(sim.wheels.reduce((a, k) => a + k.w / 4, 0)); ramp(V.tyre.s.playbackRate, THREE.MathUtils.clamp(w / 6.283, 0.15, 3), 0.05); ramp(V.tyre.g.gain, n * Math.min(1, w / 9) * 0.5, 0.05); }
+  };
+  return V;
+}
+function mtkAudio(dt) {
+  const V = AU.mkV, veh = VEH.monster, sim = MTK.sim; if (!V) return; const mine = veh === activeVeh(), run = !!sim && (sim.on || (mine && MTK.crank > 0)) && (mine || veh.coast);
+  if (run && !V.on) V.start(MTK.cranked === true); if (!run && V.on) V.stop(); MTK.cranked = false; if (V.on) V.update(dt, sim, (mine ? S : veh.state).pos, mine && VIEW.cur === 'cab');
+  if (sim && !mine && !veh.coast) sim.rpm = 0;
+}
+const mtkFeels = () => activeName === 'monster' && !SIM.npc;
+function mtkFX(dt, sim, thr, mine, fell, hit) {
+  const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), sp = Math.hypot(S.vx, S.vz), wet = WX.wet; let land = 0;
+  // dirt off the tyres: a rooster tail when they're spinning, a spatter at speed, a thump of dust when it lands
+  sim.wheels.forEach((k, i) => {
+    if (k.land > land) land = k.land; if (!k.on || !k.c) { addMark(i & 1, false, 0, 0, 0); return; } const c = k.c, surf = k.w * MGEO.R, spin = Math.abs(k.slip), onCar = MTK.near.length && mtkGround(c[0], c[2], -99, c[1] + 0.5) > -90;
+    if (k.land > 2.2 && !onCar) { for (let n = 0; n < Math.min(9, 2 + k.land); n++) { const p = dust.find(p => p.life <= 0); if (!p) break; p.max = p.life = 1.2 + Math.random() * 0.9; p.big = 1; const a = Math.random() * 6.28; p.s.position.set(c[0] + Math.cos(a) * 0.7, c[1] + 0.2, c[2] + Math.sin(a) * 0.7); p.s.visible = true; p.vel.set(Math.cos(a) * (1 + k.land * 0.35), 0.4 + Math.random(), Math.sin(a) * (1 + k.land * 0.35)); }
+      for (let n = 0; n < Math.min(16, k.land * 2.2); n++) { const a = Math.random() * 6.28, q = 1.5 + Math.random() * k.land * 0.6; spawnMud(c[0] + Math.cos(a) * 0.6, c[1] + 0.1, c[2] + Math.sin(a) * 0.6, Math.cos(a) * q, 1.5 + Math.random() * 2.5, Math.sin(a) * q, c[1]); } }
+    if (onCar) return; const m = MTK.mud || (MTK.mud = [0, 0, 0, 0]), d = Math.sign(surf) || 1;
+    m[i] = Math.min(8, m[i] + dt * (Math.max(0, spin - 1.5) * 9 + Math.max(0, Math.abs(surf) - 5) * 1.6) * (1 + wet) * (HIGH ? 1.5 : 1));
+    while (m[i] >= 1) { m[i]--; const fl = Math.min(Math.abs(surf), 26) * (0.2 + Math.random() * 0.34), w = (Math.random() - 0.5) * 1.05, h = 0.25 + Math.random() * 0.6; spawnMud(c[0] - fx * d * 0.6 + fz * w, c[1] + h, c[2] - fz * d * 0.6 - fx * w, S.vx * 0.4 - fx * d * fl + (Math.random() - 0.5) * 1.6, 1.8 + Math.random() * 2 + fl * 0.42, S.vz * 0.4 - fz * d * fl + (Math.random() - 0.5) * 1.6, c[1]); }
+    if (i < 2) { MTK.dustA = (MTK.dustA || 0) + dt * (Math.max(0, spin - 1.2) * 5 + Math.max(0, sp - 4) * 1.1) * DUSTK.rate * (1 - 0.92 * wet); while (MTK.dustA >= 1) { MTK.dustA--; const p = dust.find(p => p.life <= 0); if (!p) { MTK.dustA = 0; break; } p.max = p.life = 1.3 + Math.random(); p.big = spin > 3 ? 1.25 : 0.6; p.s.position.set(c[0] + (Math.random() - 0.5), c[1] + 0.35, c[2] + (Math.random() - 0.5)); p.s.visible = true; p.vel.set(S.vx * 0.2 - fx * d * Math.min(5, spin * 0.5) + (Math.random() - 0.5) * 1.5, 0.7 + Math.random(), S.vz * 0.2 - fz * d * Math.min(5, spin * 0.5) + (Math.random() - 0.5) * 1.5); } }
+    if (i < 2) addMark(i, spin > 2.4 || (wet > 0.3 && sp > 1), c[0], c[1], c[2], 0.44);
+  });
+  MTK.dirt = THREE.MathUtils.clamp(MTK.dirt + dt * (sp * 0.0009 + (S.slipA > 3 ? 0.006 : 0)) * (1 + 2 * wet) - dt * WX.rain * 0.01, 0.1, 0.85); T.dirt.value = MTK.dirt;
+  // header smoke at idle, and flame when it backs off from big revs
+  if (sim.on && mine) { MTK.ex.r += dt * (3 + 14 * sim.load); while (MTK.ex.r > 1) { MTK.ex.r--; const p = puffs.find(p => p.life <= 0); if (!p) break; const t = T.tips[Math.random() < 0.5 ? 0 : 1]; p.max = p.life = 0.5 + Math.random() * 0.4; p.load = 0.12 + 0.35 * sim.load; T.body.localToWorld(p.s.position.set(...t)); p.s.visible = true; p.vel.set(S.vx * 0.7, 2.2 + 3 * sim.load, S.vz * 0.7); }
+    if (MTK.lastThr > 0.75 && thr < 0.2 && sim.rpm > 5200) MTK.ex.p = 5 + Math.random() * 4 | 0; MTK.lastThr = thr > 0.75 ? thr : Math.max(0, (MTK.lastThr || 0) - dt * 3);
+    if ((MTK.ex.p > 0 && Math.random() < dt * 14) || (sim.limiter > 0.05 && Math.random() < dt * 20)) { if (MTK.ex.p > 0) MTK.ex.p--; for (const t of T.tips) { T.body.localToWorld(_mkA.set(...t)); for (let i = 0; i < 5; i++) wpnPart(WPN.flame, _mkA, 0.1 + Math.random() * 0.12, _mkB.set(S.vx * 0.9 + (Math.random() - 0.5) * 0.8, 3.5 + Math.random() * 3, S.vz * 0.9 + (Math.random() - 0.5) * 0.8)); } if (AU.mkV) AU.mkV.pop(); } }
+  // the shell hitting the dirt
+  MTK.hullT = (MTK.hullT || 0) - dt; let big = null; for (const h of sim.hits) if (!big || h.v + h.t * 0.3 > big.v + big.t * 0.3) big = h;
+  if (big) { if (Math.random() < 0.5) dustBurst(_mkA.set(big.x, big.y, big.z), 1, 0.5); if (MTK.hullT <= 0) { MTK.hullT = 0.35; const e = 0.45 * big.v * big.v * big.k; metalSound(_mkA.set(big.x, big.y, big.z), Math.min(1, 0.15 + big.v / 8 + big.t / 30), 0.7); if (big.v > 3) { sfx('mk_crunch', _mkA, Math.min(1, big.v / 7), 0.9, 18); damageContact(VEH.monster, S, _mkA.clone(), new THREE.Vector3(0, 1, 0), e * 1.3 + 8, big.v, mine); } } }
+  // landing: the suspension's thump, the camera's, and how you did
+  if (sim.air) { const A = MTK.air || (MTK.air = { x: S.pos.x, z: S.pos.z, y: S.pos.y, peak: S.pos.y, t: 0, fl: 0, pp: S.pitch }); A.t += dt; A.peak = Math.max(A.peak, S.pos.y); }
+  else if (MTK.air && land > 0.5) { const A = MTK.air; MTK.air = null; MTK.thump = 1; const vn = Math.max(land, -fell);
+    sfx('mk_land', S.pos, THREE.MathUtils.clamp(vn / 7, 0.18, 1), 0.92 + Math.random() * 0.14, 20); if (mine) { camShake = Math.max(camShake, Math.min(0.75, vn * 0.075)); if (vn > 5) { S.shake = Math.min(0.55, S.shake + vn * 0.04); prevShake = S.shake; faunaScare(S.pos, 40); }
+      if (A.t > 0.55) { const ds = Math.hypot(S.pos.x - A.x, S.pos.z - A.z), best = A.t > (MTK.best || STORE.get('wfy.mkair', 0)) + 0.05; if (best) { MTK.best = A.t; STORE.set('wfy.mkair', A.t); } motoPop('<b>' + A.t.toFixed(1) + ' s</b> air &middot; ' + Math.round(ds) + ' m &middot; <span class="v">' + (vn > 9 ? 'Heavy' : 'Clean') + '</span>' + (best && A.t > 1 ? ' &middot; best' : ''), 2.4, 'ok'); } } }
+  else if (MTK.air && !sim.air) { MTK.air = null; } else if (land > 2.5) sfx('mk_land', S.pos, Math.min(0.6, land / 12), 1.1, 16);
+  if (MTK.noise > 0.12 && (MTK.noiseT = (MTK.noiseT || 0) - dt) <= 0) { MTK.noiseT = 0.13 + Math.random() * 0.1; const c = MTK.crushAt || [S.pos.x, S.pos.y, S.pos.z]; sfx('mk_crunch', _mkA.set(...c), Math.min(0.62, 0.2 + 0.6 * MTK.noise), 0.75 + Math.random() * 0.5, 18); if (mine) camShake = Math.max(camShake, 0.12 + 0.2 * MTK.noise); } MTK.noise = Math.max(0, (MTK.noise || 0) - dt * 2.5);
+  if (mine && sim.onRoof > 0.3 && !MTK.told) { MTK.told = 1; toast('Hang on: rocking her back over', 1.8); } if (sim.up > 0.9) MTK.told = 0;
+}
+// the chase camera hangs off the middle of the truck, not a corner of it that's going round and round
+const _mkCam = new THREE.Vector3();
+function mtkCamPos() { const s = MTK.sim; if (!s) return S.pos; const f = MGEO.com[2]; _mkCam.set(s.p[0] - Math.sin(S.yaw) * f, s.p[1] - MGEO.com[1], s.p[2] - Math.cos(S.yaw) * f); MTK.camY = MTK.camY === undefined || Math.abs(MTK.camY - _mkCam.y) > 4 ? _mkCam.y : MTK.camY; return _mkCam; }
+function mtkItems(items) { if (activeName !== 'monster') return; const s = mtkSim(); items.push({ id: 'mk:steer', label: s.crab ? 'Crab steer' : 'Rear steer', cls: 'ghost', pressed: s.crab }); if (s.up < 0.45) items.push({ id: 'mk:flip', label: 'Flip it back over', cls: 'warn' }); }
+function mtkAct(id) { const s = mtkSim(); if (id === 'mk:steer') { s.crab = !s.crab; toast(s.crab ? 'Crab steer: all four wheels point the same way' : 'Rear steer: tight turns at low speed', 2); } else if (id === 'mk:flip') s.onRoof = 2; }
+const mtkNet = () => { const s = MTK.sim, W = s.wheels; return [mpR(W[0].s), mpR(W[1].s), mpR(W[2].s), mpR(W[3].s), mpR(s.steerF), mpR(s.steerR), mpJ(S.spinRear), mpJ(s.rpm / 100)]; };
+function mtkNetIn(v, a, b, k) { const L = i => a[i] + (b[i] - a[i]) * k, D = v.model.pose; for (let i = 0; i < 4; i++) { D.s[i] = L(i); D.squash[i] = THREE.MathUtils.clamp(0.08 + L(i) * 0.25, 0.02, 0.25); D.spin[i] = v.model.wheels[i].spin.rotation.x; } D.steer[0] = L(4); D.steer[1] = L(5); D.grow = Math.min(1, Math.pow(Math.abs(L(6)) / 34, 2)); v.model.glow.value.set(0.5 + 1.6 * GROUND_LIGHT.lampPower.value, 0.35, 0.05); v.model.apply(); }
+
+
 Object.assign(VEH.duster, { label: 'the crop duster', seat: { x: 0, hip: 1.72, z: -0.12, k: 0.9 }, exit: [[3.2, 1.0], [-3.2, 1.0]], range: 5, top: 2.9, icon: ['P', '#d9a400'], pose: 'stick' });
 
 for (const n of ['drone', 'flyer', 'spray', 'duster', 'gyro', 'racer', 'para']) Object.assign(VEH[n].st, { spraying: false, tank: AIR[n].tank || 0, spd: 0, ng: 0, thr: 0, hold: false, holdAlt: 0, path: 0 });
@@ -6735,7 +7006,7 @@ function doorRestoreAll() { for (const v of Object.values(VEH)) if (v.kind === '
 
 /* ---------- easy to spot: a name pin over every vehicle you're not in, and a tall whip flag on the drone ---------- */
 const PINS = {};
-const PIN_NAMES = { bomb: 'Thieves', ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Buggy', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: 'Tractor', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
+const PIN_NAMES = { bomb: 'Thieves', monster: 'Monster truck', ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Buggy', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: 'Tractor', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
 function pinTex(letter, color, label) {
   const c = document.createElement('canvas'); c.width = 320; c.height = 88; const x = c.getContext('2d');
   const FONT = '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif'; x.font = '800 34px ' + FONT;
@@ -7463,7 +7734,7 @@ function groundVehicleHit(nx, nz, yaw) {
   const a = { cx: nx + fx*mid, cz: nz + fz*mid, fx, fz, lx: fz, lz: -fx, hl: (V.front + V.rear)/2, hw: V.halfW };
   let best = null;
   for (const veh of Object.values(VEH)) {
-    if (veh.name === activeName) continue;
+    if (veh.name === activeName || (activeName === 'monster' && mtkSoft(veh))) continue;      // (cars it drives up and over)
     const b = vehicleOBB(veh);
     if (!b || S.pos.y > b.top || S.pos.y + 2 < b.bottom) continue;
     const hit = vehicleContact(a,b,nx-S.pos.x,nz-S.pos.z);
@@ -7568,7 +7839,7 @@ function setActive(name, opts = {}) {
   } else drift.on = false;
   if (name === 'foot' && F.mode === 'pilot') { F.mode = 'walk'; setFarmerProps('walk'); }
   S.air = false; S.vy = 0; S.pitchV = 0; MOTO.lean = MOTO.x = 0;
-  document.body.className = 'c-' + name + (name === 'suv' || name === 'trophy' || name === 'bmw' || name === 'buggy' || name === 'ute' || name === 'rx' || name === 'mack' ? ' drift' : '') + (name === 'dirtbike' ? ' moto' : '') + (VEH[name] && VEH[name].kind === 'ground' ? ' gnd' : '') + ({ racer: ' c-drone', gyro: ' c-duster nospray' }[name] || '');
+  document.body.className = 'c-' + name + (name === 'suv' || name === 'trophy' || name === 'bmw' || name === 'buggy' || name === 'ute' || name === 'rx' || name === 'mack' || name === 'monster' ? ' drift' : '') + (name === 'dirtbike' ? ' moto' : '') + (VEH[name] && VEH[name].kind === 'ground' ? ' gnd' : '') + ({ racer: ' c-drone', gyro: ' c-duster nospray' }[name] || '');
   camYaw = Math.atan2(lookAt.x - camera.position.x, lookAt.z - camera.position.z);
   if (name === 'foot') camYawF = camYaw;
   input.x = input.y = input.rx = input.ry = 0; input.gas = input.brake = input.hb = input.jump = false;
@@ -7613,7 +7884,7 @@ function updateActions() {
       const v = nearestVehicle();
       if (v) {
         const far = isRemote(v) ? F.pos.distanceTo(v.st.pos) : 0;
-        const LBL = { ute: 'Get in Madman\u2019s ute', picker: 'Drive the cotton picker', rx: 'Drive the 9RX', mack: 'Drive the Mack', exc: 'Drive the excavator', cx: 'Drive the Case CX350D', bmw: 'Drive the BMW', buggy: 'Drive the buggy', drone: 'Fly the drone', spray: 'Fly the spray drone', suv: 'Drive the 4WD', scooter: 'Ride the e-scooter', bike: 'Ride the bike', duster: 'Fly the crop duster', tele: 'Drive the telehandler', dozer: 'Drive the dozer', dirtbike: 'Ride the dirt bike', trophy: 'Drive the trophy truck', truck: 'Drive the truck', gyro: 'Fly the gyro', racer: 'Fly the racing drone', para: 'Fly the paraglider' };
+        const LBL = { monster: 'Drive the monster truck', ute: 'Get in Madman\u2019s ute', picker: 'Drive the cotton picker', rx: 'Drive the 9RX', mack: 'Drive the Mack', exc: 'Drive the excavator', cx: 'Drive the Case CX350D', bmw: 'Drive the BMW', buggy: 'Drive the buggy', drone: 'Fly the drone', spray: 'Fly the spray drone', suv: 'Drive the 4WD', scooter: 'Ride the e-scooter', bike: 'Ride the bike', duster: 'Fly the crop duster', tele: 'Drive the telehandler', dozer: 'Drive the dozer', dirtbike: 'Ride the dirt bike', trophy: 'Drive the trophy truck', truck: 'Drive the truck', gyro: 'Fly the gyro', racer: 'Fly the racing drone', para: 'Fly the paraglider' };
         items.push({ id: 'in:' + v.name, label: LBL[v.name] || 'Get in ' + v.label, sub: far > 10 ? Math.round(far / 5) * 5 + ' m away' : '' });
         const action=F.mode==='walk' && !RIDE.v && !MH.pax && doorControl(v);
         if (action) items.push({id:'doors',label:action.label,cls:'ghost'});
@@ -7637,7 +7908,7 @@ function updateActions() {
         }
       }
       if (v.name === 'picker') cpItems(items);
-      gsItems(items); ujItems(items); m8Items(items); exItems(items); thfItems(items);
+      gsItems(items); ujItems(items); m8Items(items); exItems(items); mtkItems(items); thfItems(items);
       if (v.name === 'truck' && !TIP.free) { items.push({ id: 'tip', label: TIP.tiltT > 0 ? 'Lower the bin' : TIP.load > 0.5 ? 'Tip it out' : 'Bin empty', cls: 'ghost', pressed: TIP.tiltT > 0 });
         items.push({ id: 'jake', label: AU.eng.truck && AU.eng.truck.jakeOn === false ? 'Jake off' : 'Jake on', cls: 'ghost', pressed: !(AU.eng.truck && AU.eng.truck.jakeOn === false) }); }
       if (v.name === 'tele') { items.push({ id: 'extOut', label: 'Boom out', cls: 'ghost hold' }); items.push({ id: 'extIn', label: 'Boom in', cls: 'ghost hold' }); }
@@ -7665,7 +7936,7 @@ function updateActions() {
   // keep the right-hand column short: the essentials up front, everything else behind a ⋯ button
   if (activeName !== ACT.for) { ACT.for = activeName; ACT.more = false; }
   const fun = activeName === 'dirtbike' || activeName === 'trophy';
-  const pri = it => it.id==='darts' || (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp|thf):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
+  const pri = it => it.id==='darts' || (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp|thf):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:|^mk:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
   if (items.length <= 3) ACT.more = false;
   else {
     const keep = items.filter(pri).slice(0,3), rest = items.filter(it => !keep.includes(it));
@@ -7718,6 +7989,7 @@ function doAction(id) {
   else if (id.startsWith('uj:')) ujAct(id);
   else if (id.startsWith('m8:') || id.startsWith('tip:')) m8Act(id);
   else if (id === 'ex:dig') exAct(id);
+  else if (id.startsWith('mk:')) mtkAct(id);
   else if (id === 'tip' && v && v.name === 'truck') { if (TIP.tiltT > 0) TIP.tiltT = 0; else if (TIP.load > 0.5) { TIP.tiltT = 0.85; if (!TIP.told) { TIP.told = true; toast('Tipping out the left side. Keep rolling slowly for a windrow, or sit still for one big heap', 3); } } else toast('Bin\u2019s empty. Load it with the telehandler bucket', 2.4); }
   else if (id === 'hook' && v && v.name === 'tractor') { const I = implNear(); if (I) implHook(I); }
   else if (id === 'unhook' && v && v.name === 'tractor') implUnhook();
@@ -7857,6 +8129,7 @@ const HINTS = {
   ute: 'Madman\u2019s ute. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. Drive off in it and he\u2019ll come after you in whatever he can find.',
   exc: 'John Deere 50G. <b>Left stick</b>: swing and reach. <b>Right stick</b>: boom up and down, curl or dump. <b>Track levers</b>: both up to go, one each way to spin. Curl into the dirt to dig. <b>Camera</b> for cab and bucket views.',
   cx: 'Case CX350D, 35 tonnes. <b>Left stick</b>: swing and reach. <b>Right stick</b>: forward lowers the boom, back raises it, left curls, right dumps. <b>Track levers</b> drive it. Swing it through a shed wall, a silo or a car.',
+  monster: 'Cotton Crusher. <b>Hold GAS</b>; <b>Brake</b> reverses when stopped. Stopped, hold <b>Handbrake and GAS</b> to build revs, then let the handbrake go for a wheelie. In the air, gas lifts the nose and brake drops it. Drive over the cars.',
   mack:    'The Mack grain truck. Order a load at the grain shed for the <b>urea job</b>: open the shed door, <b>reverse into the marked bay</b> without touching anything, stay under 10 km/h in the shed, and tip. Five levels; three stars each.',
   rx:      'The 9RX: 690 hp on four tracks. It <b>bends in the middle</b> to steer: the hinge swings over steadily, and at speed it won\u2019t give you full lock, so slow down for tight turns. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. The handbrake is the park brake.',
   picker:  '<b>Left thumb</b> drives; the <b>back wheels steer</b>, so the tail swings wide. <b>Start picking</b>, <b>Lower header</b> and drive up the cotton rows. The basket dumps into the chamber, a full chamber wraps a <b>module</b> and rolls it onto the handler: <b>Drop module</b> where you want it. <b>Configure</b> (stopped) picks the model and wrap colour.',
@@ -8561,7 +8834,7 @@ function hornStart(kind) {
   if (kind === 'bike' || kind === 'scooter') { sfx('bikeBell', activeVeh() ? S.pos : F.pos, 0.9); return; }
   AU.hornOn = true;
   // real horns: the truck's air horns, one electric horn on the farm machines (higher on the dirt bike), the usual car horn on the rest
-  const hk = kind === 'truck' || kind === 'mack' ? 'horn_truck' : ['tractor', 'tele', 'dozer', 'picker', 'rx', 'dirtbike', 'exc', 'cx'].includes(kind) ? 'horn_one' : 'horn_car', hb = AU.real && AU.real[hk];
+  const hk = kind === 'truck' || kind === 'mack' || kind === 'monster' ? 'horn_truck' : ['tractor', 'tele', 'dozer', 'picker', 'rx', 'dirtbike', 'exc', 'cx'].includes(kind) ? 'horn_one' : 'horn_car', hb = AU.real && AU.real[hk];
   if (hb) { const c = AU.ctx, out = gn(0), sp = spatial(); out.connect(sp.in); const v = activeVeh(); sp.place(v ? S.pos : F.pos, 8, 1);
     const s = src(hb, true); s.playbackRate.value = kind === 'dirtbike' ? 1.35 : 1; s.connect(out); s.start();
     out.gain.setValueAtTime(0, c.currentTime); out.gain.linearRampToValueAtTime(0.45, c.currentTime + 0.02); AU.horn = { out, oscs: [s], sp }; return; }
@@ -8624,6 +8897,7 @@ function audioInit() {
   jobs.push(() => { AU.buf.tin = AU.buf.tin || toBuf(synthTin(3)); }, () => { AU.buf.tin2 = AU.buf.tin2 || toBuf(synthTin(11)); }, () => { AU.buf.boom = AU.buf.boom || toBuf(synthBoom()); }, () => { AU.buf.fire = AU.buf.fire || toBuf(synthFire()); AU.fireV = makeFireVoice(); });
   jobs.push(() => { AU.rl.duster = AU.rl.duster || [0, 1].map(k => toBuf(rotorLoop(110, 900 + k * 7, true))); }, () => { AU.tp = makeTurbopropVoice(); AU.ev = makeElecVoice(); AU.bk = makeBikeVoice(); AU.beep = makeBeeper(); });
   jobs.push(() => { AU.cpV = makePickerVoice(); });
+  jobs.push(() => { mtkSounds(); });
   jobs.push(() => realAssign());       // last: the real one-shots go back over the made-up banks above
   const run = () => { const j = jobs.shift(); if (!j) { AU.busy = false; return; } const t0 = performance.now(); let r; try { r = j(); } catch (e) { console.warn('sound', e); } (AU.jt = AU.jt || []).push(Math.round(performance.now() - t0));
     if (r && r.then) Promise.race([r, new Promise(ok => setTimeout(ok, j.wait || 6000))]).then(() => setTimeout(run, 16), () => setTimeout(run, 16)); else setTimeout(run, 16); };   // (a job can hand back a promise to wait on, up to 6 s)
@@ -8705,6 +8979,7 @@ function audioUpdate(dt) {
   for (const name of ['drone', 'flyer', 'spray']) if (AU.rot[name]) AU.rot[name].update(dt, VEH[name]);
   if (AU.tp) AU.tp.update(dt, VEH.duster);
   for (const [nm, voice] of [['scooter', AU.ev], ['bike', AU.bk]]) if (voice) { const veh = VEH[nm], st = veh === v ? S : veh.state; voice.update(veh === v || veh.coast, st ? st.v : 0, veh === v ? Math.max(0, S.thr || 0) : 0, st ? st.pos : null); }
+  mtkAudio(dt);
   if (AU.beep) AU.beep.update(dt, (activeName === 'tele' || activeName === 'dozer' || activeName === 'picker') && S.v < -0.15, v && (v.name === 'tele' || v.name === 'dozer' || v.name === 'picker') ? S.pos : null);
   if (AU.cpV) { const pv = VEH.picker, pst = pv === v ? S : pv.state; AU.cpV.update(dt, CP.drum, CP.hyd, CP.pickT > 0, pst ? pst.pos : null); }
   if (AU.racerV) AU.racerV.update(dt, VEH.racer);
@@ -9208,7 +9483,7 @@ const BOX_DEFS = [
   { id: 'redbox', kind: 'container', cx: 49.8, cz: 3.7, ang: -18.4, L: 6.06, W: 2.44, H: 2.59, mass: 2300, color: 0x9e2a1f },
   { id: 'tank', kind: 'tank', cx: 46.1, cz: -1.6, ang: 84, L: 4.1, W: 2.3, H: 2.6, mass: 3000 },
 ];
-const VEH_MASS = { bomb: 1450, buggy: 750, ute: 2300, picker: 26000, rx: 24000, mack: 14000, exc: 4900, cx: 35000, bmw: 2200, dirtbike: 110, trophy: 2700, truck: 26000, gyro: 450, racer: 0.75, dozer: 18000, tractor: 11000, suv: 2300, tele: 7500, scooter: 110, bike: 95, drone: 1, flyer: 120, spray: 80, duster: 3200, foot: 85, para: 120 };
+const VEH_MASS = { bomb: 1450, monster: 5200, buggy: 750, ute: 2300, picker: 26000, rx: 24000, mack: 14000, exc: 4900, cx: 35000, bmw: 2200, dirtbike: 110, trophy: 2700, truck: 26000, gyro: 450, racer: 0.75, dozer: 18000, tractor: 11000, suv: 2300, tele: 7500, scooter: 110, bike: 95, drone: 1, flyer: 120, spray: 80, duster: 3200, foot: 85, para: 120 };
 const STRUCTS = { ready: false, parts: [], groups: [], debris: [], boxes: {}, fx: [], fires: [], blown: false, slowT: 0, scorch: null };
 
 // ---------- which scan triangles to drop (called while the scan is being set up) ----------
@@ -10633,6 +10908,7 @@ function implChip() {
    The chase camera keeps running underneath, so switching back is seamless.
    ================================================================ */
 const VIEWS = {
+  monster: ['chase', 'cab', 'cine'],
   suv: ['chase', 'cab', 'cine'],
   ute: ['chase', 'cab', 'cine'],
   buggy: ['chase', 'cab', 'cine'],
@@ -10899,9 +11175,10 @@ function updateCamera(dt) {
   if (!camInit) { camYaw = targetYaw; }
   let dy = targetYaw - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   camYaw += dy * (1 - Math.exp(-(drift.on ? 3.4 : 2.6) * dt));   // gentle lag on turns
-  const pivot = tmp.set(S.pos.x, S.pos.y + V.camPivot, S.pos.z);
+  const cp = activeName === 'monster' ? mtkCamPos() : S.pos;
+  const pivot = tmp.set(cp.x, cp.y + V.camPivot, cp.z);
   const pc = PCL || { vyaw: 0, vpitch: 0 }; if (PCL) pclVehStep(dt); const cy = camYaw + pc.vyaw, up = V.camUp + pc.vpitch * V.camBack;          // (on a PC, the mouse swings it round the machine)
-  const desired = tmp2.set(S.pos.x - Math.sin(cy) * V.camBack, S.pos.y + up, S.pos.z - Math.cos(cy) * V.camBack);
+  const desired = tmp2.set(cp.x - Math.sin(cy) * V.camBack, cp.y + up, cp.z - Math.cos(cy) * V.camBack);
   // pull in if a shed or tree is between the tractor and the camera
   const dir = desired.clone().sub(pivot); const full = dir.length(); dir.normalize();
   const hit = castHit(pivot, dir, full + 0.6);
@@ -10915,7 +11192,7 @@ function updateCamera(dt) {
     camPos.lerp(desired, k); gsCamClamp(camPos, pivot);
   }
   const ly = (rc ? S.yaw + Math.PI : S.yaw) + pc.vyaw + (EXS[activeName] ? THREE.MathUtils.degToRad(EXS[activeName].slew) : 0), lk = rc ? V.look + (V.rear || 0) : V.look;
-  lookTarget.set(S.pos.x + Math.sin(ly) * lk, S.pos.y + V.lookH, S.pos.z + Math.cos(ly) * lk);
+  lookTarget.set(cp.x + Math.sin(ly) * lk, cp.y + V.lookH, cp.z + Math.cos(ly) * lk);
   lookAt.lerp(lookTarget, 1 - Math.exp(-8 * dt));
   if (lookAt.lengthSq() === 0) lookAt.copy(lookTarget);
   camera.position.copy(camPos);
@@ -11149,7 +11426,7 @@ function frame() {
   } else if (!collider) {
     camera.position.set(0, 60, 120); camera.lookAt(0, 0, 0);
   }
-  if (collider) { slodStep(); dtlStep(raw); mtTvRender(dt); blobStep(); }
+  if (collider) { slodStep(); dtlStep(raw); mtTvRender(dt); blobStep(); mtkShade(); }
   adjustResolution(raw);
   if (RSZ.want) applyResize();
   fmxCine(raw); drawFrame(raw); bubDom();
@@ -13138,6 +13415,7 @@ function mpRecv0(m) {
   }
   if (m.k === 'tox') { toxNet(m); return; }
   if (m.k === 'si') { mpImpactIn(m); return; }
+  if (m.k === 'mk') { mtkCrushIn(m); return; }
   if (m.k === 'sh' || m.k === 'dmg' || m.k === 'boom' || m.k === 'fire' || m.k === 'vdmg' || m.k === 'fl') { if (typeof wpnNet === 'function') wpnNet(m); return; }
   if (m.k === 'jack') { mpGotJacked(m); return; }
   if (m.k === 'door') { doorNet(m); return; }
@@ -13246,6 +13524,7 @@ function mpState() {
     else if (v.name==='truck') o.mx=[mpR(TIP.yaw),mpR(TIP.tilt),mpC(TIP.load),TIP.side,+!!TIP.free];
     else if (v.name==='mack') o.mx=[mpR(UJ.tip),mpR(UJ.load)];
     else if (v.name==='tractor' && IMPL.hooked) { const I=IMPL.hooked; o.mx=[IMPL.list.indexOf(I),mpR(I.yaw),mpR(I.fold),mpR(I.low)]; }
+    else if (v.name === 'monster' && MTK.sim) o.mx = mtkNet();
   }
   if (RIDE.v) o.px = [RIDE.v.name, RIDE.i];
   if (SEQ.phase === 'anim' && SEQ.veh) o.sq = SEQ.veh.name + (SEQ.dir === 'in' ? '>' : '<');          // climbing in or out: their door swings with it
@@ -13402,6 +13681,7 @@ function mpMachineCopy(v, a, b, k) {
     I.hitch.copy(drawbarPos(v.state)); I.yaw=mpLerpA(a[1],b[1],k); I.fold=L(2); I.low=L(3);
     implPlace(I);
   }
+  else if (v.name === 'monster' && a.length === 8) mtkNetIn(v, a, b, k);
 }
 function mpDriveCopy(p, v, A, B, k, dt, previous, lead, delta) {
   if (v.kind === 'ground' && A.g) {
@@ -13409,11 +13689,15 @@ function mpDriveCopy(p, v, A, B, k, dt, previous, lead, delta) {
     const yaw = previous?.g && lead ? mpLerpA(previous.g[3],g[3],1+lead) : mpLerpA(g[3], h[3], k);
     placeRemote(T.root.position,g,h,k,previous?.g,lead);
     if (delta) T.root.position.add(_mpP.set(...delta));
-    T.root.rotation.set(L(4), yaw, L(5), 'YXZ');
+    // The monster truck can roll through ±π. Keep its displayed and
+    // simulated angles on the same short arc during a flip.
+    const pitch = v.name === 'monster' ? mpLerpA(g[4],h[4],k) : L(4);
+    const roll = v.name === 'monster' ? mpLerpA(g[5],h[5],k) : L(5);
+    T.root.rotation.set(pitch, yaw, roll, 'YXZ');
     T.body.rotation.x = L(6); T.body.rotation.z = L(7); T.body.position.y = L(8);
     for (const sp of T.steerPivots || []) sp.rotation.y = L(9); if (T.fork) T.fork.rotation.y = L(9);
     for (const w of T.wheels || []) w.spin.rotation.x += L(10) / w.r * dt;
-    const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 }); st.pos.copy(T.root.position); st.pitch=L(4); st.roll=L(5); st.yaw = yaw; st.steer = L(9); st.v = L(10); st.vx = Math.sin(yaw) * st.v; st.vz = Math.cos(yaw) * st.v;
+    const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 }); st.pos.copy(T.root.position); st.pitch=pitch; st.roll=roll; st.yaw = yaw; st.steer = L(9); st.v = L(10); st.vx = Math.sin(yaw) * st.v; st.vz = Math.cos(yaw) * st.v;
     if (v.name === 'truck' && TIP.model && !A.mx) tipperFollow(st,0);
     if (A.mx) mpMachineCopy(v, A.mx, B && B.mx && B.mx.length === A.mx.length ? B.mx : A.mx, k);
   } else if (v.kind === 'air' && A.ai) {
@@ -13497,6 +13781,7 @@ const RIDE_SEATS = {
   ute: [{...UTE_RIG.passenger,door:'FL'}], suv: [{..._rideMir(VEH.suv.seat),door:'FL'}],
   buggy: [{..._rideMir(VEH.buggy.seat),door:'FR'}], trophy: [{..._rideMir(VEH.trophy.seat),door:'FL'}],
   truck: [{..._rideMir(VEH.truck.seat),door:'FL'}],
+  monster: [{ x: 0.56, hip: 1.93, z: 1.72, k: 0.8 }],
 };
 const _rideV = new THREE.Vector3(), rideAng = d => Math.atan2(Math.sin(d), Math.cos(d));
 // seats in a machine that mates have already sat in (by their latest update)
@@ -13757,7 +14042,7 @@ const WPN_ORDER = ['pistol', 'shotgun', 'rifle', 'sniper', 'minigun', 'grenade',
 const WPN = { owned: {}, ammo: {}, mag: {}, cur: null, fire: false, firePrev: false, cd: 0, reloadT: 0, spin: 0, scope: false, shots: 0, flameT: 0,
               proj: [], sticks: [], fires: [], booms: [], decals: [], splats: [], hops: [], VD: {}, hitT: 0, hitKind: '', netT: 0, told: {}, locker: null, ready: false };
 const LOCKER = { x: 41.6, z: -6.4, yaw: -Math.PI / 2 };
-const VEH_HP = { bomb: 200, buggy: 180, ute: 300, picker: 560, rx: 690, mack: 505, exc: 36, cx: 271, bmw: 260, tractor: 420, suv: 230, tele: 360, scooter: 60, bike: 45, dozer: 650, dirtbike: 95, trophy: 280, truck: 520, drone: 12, flyer: 90, spray: 70, duster: 220, gyro: 100, racer: 8, para: 25 };
+const VEH_HP = { bomb: 200, monster: 1500, buggy: 180, ute: 300, picker: 560, rx: 690, mack: 505, exc: 36, cx: 271, bmw: 260, tractor: 420, suv: 230, tele: 360, scooter: 60, bike: 45, dozer: 650, dirtbike: 95, trophy: 280, truck: 520, drone: 12, flyer: 90, spray: 70, duster: 220, gyro: 100, racer: 8, para: 25 };
 const _w1 = new THREE.Vector3(), _w2 = new THREE.Vector3(), _w3 = new THREE.Vector3(), _w4 = new THREE.Vector3(), _wq = new THREE.Quaternion();
 
 /* ---------- textures and shared materials ---------- */
@@ -14080,7 +14365,7 @@ function dmgMeshes(name) {
   const T = VEH[name].model, spins = new Set((T.wheels || []).map(w => w.spin)), out = [];
   const walk = (o, inWheel) => {
     if (spins.has(o)) inWheel = true;
-    if (o.isMesh && !o.isInstancedMesh && !inWheel && o.geometry && o.geometry.attributes.position && o.material && !Array.isArray(o.material) && !o.material.transparent && !o.userData.nodent && o.geometry.attributes.position.count < 60000) out.push(o);
+    if (o.isMesh && !o.isInstancedMesh && !inWheel && o.geometry && o.geometry.attributes.position && o.material && !Array.isArray(o.material) && (!o.material.transparent || o.userData.dent) && !o.userData.nodent && o.geometry.attributes.position.count < 60000) out.push(o);
     for (const c of o.children) walk(c, inWheel);
   };
   walk(T.root, false); return st.meshes = out;
@@ -14317,6 +14602,7 @@ function dmgStep(dt) {
   }
 }
 function dmgReset(name) {
+  mtkUncrush(name);
   const st = DMG.v[name]; if (!st) return; const v = VEH[name];
   if (st.meshes) for (const m of st.meshes) { const u = m.userData.dmg; if (!u) continue; const g = m.geometry; m.geometry = u.g0; const wi = WX.mats.findIndex(e => e.m === u.mat); if (wi >= 0) WX.mats.splice(wi,1); u.mat.dispose(); m.material = u.mat0; g.dispose(); delete m.userData.dmg; }
   if (st.tyres) for (const t of st.tyres) { t.popped = false; t.k = 1; t.w.spin.scale.set(1, 1, 1); t.w.spin.position.y = t.y0; }
@@ -23687,6 +23973,7 @@ const TL_SPOTS = {
   suv: [_tlSeat(_rideMir(VEH.suv.seat))], bmw: [_tlSeat(RIDE_SEATS.bmw[0]), _tlSeat(RIDE_SEATS.bmw[1]), _tlSeat(RIDE_SEATS.bmw[2])],
   buggy: [_tlSeat(_rideMir(VEH.buggy.seat))], trophy: [_tlSeat(_rideMir(VEH.trophy.seat))], truck: [_tlSeat(_rideMir(VEH.truck.seat))],
   mack: [_tlSeat(_rideMir(VEH.mack.seat))],
+  monster: [{ x: 0, y: 1.8, z: -0.45, yaw: 0, pose: 'stand', s: 0.95 }, { x: -0.56, y: 1.62, z: 1.8, yaw: 0, pose: 'sit', s: 0.85 }],
   // (the cab floors and free corners below were found by casting rays about each driver's seat)
   tractor: [{ x: 0.42, y: VEH.tractor.seat.hip - 0.15, z: VEH.tractor.seat.z + 0.3, yaw: 0.3, pose: 'sit', s: 0.9 }],
   rx: [{ x: -0.5, y: VEH.rx.seat.hip - 0.12, z: VEH.rx.seat.z + 0.1, yaw: 0, pose: 'sit', s: 0.9 }],
