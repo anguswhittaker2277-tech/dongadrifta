@@ -8,12 +8,28 @@
 
 export const RATE = 120, STEP = 1/RATE;
 const G = 9.81, DEG = Math.PI/180, RPM = 30/Math.PI, AHEAD = .15, EASE = .03;
+// What a steady car does with its grip: how much better the back tyres hold sideways, the
+// extra steering that gets the front ones to bite, and the least the pedals are left with.
+const HOLD = .2, LEAST = .5;
+export const BITE = 3*DEG;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
 
+// Nearly all of the yard is gravel or grass, so they hold like a hard-packed road and a dry
+// paddock. Loose gravel's figures (.62, B 7) and wet grass's (.45, B 6) felt like ice to drive on.
 export const SURFACES = {
   tarmac: { grip: 1.00, B: 10, roll: .013 },
-  gravel: { grip: .62,  B: 7,  roll: .030 },
-  grass:  { grip: .45,  B: 6,  roll: .060 },
+  gravel: { grip: 1.00, B: 12, roll: .030 },
+  grass:  { grip: .85,  B: 10, roll: .060 },
+};
+
+// In the game every car has a third more grip than the real one. With real grip a player
+// on a keyboard runs three times as wide round the yard's corners as before these physics.
+export const GAME_GRIP = 1.35;
+// Normal, or drift mode: all the power goes to the back, the tail is loose, and the grip in
+// corners is up to the driver. There's a quarter more of it, so a slide doesn't run wide.
+export const MODES = {
+  normal: { grip: GAME_GRIP,      rearGrip: 1,  awd: 1, steady: 1 },
+  drift:  { grip: 1.25*GAME_GRIP, rearGrip: .7, awd: 0, steady: 0 },
 };
 
 // One spec sheet per car.
@@ -27,7 +43,7 @@ export const SURFACES = {
 export const CARS = {
   // BMW X5 M (E70): 4.4 twin-turbo V8, 408 kW, 6-speed automatic
   bmw: {
-    mass: 2380, wb: 2.93, front: .52, h: .64, R: .364, cda: 1.10, grip: 1.02, drive: 'awd',
+    mass: 2380, wb: 2.93, front: .52, h: .64, R: .364, cda: 1.10, grip: 1, drive: 'awd',
     torque: [[700,260],[1000,430],[1500,680],[5650,680],[6000,650],[6800,560]],
     idle: 720, launch: 2000, redline: 6800,
     gears: [4.171,2.340,1.521,1.143,.867,.691], reverse: 3.403, final: 3.909, eff: .68,
@@ -36,7 +52,7 @@ export const CARS = {
   // The 4WD has no badge. A boxy body, a 3.0 straight-six diesel and these eight
   // gears make it an INEOS Grenadier: 183 kW. It has bigger tyres and 4.1 axles.
   suv: {
-    mass: 2793, wb: 2.98, front: .50, h: .72, R: .43, cda: 1.6, grip: 1.02, drive: 'awd',
+    mass: 2793, wb: 2.98, front: .50, h: .72, R: .43, cda: 1.6, grip: 1, drive: 'awd',
     torque: [[700,220],[1000,400],[1250,550],[3000,550],[3250,538],[4200,416],[4800,320]],
     idle: 700, launch: 1700, redline: 4800,
     gears: [5.000,3.200,2.143,1.720,1.314,1.000,.822,.640], reverse: 3.456, final: 4.1, eff: .76,
@@ -44,7 +60,7 @@ export const CARS = {
   },
   // Toyota HiLux SR5 (N80): 2.8 diesel four, 150 kW, 6-speed automatic, in two-wheel drive
   ute: {
-    mass: 2185, wb: 3.1672, front: .56, h: .68, R: .3875, cda: 1.13, grip: 1.04, drive: 'rwd',
+    mass: 2185, wb: 3.1672, front: .56, h: .68, R: .3875, cda: 1.13, grip: 1, drive: 'rwd',
     torque: [[750,190],[1200,340],[1600,500],[2800,500],[3400,421],[4000,340],[4400,250]],
     idle: 760, launch: 1800, redline: 4400,
     gears: [3.600,2.090,1.488,1.000,.687,.580], reverse: 3.732, final: 3.909, eff: .71,
@@ -53,7 +69,7 @@ export const CARS = {
   // The last three aren't real models. Their figures keep the pace they had before.
   // Buggy: a scaled-up side-by-side with a big V-twin
   buggy: {
-    mass: 750, wb: 1.96, front: .47, h: .55, R: .41, cda: .85, grip: 1.02, drive: 'awd',
+    mass: 750, wb: 1.96, front: .47, h: .55, R: .41, cda: .85, grip: 1, drive: 'awd',
     torque: [[850,120],[2500,235],[4500,285],[6500,285],[7200,240]],
     idle: 850, launch: 3000, redline: 7200,
     gears: [2.90,1.80,1.30,1.00,.80], reverse: 2.60, final: 4.6, eff: .80,
@@ -61,7 +77,7 @@ export const CARS = {
   },
   // Trophy truck: big V8, 3-speed automatic, 40-inch tyres
   trophy: {
-    mass: 2700, wb: 3.3, front: .47, h: .78, R: .51, cda: 1.6, grip: 1.03, drive: 'rwd',
+    mass: 2700, wb: 3.3, front: .47, h: .78, R: .51, cda: 1.6, grip: 1, drive: 'rwd',
     torque: [[950,420],[2500,610],[4200,680],[5600,650],[6400,570],[7000,460]],
     idle: 950, launch: 3000, redline: 7000,
     gears: [2.48,1.48,1.00], reverse: 2.07, final: 5.4, eff: .81,
@@ -69,7 +85,7 @@ export const CARS = {
   },
   // The diesel thieves' tired old sedan: 3.8 six, 4-speed automatic
   bomb: {
-    mass: 1450, wb: 2.82, front: .55, h: .56, R: .34, cda: .75, grip: 1.02, drive: 'rwd',
+    mass: 1450, wb: 2.82, front: .55, h: .56, R: .34, cda: .75, grip: 1, drive: 'rwd',
     torque: [[640,190],[1600,275],[3600,305],[4400,295],[5100,270]],
     idle: 640, launch: 2000, redline: 5100,
     gears: [3.06,1.63,1.00,.70], reverse: 2.30, final: 3.08, eff: .84,
@@ -103,7 +119,7 @@ function changePoints(spec) {
 for (const spec of Object.values(CARS)) spec.up = changePoints(spec);
 
 export function newCar(spec, at = {}) {
-  return { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, r: 0, steer: 0, ax: 0, gear: 1, rpm: spec.idle, foot: 0, load: 0, shift: 0, pull: 0, slip: 0, slide: 0, spin: 0, ease: EASE, outX: 0, outZ: 0, ...at };
+  return { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, r: 0, steer: 0, ax: 0, gear: 1, rpm: spec.idle, foot: 0, load: 0, shift: 0, pull: 0, slip: 0, slide: 0, workF: 0, workR: 0, spin: 0, ease: EASE, outX: 0, outZ: 0, ...at };
 }
 
 // The automatic. Returns the engine's force on the road, signed along the car.
@@ -141,16 +157,28 @@ function engineForce(c, spec, throttle, u, road, dt) {
 
 // Advance one car by one step.
 //   input { throttle -1..1, steer -1..1 (right is positive), brake 0..1, hand }
-//   road  { front, rear: surfaces, grip, rearGrip, power, top: multipliers (1 is a sound
-//           car in the dry), awd: 1, or 0 to send all of a four-wheel drive's power to the
-//           back, help: slide help, pitch, roll: the slope it's on }
+//   road  { front, rear: surfaces, grip, power, top: multipliers (1 is a sound car with
+//           real grip in the dry), rearGrip, awd, steady: see MODES, help: slide help,
+//           pitch, roll: the slope it's on }
 export function stepCar(c, spec, input, road, dt = STEP) {
   const { mass, wb, h } = spec, b = wb*spec.front, a = wb-b;
   const weight = mass*G, inertia = 1.15*mass*(wb/2)**2;
   const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
   let vx = c.vx + c.r*b*cos, vz = c.vz - c.r*b*sin;
   const u = vx*sin + vz*cos, w = vx*cos - vz*sin, speed = Math.hypot(u,w);
-  const grip = road.grip*spec.grip, gripF = grip*road.front.grip, gripR = grip*road.rear.grip*road.rearGrip;
+
+  // Slide help. It goes by the slip .15 s from now, so it catches a slide early and eases
+  // off before the car swings back.
+  const slipR = Math.atan2(w-c.r*b,Math.max(Math.abs(u),2)), going = (slipR-c.slip)/dt;
+  const helped = at => u > 2 && road.help > 0 && at*slipR > 0 ? Math.abs(at)/DEG : 0;
+  const soon = slipR + (input.hand ? 0 : AHEAD*going), slide = clamp((helped(soon)-6)/6,0,1);
+  // A big slide it catches: the tail gets its grip back, the handbrake lets go and the nose
+  // is pulled round after the car. So a long slide hangs there instead of ending in a spin.
+  // That's from 44 degrees on loose, 32 on normal and 20 on tidy.
+  const caught = clamp((helped(slipR+.1*going)-80+60*road.help)/16,0,1);
+  const steady = Math.max((road.steady ?? 1)*clamp(2.5*road.help-1,0,1),caught), hand = input.hand ? 1-caught : 0;
+  const grip = road.grip*spec.grip, gripF = grip*road.front.grip;
+  const gripR = grip*road.rear.grip*(road.rearGrip+(1-road.rearGrip)*caught);
 
   // What the pedals ask for. Back while rolling forward is the brake, and the
   // same the other way round.
@@ -169,27 +197,30 @@ export function stepCar(c, spec, input, road, dt = STEP) {
   const share = spec.drive === 'awd' ? loadF/weight*road.awd : 0;
   let pullF = drive*share, pullR = drive-pullF;
   c.spin = throttle ? Math.max(0,Math.abs(pullF)/limF-1,Math.abs(pullR)/limR-1) : 0;
-  pullF = clamp(pullF,-limF,limF);
-  pullR = clamp(pullR,-limR,limR);
+  // Steering comes first: in a steady car the pedals only get the grip that the corner
+  // isn't using, or half of it if that's more.
+  const spare = work => 1-steady*(1-Math.max(LEAST,Math.sqrt(1-work*work)));
+  const mostF = limF*spare(c.workF), mostR = limR*spare(c.workR);
+  pullF = clamp(pullF,-mostF,mostF);
+  pullR = clamp(pullR,-mostR,mostR);
   // The brakes ease off while the tail slides, the rear ones altogether.
-  const pedal = 1.05*weight*brake*(1-.8*c.slide), footF = Math.min(.66*pedal,limF), footR = Math.min(.34*pedal,limR)*(1-c.slide);
+  const pedal = 1.05*weight*brake*(1-.8*c.slide), footF = Math.min(.66*pedal,mostF), footR = Math.min(.34*pedal,mostR)*(1-c.slide);
 
   // Across the wheels: the grip that's left over. Standing still, the brakes only use
   // what it takes to hold the car.
   const slope = mass*G*Math.sin(road.pitch), used = Math.min(1,Math.abs(u*mass/dt+slope)/Math.max(1,footF+footR));
   const left = (limit, along) => Math.max(.55*limit,Math.sqrt(Math.max(0,limit*limit-along*along)));
-  const sideF = left(limF,Math.abs(pullF)+footF*used), sideR = left(limR,Math.abs(pullR)+footR*used);
+  // A steady car's tail holds better than its nose, and as well as ever when braking or
+  // lifting off throws the weight forward.
+  const rest = weight*(1-spec.front), hang = 1 + steady*(HOLD+Math.max(0,rest/loadR-1));
+  const sideF = left(limF,Math.abs(pullF)+footF*used), sideR = left(limR,Math.abs(pullR)+footR*used)*hang;
 
   // Steering. Full lock asks for 1.25 times what the rear tyres can follow, so it
   // backs off under hard braking. The handbrake is for losing them, so not then.
-  const follow = input.hand ? 1 : Math.min(1,sideR/(gripR*weight*(1-spec.front)));
-  const lock = Math.min(35*DEG,Math.atan(1.25*gripF*follow*G*wb/Math.max(speed*speed,.01)));
-  // Slide help: from 6 to 12 degrees of slip at the rear it fades in steering
-  // toward where the car is really going. It goes by the slip .15 s from now, so
-  // it catches a slide early and eases off before the car swings back.
-  const slipR = Math.atan2(w-c.r*b,Math.max(Math.abs(u),2));
-  const soon = slipR + (input.hand ? 0 : AHEAD*(slipR-c.slip)/dt);
-  const slide = u > 2 && road.help > 0 && soon*slipR > 0 ? clamp((Math.abs(soon)/DEG-6)/6,0,1) : 0;
+  const follow = input.hand ? 1 : Math.min(1,sideR/(gripR*rest));
+  const lock = Math.min(35*DEG,Math.atan(1.25*gripF*follow*G*wb/Math.max(speed*speed,.01))+BITE*steady*(1-slide));
+  // From 6 to 12 degrees of slip at the rear, slide help fades in steering toward where
+  // the car is really going.
   const want = clamp(road.help*slide*soon-input.steer*lock,-35*DEG,35*DEG);
   const rate = 100 - 75*clamp((speed-5.5)/30,0,1) + (slide > 0 ? 170 : 0);
   c.steer += clamp(want-c.steer,-rate*DEG*dt,rate*DEG*dt);
@@ -198,14 +229,14 @@ export function stepCar(c, spec, input, road, dt = STEP) {
 
   // Each axle's tyres push back against its slip. The handbrake nearly locks the
   // rear wheels: they drag, and lose most of their grip sideways.
-  const holdF = footF, holdR = input.hand ? Math.max(footR,.9*limR*Math.cos(slipR)) : footR;
-  const latF = -sideF*Math.sin(1.35*Math.atan(road.front.B*slipF));
-  const latR = -(input.hand && speed > .5 ? .45*limR : sideR)*Math.sin(1.35*Math.atan(road.rear.B*slipR));
+  const holdF = footF, holdR = Math.max(footR,hand*.9*limR*Math.cos(slipR));
+  const biteF = Math.sin(1.35*Math.atan(road.front.B*slipF)), biteR = Math.sin(1.35*Math.atan(road.rear.B*slipR));
+  const latF = -sideF*biteF, latR = -(speed > .5 ? sideR+(.45*limR-sideR)*hand : sideR)*biteR;
   const rolling = weight*(road.front.roll*spec.front+road.rear.roll*(1-spec.front));
 
   const drag = .6*spec.cda*speed;
   let fu = pullF*cd - latF*sd + pullR - drag*u, fw = pullF*sd + latF*cd + latR - drag*w;
-  let turn = a*(pullF*sd+latF*cd) - b*latR;
+  let turn = a*(pullF*sd+latF*cd) - b*latR + .6*limF*caught*Math.sign(slipR);
   // Brakes and rolling resistance stop a car. They can't push it backwards.
   const hold = holdF*cd + holdR + rolling;
   const moving = u*mass/dt + fu + slope, k = Math.sign(moving)*Math.min(1,Math.abs(moving)/Math.max(1,hold));
@@ -223,7 +254,7 @@ export function stepCar(c, spec, input, road, dt = STEP) {
   vx += (fu*sin+fw*cos)/mass*dt;
   vz += (fu*cos-fw*sin)/mass*dt;
   c.r = clamp(c.r + turn/inertia*dt,-6,6);
-  c.slip = slipR; c.slide = slide;
+  c.slip = slipR; c.slide = slide; c.workF = Math.abs(biteF); c.workR = Math.abs(biteR);
   // Stopped with nothing pressed, it stays exactly where it is. Across a slope the tyres
   // creep at this speed before they hold it, so that counts as stopped.
   const tilt = Math.abs(Math.sin(road.roll))/Math.min(gripF,gripR);
@@ -238,7 +269,7 @@ export function stepCar(c, spec, input, road, dt = STEP) {
 // One step through the air. There's nothing to push against, so the engine revs freely.
 export function flyCar(c, spec, input, dt = STEP) {
   const b = spec.wb*spec.front;
-  c.ax = c.ay = c.pull = c.slip = c.slide = c.spin = 0;
+  c.ax = c.ay = c.pull = c.slip = c.slide = c.workF = c.workR = c.spin = 0;
   c.foot = Math.abs(input.throttle);
   c.rpm += (spec.idle+(.97*spec.redline-spec.idle)*c.foot-c.rpm)*(1-Math.exp(-dt*(c.foot ? 5 : 1.5)));
   move(c,b,c.vx+c.r*b*Math.cos(c.yaw),c.vz-c.r*b*Math.sin(c.yaw),dt);

@@ -685,7 +685,7 @@ import { openYardLink } from './yard-transport.mjs';
 import { playbackTime, reconcileMotion, poseGroups, nextSend, recordPlayer, sampleAt, samplePlayer, placeRemote, skipSnapshot, sendNpcPose } from './multiplayer.mjs';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs';
-import { CARS, SURFACES, STEP, Ticker, Walls, newCar, stepCar, flyCar, hitWalls, outline } from './car-physics.mjs';
+import { BITE, CARS, GAME_GRIP, MODES, SURFACES, STEP, Ticker, Walls, newCar, stepCar, flyCar, hitWalls, outline } from './car-physics.mjs?v=2';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
 import { buildMonsterTruck } from './monster-model.mjs';
 import { GLTFLoader, DRACOLoader, mergeGeometries, toCreasedNormals, RoundedBoxGeometry,
@@ -3951,6 +3951,7 @@ function carSurface(x, z) {
   if (insideYard(x, z)) return onSlab(x, z) ? SURFACES.tarmac : SURFACES.gravel;
   return MX.ready && (mxLane(x, z) || (hsIn(x, z) && hsTrackD(x, z) < 0)) ? SURFACES.gravel : SURFACES.grass;
 }
+const carWet = () => 1 - 0.6 * (1 - WX.grip);       // rain takes less of a car's grip than of a tractor's: a quarter at most
 const CAR_GROUPS = [];                  // walls that aren't in STRUCTS: the thieves' gate and the grain shed
 const WALLS = new Walls({
   triangles(x0, z0, x1, z1) {
@@ -3986,7 +3987,7 @@ function driveCar(dt, throttle, steerIn, braking, handbrake) {
   let prev = carry(car.prev), last = carry(car.last), impact = 0;
   setCarPose(last);
   const pedals = { throttle, steer: steerIn, brake: braking ? 1 : 0, hand: handbrake };
-  const road = { grip: WX.grip * D.mu * (me ? slideGm() : 1), rearGrip: me && DRIFTM ? 0.8 : 1, awd: me && DRIFTM ? 0 : 1, power: D.drive, top: D.top * 3.6 / spec.top, help: me ? slideHelp() : 0.8 };
+  const mode = MODES[me && DRIFTM ? 'drift' : 'normal'], road = { ...mode, grip: mode.grip * carWet() * D.mu * (me ? slideGm() : 1), power: D.drive, top: D.top * 3.6 / spec.top, help: me ? slideHelp() : 0.8 };
   if (!step.bench) { syncWalls(); WALLS.ahead(S.pos.x + S.vx * 0.7, S.pos.z + S.vz * 0.7); }
   for (let n = car.ticks.take(dt); n > 0; n--) { impact = Math.max(impact, carTick(car, spec, pedals, road)); prev = last; last = carPose(); }
   car.prev = prev; car.last = last; car.drawn = prev.map((v, i) => v + (last[i] - v) * car.ticks.left);
@@ -16512,7 +16513,7 @@ function aimCar(v, tx, tz, pts, i) {
     tx = px + (ax - px) * u; tz = pz + (az - pz) * u; left -= L; px = ax; pz = az;
   }
   const d = Math.max(3, Math.hypot(tx - x, tz - z)), e = faAng(Math.atan2(tx - x, tz - z) - st.yaw);
-  const hold = 0.8 * 9.81 * c.grip * carSurface(x, z).grip * WX.grip, bend = 2 * Math.sin(THREE.MathUtils.clamp(e, -1.57, 1.57)) / d;
+  const hold = 0.8 * 9.81 * GAME_GRIP * c.grip * carSurface(x, z).grip * carWet(), bend = 2 * Math.sin(THREE.MathUtils.clamp(e, -1.57, 1.57)) / d;
   let fast = Math.sqrt(hold / Math.max(1e-3, Math.abs(bend)));
   for (let k = i, far = 0, px = x, pz = z; pts && k < Math.min(pts.length - 1, i + 4); k++) {
     const [ax, az] = pts[k], [bx, bz] = pts[k + 1], into = Math.hypot(ax - px, az - pz), out = Math.hypot(bx - ax, bz - az); far += into;
@@ -16520,7 +16521,7 @@ function aimCar(v, tx, tz, pts, i) {
     if (into > 1 && out > 1) fast = Math.min(fast, Math.sqrt(hold * (cut / Math.tan(Math.max(0.02, Math.min(3, turn) / 2)) + Math.max(0, far - cut))));      // (braking takes about as much grip as the bend does)
     px = ax; pz = az;
   }
-  const lock = Math.min(0.61, Math.atan(1.56 * hold * c.wb / Math.max(1, st.v * st.v)));       // (what full steering turns the wheels to: see stepCar)
+  const lock = Math.min(0.61, Math.atan(1.56 * hold * c.wb / Math.max(1, st.v * st.v)) + BITE);       // (what full steering turns the wheels to: see stepCar)
   return { fast, str: THREE.MathUtils.clamp(-Math.atan(c.wb * bend) / lock, -1, 1) };
 }
 // drive a machine with the sticks: same trick as a machine rolling to a stop, but with the controls held
@@ -16552,6 +16553,9 @@ function npcDriveAI(n, dt) {
     if (!n.wpt || Math.hypot(n.wpt[0] - st.pos.x, n.wpt[1] - st.pos.z) < 4) n.wpt = faPick(NPC.home[0] - 14, NPC.home[1] + 4, 34, 3) || [NPC.home[0] - 14, NPC.home[1] + 4];
     let e = Math.atan2(n.wpt[0] - st.pos.x, n.wpt[1] - st.pos.z) - st.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); thr = 0.9; str = THREE.MathUtils.clamp(-e * 1.6, -1, 1); }
   if (Math.abs(st.v) > cap && thr > 0) thr = 0;
+  // up against something and going nowhere: try the other way
+  n.jamT = Math.abs(st.v) < 0.4 && Math.abs(thr) > 0.3 ? (n.jamT || 0) + dt : 0;
+  if (n.jamT > 1) { n.jamT = 0; n.mode = thr > 0 ? 'reverse' : 'rampage'; n.modeT = 2 + Math.random() * 2; n.wpt = null; }
   if (n.sayT <= 0 && Math.random() < dt * 0.3) { n.sayT = 6; npcSay(n, npcPick(NPC_L.drive)); }
   npcDrive(v, dt, thr, str);
   if (WPN.VD[v.name] && WPN.VD[v.name].wrecked) { npcEject(n, 'wreck'); return; }

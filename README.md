@@ -20,7 +20,7 @@ Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help w
 
 On foot, use **Shift** to run, **Space** to jump, **Q** to punch and **X** to kick. **R** reloads when armed. Otherwise it asks before resetting the game. In a car, **Space** pulls the handbrake.
 
-Choose **Menu → Driving** for touch steering, car slide and slide help. **Slide help** steers into a slide for you: **Loose** leaves some of the catching to you, **Tidy** does most of it and **Off** none. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
+Choose **Menu → Driving** for touch steering, car slide and slide help. **Slide help** steers into a slide for you and catches it before it spins: **Loose** lets the back out a long way first, **Tidy** hardly at all. With it **Off**, the car can spin. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
 
 In a solo yard, opening the main menu pauses play, including the clock on a job or time trial. A multiplayer yard stays live. Switching apps no longer resets a running yard. Reloading the page still starts a new session.
 
@@ -110,7 +110,9 @@ The bike and scooter have rider views. The flyer has a pilot view. Existing mach
 
 The BMW, 4WD, ute, buggy, trophy truck and the thieves' sedan drive on [car-physics.mjs](car-physics.mjs). It takes 120 steps a second whatever the frame rate, so a car drives the same on every device. Each car has a spec sheet at the top of that file: weight, wheelbase, centre of gravity, tyres, engine and gears. The BMW, ute and 4WD use figures for a BMW X5 M (E70), a Toyota HiLux SR5 and an INEOS Grenadier. The other three aren't real models and are about as quick as they were before.
 
-Grip depends on what each axle is standing on. Concrete has the most, then dirt and gravel, then grass, and rain takes some away. Accelerating, braking and cornering share it, so braking in a bend costs you steering. Space or the handbrake button lets the back out. The other machines keep their own simpler handling.
+Grip depends on what each axle is standing on. Concrete and the yard's packed dirt have the most, grass has less, and rain takes up to a quarter of it away. In the game every car has about a third more grip than the real one, set by `GAME_GRIP`. With real grip they feel like they're on ice. The tests check the real cars' figures without it.
+
+Accelerating, braking and cornering share the grip, and steering comes first: the pedals get what the corner leaves over. Space or the handbrake button swings the back out, and slide help catches it before it spins unless you turn it off. Drift mode sends all the power to the back wheels, loosens the tail and leaves the grip to you, with a quarter more of it so slides don't run wide. The other machines keep their own simpler handling.
 
 ## Opening doors
 

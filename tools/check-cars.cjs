@@ -152,10 +152,11 @@ function install() {
     const slides = [];
     for (const setting of ['Off','Loose','Normal','Tidy']) slides.push(await run('slide','bmw',setting));
     assert.ok(slides.every((v,i) => !i || v < slides[i-1]-1) && slides[2] > 20,`slides with help off, loose, normal and tidy: ${slides.map(Math.round)}`);
-    const { hits, trapped, deepest, shakiest } = await run('wander',90);
-    assert.ok(hits > 20 && trapped === 0 && deepest < .05 && shakiest < 30,`${hits} hits: ${trapped} trapped, ${deepest.toFixed(2)} m into something, ${shakiest} shakes`);
+    // Before the crashes, which can blow up the tank the thieves come for.
     const { escaped, stuck, t } = await run('getaway');
     assert.ok(escaped === 2 && stuck === 0 && t < 45,`getaway: ${escaped} got away in ${t.toFixed(0)} s, stuck ${stuck} times`);
+    const { hits, trapped, deepest, shakiest } = await run('wander',90);
+    assert.ok(hits > 20 && trapped === 0 && deepest < .05 && shakiest < 30,`${hits} hits: ${trapped} trapped, ${deepest.toFixed(2)} m into something, ${shakiest} shakes`);
     assert.deepEqual(errors,[]);
     console.log(`Cars stayed parked on every slope, ended at the same spot at 30, 60 and 144 fps, kept out of ${hits} walls, and the thieves got away in ${t.toFixed(0)} s.`);
   } finally { await browser.close(); }
