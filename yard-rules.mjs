@@ -19,7 +19,7 @@ export const AT = { seq: 0, t: 1, x: 2, y: 3, z: 4, yaw: 5, pitch: 6, roll: 7, v
   steer: 11, throttle: 12, brake: 13, rpm: 14, slip: 15, flags: 16, car: 17, dive: 18, lean: 19, heave: 20 };
 export const FLAG = { hand: 1, air: 2, spin: 4, jump: 8, landed: 16, spray: 32 };
 // Sounds, shots and lines that are over in a moment. Nobody wants a pile of old ones when they're back from a dropout.
-export const PASSING = new Set(['snd', 'say', 'sh', 'fl', 'hit', 'ptum', 'swing', 'clk']);
+export const PASSING = new Set(['snd', 'say', 'sh', 'fl', 'hit', 'bump', 'ptum', 'swing', 'clk']);
 
 // Metres a second. A car update names its vehicle by its place in this list, so add new ones at the end.
 const SPEEDS = [

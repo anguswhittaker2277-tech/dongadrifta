@@ -7891,16 +7891,12 @@ const MATE = { bounce: 0.5, push: 6, told: 350 };     // told: ms until a mate's
 function mateContact(dt) {
   if (!MP.on || SIM.npc) return 0;
   let impact = 0;
+  for (const p of MP.peers.values()) while (p.bumps.length && p.bumps[0].t <= (VEH[p.bumps[0].by]?.mp === '#npc' ? YARD.world.t : p.time.t)) impact = Math.max(impact, mateBump(p.bumps.shift()));
   for (const veh of Object.values(VEH)) {
     if (!mateMeets(veh) || veh.gone || (activeName === 'monster' && mtkSoft(veh))) continue;
     const b = vehicleOBB(veh);
     if (!b || Math.abs(b.cx-S.pos.x) + Math.abs(b.cz-S.pos.z) > 40 || S.pos.y > b.top || S.pos.y + 2 < b.bottom) continue;
-    const mine = footprint(S.pos.x,S.pos.z,S.yaw), knock = mateKnocked(veh), u = mateBody(veh), crush = .02 * Math.hypot(S.vx-u.vx,S.vz-u.vz); let hit;
-    if (knock) {      // follow them on from their last update to where they'd have been by the next, if nothing had stopped them
-      const at = (veh.state || veh.st).pos;
-      hit = vehicleContact(mine, { ...b, cx: b.cx + knock.x - at.x, cz: b.cz + knock.z - at.z }, -knock.mx, -knock.mz, crush);
-      if (hit) { hit.depth = 0; hit.x -= knock.mx*(1-hit.time); hit.z -= knock.mz*(1-hit.time); }
-    } else hit = vehicleContact(mine, b, 0, 0, crush);
+    const u = mateBody(veh), hit = vehicleContact(footprint(S.pos.x,S.pos.z,S.yaw), b, 0, 0, .02 * Math.hypot(S.vx-u.vx,S.vz-u.vz));
     if (!hit) continue;
     const out = Math.min(Math.max(0, hit.depth - .01), MATE.push*dt), height = Math.min(V.rayH[1] || .8, veh.spec?.rayH?.[1] || .8);
     S.pos.x += hit.nx*out; S.pos.z += hit.nz*out;
@@ -7911,15 +7907,51 @@ function mateContact(dt) {
 // A mate's machine as something to run into: its size, its weight and how fast it's going. Their device feels the knock when it
 // sees us hit it, and it's a moment more before we see that. Until then it counts as already moving the way we knocked it.
 function mateBody(v) {
-  const o = vehicleOBB(v), u = mateKnocked(v) || (v.kind === 'air' ? { vx: v.st.vel.x, vz: v.st.vel.z } : v.state), mass = VEH_MASS[v.name] || 1500, kick = mateKick(v);
+  const o = vehicleOBB(v), u = v.kind === 'air' ? { vx: v.st.vel.x, vz: v.st.vel.z } : v.state, mass = VEH_MASS[v.name] || 1500, kick = mateKick(v);
   return { fx: o.fx, fz: o.fz, b: 0, mass, inertia: mass*(o.hl*o.hl + o.hw*o.hw)/3, r: 0, x: o.cx, z: o.cz, vx: (u.vx || 0) + kick[0], vz: (u.vz || 0) + kick[1] };
 }
-// They ran into us. On their device it's over in a moment, so by the time we see them touch us they've already lost their speed.
-// What counts is how fast they were going just before. (Unless we felt it first, and have had our share.)
-const mateKnocked = v => v.knock && performance.now() < v.knock.until && !(performance.now() - v.kick?.at < 2*MATE.told) ? v.knock : null;
 function mateKick(v) {
   const k = v.kick, left = k ? Math.max(0, 1 - (performance.now()-k.at)/MATE.told) : 0;
   return left ? [k.x*left, k.z*left] : [0, 0];
+}
+// We've hit a mate's machine, or a local has. It's over in a moment here, so by the time they see us touch them we've lost our speed.
+// And if they're driving along, on their screen we're metres behind and never get there. So tell them what they got: the shove,
+// where it landed and how hard, all as seen from their own seat. s is when our picture of them was from.
+// One hit can be a couple of pushes in a row, so it goes at the end of the frame, all in one.
+function mateTell(veh, hit, at) {
+  const st = veh.state; if (veh.kind !== 'ground' || !st || !MP.peers.has(veh.mp)) return;
+  const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), seat = (x, z) => [x*fx + z*fz, x*fz - z*fx];
+  const b = [...seat(hit.b[0],hit.b[1]), hit.b[2], ...seat(at.x-st.pos.x,at.z-st.pos.z), hit.damageB, hit.speed, hit.loss];
+  if (veh.tell && veh.tell.by !== activeName) mateSay(veh);
+  const was = veh.tell?.b;
+  if (was) { for (const i of [0,1,2,5,7]) b[i] += was[i]; if (was[6] > b[6]) for (const i of [3,4,6]) b[i] = was[i]; }
+  veh.tell = { by:activeName, b };
+}
+function mateSay(veh) {
+  const { by, b } = veh.tell, p = MP.peers.get(veh.mp); veh.tell = null;
+  if (!p || b[6] < 1) return;
+  const m = { k:'bump', f:MP.me, to:p.id, t:Math.round(MP.now), s:Math.round(p.time.t), by, v:veh.name, p:[mpR(veh.state.pos.x),mpR(veh.state.pos.z)], b:b.map(mpR) };
+  mpSend(m); if (!MP.tx.room) mpSend(m,true);          // (phone to phone, whichever way's quicker. The other one's ignored)
+}
+// That, at the other end, once we've seen them get to where they hit us. We may have noticed it ourselves, or only a bit of
+// it, in which case it's the rest we want.
+function mateBump({ f, t, s, v, by, p, b:[ahead, across, turn, px, pz, damage, speed, loss] }) {
+  const veh = VEH[by], mine = activeVeh();
+  if (v !== activeName || mine?.kind !== 'ground' || !veh || (veh.mp !== f && veh.mp !== '#npc') || MP.now-t > 1500) return 0;          // (too late: we weren't in it to feel it)
+  if (Math.hypot(S.pos.x-p[0],S.pos.z-p[1]) > 3 + .0015*(MP.now-s)*Math.max(10,Math.abs(S.v))) return 0;          // (we've been put somewhere else since)
+  const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), most = Math.min(1, 15/Math.hypot(ahead,across)), mass = VEH_MASS[v] || 1500;
+  const x = (ahead*fx + across*fz)*most, z = (ahead*fz - across*fx)*most, along = V.skid || V.moto, share = mass/(VEH_MASS[by] || 1500), had = veh.had;
+  let rest = 1;
+  if (had?.at > s-300 && had.at <= MP.now) { const k = THREE.MathUtils.clamp((had.x*x + had.z*z)/(x*x + z*z),0,1); had.x -= k*x; had.z -= k*z; rest -= k; }
+  if (!(rest > .1)) return 0;
+  const body = impactBody({ pos:S.pos, yaw:S.yaw, r:S.r || 0, vx:along ? S.v*fx : S.vx, vz:along ? S.v*fz : S.vz }, V, mass, (HND[v] || HND.def).fw);
+  moveImpact(mine,S,body,[x*rest,z*rest,THREE.MathUtils.clamp(turn,-3,3)*rest]);
+  veh.kick = { x:-x*share, z:-z*share, at:performance.now() };
+  if (speed > 1.8) {
+    const point = new THREE.Vector3(S.pos.x + px*fx + pz*fz, S.pos.y + (V.rayH[1] || .8), S.pos.z + px*fz - pz*fx);
+    if (damageContact(mine,S,point,new THREE.Vector3(x,0,z).normalize(),Math.min(damage,400)*rest,Math.min(speed,40),true)) metalSound(point,Math.min(1,loss/80),.75);
+  }
+  return Math.min(speed,40)*rest;
 }
 function moveImpact(v, st, body, impulse) {
   applyImpact(st,body,...impulse);
@@ -7963,7 +7995,13 @@ function groundImpact(contact, other, structure, D, yawRate, moveX, moveZ) {
     if (['tree','wall','roof','gable'].includes(structure.kind)) hit.damageA *= .5;
   }
   moveImpact(v,S,a,hit.a);
-  if (mate) { const [kx,kz] = mateKick(other); other.kick = { x: kx+hit.b[0], z: kz+hit.b[1], at: performance.now() }; }
+  if (mate) {
+    const [kx,kz] = mateKick(other); mateTell(other,hit,contact);
+    other.kick = { x: kx+hit.b[0], z: kz+hit.b[1], at: performance.now() };
+    const was = Math.abs(MP.now - other.had?.at) < 300 ? other.had : { x:0, z:0 }; other.had = { x: was.x+hit.a[0], z: was.z+hit.a[1], at: MP.now };
+  } else if (SIM.npc && other && MP.on && MP.peers.has(other.mp)) {
+    const theirs = solveImpact(a,mateBody(other),contact,WX.grip,1,MATE.bounce); if (theirs) mateTell(other,theirs,contact);
+  }
   if (st) {
     moveImpact(other,st,b,hit.b);
     // The driver feels the hit immediately. Give the host the same impulse
@@ -13746,6 +13784,7 @@ function mpRecv0(m) {
   }
   if (m.k === 'tox') { toxNet(m); return; }
   if (m.k === 'si') { mpImpactIn(m); return; }
+  if (m.k === 'bump') { const p=MP.peers.get(m.f); if (p && m.t<MP.now+1000 && !(m.t<=p.bumped) && yardNums(m.b,8) && yardNums(m.p,2) && p.bumps.length<20) { p.bumped=m.t; p.bumps.push(m); } return; }
   if (m.k === 'mk') { mtkCrushIn(m); return; }
   if (m.k === 'sh' || m.k === 'dmg' || m.k === 'boom' || m.k === 'fire' || m.k === 'vdmg' || m.k === 'vfix' || m.k === 'fl') { if (typeof wpnNet === 'function') wpnNet(m); return; }
   if (m.k === 'jack') { mpGotJacked(m); return; }
@@ -13804,7 +13843,7 @@ function mpPeer(id) {
   const r = MP.roster.find(r => r.id === id) || { slot: 2, name: 'Mate' };
   const av = buildFarmer(); scene.add(av.root); av.root.matrixAutoUpdate = true;
   // time: how far in the past to draw them. car and pose: what they've sent of each. mx: a digger's arm, a tipper's tray and so on
-  p = { id, slot: r.slot, name: r.name, av, time: new Timeline(), car: new Track(), pose: new Track(), mx: [], latest: null, heard: performance.now(), shown: false, last: MP.clock, veh: null, tag: null, wheelT: 0 };
+  p = { id, slot: r.slot, name: r.name, av, time: new Timeline(), car: new Track(), pose: new Track(), mx: [], bumps: [], latest: null, heard: performance.now(), shown: false, last: MP.clock, veh: null, tag: null, wheelT: 0 };
   av.root.visible = false;            // (until there's somewhere to put them)
   MP.peers.set(id, p); mpTint(p); return p;
 }
@@ -13989,6 +14028,7 @@ function mpStep(dt) {
 // What everyone else needs to know about you, and no more often than they need it.
 function mpTell(dt) {
   const v=activeVeh(), crowd=MP.roster.length, changed=YARD.vehicle!==activeName;
+  for (const o of Object.values(VEH)) if (o.tell) mateSay(o);
   MP.hitCD-=dt; MP.carT-=dt; MP.sendT-=dt;
   if (!v) MP.carWas=null;
   else if (MP.carT<=1e-8 || changed) {
@@ -14116,10 +14156,6 @@ function mpMachineCopy(v, a, b, k) {
 // Put a machine where somebody else has it. s says where (p), at what angles (q), how fast (v) and the rest (n): see readCar in multiplayer.mjs.
 function mpDriveCopy(v, s, dt) {
   const [yaw, pitch, roll] = s.q, flags = (s.a || s).flags;
-  if (s.b && Math.hypot(s.b.v[0] - s.a.v[0], s.b.v[2] - s.a.v[2]) > 1 + .015*(s.b.t - s.a.t)) {      // no brakes do that: they've hit something
-    const [vx, , vz] = s.a.v, dt = Math.min(.2, (s.b.t - s.a.t)/1000), mx = vx*dt, mz = vz*dt;
-    v.knock = { vx, vz, mx, mz, x: s.a.p[0] + mx, z: s.a.p[2] + mz, until: performance.now() + 150 };
-  }
   if (v.kind === 'ground') {
     const T = v.model, [steer, , , , , dive, lean, heave] = s.n, speed = s.v[0] * Math.sin(yaw) + s.v[2] * Math.cos(yaw);
     T.root.position.fromArray(s.p); T.root.rotation.set(pitch, yaw, roll, 'YXZ');

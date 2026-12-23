@@ -67,21 +67,28 @@ If the 3D view struggles to keep up, the game lowers its rendering resolution wh
 
 Choose **Menu → Play with a mate** to host or join a yard. Open that menu again to check your connection and round-trip time. Everyone should refresh the game to the same version before joining.
 
-Everyone's own phone or computer drives their own car, so your steering responds immediately. A moving car sends 20 updates a second, each a short list of whole numbers under 150 bytes. Other players' cars are drawn 150 ms in the past, in a straight line between the updates either side, or 200 ms when the connection is uneven. If updates are late, a car carries on at its last speed for up to 0.35 seconds. Corrections ease out over 0.1 seconds, and a car that's been silent for 5 seconds is hidden. When two players run into each other, each device pushes its own car out the shortest way, and they come apart at about half the speed they met at. [multiplayer.mjs](multiplayer.mjs) has the timing and playback, and [yard-rules.mjs](yard-rules.mjs) has the limits.
+Up to four players connect straight from phone to phone, or through a public relay if their phones can't reach each other. There's no server to run or pay for. A dropout of 10 seconds or so picks up where it left off. After a longer one, the public yard lets you back in by itself, but a private yard needs its code again.
 
-Time trial laps are saved on your device and sent until the server confirms them, so a lap finished with no signal still counts. **Menu → Missions & time trials → Time trials** shows the yard's record beside your own best. The host decides who gets the driver's seat and releases it after eight seconds of silence. An abandoned airborne drone starts to land.
+Everyone's own phone or computer drives their own car, so your steering responds immediately. A moving car sends 20 updates a second, each a short list of whole numbers under 150 bytes. Other players' cars are drawn 150 ms in the past, in a straight line between the updates either side, or 200 ms when the connection is uneven. If updates are late, a car carries on at its last speed for up to 0.35 seconds. Corrections ease out over 0.1 seconds, and a car that's been silent for 5 seconds is hidden. When two players run into each other, each device moves only its own car, pushed out the shortest way, and they come apart at about half the speed they met at. Whichever device notices the hit tells the other what it got, so you feel it when someone rams you from behind, even though you see their car slightly in the past. [multiplayer.mjs](multiplayer.mjs) has the timing and playback, and [yard-rules.mjs](yard-rules.mjs) has the limits.
+
+Your best time trial laps are saved on your own device, connected or not. The host decides who gets the driver's seat and releases it after eight seconds of silence. An abandoned airborne drone starts to land.
 
 The host shares weather, characters, nearby animals, vehicle condition, equipment, the grain shed, dirt and urea piles, and damage to the yard. A late arrival can see the pickup's open door, the picker load, modules on the trailer and the rows already harvested, cultivated or sprayed. Guests automatically request missing changes. Returning to the start as a guest leaves the shared yard intact. Only the host can reset it for everyone.
 
-Leaving restores your solo cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's game runs the yard. When the host leaves, or has the game in the background for 15 seconds, whoever's been there longest takes over and the yard carries on as it was. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
+Leaving restores your solo cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's game runs the yard. When the host leaves the public yard, or has the game in the background for 30 seconds, one of the others opens it again within about 10 seconds, as a fresh yard. A private yard closes when its host leaves. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
 
 Matt skips healthy and moving vehicles when looking for a repair. Repairs carry across the connected yard.
 
-### The yard server
+### The optional yard server
 
-Players meet through a small server in [server](server). Each player has one WebSocket to it. It passes messages on, keeps the clock everyone shares, and checks speeds, message sizes and rates, names, and that each lap passed every checkpoint in a possible time. A dropped player's place is kept for 30 seconds. One yard holds up to 24 players.
+The game doesn't use a server, but there's a small one in [server](server) if you ever want bigger yards. With it:
 
-`SERVER` in [index.html](index.html) has its address. While that's empty, or if the server can't be reached, the game connects up to four phones directly or through a public relay instead. On those connections, the session ends when the host leaves.
+- One yard holds up to 24 players. Each has one WebSocket to the server, which passes messages on and keeps the clock everyone shares.
+- The server checks speeds, message sizes and rates, names, and that each lap passed every checkpoint in a possible time.
+- Laps are sent until the server confirms them, so a lap finished with no signal still counts. **Menu → Missions & time trials → Time trials** shows the yard's record beside your own best.
+- A dropped player's place is kept for 30 seconds. When the host leaves, or has the game in the background for 15 seconds, whoever's been there longest takes over and the yard carries on as it was.
+
+`SERVER` in [index.html](index.html) has its address. While that's empty, or if the server can't be reached, phones connect to each other directly.
 
 To try it on your own computer, run `node server/node.mjs` and open [localhost:8787/?server](http://localhost:8787/?server) in two windows. Nothing needs installing.
 

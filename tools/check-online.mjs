@@ -95,16 +95,22 @@ try {
   await until(angus, `LAPS.laps.length === 0`, 5000); assert.deepEqual(server.rooms.get('TEST').best.ground.bmw, ['Angus', lap.ms]); assert.match(await angus.run(`$('toast').textContent`), /didn’t count that lap/); say('an impossible lap and one that missed a checkpoint were refused');
 
   // Matt's sitting in the 4WD, and Angus runs into the back of it. Then they meet head on. (On flat ground, with nothing else in the way.)
-  slow = false; for (const p of [angus, matt]) await p.run(`step.bench = true; each = null; window.put = (x, yaw, v) => { S.pos.set(x, groundAt(x, 20, 6, 0), 20); S.yaw = yaw; S.vx = v*Math.sin(yaw); S.vz = v*Math.cos(yaw); S.v = v; S.r = 0; }; after = () => hits.push([S.pos.x, S.vx]); window.hits = []; void 0`);
-  const crash = async (a, b) => { await matt.run(`put(${b}); void 0`); await wait(700); await angus.run(`put(${a}); hits.length = 0; void 0`); await matt.run(`put(${b}); hits.length = 0; void 0`); await wait(2500);
+  slow = false; for (const p of [angus, matt]) await p.run(`step.bench = true; each = null; window.put = (x, yaw, v, z = 20) => { S.pos.set(x, groundAt(x, z, 6, 0), z); S.yaw = yaw; S.vx = v*Math.sin(yaw); S.vz = v*Math.cos(yaw); S.v = v; S.r = 0; }; after = () => hits.push([S.pos.x, S.vx]); window.hits = []; void 0`);
+  const still = ([x, yaw, , ...z]) => [x, yaw, 0, ...z], crash = async (a, b) => { await angus.run(`put(${still(a)}); void 0`); await matt.run(`put(${still(b)}); void 0`); await wait(700); await angus.run(`put(${a}); hits.length = 0; void 0`); await matt.run(`put(${b}); hits.length = 0; void 0`); await wait(2500);
     const near = await angus.run(`(hit => hit ? hit.depth : 0)(vehicleContact(footprint(S.pos.x, S.pos.z, S.yaw), vehicleOBB(VEH.suv)))`); assert.ok(near < .05, 'still inside each other by '+near);
-    return [angus, matt].map(async p => { const h = await p.run('hits'); let at = 1; for (let i = 2; i < h.length; i++) if (Math.abs(h[i][1]-h[i-1][1]) > Math.abs(h[at][1]-h[at-1][1])) at = i; return { before: h[at-1][1], after: h[at][1], end: h.at(-1)[1] }; }); };
+    return [angus, matt].map(async p => { const h = await p.run('hits'); const at = h.findIndex((q, i) => i > 1 && Math.abs(q[1]-h[i-1][1]) > .5); assert.ok(at > 0, 'never felt it'); return { before: h[at-1][1], after: h[Math.min(at+4, h.length-1)][1] }; }); };      // (the hit can take two frames)
   let [me, him] = await Promise.all(await crash([114, Math.PI/2, 9], [128, Math.PI/2, 0]));
   say(`into the back of Matt at ${me.before.toFixed(1)} m/s: Angus is down to ${me.after.toFixed(1)}, and Matt’s shoved off at ${him.after.toFixed(1)}`);
   assert.ok(me.before > 6 && Math.abs(him.before) < .1); let bounce = (him.after-me.after)/me.before; assert.ok(bounce > .4 && bounce < .6, 'came apart at '+bounce.toFixed(2)+' of the speed they met at');
   [me, him] = await Promise.all(await crash([114, Math.PI/2, 8], [138, -Math.PI/2, 8]));
   say(`head on: ${me.before.toFixed(1)} and ${him.before.toFixed(1)} m/s, then ${me.after.toFixed(1)} and ${him.after.toFixed(1)}`);
-  assert.ok(me.before > 5 && him.before < -5 && me.after < 0 && him.after > 0, 'both thrown back'); assert.ok(him.after-me.after < 6.5, 'but only so hard'); await matt.run('step.bench = false'); await angus.run('step.bench = false');
+  assert.ok(me.before > 5 && him.before < -5 && me.after < 0 && him.after > 0, 'both thrown back'); assert.ok(him.after-me.after < 6.5, 'but only so hard');
+  // Now with both moving, over the slow line. On Matt's screen Angus is metres back and never gets to him, but he has to feel it all the same.
+  slow = true; await matt.run(`each = () => { input.gas = S.v < 12; input.gasAmt = Math.min(1, Math.max(0, (12-S.v)*.6+.12)); }; void 0`);
+  [me, him] = await Promise.all(await crash([1046, Math.PI/2, 18, 3000], [1060, Math.PI/2, 12, 3000]));
+  say(`Angus rams Matt from behind: Angus drops from ${me.before.toFixed(1)} to ${me.after.toFixed(1)}, and Matt’s knocked from ${him.before.toFixed(1)} to ${him.after.toFixed(1)}`);
+  const [heavy, heavier] = await angus.run('[VEH_MASS.bmw, VEH_MASS.suv]'), gave = (me.before-me.after)*heavy, got = (him.after-him.before)*heavier; assert.ok(gave > 4000 && Math.abs(got/gave-1) < .15, `gave ${gave.toFixed(0)}, got ${got.toFixed(0)}`);
+  bounce = (him.after-me.after)/(me.before-him.before); assert.ok(bounce > .35 && bounce < .65, 'came apart at '+bounce.toFixed(2)); slow = false; await matt.run('each = null; input.gas = false; step.bench = false'); await angus.run('step.bench = false');
 
   // Eighteen more, all driving. They say what Matt's game says, on top of where their cars are.
   const fleet = FLEET.filter(n => ['tractor','tele','scooter','bike','dozer','dirtbike','buggy','trophy','picker','rx','exc','cx','mack','truck','monster'].includes(n));      // (not the ute: Madman would come after it)
