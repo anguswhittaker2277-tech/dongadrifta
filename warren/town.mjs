@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { bridges, bridgeRise, TOWN, roadSurface, roadAccess } from '../warren-road.mjs';
-import { roads, rails, streams, areas, buildings } from './streets.mjs';
+import { bridges, bridgeRise, TOWN, roadSurface, roadAccess, sections, onForecourt, LANE, PARALLEL } from '../warren-road.mjs';
+import { streetside } from './detail.mjs';
+import { rails, streams, areas, buildings } from './streets.mjs';
 import { footprints } from './footprints.mjs';
 
 // Group fixed geometry by location, not by property. A view across a block
@@ -53,7 +54,7 @@ export function makeTown({sector,batch,solid,random,grainMap}) {
     return cells.get(id);
   }
   const ground=(x,z)=>.2+bridgeRise(TOWN.x+x,TOWN.z+z);
-  function strip(points,half,tint,y,lines=false) {
+  function strip(points,half,tint,y,lines=false,parking=false) {
     for (let i=1;i<points.length;i++) {
       const [x,z]=points[i-1], [x1,z1]=points[i];
       const length=Math.hypot(x1-x,z1-z);
@@ -71,7 +72,17 @@ export function makeTown({sector,batch,solid,random,grainMap}) {
         const a=d===0?-Math.min(half*.26,1.6):d;
         const b=end===length?end+Math.min(half*.26,1.6):end;
         face([at(a,-half,y),at(b,-half,y),at(b,half,y),at(a,half,y)],tint);
-        if (lines && length>13 && end-d>3 && d%12===0) {
+        if (parking) {
+          for (const side of [-1,1]) {
+            const k=LANE*side;
+            face([at(d,k-.06,y+.01),at(end,k-.06,y+.01),at(end,k+.06,y+.01),at(d,k+.06,y+.01)],0xdcd7c8);
+          }
+        }
+        if (parking && half>7) {
+          for (const k of [-.13,.13]) {
+            face([at(d,k-.056,y+.01),at(end,k-.056,y+.01),at(end,k+.056,y+.01),at(d,k+.056,y+.01)],0xe1deca);
+          }
+        } else if (lines && length>13 && end-d>3 && d%12===0) {
           face([at(d,-.069,y+.017),at(d+3,-.069,y+.017),at(d+3,.069,y+.017),at(d,.069,y+.017)],0xe2dfcb);
         }
       }
@@ -98,22 +109,24 @@ export function makeTown({sector,batch,solid,random,grainMap}) {
     }
   }
   for (const line of rails) strip(line,1.35,0x786653,.018);
-  for (const [name,w,kind,bridge,points] of roads) {
-    const main=kind===0 && w>4 && !bridge;
+  for (const [name,w,kind,bridge,points] of sections) {
+    const main=kind===0 && (w>4 || w===3.65) && !bridge;
     // Grass verges and street trees along built-up blocks, kept clear of
     // junctions and the river. Thin LOD geometry keeps long views cheap.
     if (kind===0 && w>=3.5 && !bridge && name) {
       for (let i=1;i<points.length;i++) {
         const a=points[i-1],b=points[i], dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
-        if (Math.hypot(...a)>1850 || len<1) continue;
-        const cbd=w>=7;
+        if (len<1) continue;
+        streetside({cell,solid,random},name,w,a,b);
+        if (Math.hypot(...a)>875) continue;
+        const cbd=w>=PARALLEL;
         strip([a,b],w+(cbd?4:5.5),cbd?0xb57e62:0x87884e,.017);
         strip([a,b],w+1.65,0xc7ae94,.02);
         for (let d=11;d<len-6;d+=16+random()*21) {
           const side=random()<.5?-1:1, k=side*(w+2.4+random()*1.6);
           const x=a[0]+(dx*d+dz*k)/len,z=a[1]+(dz*d-dx*k)/len;
           const wx=x+TOWN.x,wz=z+TOWN.z;
-          if (Math.hypot(x,z)<55 || !roadAccess(wx,wz) || roadSurface(wx,wz) || bridgeRise(wx,wz)>0) continue;
+          if (onForecourt(x,z) || Math.hypot(x,z)<55 || !roadAccess(wx,wz) || roadSurface(wx,wz) || bridgeRise(wx,wz)>0) continue;
           const p=cell(x,z).props, scale=.64+random()*.6;
           p.put('trunk',0x756856,x,2.7*scale,z,.24*scale,5.3*scale,.24*scale);
           for (let j=0;j<4;j++) {
@@ -125,8 +138,8 @@ export function makeTown({sector,batch,solid,random,grainMap}) {
       }
     }
     const width=bridge && w>2?5:w;
-    if (kind===0 && !bridge) strip(points,width+.7,0xae9676,.021);
-    strip(points,width,[0x565554,0xaf9073,0xc1b69f][kind],kind===2?.023:.035,main);
+    if (kind===0 && !bridge) strip(points,width+(width>=PARALLEL?.28:.7),width>=PARALLEL?0xbfb6a5:0xae9676,.021);
+    strip(points,width,[0x565554,0xaf9073,0xc1b69f][kind],kind===2?.023:.035,main,w>=PARALLEL);
   }
 
   for (const bridge of bridges) {
@@ -146,6 +159,8 @@ export function makeTown({sector,batch,solid,random,grainMap}) {
   // four-sided house. Complex commercial roofs retain all the mapped corners.
   function building(points,estimate,type) {
     const [x,z]=points[0], u=.6*x+.8*z,v=-.8*x+.6*z;
+    // The servo has a custom exterior on this mapped building.
+    if (x===419.8 && z===-384.2) return;
     const highStreet=Math.abs(u)<205 && Math.abs(v)<65;
     const club=u>11 && u<20 && v<0 && v>-24;
     const church=type==='church';

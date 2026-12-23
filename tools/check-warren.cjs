@@ -5,8 +5,14 @@ const assert = require('node:assert/strict');
 
 function install() {
   window.warrenTest = async () => {
-    const {route,bridges,townPoint} = await import('./warren-road.mjs');
+    const {route,bridges,townPoint,servoPoint,SERVO} = await import('./warren-road.mjs');
     for (let i=0;i<6;i++) advanceWorld(1/30);
+    const start=camera.position.clone();
+    for(const [z,h,far] of [[TOWN.z,3,1000],[TOWN.z,80,3400],[0,3,3400]]) {
+      camera.position.set(TOWN.x,h,z); updateFogForHeight();
+      if (camera.far!==far || camera.far<=scene.fog.far) throw Error('Wrong view distance');
+    }
+    camera.position.copy(start); updateFogForHeight();
     setActive('ute');
     // Use the analogue steering option. Button steering writes its own
     // value over the analogue stick on touchscreens.
@@ -31,7 +37,7 @@ function install() {
         const delta = Math.atan2(target.x-S.pos.x,target.z-S.pos.z)-S.yaw;
         const turn = Math.atan2(Math.sin(delta),Math.cos(delta));
         input.x = -Math.sign(turn)*Math.min(1,Math.abs(turn*2.1)**(2/3));
-        const speed = slow ? 5 : S.pos.z > 5700 && S.pos.z < 5840 ? 6 : S.pos.z > 5250 ? 11 : 19;
+        const speed = slow ? 5 : S.pos.z > TOWN.z-350 && S.pos.z < TOWN.z-210 ? 6 : S.pos.z > TOWN.z-800 ? 11 : 19;
         input.gasAmt = Math.min(.75,Math.max(0,(speed-S.v)*.25));
         input.gas = input.gasAmt>0;
         input.brake = S.v>speed+2;
@@ -74,6 +80,7 @@ function install() {
       const steps=Math.ceil(Math.hypot(x-u,z-v)/2);
       for(let k=1;k<=steps;k++) loop.push(street(u+(x-u)*k/steps,v+(z-v)*k/steps));
     }
+    setActive('bmw');
     place(...at(3,-40),TOWN.yaw,5);
     const lap=run(loop,true);
     const toFarm = run(lane(-1.7).reverse());
@@ -83,7 +90,39 @@ function install() {
     };
     const collisions = [structRay(new THREE.Vector3(bridge.x,2.14,bridge.z),
       new THREE.Vector3(bridge.dz,0,-bridge.dx),10)?.distance,hit(0,-37,1,20,-37),hit(0,-12,.66,0,0)];
-    return {toTown,toFarm,lap,collisions,touch:STB_TOUCH};
+    // A full-width BMW passes between the pump islands. Check the same
+    // collision boxes via a ray, a real impact, a replica update and reset.
+    const laneAt=(x,z)=>{const [u,v]=servoPoint(x,z); return {x:u,z:v};};
+    const apron=Array.from({length:34},(_,i)=>laneAt(-12,i-20));
+    place(apron[0].x,apron[0].z,SERVO.yaw,5);
+    const through=run(apron,true);
+    const pump=()=>{
+      const [x,z]=servoPoint(-20,-6.55);
+      return wpnTrace(new THREE.Vector3(x,1.45,z),new THREE.Vector3(Math.cos(SERVO.yaw),0,-Math.sin(SERVO.yaw)),10);
+    };
+    if (!pump().part?.servo || warren.servo.ruined) throw Error('Missing or obstructed pumps');
+    const tap=pump();
+    structImpact(tap.part,tap.point,new THREE.Vector3(1,0,0),2,2380);
+    if (warren.servo.ruined || !tap.part.alive) throw Error('Minor bump set off the servo');
+    input.gas=input.brake=false; input.gasAmt=input.x=0;
+    place(...servoPoint(-15.8,-20),SERVO.yaw,17);
+    for(let i=0;i<38 && !warren.servo.ruined;i++) step(1/30);
+    const snapshot=yardStructures();
+    if (!snapshot.servo || pump().part?.servo || !WPN.booms.length) throw Error('No impact blast');
+    wpnReset();
+    if (!pump().part?.servo) throw Error('Reset lost pump');
+    yardSetStructures(snapshot);
+    if (!warren.servo.ruined || pump().part?.servo || WPN.booms.length) throw Error('Late join replayed blast');
+    wpnReset();
+    const target=pump();
+    wpnApplyHit(target,new THREE.Vector3(1,0,0),35,{});
+    const count=WPN.booms.length;
+    wpnNet({k:'boom',servo:true});
+    if (!warren.servo.ruined || !count || WPN.booms.length!==count) throw Error('Blast was not idempotent');
+    wpnReset();
+    wpnBoom(new THREE.Vector3(servoX,1.5,servoZ),5,.65);
+    if (!warren.servo.ruined || WPN.fires.length!==2) throw Error('No chain reaction');
+    return {toTown,toFarm,lap,through,collisions,touch:STB_TOUCH};
   };
 }
 
@@ -101,7 +140,7 @@ function install() {
       await route.fulfill({response,body:(await response.text()).replace('renderer.setAnimationLoop(frame);',`(${install})();`)});
     });
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
-    await page.waitForFunction(()=>window.__game?.ready && __game.VEH.ute.doors,null,{timeout:150000});
+    await page.waitForFunction(()=>window.__game?.ready && __game.VEH.ute.doors && __game.VEH.bmw.doors,null,{timeout:150000});
     const result=await page.evaluate(()=>warrenTest());
     console.log(JSON.stringify(result));
     for (const trip of [result.toTown,result.toFarm]) {
@@ -111,6 +150,7 @@ function install() {
     }
     assert.equal(result.touch,mobile);
     assert.equal(result.lap.i,result.lap.last);
+    assert.equal(result.through.i,result.through.last);
     assert.ok(result.collisions.every(d=>d>4 && d<18));
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }

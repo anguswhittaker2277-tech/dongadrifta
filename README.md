@@ -4,7 +4,7 @@ Free roam around the Wingfield yard. [Play Donga Drifta on GitHub Pages](https:/
 
 ## Drive to Warren
 
-Take the south gate past the spray pad and follow the Warren signs. The shortened farm road meets the Oxley Highway. Turn right onto Burton Street at the river and follow it to Dubbo Street. Open the map to see street names or zoom out for the whole route.
+Take the south gate past the spray pad and follow the Warren signs. The 2.38 km farm link meets the Oxley Highway. Look for Uncle Clarrie's on the left before Johns Avenue. Turn right onto Burton Street to cross the river and follow it to Dubbo Street. Open the map to see street names or zoom out for the whole route.
 
 [Warren screenshots, coverage and data credits](warren/README.md) · [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Microsoft building footprints](https://github.com/microsoft/GlobalMLBuildingFootprints)
 
