@@ -7,8 +7,9 @@
 export const VERSION = 1;
 
 // Most that one player may send. A car update is under 150 bytes. Only the host, who keeps
-// the shared yard, sends anything long.
-export const LIMITS = { car: 150, message: 16000, hostMessage: 200000, players: 24 };
+// the shared yard, sends anything long. far is as many metres from the yard as anybody can be:
+// Warren is the best part of 9 km down the road (see WB in index.html).
+export const LIMITS = { car: 150, message: 16000, hostMessage: 200000, players: 24, far: 10000 };
 
 // A car update is a list of whole numbers, in this order. Time is ms on the shared clock, places are
 // cm, angles are thousandths of a radian, speeds are tenths of a metre a second, pedals are percent,

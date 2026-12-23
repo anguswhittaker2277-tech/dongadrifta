@@ -61,6 +61,7 @@ try {
   const [angus, matt] = await Promise.all([game(browser, url), game(browser, url)]); say('two games open');
   assert.ok(await angus.run(`MP.name = 'Angus'; mpStart(true, 'TEST', true)`)); assert.ok(await matt.run(`MP.name = 'Matt'; mpStart(false, 'TEST')`));
   await until(matt, `YARD.ready && MP.sync.ready && MP.peers.size === 1`, 8000); await until(angus, `MP.sync.ready && MP.peers.size === 1`, 8000); say('both in the yard');
+  assert.ok(await angus.run('Math.max(-WB.x0, WB.x1, -WB.z0, WB.z1)') < LIMITS.far, 'the server lets them everywhere the map goes');
   const his = await angus.run('MP.me'), hers = await matt.run('MP.me');
 
   // Angus drives, Matt watches from the 4WD, and both keep track of where Angus's car is.

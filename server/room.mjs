@@ -109,7 +109,7 @@ export function createRoom({ now = Date.now, later = setTimeout, best = {}, save
     const car = FLEET[u[AT.car]]; if (!car) return 'car';
     const was = p.was, most = speedLimit(car);
     if (u[AT.t] > t+300 || u[AT.t] < t-3000 || (was && u[AT.t] <= was[AT.t])) return 'time';
-    if (Math.abs(u[AT.x]) > 5e5 || Math.abs(u[AT.z]) > 5e5 || u[AT.y] < -5e3 || u[AT.y] > 1e5) return 'place';
+    if (Math.abs(u[AT.x]) > LIMITS.far*100 || Math.abs(u[AT.z]) > LIMITS.far*100 || u[AT.y] < -5e3 || u[AT.y] > 1e5) return 'place';
     if (Math.hypot(u[AT.vx], u[AT.vz]) > most*10 || Math.abs(u[AT.vy]) > 700) return 'speed';
     if (!was || was[AT.car] !== u[AT.car]) return '';
     // It has to have been able to get here. Being put back at the start is fine, now and then, if it says so.

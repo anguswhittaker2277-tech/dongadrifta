@@ -99,6 +99,8 @@ test('what couldn’t be true goes nowhere', () => {
     JSON.stringify({ k: 'lapok', f: 'bert' }), JSON.stringify({ k: 'x', f: 'bert', pad: 'y'.repeat(LIMITS.message) })]) b.raw(text);
   assert.deepEqual(a.got, []);
   assert.ok(!b.shut); b.say({ k: 's', x: 1 }); assert.equal(a.take('s').length, 1, 'and an honest message still gets through');
+  assert.equal(send({ z: 890000, flags: FLAG.jump }), 1, 'Warren’s fine');
+  assert.equal(send({ z: LIMITS.far*100+1, flags: FLAG.jump }), 0, 'off the edge of the map isn’t');
   // Teleporting all over the place runs out too.
   let jumps = 0; for (let i = 1; i < 50; i++) jumps += send({ x: i*9000, flags: FLAG.jump });
   assert.ok(jumps < 20, jumps+' jumps');
