@@ -35,7 +35,10 @@ function install() {
       };
     },
     loaded() { return GS.ready && cpC()?.ready && CP.inner && M8.ready && STRUCTS.ready && !!IMPL.list.length; },
+    wreckServo() { servoBlast(); },
+    servoFires() { return WPN.fires.filter(f=>f.servo).length; },
     seed() {
+      this.wreckServo();
       addToPile(50,30,6);
       dmgPop('suv',0);
       GS.want=1;
@@ -63,7 +66,7 @@ function install() {
     shared() {
       return {volume:PILES[0]?.vol||0,flat:DMG.v.suv?.nPop||0,grain:GS.want,door:VEH.bmw.door.tgt,
         tip:TIP.load,arm:TB.ext,acc:CP.acc,worked:CULT.used,modules:CP.mods.map(m=>m.netId),trailer:M8.slots.filter(Boolean).length,sprayed:SPRAYFX.cov.done,
-        broken:yardStructures().broken};
+        servo:warren.servo.ruined,broken:yardStructures().broken};
     },
     change() { gsToggle(); addToPile(50,30,2); },
     dent() {
@@ -236,7 +239,7 @@ async function run() {
       await join();
       await step(48);
       const first=await shared(host);
-      assert.ok(first.broken.length && first.sprayed && first.worked && first.modules.includes('sample') && first.trailer,JSON.stringify(first));
+      assert.ok(first.servo && first.broken.length && first.sprayed && first.worked && first.modules.includes('sample') && first.trailer,JSON.stringify(first));
       assert.equal(await host.evaluate(()=>net.dropBaseline),false);
       assert.deepEqual(await shared(guest),first,'late join recovers the missing baseline');
       const [a,b]=await Promise.all(pages.map(p=>p.evaluate(()=>net.wildlife())));
@@ -271,10 +274,15 @@ async function run() {
       assert.equal((await info(guest)).driver,'foot','reset reaches the guest even without the roster');
       assert.equal((await info(host)).vehicle,null,'stale driver was released');
       assert.equal((await shared(host)).volume,0);
+      assert.equal((await shared(host)).servo,false,'world reset repairs the servo');
       assert.deepEqual(await shared(guest),await shared(host),'room reset discards delayed packets');
+      await guest.evaluate(()=>net.wreckServo());
+      await step(16);
+      assert.equal((await shared(host)).servo,true,'guest blast reaches the host');
       await guest.evaluate(()=>net.leave());
       const restored=await shared(guest);
-      for (const k of ['volume','worked','sprayed','acc','modules','trailer']) assert.deepEqual(restored[k],solo[k],k);
+      assert.equal(await guest.evaluate(()=>net.servoFires()),0,'no lingering fire in solo');
+      for (const k of ['servo','volume','worked','sprayed','acc','modules','trailer']) assert.deepEqual(restored[k],solo[k],k);
       assert.deepEqual(errors,[]);
       console.log('Shared yard passed delayed and dropped movement, missing baseline, trailer loads, wildlife, dents, lost acknowledgement, seat release, reset and solo restoration.');
       return;

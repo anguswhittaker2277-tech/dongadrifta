@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { TOWN, SEAL, route, townPoint, bridges } from './warren-road.mjs';
+import { cabinGeometry } from './warren/detail.mjs';
+import { makeServo } from './warren/servo.mjs';
 import { makeTown } from './warren/town.mjs';
 
 // Keep the street layer above the paddock even with a shallow viewing angle
@@ -71,7 +73,7 @@ function batch(parent, shapes, material, shade, solid) {
   }
   const box = (...args) => put('box',...args);
   const post = (colour,x,y,z,r,h) => put('cylinder',colour,x,y+h/2,z,r,h,r);
-  const shadow = (x,y,z,w,d) => put('shade',0xffffff,x,y,z,w,1,d);
+  const shadow = (x,y,z,w,d,a=0) => put('shade',0xffffff,x,y,z,w,1,d,a);
   function beam(colour,a,b,width,height=width) {
     const v = new THREE.Vector3().subVectors(b,a), mid = a.clone().lerp(b,.5);
     const len = v.length();
@@ -84,7 +86,7 @@ function batch(parent, shapes, material, shade, solid) {
   function finish() {
     for (const [shape,transforms] of items) {
       const mat = shape==='shade'?shade:shape==='glow'?material.glow:
-        shape==='gum'||shape==='boxTree'?material.foliage:material.plain;
+        shape==='gum'||shape==='boxTree'||shape==='cabin'?material.tinted:material.plain;
       const mesh = new THREE.InstancedMesh(shapes[shape],mat,transforms.length);
       transforms.forEach(([matrix,colour],i)=>{
         mesh.setMatrixAt(i,matrix);
@@ -135,6 +137,7 @@ function label(parent,text,bg,fg,x,y,z,yaw,w,h,type='board') {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:texture(ctx),alphaTest:.45}));
   m.position.set(x,y,z); m.rotation.y=yaw;
   parent.add(m);
+  return m.material;
 }
 
 // Coordinates of a point off the centreline, positive on the driver's left.
@@ -217,7 +220,7 @@ function farmSigns(parent,b,height) {
 }
 
 function directions(parent,b) {
-  for (const [u,v,name] of [[-10,-32,'↑  WINGFIELD'],[10,-116,'↑  WARREN']]) {
+  for (const [u,v,name] of [[-10,-32,'↑  WINGFIELD'],[11.2,-116,'↑  WARREN']]) {
     b.post(STEEL,u,.2,v,.06,3.1);
     label(parent,name,'#104f37','white',u,3,v-.09*Math.sign(u),u>0?PI:0,3.9,.95);
   }
@@ -230,7 +233,7 @@ function directions(parent,b) {
 
 // Paint the streets as a single surface so junctions don't flicker where they meet.
 function streets(parent,random) {
-  const c = canvas(1024,1024), half=44;
+  const c = canvas(1024,1024), half=31;
   c.scale(512/half,512/half); c.translate(half,half);
   function rect(x,z,w,d,colour,r=0) {
     c.fillStyle = colour;
@@ -243,28 +246,24 @@ function streets(parent,random) {
   rect(-half,-half,2*half,2*half,asphalt);
   for (const x of [-1,1]) for (const z of [-1,1]) {
     c.save(); c.scale(x,z);
-    rect(8,8,49,49,kerb,6);
-    rect(8.46,8.46,49,49,brick,5.54);
+    rect(6.3,6.3,49,49,kerb,8);
+    rect(6.72,6.72,49,49,brick,7.58);
     for (let k=0;k<1300;k++) {
       rect(10+random()*34,10+random()*34,.4,.23,random()<.5?'#d7987355':'#73452855');
-    }
-    for (let j=32;j<44;j+=3.65) {
-      c.save(); c.translate(j,6.05); c.rotate(.4);
-      rect(-.08,-1.9,.16,3.8,paint); c.restore();
     }
     c.restore();
   }
   for (let k=0;k<4;k++) {
     c.save(); c.rotate(k*PI/2);
-    rect(-.1,37,.2,k%2?80:32,paint);
+    rect(-.1,28,.2,3,paint);
     rect(-.27,30,.54,8,kerb,.25);
     c.fillStyle = kerb;
     c.beginPath(); c.moveTo(-2.9,15.2); c.lineTo(2.9,15.2); c.lineTo(.21,31); c.lineTo(-.21,31); c.fill();
     c.fillStyle = brick;
     c.beginPath(); c.moveTo(-2.4,15.6); c.lineTo(2.4,15.6); c.lineTo(0,29.5); c.fill();
     for (const s of [-1,1]) {
-      for (let j=0;j<6;j++) rect(s*(1.55+j*1.07)-.32,25,.64,3.25,paint);
-      for (let j=0;j<5;j++) rect(s*(3.5+j*1.15)-.37,14.7,.74,.27,paint);
+      for (let j=0;j<5;j++) rect(s*(1.38+j*1.02)-.3,25,.6,3.25,paint);
+      for (let j=0;j<4;j++) rect(s*(3.24+j*.88)-.31,14.7,.62,.27,paint);
     }
     c.restore();
   }
@@ -318,11 +317,18 @@ function centre(parent,b,random) {
     const x=sin*25.3-cos*8.42, z=cos*25.3+sin*8.42;
     b.post(STEEL,x,.2,z,.044,2.32);
     label(parent,'','#dafa30','black',x+sin*.07,2.46,z+cos*.07,a,.97,.97,'cross');
-    for (let j=0;j<7;j++) {
-      const u=8.68+j*1.99, v=8.68+Math.max(0,4-j)**2*.29;
+    let last;
+    for (let j=0;j<9;j++) {
+      const u=8.08+j*1.86, v=7.03+Math.max(0,4-j)**2*.29;
       const px=u*cos+v*sin, pz=v*cos-u*sin;
       b.post(IRON,px,.23,pz,.075,.92);
       b.post(IRON,px,1.08,pz,.11,.085);
+      const head=new THREE.Vector3(px,1,pz);
+      if (last) {
+        const low=last.clone().lerp(head,.5); low.y-=.29;
+        b.beam(IRON,last,low,.029); b.beam(IRON,low,head,.029);
+      }
+      last=head;
     }
     for (const d of [34,71]) {
       const x=sin*d+cos*8.94, z=cos*d-sin*8.94;
@@ -388,6 +394,10 @@ function district(parent,b) {
   shop(parent,b,25,15.6,PI,17,'ELLERSLIE',IRON);
   shop(parent,b,-24,13.2,PI-.09,17,'FINDEX',IRON);
   shop(parent,b,-64,10.9,PI+.03,29,'LOVETT & GREEN',blue);
+  // The signed school zone starts by the newsagency.
+  b.post(STEEL,-7.85,.23,-33,.054,3.48);
+  label(parent,'SCHOOL ZONE','#ede879','black',-7.85,3.58,-32.93,0,1.88,.5);
+  label(parent,'40','white','black',-7.85,2.76,-32.93,0,1.18,1.18,'speed');
   // Spire on the mapped church next to Lawson Street.
   b.box(0x974936,-24,8,-167,5.8,15.6,5.8,PI/4);
   b.box(0xe1d1b3,-24,15.7,-167,6.3,.48,6.3,PI/4);
@@ -404,14 +414,14 @@ export function buildWarren(scene,{height,trees,random,wall,gate,ground}) {
   const shapes = {
     trunk:new THREE.CylinderGeometry(.67,1,1,6), box:new THREE.BoxGeometry(), glow:new THREE.BoxGeometry(), cylinder:new THREE.CylinderGeometry(1,1,1,12),
     leaf:new THREE.IcosahedronGeometry(1), spire:new THREE.ConeGeometry(1,1,4),
-    gum:trees[4], boxTree:trees[0], shade:new THREE.PlaneGeometry().rotateX(-PI/2)
+    cabin:cabinGeometry(), gum:trees[4], boxTree:trees[0], shade:new THREE.PlaneGeometry().rotateX(-PI/2)
   };
   const c=canvas(64,64), grad=c.createRadialGradient(32,32,1,32,32,32);
   grad.addColorStop(0,'#170f0ae0'); grad.addColorStop(1,'#170f0a00');
   c.fillStyle=grad; c.fillRect(0,0,64,64);
   const shade=new THREE.MeshBasicMaterial({map:texture(c),transparent:true,depthWrite:false,opacity:.54,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
   const glow=new THREE.MeshBasicMaterial({color:0xffebba});
-  const material={plain:new THREE.MeshLambertMaterial(),glow,foliage:new THREE.MeshLambertMaterial({vertexColors:true})};
+  const material={plain:new THREE.MeshLambertMaterial(),glow,tinted:new THREE.MeshLambertMaterial({vertexColors:true})};
   const sectors=[];
   function sector(cx,cz,r) {
     const g=new THREE.Group();
@@ -479,11 +489,14 @@ export function buildWarren(scene,{height,trees,random,wall,gate,ground}) {
     label(river,'Macquarie River','#245278','white',side*9,2.58,-side*74.1,side>0?PI:0,4,1);
   }
   signsOnBridge.finish();
-  return (position,far,day,wet)=>{
+  const servo=makeServo({sector,label,wall,grainMap,batch:g=>batch(g,shapes,material,shade)});
+  function update(position,far,day,wet) {
     for (const {g,cx,cz,r} of sectors) g.visible=(position.x-cx)**2+(position.z-cz)**2 < (far+r)**2;
     for (const m of [gravel,seal,pavement,surfaces]) m.color.setScalar(1-wet*.34);
+    servo.light(day,wet);
     pavement.emissiveIntensity=.87*(1-day);
     glow.color.setHex(0xffebba).multiplyScalar(1.9-day*1.4);
     shade.opacity=.14+.42*day;
-  };
+  }
+  return {update,servo};
 }

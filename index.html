@@ -687,7 +687,7 @@ import { LapBook, joinServer } from './server-link.mjs?v=1';
 import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=1';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
-import { TOWN, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs';
+import { TOWN, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs';
 import { buildWarren } from './warren.mjs';
 import { BITE, CARS, GAME_GRIP, MODES, SURFACES, STEP, Ticker, Walls, newCar, stepCar, flyCar, hitWalls, outline } from './car-physics.mjs?v=2';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
@@ -3980,7 +3980,7 @@ const WALLS = new Walls({
 });
 function syncWalls() {
   const groups = STRUCTS.groups.concat(CAR_GROUPS);
-  if (S.pos.z>3200) for (const g of townCells) {
+  if (S.pos.z>TOWN.z-2850) for (const g of townCells) {
     if (g.ctr.distanceToSquared(S.pos) < (g.rad+100)**2) groups.push(g);
   }
   WALLS.sync(groups);
@@ -9491,8 +9491,8 @@ function funInit() { buildCourses(); buildHunt(); showCourseMarks(); renderChall
    Drawn by one shader from a small layout map, so it costs almost nothing.
    ================================================================ */
 // world bounds for aircraft (the farm runs ~3 km west and ~3.5 km north of the yard)
-const WB = { x0: -3700, x1: 2800, z0: -3800, z1: 8900 };
-const PAD = { y0: 0.2, grid: null, cell: 25, x0: -3800, z0: -3900, sx: 6700, sz: 12900, NX: 269, NZ: 517, mesh: null, mapCanvas: null };
+const WB = { x0: -4500, x1: 2800, z0: -3800, z1: 7900 };
+const PAD = { y0: 0.2, grid: null, cell: 25, x0: -4600, z0: -3900, sx: 7500, sz: 11900, NX: 301, NZ: 477, mesh: null, mapCanvas: null };
 // fields traced from Angus's Google Earth project (field boundaries, channels and storages); rows run N-S off the head ditches.
 // types: 0 dry bank/bare, 1 cotton just up, 2 prepared beds, 3 dryland stubble, 4 road, 5 water, 6 pasture/scrub
 const PADDOCKS = [
@@ -9529,12 +9529,12 @@ const ROADS = [   // [width m, 4 road / 5 water, points]
   [7,4,[[-1712,-901],[-1668,-131],[-1628,824],[-1593,1541],[-1571,2201]]],
   [5,5,[[-1681,-901],[-1637,-131],[-1597,824],[-1562,1541],[-1540,2201]]],
   [5,4,[[-1118,-3233],[-1074,-2639],[-1038,-1825],[-1030,-1068]]],
-  [7,4,[[-3001,-2837],[-2935,-1385],[-2869,-703],[-2737,1035],[-2671,2355],[-2659,3300]]],
+  [7,4,[[-3001,-2837],[-2935,-1385],[-2869,-703],[-2737,1035],[-2671,2355],[-2670,2370]]],
   [5,5,[[-3058,-2705],[-3001,-1385]]],
   [5,5,[[-3331,-2714],[-1835,-3145],[-691,-3431],[365,-3585]]],
   [8,4,[[497,-3585],[475,-1781],[431,-1341],[387,-285],[189,287]]],
-  [5,5,[[431,441],[761,1651],[915,2751],[926,3290]]],
-  [5,4,[[-2671,2245],[-2385,2346],[-1571,2201],[409,1783]]]
+  [5,5,[[431,441],[761,1651],[774,1748]]],
+  [5,4,[[-2671,2245],[-2385,2346],[-1571,2201],[476,1620]]]
 ];
 const FARM_TREES = [[409, -3365], [541, -3233], [651, -3013], [541, -2837], [1069, -1957], [1157, -1605], [1333, -1341], [13, -285], [189, -285], [321, -109], [101, 67], [233, 155], [409, 243], [365, 595], [497, 1035]];
 // country beyond the farm: big dryland paddocks
@@ -9554,6 +9554,10 @@ function drawLayout(ctx, S, colors) {
   const r = rng(91);
   const poly = (p, style) => { ctx.beginPath(); p.forEach(([x, z], i) => i ? ctx.lineTo(tx(x), tz(z)) : ctx.moveTo(tx(x), tz(z))); ctx.closePath(); ctx.fillStyle = style; ctx.fill(); };
   for (const f of fillerFields()) poly(f.poly, enc(f.t, f.row, r()));
+  // Beyond the irrigation blocks the floodplain uses a continuous surface.
+  // Paint it before the actual paddocks, channels and river.
+  ctx.fillStyle = enc(6,0,.5);
+  ctx.fillRect(0,tz(2410),S,SZ-tz(2410));
   for (const f of PADDOCKS) poly(f.poly, enc(f.t, f.row, 0.3 + r() * 0.4));
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   // The river has its own bank planting. Keep it out of the irrigation
@@ -9651,6 +9655,15 @@ function buildPaddocks() {
         } else if (t < 4.5) col = mix(vec3(0.66,0.60,0.52), vec3(0.74,0.68,0.58), n);          // dirt road
         else if (t < 5.5) col = mix(vec3(0.30,0.36,0.30), vec3(0.38,0.42,0.33), n);            // channel water
         else col = mix(vec3(0.47,0.44,0.32), vec3(0.56,0.51,0.37), n);                          // dry pasture and scrub
+        // Soften the change from crop rows to broken cover outside Warren.
+        // Mute fine detail at grazing angles to avoid shimmering in motion.
+        if (vW.z > 2030.0 && t != 4.0 && t != 5.0) {
+          float cover = .46*noise(vW.xz*.0035) + .54*n;
+          vec3 plain = mix(vec3(.47,.455,.285), vec3(.72,.60,.425), smoothstep(.33,.69,cover));
+          float grain = (noise(vW.xz*5.0)-.5)*(1.-smoothstep(.04,.28,fw));
+          plain *= .86 + .26*n + .19*grain;
+          col = mix(col,plain,smoothstep(2030.,2410.,vW.z));
+        }
         col *= 1.0 - 0.28 * wet; col.b *= 1.0 + 0.04 * wet;
         float depth = gl_FragCoord.z / gl_FragCoord.w;
         vec3 ground = sRGBTransferEOTF(vec4(col,1.)).rgb * groundLight(vW);
@@ -9690,9 +9703,8 @@ function buildTrees() {
   scene.add(mT, mC);
 }
 function ptInPoly(P, x, z) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
-let updateWarren;
-// Fixed town geometry has no destruction state to save or replicate. Keep it
-// separate so distant streets never enter the yard's collision and reset loops.
+let warren;
+// Spatially filter town colliders. Only the servo has replicated damage.
 const townCells = [];
 function buildWarrenRoad() {
   const groups = new Map();
@@ -9705,12 +9717,13 @@ function buildWarrenRoad() {
     }
     const group=groups.get(key), ctr=new THREE.Vector3(x,y,z);
     group.rad=Math.max(group.rad,group.ctr.distanceTo(ctr)+Math.hypot(w,h,d)/2);
-    const part={kind:'wall', fixed:true, alive:true, group};
+    const part={kind:'wall', town:true, fixed:true, alive:true, group};
     boxPart(part,ctr,new THREE.Vector3(Math.cos(a),0,-Math.sin(a)),UPV,
       new THREE.Vector3(Math.sin(a),0,Math.cos(a)),w/2,h/2,d/2);
     group.parts.push(part);
+    return part;
   }
-  updateWarren = buildWarren(scene,{ height: padHeight, trees: hsTreeGeos(), random:rng(2824), gate:THF_GATE, ground:groundAt, wall });
+  warren = buildWarren(scene,{ height: padHeight, trees: hsTreeGeos(), random:rng(2824), gate:THF_GATE, ground:groundAt, wall });
   updateFogForHeight();
 }
 
@@ -9721,7 +9734,12 @@ function updateFogForHeight() {
   const fr = typeof WX !== 'undefined' ? Math.max(WX.rain, WX.wet * 0.3) : 0;
   scene.fog.near = (110 + 400 * k) * (1 - 0.55 * fr) * (1 - .94 * WX.fog);
   scene.fog.far = (360 + 1800 * k) * (1 - 0.5 * fr) * (1 - .78 * WX.fog);
-  updateWarren?.(camera.position,scene.fog.far,SKY.daylight.value,WX.wet);
+  // Facing Wingfield diagonally from Warren can put thousands of yard
+  // meshes inside the camera frustum, kilometres beyond opaque ground fog.
+  // Keep the full range in flight and near the farm.
+  const far = camera.position.z > TOWN.z-2650 && h < 24 ? 1000 : 3400;
+  if (camera.far !== far) { camera.far=far; camera.updateProjectionMatrix(); }
+  warren?.update(camera.position,scene.fog.far,SKY.daylight.value,WX.wet);
   if (PAD.mat) { PAD.mat.uniforms.fogNear.value = scene.fog.near; PAD.mat.uniforms.fogFar.value = scene.fog.far; }
 }
 
@@ -10224,7 +10242,7 @@ function rayBox(o, d, far, p) {
 }
 function structRay(o, d, far) {
   let best = null, bt = far;
-  const nearTown = o.z + far > 3300;
+  const nearTown = o.z + far > TOWN.z-2750;
   const count = STRUCTS.groups.length + (nearTown ? townCells.length : 0);
   for (let i=0;i<count;i++) {
     const G = i<STRUCTS.groups.length ? STRUCTS.groups[i] : townCells[i-STRUCTS.groups.length];
@@ -10243,6 +10261,10 @@ function structRay(o, d, far) {
 
 // ---------- damage ----------
 function structImpact(part, point, dir, speed, mass) {
+  if (part?.servo && part.alive && speed>=9 && mass>=120) {
+    servoBlast();
+    return { through:!part.alive, keep:part.alive?0:.35 };
+  }
   if (!part || !part.alive || part.fixed) return { through: false, keep: 0 };
   if (MP.on && !MP.fxQuiet) mpImpactOut(part, point, dir, speed, mass);     // playing with mates: the same knock goes to them, so a wall you bring down comes down for everyone
   STRUCTS.dirty = true;
@@ -14723,6 +14745,7 @@ function siloStep(dt) {
 /* ---------- state, reset ---------- */
 function wpnBuild() { wpnMats(); WPN.ready = true; WPN.cache = {}; F.hp = 100; F.dead = 0; }
 function wpnReset() {
+  warren?.servo.setRuined(false);
   if (typeof toxReset === 'function') toxReset(); VFIX.v = null;
   if (!WPN.ready) return;
   for (const d of WPN.decals) d.m.parent && d.m.parent.remove(d.m); WPN.decals = [];
@@ -15202,6 +15225,8 @@ function wpnApplyHit(hit, d, dmg, W) {
   if (hit.kind === 'struct') {
     const part = hit.part, G = part.group; if (!part || !part.alive) return;
     for (let k = 0; k < 5; k++) wpnPart(WPN.spark, P, 0.25, _w2.copy(hit.n).multiplyScalar(2 + Math.random() * 3).add(_w3.set((Math.random() - 0.5) * 2, Math.random() * 2, (Math.random() - 0.5) * 2)));
+    if (part.servo) { servoBlast(); return; }
+    if (part.town) return;
     if (part.kind === 'tree' || part.kind === 'wltree') { for (let k = 0; k < 6; k++) wpnPart(WPN.chip, P, 0.8, _w2.set((Math.random() - 0.5) * 3, Math.random() * 2, (Math.random() - 0.5) * 3)); return; }
     if (part.kind === 'silo') { siloHole(G, P, d); if (!G.silo.fall && !G.silo.down) dentRound(G.body, P, d, 0.03, 0.4); G.silo.hp -= dmg * 0.25; if (G.silo.hp <= 0 && !G.silo.fall && !G.silo.down) siloImpact(part, P, d, 6, 4000); return; }
     if (part.kind === 'tank') { G.bdmg = (G.bdmg || 0) + dmg; dentRound(G.body.userData.shell, P, d, 0.035, 0.4); wpnDecal(WMAT.hole, P, hit.n, 0.1, G.body);
@@ -15377,6 +15402,27 @@ function wpnFlameStep(dt, on) {
 }
 
 /* ---------- explosions ---------- */
+// One arcade chain reaction per world reset. Only send the initiating event.
+// The existing yard snapshot restores the wreck silently for late arrivals.
+const [servoX,servoZ]=servoPoint(-12,-4);
+function servoBlast(remote=false) {
+  if (!warren || !WPN.ready || warren.servo.ruined) return;
+  warren.servo.setRuined(true);
+  const p=new THREE.Vector3(servoX,1.3,servoZ);
+  if (!remote && MP.on) mpSend({k:'boom',f:MP.me,p:p.toArray().map(mpR),r:14,pw:1.25,servo:true});
+  wpnBoom(p,14,1.25,true);
+  for (const x of [-15.8,-8.2]) {
+    const [u,v]=servoPoint(x,-4);
+    wpnStartFire(new THREE.Vector3(u,.35,v),3.4,11,true).servo=true;
+  }
+}
+// Don't carry a live fire back to the solo game or into a different room.
+function servoChangeYard(ruined) {
+  warren?.servo.setRuined(ruined);
+  for (let i=WPN.fires.length-1;i>=0;i--) {
+    if (WPN.fires[i].servo) wpnFireEnd(WPN.fires.splice(i,1)[0]);
+  }
+}
 // how far a point is from a machine's nearest side (its box), not its middle
 function vehSurfDist(v, P, c) {
   const o = vehicleOBB(v); if (!o) return c.distanceTo(P);
@@ -15386,6 +15432,7 @@ function vehSurfDist(v, P, c) {
 }
 function wpnBoom(P, R, pw, local, quiet) { MP.fxQuiet++; try { return wpnBoom0(P, R, pw, local, quiet); } finally { MP.fxQuiet--; } }     // (everyone runs the blast itself, so what it knocks over isn't sent again)
 function wpnBoom0(P, R, pw, local, quiet) {
+  if (!local && !warren?.servo.ruined && Math.hypot(P.x-servoX,P.y-1.3,P.z-servoZ)<R+4) servoBlast();
   if (!local && MP.on) mpSend({ k: 'boom', f: MP.me, p: [P.x, P.y, P.z].map(mpR), r: R, pw });
   blastTex();
   const gy = groundAt(P.x, P.z, P.y + 1, P.y - 1);
@@ -15595,6 +15642,7 @@ function wpnNet(m) {
   if (m.k === 'dmg') { const v = new THREE.Vector3(...(m.v || [0, 1, 0]));
     if (activeName === 'foot' || F.mode === 'pilot') { if (m.dmg > 28 && (F.mode === 'walk' || F.mode === 'air')) startTumble(v.clone().multiplyScalar(0.6)); }
     wpnHurt(m.dmg, v, m.chem ? 'chem' : m.fire ? 'fire' : 'bullet'); if (F.hp <= 0 && p) toast(p.name + (m.chem ? ' sprayed you' : ' got you'), 2); return; }
+  if (m.k === 'boom' && m.servo) { servoBlast(true); return; }
   if (m.k === 'boom') { wpnBoom(new THREE.Vector3(...m.p), m.r, m.pw, true); return; }
   if (m.k === 'fire') { wpnStartFire(new THREE.Vector3(...m.p), m.r, m.life, true); return; }
   if (m.k === 'vdmg') { const v = VEH[m.veh]; if (v) wpnVehDamage(v, m.dmg, _w1.set(0, 1, 0), m.how, true); return; }
@@ -25352,10 +25400,11 @@ function yardConnect(id) {
   y.pendingDents.clear();y.painted.clear();y.wild.clear();y.trailAt=0;y.trail=createTrail(trailLimit);
   y.vehicle=null;y.owners={};y.lastRig='';y.seatTime=0;y.sendAt=0;
   if (!y.solo) {
-    y.solo={cov:SPRAYFX.cov,piles:yardPiles(),shed:[GS.want,GS.door],stack:UJ.stackV||0,
+    y.solo={servo:!!warren?.servo.ruined,cov:SPRAYFX.cov,piles:yardPiles(),shed:[GS.want,GS.door],stack:UJ.stackV||0,
       modules:CP.mods.map(yardModule),picker:yardRig('picker'),trailer:M8.ready?yardTrailer():null};
     saveCoverage();
   }
+  servoChangeYard(false);
   const c=y.solo.cov;
   if (c) SPRAYFX.cov=coverage(c.mask,c.nx,c.x0,c.z0);
   yardClearTracks();
@@ -25365,6 +25414,7 @@ function yardEnd() {
   const y=YARD;
   if (!y) return;
   if (y.solo) {
+    servoChangeYard(y.solo.servo);
     SPRAYFX.cov=y.solo.cov;
     yardSetPiles(y.solo.piles);
     yardShed(y.solo.shed);
@@ -25888,7 +25938,7 @@ function yardStructures() {
     }
   }
   TREES.forEach((t,i)=>{ if(t.axis && t.lean) trees.push([i,mpR(t.lean),...yardV(t.axis),+!!t.down,+!!t.falling,mpR(t.w||0),mpJ(t.dmg||0)]); });
-  return {broken,boxes,trees,silos,blown:!!STRUCTS.blown};
+  return {broken,boxes,trees,silos,blown:!!STRUCTS.blown,servo:!!warren?.servo.ruined};
 }
 function yardSetStructures(data) {
   if (!STRUCTS.ready) return false;
@@ -25924,6 +25974,7 @@ function yardSetStructures(data) {
       Object.assign(s.fall,{th:fold[4],w:fold[5],ph:fold.slice(6)});STRUCTS.dirty=true;
     }
   }
+  if (data.servo && warren) warren.servo.setRuined(true);
   if (data.blown && !STRUCTS.blown) {
     STRUCTS.dirty=STRUCTS.blown=true;
     const G=STRUCTS.boxes.tank;

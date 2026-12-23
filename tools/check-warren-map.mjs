@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TOWN, route, bridges, bridgeRise, worldPoint, roadAccess, roadSurface } from '../warren-road.mjs';
+import { TOWN, route, bridges, bridgeRise, worldPoint, roadAccess, roadSurface,
+  sections, LANE, ANGLED, PARALLEL, BAY_ANGLE, servoPoint, streetLabels } from '../warren-road.mjs';
 import { roads, buildings, streams } from '../warren/streets.mjs';
 import { footprints } from '../warren/footprints.mjs';
 
 test('the farm link joins the mapped highway without rescaling the town',()=>{
   const last=route.at(-1);
+  assert.ok(last.distance>2300 && last.distance<2400);
   assert.deepEqual([last.x,last.z],worldPoint([1634.6,-2620]));
   for (const {x,z} of route) {
     assert.ok(roadAccess(x,z));
@@ -50,5 +52,41 @@ test('the Macquarie blocks off-road shortcuts and bridge grades are continuous',
       assert.ok(Math.abs(next-y)<.05);
       y=next;
     }
+  }
+});
+
+test('parking and moving lanes use the same dimensions as the tyre surface',()=>{
+  assert.equal(LANE,3.35);
+  const bmwHalfWidth=1.08;
+  assert.ok(LANE/2-bmwHalfWidth>.5);
+  assert.ok(PARALLEL-LANE>2.16);
+  assert.ok(ANGLED-LANE>Math.sin(BAY_ANGLE)*5.04+Math.cos(BAY_ANGLE)*1.88);
+  for (const w of [ANGLED,PARALLEL,3.65]) {
+    const [,,,,[a,b]]=sections.find(([,width,,,p])=>width===w &&
+      Math.hypot(p[1][0]-p[0][0],p[1][1]-p[0][1])>60);
+    const yaw=Math.atan2(b[0]-a[0],b[1]-a[1]);
+    const at=d=>roadSurface(TOWN.x+(a[0]+b[0])/2+d*Math.cos(yaw),TOWN.z+(a[1]+b[1])/2-d*Math.sin(yaw));
+    for (const side of [-1,1]) {
+      assert.equal(at(side*(w-.05)),'tarmac');
+      assert.ok(!at(side*(w+.05)));
+    }
+  }
+});
+
+test("both driveways connect to Uncle Clarrie's and the map gives it priority",()=>{
+  for (const z of [-22,12]) for (let x=-34;x<=-2;x+=.5) {
+    assert.equal(roadSurface(...servoPoint(x,z)),'tarmac');
+  }
+  assert.ok(!roadSurface(...servoPoint(-26,-4)));
+  const [x,z]=servoPoint(-33,-20), labels=[];
+  const ctx={save(){},restore(){},canvas:{width:420,height:420},measureText:()=>({width:80}),
+    strokeText(){},fillText:s=>labels.push(s)};
+  streetLabels(ctx,{x,z},240,1,(u,v)=>[210+u-x,210+v-z]);
+  assert.equal(labels[0],"Uncle Clarrie's");
+  const shop=buildings.find(([,p])=>p[0][0]===419.8 && p[0][1]===-384.2)[1];
+  for (const [i,d] of [[0,-12.7],[3,12.7]]) {
+    const [u,v]=servoPoint(0,d);
+    const [a,b]=worldPoint(shop[i]);
+    assert.ok(Math.hypot(a-u,b-v)<.05);
   }
 });
