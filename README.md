@@ -61,13 +61,34 @@ If the 3D view struggles to keep up, the game lowers its rendering resolution wh
 
 Choose **Menu → Play with a mate** to host or join a yard. Open that menu again to check your connection and round-trip time. Everyone should refresh the game to the same version before joining.
 
-Your own steering responds immediately. Moving players send up to 20 updates a second, easing off to about four when idle. The receiving game buffers roughly 56 ms on a steady connection and allows more time when updates arrive unevenly. It estimates up to 90 ms of missing movement, then holds position until the next update. A seat change or teleport ends that prediction. The host decides who gets the driver's seat and releases it after eight seconds of silence. An abandoned airborne drone starts to land.
+Everyone's own phone or computer drives their own car, so your steering responds immediately. A moving car sends 20 updates a second, each a short list of whole numbers under 150 bytes. Other players' cars are drawn 150 ms in the past, in a straight line between the updates either side, or 200 ms when the connection is uneven. If updates are late, a car carries on at its last speed for up to 0.35 seconds. Corrections ease out over 0.1 seconds, and a car that's been silent for 5 seconds is hidden. When two players run into each other, each device pushes its own car out the shortest way, and they come apart at about half the speed they met at. [multiplayer.mjs](multiplayer.mjs) has the timing and playback, and [yard-rules.mjs](yard-rules.mjs) has the limits.
+
+Time trial laps are saved on your device and sent until the server confirms them, so a lap finished with no signal still counts. **Menu → Missions & time trials → Time trials** shows the yard's record beside your own best. The host decides who gets the driver's seat and releases it after eight seconds of silence. An abandoned airborne drone starts to land.
 
 The host shares weather, characters, nearby animals, vehicle condition, equipment, the grain shed, dirt and urea piles, and damage to the yard. A late arrival can see the pickup's open door, the picker load, modules on the trailer and the rows already harvested, cultivated or sprayed. Guests automatically request missing changes. Returning to the start as a guest leaves the shared yard intact. Only the host can reset it for everyone.
 
-Leaving restores your solo cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's browser runs the yard. Closing it ends the session. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
+Leaving restores your solo cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's game runs the yard. When the host leaves, or has the game in the background for 15 seconds, whoever's been there longest takes over and the yard carries on as it was. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
 
 Matt skips healthy and moving vehicles when looking for a repair. Repairs carry across the connected yard.
+
+### The yard server
+
+Players meet through a small server in [server](server). Each player has one WebSocket to it. It passes messages on, keeps the clock everyone shares, and checks speeds, message sizes and rates, names, and that each lap passed every checkpoint in a possible time. A dropped player's place is kept for 30 seconds. One yard holds up to 24 players.
+
+`SERVER` in [index.html](index.html) has its address. While that's empty, or if the server can't be reached, the game connects up to four phones directly or through a public relay instead. On those connections, the session ends when the host leaves.
+
+To try it on your own computer, run `node server/node.mjs` and open [localhost:8787/?server](http://localhost:8787/?server) in two windows. Nothing needs installing.
+
+To put it on the internet with Cloudflare's free plan:
+
+1. In the Cloudflare dashboard, open **Workers & Pages**, choose **Create**, then **Import a repository**, and pick this one.
+2. Name the project `donga-yard`. Set the root directory to `server` and the deploy command to `npx wrangler deploy`. Leave the build command empty.
+3. Deploy it, then open the address it gives you. It should say "The yard server is up."
+4. Put that address in `SERVER` in index.html, with `wss://` in place of `https://`.
+
+The project redeploys whenever `main` changes, which drops everyone for a second or so. To avoid that, set its build watch paths to `server/*` and `yard-rules.mjs`.
+
+The free plan allows 100,000 requests a day, and 20 messages from players count as one. That's about 7 hours a day for two players driving the whole time, 4 hours for four players or an hour for twenty. If it runs out, the server stops until midnight UTC and new games connect the phones directly instead.
 
 ## Sky and weather
 
@@ -150,12 +171,15 @@ node tools/check-multiplayer.cjs
 node tools/check-multiplayer.cjs --mobile
 node tools/check-multiplayer.cjs --mobile --loss
 node tools/check-yard.mjs
+node tools/check-network.mjs
+node tools/check-server.mjs
+node tools/check-online.mjs
 node tools/check-diesel.cjs
 node tools/check-rec-room.cjs
 node tools/check-rec-room.cjs --mobile
 ```
 
-The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. Run `node tools/check-network.mjs` and `node tools/check-yard.mjs` without a server to exercise motion playback, seat ownership, state recovery and simulated relay disconnections.
+The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. The online check starts its own yard server and plays the real game in two windows over a line with 40 to 100 ms of lag each way and 220 ms stalls. It checks that no car visibly jumps, that a lap finished during a 10-second dropout still counts, that impossible laps are refused, that cars come apart properly, that 20 cars use under 60 KB a second each, and that the yard survives its host leaving. Run `node tools/check-network.mjs`, `node tools/check-server.mjs` and `node tools/check-yard.mjs` without a browser to exercise motion playback, the server's checks, seat ownership, state recovery and simulated relay disconnections.
 
 ## Sound credits
 
@@ -360,4 +384,4 @@ The instruments and menus use a local copy of Barlow Condensed ExtraBold Italic 
 
 The game ships with [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT),
 and [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT, by Arseny Kapoulkine), which works out the lighter far-off
-versions of the scan in the background once the game's running. See the [licences](vendor/LICENSES.txt) and [rebuild instructions](tools/vendor-graphics.cjs). Internet multiplayer still uses PeerJS from jsDelivr.
+versions of the scan in the background once the game's running. See the [licences](vendor/LICENSES.txt) and [rebuild instructions](tools/vendor-graphics.cjs). Without the yard server, internet multiplayer uses PeerJS from jsDelivr.

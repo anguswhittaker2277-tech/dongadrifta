@@ -93,7 +93,7 @@ function install() {
     },
     info() {
       const p=[...MP.peers.values()][0];
-      return {on:MP.on, players:MP.roster.length, peers:MP.peers.size, vehicle:p?.veh, stamp:p?.buf.at(-1)?.t,
+      return {on:MP.on, players:MP.roster.length, peers:MP.peers.size, vehicle:p?.veh, stamp:p?.latest?.t,
         owner:VEH.bmw.mp||null, driver:activeName, npc:MPW.buf.size, world:MPW.wt, parked:MPW.pvt,
         time:MP.clock, sent:this.sent, boom:TB.ext, bmw:VEH.bmw.model.root.position.toArray()};
     },
@@ -148,16 +148,22 @@ function install() {
       if (toggle.checked!==cycle) toggle.click();
     },
     late() {
-      const p=[...MP.peers.values()][0], packet=p.buf.at(-1), stamp=packet.t, world=MPW.wt;
-      mpRecv({...packet,t:stamp-5,a:'foot'});
-      mpRecv({k:'w',f:p.id,t:world-5,n:[],v:{},d:[]});
-      return p.buf.at(-1).t===stamp && MPW.wt===world;
+      const p=[...MP.peers.values()][0], packet=p.latest, stamp=packet.t, world=MPW.wt;
+      mpRecv({...packet,t:stamp-5000,a:'foot'});
+      mpRecv({k:'w',f:p.id,t:world-5000,n:[],v:{},d:[]});
+      return p.latest.t===stamp && MPW.wt===world;
     },
     launch() {
       MT.stage=2; MT.welded=true; MT.sinceParts=0;
       mtStart();
     },
     gear() { return [MT.launchGear.visible,...MT.launchParts.map(p=>p.alive)]; },
+    // What would the locals pinch while they're busy with the mate? And is the host still where they were?
+    pinch() {
+      const n={pos:S.pos.clone(),grudgeT:1e9}, mate=plList().find(q=>!q.local), here=()=>[activeName,S.pos.x,S.v];
+      const before=here(), picked=plWith(mate,()=>[mmPickRide(n)?.name,npcPickVehicle(n)?.name]);
+      return {picked,before,after:here()};
+    },
     leave() {mpLeave(true);},
   };
 }
@@ -195,6 +201,11 @@ async function run() {
         await Promise.all(pages.map(p=>p.evaluate(()=>net.tick())));
         await new Promise(r=>setTimeout(r,26));
       }
+    };
+    // Let it run until it's so. On a busy computer the updates come unevenly, so everyone's drawn a bit further back.
+    const until=async(page,key,value,message)=>{
+      for (let i=0;i<12;i++) { await step(4); if ((await info(page))[key]===value) return; }
+      assert.equal((await info(page))[key],value,message);
     };
     const weather=page=>page.evaluate(()=>net.weather());
     await guest.evaluate(()=>net.setSky('fog',375));
@@ -351,7 +362,7 @@ async function run() {
     await guest.keyboard.up('a');
     const monster=await host.evaluate(()=>{
       const v=__game.VEH.monster, p=__game.MP.peers.get('bravo');
-      return {owner:v.mp,packet:p.buf.at(-1).mx,steer:v.model.pose.steer[0],
+      return {owner:v.mp,packet:p.mx.at(-1)?.x,steer:v.model.pose.steer[0],
         position:v.model.root.position.toArray()};
     });
     assert.equal(monster.owner,'bravo');
@@ -362,8 +373,7 @@ async function run() {
     await host.evaluate(()=>__game.reset());
     await step(12);
     await host.evaluate(()=>__game.enterNow('bmw'));
-    await step(12);
-    assert.equal((await info(guest)).owner,'alpha','guest sees driver');
+    await until(guest,'owner','alpha','guest sees driver');
     await host.keyboard.down('w');
     await step(24);
     await host.keyboard.up('w');
@@ -371,14 +381,16 @@ async function run() {
     assert.ok(Math.hypot(...a.bmw.map((v,i)=>v-b.bmw[i]))<5,'remote driving follows host');
     assert.ok(await guest.evaluate(()=>net.late()),'delayed messages cannot rewind the world');
     await host.evaluate(()=>__game.reset());
-    await step(12);
-    assert.equal((await info(guest)).owner,null,'vehicle released');
+    await until(guest,'owner',null,'vehicle released');
     await Promise.all(pages.map(p=>p.evaluate(()=>__game.enterNow('bmw'))));
     await step(18);
     assert.equal((await info(host)).driver,'bmw');
     assert.equal((await info(host)).owner,null,'winning owner keeps control');
     assert.equal((await info(guest)).owner,'alpha');
     assert.equal((await info(guest)).driver,'foot','only one driver wins');
+    const pinch=await host.evaluate(()=>net.pinch());
+    assert.ok(pinch.picked.every(name=>name && name!=='bmw'),'the locals took the car the host’s in: '+pinch.picked);
+    assert.deepEqual(pinch.after,pinch.before);
     await guest.evaluate(()=>__game.enterNow('tele'));
     await guest.keyboard.down('x');
     await step(19);
