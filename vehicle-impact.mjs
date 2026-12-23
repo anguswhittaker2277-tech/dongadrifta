@@ -7,7 +7,9 @@ function radius(b, x, z) {
 }
 // A is the proposed footprint at the end of the step. Sweep its translation
 // at that heading, intersecting the time intervals on all four face axes.
-export function vehicleContact(a, b, moveX = 0, moveZ = 0) {
+// crush is how far the panels give, in metres. The hit is centred on the stretch
+// that folds, so cars meeting almost square don't take it all on one corner.
+export function vehicleContact(a, b, moveX = 0, moveZ = 0, crush = 0) {
   const dx = a.cx - b.cx, dz = a.cz - b.cz;
   const limit = a.hl + a.hw + b.hl + b.hw;
   if (Math.abs(dx) > limit + Math.abs(moveX) || Math.abs(dz) > limit + Math.abs(moveZ)) return null;
@@ -56,7 +58,7 @@ export function vehicleContact(a, b, moveX = 0, moveZ = 0) {
   const u = (-width-t)/slope, v = (width-t)/slope;
   let lo = Math.max(-length, Math.min(u,v)), hi = Math.min(length, Math.max(u,v));
   const face = radius(ref,rx,rz), k = ez*rx - ex*rz;
-  const gap = face - cx*rx - cz*rz;
+  const gap = face + crush - cx*rx - cz*rz;
   if (k > 1e-7) hi = Math.min(hi,gap/k);
   if (k < -1e-7) lo = Math.max(lo,gap/k);
   const mid = clamp((lo+hi)/2, -length, length);
@@ -95,7 +97,8 @@ export function applyImpact(state, body, dvx, dvz, dr) {
 // Rigid body impulse at a single contact. A null B represents a fixed wall.
 // Solve normal first and cap sliding friction by the normal impulse. The
 // second solve uses the resulting slip, including the change in yaw.
-export function solveImpact(a, b, { x, z, nx, nz }, grip = 1) {
+// With no grip and no bounce it only takes off the speed into B.
+export function solveImpact(a, b, { x, z, nx, nz }, grip = 1, bounce = 1) {
   const ax = x-a.x, az = z-a.z, bx = b ? x-b.x : 0, bz = b ? z-b.z : 0;
   const vx = a.vx + a.r*az - (b ? b.vx + b.r*bz : 0);
   const vz = a.vz - a.r*ax - (b ? b.vz - b.r*bx : 0);
@@ -108,7 +111,7 @@ export function solveImpact(a, b, { x, z, nx, nz }, grip = 1) {
   const kn = inv + an*an*ia + bn*bn*ib;
   const kt = inv + at*at*ia + bt*bt*ib;
   const cross = an*at*ia + bn*bt*ib;
-  const rebound = speed < 1 ? 0 : .06 + .20*Math.exp(-speed/7);
+  const rebound = speed < 1 ? 0 : bounce*(.06 + .20*Math.exp(-speed/7));
   const normal = (1+rebound)*speed / kn;
   const slip = vx*nz - vz*nx;
   const limit = .29 * grip * normal;
