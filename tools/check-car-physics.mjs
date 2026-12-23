@@ -2,13 +2,15 @@
 // Drives every car on the physics the game runs, against its spec sheet and what we want of them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARS, RATE, SURFACES, STEP, Ticker, Walls, hitWalls, newCar, outline, stepCar } from '../car-physics.mjs';
+import { CARS, MODES, RATE, SURFACES, STEP, Ticker, Walls, hitWalls, newCar, outline, stepCar } from '../car-physics.mjs';
 import { applyImpact, impactBody, solveImpact } from '../vehicle-impact.mjs';
 
 const G = 9.81, DEG = Math.PI/180, KMH = 1/3.6;
 const names = Object.keys(CARS);
+// Real grip unless it says otherwise, so the figures can be held against the real cars.
 const on = (surface, more) => ({ front: SURFACES[surface], rear: SURFACES[surface],
-  grip: 1, rearGrip: 1, power: 1, top: 1, awd: 1, help: .8, pitch: 0, roll: 0, ...more });
+  ...MODES.normal, grip: 1, power: 1, top: 1, help: .8, pitch: 0, roll: 0, ...more });
+const inGame = (surface, mode = 'normal') => on(surface,MODES[mode]);
 const pedals = more => ({ throttle: 0, steer: 0, brake: 0, hand: false, ...more });
 
 // Speed, and the angle between where the car points and where it's going, at its centre of gravity.
@@ -58,16 +60,53 @@ for (const name of names) {
   });
 
   test(`${name}: a handbrake flick at 60 slides 30 to 50 degrees and recovers`, () => {
-    for (const surface of Object.keys(SURFACES)) for (const side of [1,-1]) {
+    for (const road of [on,inGame]) for (const surface of Object.keys(SURFACES)) for (const side of [1,-1]) {
       // Handbrake and full steering until the tail is well out, then hands off.
       let out = Infinity, most = 0, back = Infinity;
-      const c = drive(name,60*KMH,7,t => t < out ? { steer: side, hand: true } : {},on(surface),(t,car,{ slide }) => {
+      const c = drive(name,60*KMH,7,t => t < out ? { steer: side, hand: true } : {},road(surface),(t,car,{ slide }) => {
         if (slide > 27) out = Math.min(out,t);
         if (t > out && slide < 5 && Math.abs(car.r) < .2) back = Math.min(back,t-out);
         most = Math.max(most,slide);
       });
       within(most,30,50,`degrees on ${surface}`);
       assert.ok(back < 3 && c.v > 1,`straight again on ${surface} after ${back} s at ${c.v} m/s`);
+    }
+  });
+
+  test(`${name}: a handbrake pull of any length hangs there and never spins`, () => {
+    for (const surface of Object.keys(SURFACES)) for (const kmh of [40,60,90]) for (const pull of [.5,1,1.5,2.5]) {
+      let back = Infinity;
+      drive(name,kmh*KMH,pull+4,t => t < pull ? { steer: 1, hand: true } : {},inGame(surface),(t,c,{ slide }) => {
+        assert.ok(slide < 75,`${pull} s at ${kmh} on ${surface}: ${slide.toFixed(0)} degrees sideways`);
+        if (t > pull && slide < 5 && Math.abs(c.r) < .2) back = Math.min(back,t-pull);
+      });
+      assert.ok(back < 3,`straight again ${back} s after ${pull} s at ${kmh} on ${surface}`);
+    }
+  });
+
+  test(`${name}: steers with a foot flat on either pedal`, () => {
+    // How far round it has gone, against what the tyres could do with no pedals at all.
+    const turned = (kmh, seconds, foot, surface) => {
+      const c = drive(name,kmh*KMH,seconds,() => ({ steer: -1, ...foot }),inGame(surface));
+      return Math.atan2(c.vx,c.vz)/DEG;
+    };
+    for (const surface of ['gravel','grass']) {
+      const free = turned(50,1.5,{},surface), power = turned(50,1.5,{ throttle: 1 },surface), brakes = turned(60,1,{ brake: 1 },surface);
+      assert.ok(free > 55 && power > 35 && brakes > 24,`${surface}: ${[free,power,brakes].map(Math.round)} degrees with no pedals, power and brakes`);
+    }
+    // Let go of the steering and it straightens up, foot down or not.
+    const c = drive(name,50*KMH,2,t => ({ throttle: 1, steer: t < 1 ? 1 : 0 }),inGame('gravel'));
+    assert.ok(motion(c,CARS[name]).slide < 3 && Math.abs(c.r) < .06);
+  });
+
+  test(`${name}: drift mode holds a long slide without spinning`, () => {
+    for (const surface of ['gravel','grass']) {
+      let sliding = 0;
+      drive(name,60*KMH,6,t => t < .7 ? { steer: 1, hand: true } : { throttle: 1, steer: .3 },inGame(surface,'drift'),(t,c,{ slide }) => {
+        assert.ok(slide < 60,`${surface}: ${slide.toFixed(0)} degrees sideways`);
+        if (slide > 20) sliding += STEP;
+      });
+      assert.ok(sliding > 4,`${sliding.toFixed(1)} s sliding on ${surface}`);
     }
   });
 
@@ -109,13 +148,14 @@ for (const name of names) {
       'braking into a corner': () => ({ brake: 1, steer: -1 }),
       'swerving': t => ({ throttle: .5, steer: t < .6 ? -1 : t < 1.4 ? 1 : t < 2.2 ? -1 : 0 }),
     };
-    for (const surface of Object.keys(SURFACES)) for (const kmh of [20,60,100,160]) for (const [what,plan] of Object.entries(plans)) {
-      drive(name,kmh*KMH,6,plan,on(surface),(t,c,{ slide }) => assert.ok(slide < 25,`${what} at ${kmh} on ${surface}: ${slide.toFixed(0)} degrees sideways`));
+    for (const road of [on,inGame]) for (const surface of Object.keys(SURFACES)) for (const kmh of [20,60,100,160]) for (const [what,plan] of Object.entries(plans)) {
+      // By the back tyres: at walking pace on full lock the middle of the car isn't going where it points either.
+      drive(name,kmh*KMH,6,plan,road(surface),(t,c) => { const slip = Math.abs(c.slip)/DEG; assert.ok(slip < 15,`${what} at ${kmh} on ${surface}: the tail slides ${slip.toFixed(0)} degrees`); });
     }
     // Stamping on the brake halfway through a slide.
-    for (const surface of Object.keys(SURFACES)) {
+    for (const road of [on,inGame]) for (const surface of Object.keys(SURFACES)) {
       let out = Infinity;
-      drive(name,60*KMH,5,t => t < out ? { steer: 1, hand: true } : { brake: 1 },on(surface),(t,c,{ slide }) => {
+      drive(name,60*KMH,5,t => t < out ? { steer: 1, hand: true } : { brake: 1 },road(surface),(t,c,{ slide }) => {
         if (slide > 25) out = Math.min(out,t);
         assert.ok(slide < 50,`braking in a slide on ${surface}: ${slide.toFixed(0)} degrees sideways`);
       });
