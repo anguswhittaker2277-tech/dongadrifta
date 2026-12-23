@@ -59,11 +59,15 @@ Its physics are in [monster.mjs](monster.mjs), the model and paint in [monster-m
 
 If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. If the frame rate stays low at the minimum resolution, the game draws fewer distant details and raindrops. On High, it also updates sun shadows every other frame. Detail and resolution recover as the frame rate stabilises. For a lighter graphics setting, select **Menu → Settings → Graphics → Normal**.
 
-Choose **Menu → Play with a mate** to host or join a yard. Player movement updates up to 15 times per second and the shared world updates up to 10 times per second. The game buffers about 70 ms of movement on a steady connection and increases the buffer when packets arrive unevenly. On a busy connection it prioritises player movement over background updates. During a brief interruption it estimates up to 90 ms of movement, then holds the last estimate until a new update arrives. Switching vehicles or resetting interrupts that prediction.
+Choose **Menu → Play with a mate** to host or join a yard. Open that menu again to check your connection and round-trip time. Everyone should refresh the game to the same version before joining.
 
-Players share the standing cotton in the host's field. If another player picks a row, you see the stubble too. Leaving restores your solo rows. Picker loads, modules and personal jobs stay local. Only your own harvesting starts your timed picker job.
+Your own steering responds immediately. Moving players send up to 20 updates a second, easing off to about four when idle. The receiving game buffers roughly 56 ms on a steady connection and allows more time when updates arrive unevenly. It estimates up to 90 ms of missing movement, then holds position until the next update. A seat change or teleport ends that prediction. The host decides who gets the driver's seat and releases it after eight seconds of silence. An abandoned airborne drone starts to land.
 
-Matt skips healthy and moving vehicles when looking for a repair. Repairs carry across the connected yard. A disconnected driver releases the seat after eight seconds of silence, and an airborne drone starts to land.
+The host shares weather, characters, nearby animals, vehicle condition, equipment, the grain shed, dirt and urea piles, and damage to the yard. A late arrival can see the pickup's open door, the picker load, modules on the trailer and the rows already harvested, cultivated or sprayed. Guests automatically request missing changes. Returning to the start as a guest leaves the shared yard intact. Only the host can reset it for everyone.
+
+Leaving restores your solo cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's browser runs the yard. Closing it ends the session. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
+
+Matt skips healthy and moving vehicles when looking for a repair. Repairs carry across the connected yard.
 
 ## Sky and weather
 
@@ -133,12 +137,14 @@ node tools/check-frame-timing.cjs
 node tools/check-scene.cjs
 node tools/check-multiplayer.cjs
 node tools/check-multiplayer.cjs --mobile
+node tools/check-multiplayer.cjs --mobile --loss
+node tools/check-yard.mjs
 node tools/check-diesel.cjs
 node tools/check-rec-room.cjs
 node tools/check-rec-room.cjs --mobile
 ```
 
-The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. Run `node tools/check-network.mjs` without a server for deterministic tests of packet loss, latency, reordering and send rates.
+The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. Run `node tools/check-network.mjs` and `node tools/check-yard.mjs` without a server to exercise motion playback, seat ownership, state recovery and simulated relay disconnections.
 
 ## Sound credits
 

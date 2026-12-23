@@ -620,8 +620,8 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 <div class="ch-sec" id="mpPrivLbl" hidden>Private game</div>
 <button id="mpHost" type="button" class="mp-btn pri">Host a private game</button>
 <div class="ch-sec">Or join a mate</div><div class="mp-row"><input id="mpCode" aria-label="Private game code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="mpJoin" type="button" class="mp-btn">Join game</button></div>
-<p class="mp-small">Share the four-character code with your mates to join the same private yard. Weather and damage to buildings stay local.</p></div>
-<div id="mpLive" hidden><div class="mp-code" id="mpCodeLine">Code <b id="mpCodeShow" class="mono"></b></div><div id="mpList"></div><button id="mpLeave" type="button" class="mp-btn">Leave the game</button></div>
+<p class="mp-small">Share the four-character code with your mates to join the same private yard. The host shares weather, machinery and farm work with everyone in the yard.</p></div>
+<div id="mpLive" hidden><div class="mp-code" id="mpCodeLine">Code <b id="mpCodeShow" class="mono"></b></div><div id="mpQuality" class="mp-small"></div><div id="mpList"></div><button id="mpLeave" type="button" class="mp-btn">Leave the game</button></div>
 <p id="mpNote" role="status" class="mp-small"></p></div></div>
 <div id="nameAsk" class="yardOverlay" role="dialog" aria-modal="true" aria-labelledby="nameTitle"><div class="yardCard" id="nameCard">
   <div class="yardBanner">Donga <em>Drifta</em></div>
@@ -680,7 +680,9 @@ import { patrolSiren } from './siren.mjs';
 import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs';
 import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs';
 import { updateCab, renderMirrors } from './interiors.mjs';
-import { nextSend, recordPlayer, sampleAt, samplePlayer, placeRemote, skipSnapshot, sendNpcPose } from './multiplayer.mjs';
+import { createPublisher, createReplica, createFleet, createTrail, batches } from './yard-sync.mjs';
+import { openYardLink } from './yard-transport.mjs';
+import { playbackTime, reconcileMotion, poseGroups, nextSend, recordPlayer, sampleAt, samplePlayer, placeRemote, skipSnapshot, sendNpcPose } from './multiplayer.mjs';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
@@ -7134,7 +7136,8 @@ function pileHeightAt(x, z) {
     const y = p.base + Math.min(0.93 * p.h, (1 - Math.sqrt(d2) / p.r) * p.h * 1.02); if (y > best) best = y; }
   return best;
 }
-function addToPile(x, z, vol) {
+function addToPile(x, z, vol, urea=false) {
+  yardQueue(['pile',mpC(x),mpC(z),vol,urea]);
   if (!pileGeo) pileAssets();
   let best = null, bd = Infinity;
   for (const p of PILES) { const d = Math.hypot(x - p.x, z - p.z); if (d < Math.max(0.7, p.r * 0.45) && d < bd) { bd = d; best = p; } }
@@ -7145,6 +7148,7 @@ function addToPile(x, z, vol) {
 }
 function takeFromPile(x, z, vol) {
   for (let i = 0; i < PILES.length; i++) { const p = PILES[i]; if (Math.hypot(x - p.x, z - p.z) < p.r * 0.92) {
+    yardQueue(['pile',mpC(x),mpC(z),-vol]);
     p.vol -= vol; if (p.vol < 0.03) { scene.remove(p.mesh); PILES.splice(i, 1); } else pileDims(p); return true; } }
   return false;
 }
@@ -7227,7 +7231,8 @@ function sprayStep(ac, dt, agl) {
     else if (Math.hypot(cur[0] - last[0], cur[1] - last[1]) > (P.plane ? 6 : 2.5)) {
       const w = P.swath * THREE.MathUtils.clamp(0.5 + agl / P.sprayAgl * 0.6, 0.5, 1.1);
       swathQuad(last[0], last[1], cur[0], cur[1], w);
-      if (paintSwath(SPRAYFX.cov,last,cur,w) && covSaveT===null) covSaveT=setTimeout(saveCoverage,3000);
+      yardTrack([0,...last,...cur,w]);
+      if (paintSwath(SPRAYFX.cov,last,cur,w) && !mpwCli() && covSaveT===null) covSaveT=setTimeout(saveCoverage,3000);
       if (AG.q) agMark(key, last, cur, w);                         // (Angus's block)
       SPRAYFX.last[key] = cur;
     }
@@ -7780,6 +7785,11 @@ function groundImpact(contact, other, structure, D, yawRate, moveX, moveZ) {
   moveImpact(v,S,a,hit.a);
   if (b) {
     moveImpact(other,st,b,hit.b);
+    // The driver feels the hit immediately. Give the host the same impulse
+    // to simulate the parked machine until it comes to rest.
+    if (mpwCli() && YARD.id && !SIM.npc && !other.npc && hit.speed>.4) {
+      yardRequest({shove:[v.name,other.name,...hit.b.map(mpR)]});
+    }
     const player = SIM.real && SIM.real.a === other.name;
     if (!player && !other.npc && Math.hypot(st.vx,st.vz,st.r) > .05) other.coast = true;
     if (hit.speed > 1.8) {
@@ -8241,6 +8251,17 @@ function drawMinimap(cvArg, rFix) {
 
 /* ---------- reset everything back to the start ---------- */
 function resetAll() {
+  if (mpwCli() && !MP.fxQuiet) {
+    // Only the host can reset shared work. The guest keeps the yard intact.
+    releaseControls(); cancelSeq();
+    if (RIDE.v) rideOut();
+    if (activeName!=='foot') setActive('foot');
+    const h=startSpot();standFarmerAt({...h,y:farmerHomeY(h)},h.yaw);
+    camYawF=h.yaw;camInit=false;
+    toast('Back at the start · Only the host can reset the yard',2.2);return;
+  }
+  if (MP.on) yardClearPeers();
+  if (!mpwCli()) { fieldTrail.clear();yardClearTracks(); }
   safeFoot=null;
   saveCoverage(); SPRAYFX.last={};
   recGame?.close();
@@ -8287,6 +8308,11 @@ function resetAll() {
   camYawF = F.yaw; camPitchF = 0.3; camInit = false;
   if (typeof tlReset === 'function') tlReset();
   quietMode = false;
+  if (MP.on && MP.host) {
+    yardBegin(true);mpFreshWorld();
+    for (const r of MP.roster) if(r.id!==MP.me) YARD.joined.add(r.id);
+    mpSend({k:'ros',f:MP.me,roster:MP.roster,rosterRev:++YARD.rosterRev});
+  }
 }
 function resetTractor() { resetAll(); }
 
@@ -10735,6 +10761,7 @@ function cultInit() {
   IMPL.grid = new Uint8Array(400 * 490);      // 1 m cells over the yard, the Dongas block and the homestead: x -130..270, z -260..230
 }
 function cultAdd(I, aL, aR, bL, bR, vOff) {
+  yardTrack([1,IMPL.list.indexOf(I),...yardV(aL),...yardV(aR),...yardV(bL),...yardV(bR),mpR(vOff)]);
   const g = CULT.mesh.geometry, P = g.attributes.position.array, U = g.attributes.uv.array, q = CULT.i, S1 = CULT.seg + 1, o = q * S1 * 2;
   const u0 = I.D.tex * 0.5;
   for (let row = 0; row < 2; row++) {
@@ -11826,7 +11853,7 @@ function buildFauna() {
   if (FA.ready) return;
   for (let i = 0; i < 5; i++) { const M = buildWallaby(), h = WAL_HOMES[i], p = faPick(h[0], h[1], 8, 0.5) || h;
     const w = { M, home: h, pos: new THREE.Vector3(p[0], 0, p[1]), yaw: Math.random() * 6.28, sp: 0, st: 'graze', t: Math.random() * 5, tgt: null, ph: 0, hopH: 0, gy: 0, gT: 0, side: 1, look: 0, pitch: 0.15, sitK: 0, stuck: 0, s: 0.92 + Math.random() * 0.16 };
-    M.root.scale.setScalar(w.s); FA.wal.push(w); }
+    w.netId=i; M.root.scale.setScalar(w.s); FA.wal.push(w); }
   // galah flock
   const site = faPick(5, 20, 30, 1.5) || [5, 20], G = { birds: [], st: 'ground', t: 0, dur: 40, site, center: new THREE.Vector3(site[0], 15, site[1]), cv: new THREE.Vector3(), wp: null, wpN: 0, cd: 20, A: null, slowT: 0, chatT: 0, checkT: 0 };
   for (let i = 0; i < 14; i++) G.birds.push(newBird('galah', site, 5, i));
@@ -11851,7 +11878,7 @@ function faunaReset(first) {
   FA.groups.length = 0; FA.pigT = 160 + Math.random() * 120; FA.pigsDown = 0; FA.scareQ.length = 0;
   for (const f of FA.fx) scene.remove(f.m); FA.fx.length = 0;
   faBlockers(true);
-  if (!PH.on) spawnPigs(new THREE.Vector3(HOME.farmer ? HOME.farmer.x : 10, 0, HOME.farmer ? HOME.farmer.z : -48));
+  if (!PH.on && !mpwCli()) spawnPigs(new THREE.Vector3(HOME.farmer ? HOME.farmer.x : 10, 0, HOME.farmer ? HOME.farmer.z : -48));
   for (const w of FA.wal) { const p = faPick(w.home[0], w.home[1], 8, 0.5) || w.home; w.pos.set(p[0], 0, p[1]); w.gy = w.pos.y = groundAt(p[0], p[1], 30, 0); w.st = 'graze'; w.sp = 0; w.t = Math.random() * 4; w.tgt = null; w.M.root.visible = true; }
   const G = FA.gal; Object.assign(G, { st: 'ground', t: 0, dur: 35 + Math.random() * 30, cd: 20, A: null, wp: null });
   for (const b of G.birds) { const p = faPick(G.site[0], G.site[1], 5, 0.3) || G.site; b.pos.set(p[0], groundAt(p[0], p[1], 30, 0), p[1]); b.gy = b.pos.y; b.vel.set(0, 0, 0); b.st = 'ground'; }
@@ -12300,7 +12327,13 @@ function faunaStep(dt) {
       if (a.st === 'down' && a.downT > 90 && far && plMinD(a.pos.x, a.pos.z) > 70) removePig(a);
       else if (G.st === 'leave' && G.exit && a.st !== 'down' && a.st !== 'tumble' && Math.hypot(a.pos.x - G.exit[0], a.pos.z - G.exit[1]) < 3 && faCamD(a.pos) > 25) removePig(a); } }
   FA.pigT -= dt; if (FA.pigT <= 0) { FA.pigT = 160 + Math.random() * 160; if (!PH.on && FA.groups.length < 2 && !mpwCli()) spawnPigs(); }
-  for (const w of FA.wal) { walStep(w, dt); const vis = faCamD(w.pos) < 140; w.M.root.visible = vis; if (vis) walPose(w, dt); }
+  const rt=mpwCli()?mpwRt()-.1:null;
+  for (const w of FA.wal) {
+    if (rt===null) walStep(w,dt);
+    else if (!mpwWallaby(w,rt)) { w.M.root.visible=false;continue; }
+    w.M.root.visible=faCamD(w.pos)<140;
+    if (w.M.root.visible) walPose(w,dt);
+  }
   galahStep(dt); magpieStep(dt); crowStep(dt); eagleStep(dt);
   for (const f of FA.fx.slice()) { f.life -= dt; f.vel.multiplyScalar(Math.exp(-2.5 * dt)); f.vel.y -= 1.2 * dt; f.m.position.addScaledVector(f.vel, dt); f.m.rotation.x += f.spin.x * dt; f.m.rotation.z += f.spin.z * dt;
     if (f.life <= 0) { scene.remove(f.m); FA.fx.splice(FA.fx.indexOf(f), 1); } }
@@ -13015,14 +13048,14 @@ function wxReset() { if (!mpwCli()) { WX.front = 'auto'; WX.next = 210; WX.dirty
    directly (WebRTC data channels via PeerJS; the host relays between joiners). Phones that can't reach each other
    directly (mobile data, Starlink) go through a public MQTT relay instead (see mpTxNet). ?mp=local uses
    a BroadcastChannel instead, for two tabs on one device and for testing.
-   Each player simulates their own farmer and whatever they're driving, and sends ~15 updates a
-   second while anything changes (3 standing still): the farmer's whole pose (so walking, emotes, tumbles
+   Each player simulates their own farmer and whatever they're driving, and sends up to 20 updates a
+   second while moving (about 4 standing still): the farmer's whole pose (so walking, emotes, tumbles
    and seated poses all just mirror) plus the machine's placement. Everyone else's copy of that machine
    is driven by those updates. The frequent updates go on a second, lossy channel (no resends, no queueing
    behind a lost packet); actions, hits, quests and chat on the reliable one. Messages for one player are
    relayed to that player only. Idle for 10 minutes and you're taken out of the game (see AFK).
    Phase 2 (further down, "ONE SHARED WORLD") shares the people, the dogs, the pigs, the sauna and the quests.
-   Knocks on sheds, silos, the tank and trees are passed on as they happen (mpImpactOut), but someone joining later sees them whole. Not shared yet: piles, the wallabies and birds, cultivated ground, weather.
+   Movement uses timed snapshots. The host also publishes versioned records for persistent changes and late joins.
    ================================================================ */
 const MP = { run: 0, runs: new Map(), departed: new Set(), waiting: new Map(), expired: new Map(), fxQuiet: 0, fxQ: [], pub: false, on: false, me: Math.random().toString(36).slice(2, 8), host: false, code: '', name: 'Player', slot: 1, peers: new Map(), tx: null, sendT: 0, clock: 0, hitCD: 0, jack: null,
              status: '', local: /[?&]mp=local/.test(location.search), roster: [] };
@@ -13157,45 +13190,8 @@ async function mpRelayOpen(code, onData, onClose) {
   for (const u of MP_RELAYS) { try { return await mqttOpen(u, cid, topic, onData, onClose); } catch (_) {} }
   throw new Error('relay');
 }
-// Direct where it works, the relay where it doesn't. Hosts listen on both; guests try direct first, then the relay.
-async function mpTxNet(code, isHost, onMsg, onDrop) {
-  let rl = null, p2p = null, dead = false, hostId = null, pongT = null, fromRelay = null, seen = 0;      // seen: when someone last came in through the relay (the host only sends there while someone does)
-  const me = MP.me, wrap = (o, q) => JSON.stringify({ r: me, h: isHost ? 1 : 0, q: q ? 1 : 0, m: o });
-  const drop = why => { if (dead) return; dead = true; try { rl && rl.close(); } catch (_) {} try { p2p && p2p.close(); } catch (_) {} onDrop(why); };
-  const onData = s => {
-    let w; try { w = JSON.parse(s); } catch (_) { return; } if (!w || w.r === me) return;
-    if (w.ping) { if (isHost && fromRelay) { seen = Date.now(); rl.pub(JSON.stringify({ r: me, h: 1, pong: w.ping })); } return; }
-    if (w.pong) { if (pongT && w.pong === me) pongT(w.r); return; }
-    if (!fromRelay) return; fromRelay(w);
-  };
-  const ask = () => new Promise(res => { const t = setTimeout(() => { pongT = null; res(null); }, 2500); pongT = id => { clearTimeout(t); pongT = null; res(id); }; rl.pub(JSON.stringify({ r: me, ping: me })); });
-  const rlP = mpRelayOpen(code, onData, () => drop('Lost the connection to the yard')).then(r => (rl = r), () => null);
-  const publish = (o,q) => { if (rl && !skipSnapshot(o,rl.bufferedAmount)) rl.pub(wrap(o,q)); };
-  const toRelay = (o,q) => { if (Date.now()-seen<15000) publish(o,q); };
-  if (isHost) {
-    const pP = mpTxPeer(code, true, onMsg, why => { if (!rl) drop(why); }, toRelay, 10000).then(t => (p2p = t), e => e);
-    await rlP;
-    if (rl && await ask()) { rl.close(); rl = null; const e = await pP; if (p2p) p2p.close(); throw new Error('That code is taken, try again'); }
-    const e = await pP;
-    if (!p2p && (e && e.type === 'unavailable-id' || !rl)) { if (rl) rl.close(); throw e || new Error('Couldn’t connect'); }
-    if (rl) fromRelay = w => {
-      if (w.h) { if (w.r < me) drop('Someone else opened this game first'); return; }        // two hosts at once: the later id gives way and joins
-      seen = Date.now(); onMsg(w.m); if (p2p) p2p.send(w.m, !!w.q); };
-  } else {
-    let live = false;
-    try { p2p = await mpTxPeer(code, false, onMsg, why => { if (live) drop(why); }, null, 8000); live = true; } catch (e) {
-      await rlP;
-      if (!rl || !(hostId = await ask())) { if (rl) rl.close(); throw (e && e.type === 'peer-unavailable' || rl) ? new Error('No game with that code (check it, or ask them to host again)') : e; }
-      fromRelay = w => { onMsg(w.m); if (w.m && w.m.k === 'bye' && w.m.f === hostId) drop('The host left'); };
-      MP.via = 'relay';
-      return { send: publish, close: () => { dead = true; rl.close(); }, kick() {} };
-    }
-    rlP.then(r => { if (r) r.close(); rl = null; });          // direct worked: the relay isn't needed
-    MP.via = 'direct'; return p2p;
-  }
-  MP.via = p2p && rl ? 'both' : p2p ? 'direct' : 'relay';
-  return { send: (o, q) => { if (p2p) p2p.send(o, q); toRelay(o, q); }, close: () => { dead = true; if (rl) rl.close(); if (p2p) p2p.close(); },
-    kick: id => { if (p2p) p2p.kick(id); }, get peer() { return p2p && p2p.peer; } };
+function mpTxNet(code,isHost,onMsg,onDrop) {
+  return openYardLink(code,isHost,onMsg,onDrop,{MP,mpSend,mpRelayOpen,mpTxPeer});
 }
 
 /* ---------- session ---------- */
@@ -13220,6 +13216,7 @@ async function mpStart(isHost, code, fixed, pub) {
     return false;
   }
   Object.assign(MP,{on:true,clock:0,wall:0,rdt:0,sendT:0,sentT:0,hitCD:0,hostSeen:0,fxQ:[],sig:'',lkSent:'',lkT:0,jack:null});
+  yardBegin(isHost);
   MP.runs.clear(); MP.departed.clear(); MP.waiting.clear(); MP.expired.clear(); AFK.warned=false;
   mpFreshWorld();
   if (!isHost) {
@@ -13234,6 +13231,7 @@ function mpLeave(quiet) {
   const wasPub = MP.pub; MP.pub = false;
   if (MP.tx) { try { MP.tx.send({ k:'bye', f:MP.me, run }); } catch (_) {} setTimeout(((t) => () => t.close())(MP.tx), 200); }
   for (const p of MP.peers.values()) mpDrop(p);
+  yardEnd();
   MP.peers.clear(); MP.tx = null; MP.on = false; MP.roster = []; MP.code = '';
   if (MPW.cli) { MPW.cli=false; mpwCliEnd(); }
   if (!quiet) toast('Left the game', 1.4); mpStatus(''); mpSheet();
@@ -13330,11 +13328,23 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('pagehide', () => { if (MP.on && MP.tx) { try { MP.tx.send({ k: 'bye', f: MP.me, run: MP.run }); } catch (_) {} try { MP.tx.close(); } catch (_) {} } });
 addEventListener('pageshow', e => { if (e.persisted && MP.on) mpLeave(true); });
 function mpStatus(s) { MP.status = s; const el = $('mpNote'); if (el) el.textContent = s; }
-function mpSend(o, quick) { if (MP.on && MP.tx) MP.tx.send(o, quick); }      // quick: the frequent, replaceable updates (lossy channel)
+function mpSend(o,quick) {
+  if (!MP.on || !MP.tx) return;
+  // A delayed pose or gameplay event from before a reset cannot change
+  // the new yard, even if it arrived on a different channel.
+  if (YARD?.id && o.k!=='hi') o.room=YARD.id;
+  MP.tx.send(o,quick);
+}
 function mpRecv(m) { MP.fxQuiet++; try { return mpRecv0(m); } finally { MP.fxQuiet--; } }     // (what a message knocks over here isn't sent back)
 function mpRecv0(m) {
   if (!m || m.f === MP.me || !MP.on) return;            // (nothing once you've left: late messages would bring people back)
   if (m.to && m.to !== MP.me) return;
+  // A guest can miss the roster during a relay outage or host reset.
+  if (!MP.host && m.k==='yard' && m.roster && m.f===MPW.hostId &&
+      (m.room!==YARD.id || m.rosterRev>YARD.rosterRev)) {
+    mpRecv0({k:'ros',f:m.f,room:m.room,roster:m.roster,rosterRev:m.rosterRev});
+  }
+  if (m.room && m.room!==YARD.id && m.k!=='ros') return;
   if (!MP.host) { const h = MP.roster.find(r => r.slot === 1); if (!h || h.id === m.f) MP.hostSeen = MP.clock; }
   if (m.k === 'kick') { afkOut('The host took you out of the game for being idle'); return; }
   if (m.k === 'chat') { chatIn(m); return; }
@@ -13349,6 +13359,8 @@ function mpRecv0(m) {
       const previous=MP.peers.get(m.f);
       if (previous) { mpDrop(previous); MP.peers.delete(m.f); }
       MP.expired.delete(m.f); MP.waiting.delete(m.f);
+      if (MP.host && YARD.fleet.release(m.f)) YARD.next=0;
+      YARD.driverTime.delete(m.f);YARD.lastOp.delete(m.f);
       MP.runs.set(m.f,run);
       MP.departed.delete(m.f);
     }
@@ -13360,7 +13372,13 @@ function mpRecv0(m) {
     return;
   }
   if (m.k==='ros') {
+    if (MP.host || !Array.isArray(m.roster) || !m.roster.some(r=>r.id===m.f && r.slot===1) ||
+        (MPW.hostId && MPW.hostId!==m.f) || (YARD.id && m.room && m.room<YARD.id)) return;
+    if (m.room===YARD.id && m.rosterRev && m.rosterRev<=YARD.rosterRev) return;
+    YARD.rosterRev=m.rosterRev||0;
+    MPW.hostId=m.f;
     MP.roster=m.roster;
+    if (m.room && m.room!==YARD.id) yardConnect(m.room);
     for (const r of m.roster) {
       if (r.id===MP.me) MP.slot=r.slot;
       const p=MP.peers.get(r.id);
@@ -13379,6 +13397,8 @@ function mpRecv0(m) {
   }
   if (m.k==='s') {
     if (MP.departed.has(m.f) || !Number.isFinite(m.t) || !m.r || !m.j) return;
+    if (!yardNums(m.r,7) || !yardNums(m.j,17) || (m.g && !yardNums(m.g,11)) || (m.ai && !yardNums(m.ai,15)) ||
+        (m.mx && (!Array.isArray(m.mx) || !m.mx.every(Number.isFinite)))) return;
     const old=MP.expired.get(m.f);
     if (old) {
       if (m.t<=old.t) return;
@@ -13387,7 +13407,10 @@ function mpRecv0(m) {
     MP.waiting.delete(m.f);
     const p=mpPeer(m.f);
     const now=MP.clock + (MP.wall ? Math.min(.25,Math.max(0,performance.now()/1000-MP.wall)) : 0);
-    if (recordPlayer(p,m,now) && m.lk && m.lk!==p.lk) mpPeerLook(p,m.lk);
+    if (recordPlayer(p,m,now)) {
+      if (MP.host && MP.roster.some(r=>r.id===m.f)) yardDriver(m.f,m.a,m.t);
+      if (m.lk && m.lk!==p.lk) mpPeerLook(p,m.lk);
+    }
     return;
   }
   if (m.k === 'tox') { toxNet(m); return; }
@@ -13409,6 +13432,7 @@ function mpRecv0(m) {
 // The hello and the first movement arrive on different channels. A player
 // who disconnects between them must not occupy a slot indefinitely.
 function mpWelcome(id,name) {
+  YARD.joined.add(id);
   MP.expired.delete(id);
   if (!MP.peers.has(id)) MP.waiting.set(id,MP.clock);
   mpFreshWorld();
@@ -13417,10 +13441,14 @@ function mpWelcome(id,name) {
   let slot=2;
   while (used.has(slot) && slot<4) slot++;
   if (!MP.roster.some(r=>r.id===id)) MP.roster.push({id,slot,name:name || 'Mate'});
-  mpSend({k:'ros',f:MP.me,roster:MP.roster});
+  mpSend({k:'ros',f:MP.me,roster:MP.roster,rosterRev:++YARD.rosterRev});
   mpSheet(); toast((name || 'A mate')+' joined',2);
 }
 function mpForget(id,timeout) {
+  YARD.joined.delete(id);
+  if (!timeout) YARD.lastOp.delete(id);
+  YARD.driverTime.delete(id);
+  if (MP.host && YARD.fleet.release(id)) YARD.next=0;
   const p=MP.peers.get(id);
   if (p) { mpDrop(p); MP.peers.delete(id); }
   MP.waiting.delete(id);
@@ -13429,7 +13457,7 @@ function mpForget(id,timeout) {
     if (timeout && r) MP.expired.set(id,{name:r.name,t:p?.buf.at(-1)?.t ?? -Infinity});
     else MP.expired.delete(id);
     MP.roster=MP.roster.filter(r=>r.id!==id);
-    mpSend({k:'ros',f:MP.me,roster:MP.roster});
+    mpSend({k:'ros',f:MP.me,roster:MP.roster,rosterRev:++YARD.rosterRev});
   }
   mpSheet();
 }
@@ -13465,6 +13493,7 @@ function mpRelease(p, name) {
   p.veh=null;
   const v = VEH[name]; if (!v || v.mp!==p.id) return;
   v.mp=null;
+  if (p.park?.prev===name) { yardPark(v,p.park); p.park=null; }
   if (v.kind==='air') {
     const A=v.st;
     A.autoTO=A.spraying=A.hold=false;
@@ -13484,7 +13513,7 @@ function mpAircraftState(A) {
 }
 function mpState() {
   const R = DAZZA.root; R.updateWorldMatrix(true, false); R.getWorldPosition(_mpP); R.getWorldQuaternion(_mpQ);
-  const o = { k: 's', f: MP.me, run: MP.run, t: mpR(MP.clock), a: activeName, m: F.mode, c: DAZZA.can.visible ? 1 : 0, rm: DAZZA.remote.visible ? 1 : 0,
+  const o = { k: 's', hz:20, f: MP.me, run: MP.run, t: mpR(MP.clock), a: activeName, m: F.mode, c: DAZZA.can.visible ? 1 : 0, rm: DAZZA.remote.visible ? 1 : 0,
               r: [mpC(_mpP.x), mpC(_mpP.y), mpC(_mpP.z), mpR(_mpQ.x), mpR(_mpQ.y), mpR(_mpQ.z), mpR(_mpQ.w)], j: MP_JOINTS(DAZZA).map(mpJ) };
   const v = activeVeh();
   if (v && v.kind === 'ground') { const T = v.model; o.g = [mpC(S.pos.x), mpC(S.pos.y), mpC(S.pos.z), mpR(S.yaw), mpR(S.pitch), mpR(S.roll), mpR(T.body.rotation.x), mpR(T.body.rotation.z), mpC(T.body.position.y), mpJ(S.steer || 0), mpJ(S.v)];
@@ -13492,11 +13521,18 @@ function mpState() {
     const E = EXS[v.name]; if (E) o.mx = [mpJ(E.slew), mpJ(E.boom), mpJ(E.arm), mpJ(E.bkt), mpJ(E.blade || 0), mpJ(E.swing || 0), mpJ(E.fill)];
     else if (v.name === 'tele') o.mx = [mpR(TB.a), mpJ(TB.ext), mpR(TB.tilt), mpJ(TB.fill)];
     else if (v.name === 'dozer') o.mx = [mpJ(DZ.lift), mpJ(DZ.load)];
-    else if (v.name === 'monster' && MTK.sim) o.mx = mtkNet(); }
+    else if (v.name==='truck') o.mx=[mpR(TIP.yaw),mpR(TIP.tilt),mpC(TIP.load),TIP.side,+!!TIP.free];
+    else if (v.name==='mack') o.mx=[mpR(UJ.tip),mpR(UJ.load)];
+    else if (v.name==='tractor' && IMPL.hooked) { const I=IMPL.hooked; o.mx=[IMPL.list.indexOf(I),mpR(I.yaw),mpR(I.fold),mpR(I.low)]; }
+    else if (v.name === 'monster' && MTK.sim) o.mx = mtkNet();
+  }
   if (RIDE.v) o.px = [RIDE.v.name, RIDE.i];
   if (SEQ.phase === 'anim' && SEQ.veh) o.sq = SEQ.veh.name + (SEQ.dir === 'in' ? '>' : '<');          // climbing in or out: their door swings with it
   if (typeof WPN !== 'undefined' && wpnArmed()) o.w = WPN.cur;
-  if (v && v.kind === 'air') o.ai=mpAircraftState(v.st);
+  if (v && v.kind === 'air') {
+    o.ai=mpAircraftState(v.st);
+    if (v.st.spraying) o.spray=1;
+  }
   const idl = afkIdle(); if (idl >= 60) o.id = Math.floor(idl / 30) * 30;          // idle a minute or more: everyone sees "AFK"
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap) o.mc = [EM.cur.mocap, mpR(EM.t)];          // breaking: which move, and how far in
   if (F.gw > 0.01) o.gt = mpGaitSnap(F.gph, F.speedH, F.gw, F.gArms);                            // walking / running: where in the step, how fast
@@ -13516,13 +13552,15 @@ function mpGaitPlay(P, ga, gb, k) {
 // Effects such as slow motion change physics time, not network time.
 function mpClock(dt) {
   const now=performance.now()/1000;
-  MP.rdt=MP.wall ? Math.min(.25,Math.max(0,now-MP.wall)) : dt;
+  const elapsed=MP.wall ? Math.max(0,now-MP.wall) : dt;
+  MP.rdt=Math.min(.25,elapsed);
   MP.wall=now;
-  MP.clock+=MP.rdt;
+  MP.clock+=elapsed;
 }
 function mpStep(dt) {
   if (!MP.on) return;
   dt=MP.rdt;
+  yardTick();
   if (CF.room) cfSendCuts();
   if (MP.host) for (const [id,since] of MP.waiting) if (MP.clock-since>8) mpForget(id,true);
   if (MP.host && !MP.peers.size && MP.roster.length<2) {
@@ -13531,10 +13569,24 @@ function mpStep(dt) {
   }
   MP.sendT-=dt;
   MP.hitCD-=dt;
-  // 15 updates a second while anything about you changes; standing still, three (so they know you're still there)
-  if (MP.sendT <= 1e-8) { MP.sendT=nextSend(MP.sendT,1/15); const o = mpState(), sig = JSON.stringify([o.a, o.m, o.c, o.rm, o.r, o.j, o.g, o.ai, o.w, o.id, o.px, o.sq, o.mc, o.gt, o.mx, o.tl]);
-    if (o.lk || sig !== MP.sig || MP.clock - MP.sentT >= 0.33) { MP.sig = sig; MP.sentT = MP.clock; mpSend(o, true); }
-    mpImpactFlush(); }
+  // Movement never queues behind a missing action. Seat transitions also
+  // go over the reliable link, including the final pose when parking.
+  if (MP.sendT<=1e-8 || YARD.vehicle!==activeName) {
+    const changed=YARD.vehicle!==activeName;
+    const hz=20;
+    MP.sendT=changed ? 1/hz : nextSend(MP.sendT,1/hz);
+    const o=mpState();
+    o.hz=hz;
+    if (changed) yardChangeSeat(o);
+    const moving=o.g && Math.abs(o.g[10])>.05 || o.ai && !o.ai[7] || F.speedH>.1 || o.gt || o.sq || o.mc;
+    // Idle breathing and a dog's wag no longer force full rate uploads.
+    const sig=moving?'':JSON.stringify([o.a,o.m,o.c,o.rm,o.r,o.g,o.ai,o.w,o.id,o.px,o.mx,o.spray,o.tl?.[4],o.tl?.[5],o.tl?.[15]]);
+    const activeDog=o.tl && (o.tl[7]>.1 || o.tl[5]);
+    if (changed || moving || activeDog || o.lk || sig!==MP.sig || MP.clock-MP.sentT>=.25) {
+      MP.sig=sig; MP.sentT=MP.clock; mpSend(o,!changed);
+    }
+    mpImpactFlush();
+  }
   // a guest whose host has gone silent (phone locked, app switched away, signal gone) stops waiting after 20 seconds
   if (!MP.host && MP.clock - (MP.hostSeen || 0) > 20) { toast('Lost touch with the host', 2.6); mpLeave(true); return; }
   for (const p of MP.peers.values()) {
@@ -13543,10 +13595,13 @@ function mpStep(dt) {
     if ((idl >= 60) !== !!p.afk) { p.afk = idl >= 60; mpTint(p); }
     if (MP.host && idl >= 630 && !p.kicked) { p.kicked = true; mpSend({ k: 'kick', f: MP.me, to: p.id, why: 'afk' }); if (MP.tx.kick) MP.tx.kick(p.id); toast(p.name + ' was idle too long and left', 2.4); }
     const s = samplePlayer(p,MP.clock,dt); if (!s) continue;
+    const delta=reconcileMotion(p,s,dt);
     const A = s.a, Bb = s.b, k = s.k, cur = Bb && k > 0.5 ? Bb : A;
     // the farmer
     const R = p.av.root, ra = A.r, rb = Bb ? Bb.r : ra;
+    R.visible=true;
     placeRemote(R.position,ra,rb,k,s.prev?.r,s.lead);
+    if (!A.rm) R.position.add(_mpP.set(...delta));
     _mpQ.set(ra[3], ra[4], ra[5], ra[6]); _mpQ2.set(rb[3], rb[4], rb[5], rb[6]); R.quaternion.slerpQuaternions(_mpQ, _mpQ2, k);
     const ja = A.j, jb = Bb ? Bb.j : ja, P = p.av, J = [P.hipL.rotation, 'x', P.hipR.rotation, 'x', P.kneeL.rotation, 'x', P.kneeR.rotation, 'x', P.shL.rotation, 'x', P.shL.rotation, 'z', P.shR.rotation, 'x', P.shR.rotation, 'z', P.elL.rotation, 'x', P.elR.rotation, 'x',
       P.torso.rotation, 'x', P.torso.rotation, 'y', P.body.rotation, 'z', P.head.rotation, 'x', P.head.rotation, 'y', P.body.position, 'y', P.belly.scale, 'y'];
@@ -13558,7 +13613,9 @@ function mpStep(dt) {
     tlPeer(p, A, Bb, k, dt);                                                                     // their Tilly
     if (typeof wpnHold === 'function') wpnHold(p.av, cur.w || null, p.gun || (p.gun = {}));
     // what they're driving
-    let vn = VEH[cur.a] ? cur.a : null;
+    let vn = Object.hasOwn(VEH,cur.a) ? cur.a : null;
+    const driver=vn && yardOwner(vn);
+    if (driver && driver!==p.id) vn=null;
     if (p.block && MP.clock < p.block.until && vn === p.block.veh) vn = null;      // just pulled them out: ignore the last few stale updates
     // a mate climbing in or out of the driver's seat: the door swings with their climb (or, jumping straight in or out, as they do)
     const sq = cur.sq || ''; if (sq !== (p.sq || '')) { const sv = sq && VEH[sq.slice(0, -1)]; if (sv && sv.door) { doorSwing(sv, sv.door, sq.endsWith('>') ? 1.0 : 0.9); p.sqT = MP.clock; } p.sq = sq; }
@@ -13566,17 +13623,17 @@ function mpStep(dt) {
     // Resolve simultaneous claims the same way on every client. The losing
     // driver must not overwrite the winning car later in this same frame.
     if (vn && vn===activeName) {
-      if (MP.me<p.id) vn=null;
+      if (driver!==p.id && (MP.host || MP.me<p.id)) vn=null;
       else mpConflict(p);
     }
     const owner=vn && MP.peers.get(VEH[vn].mp);
     if (owner && owner!==p) {
-      if (owner.id<p.id) vn=null;
+      if (driver!==p.id && owner.id<p.id) vn=null;
       else mpRelease(owner,vn);
     }
     if (vn !== p.veh) { if (p.veh) { const ov = VEH[p.veh]; if (ov.door && !swung) doorSwing(ov, ov.door, 1.0); mpRelease(p, p.veh); }
       if (vn) { const v = VEH[vn]; v.mp = p.id; v.coast = false; p.veh = vn; if (v.door && !swung) doorSwing(v, v.door, 1.3); } }
-    if (p.veh && VEH[p.veh].mp === p.id) mpDriveCopy(p, VEH[p.veh], A, Bb, k, dt, s.prev, s.lead);
+    if (p.veh && VEH[p.veh].mp === p.id) mpDriveCopy(p, VEH[p.veh], A, Bb, k, dt, s.prev, s.lead, delta);
     const px = cur.px, pv = px && VEH[px[0]], ps = pv && RIDE_SEATS[px[0]] && RIDE_SEATS[px[0]][px[1]];
     p.seat = ps ? { v: pv, s: ps } : null; const pk = ps ? px[0] + ':' + px[1] : '';
     if (pk !== (p.pxKey || '')) { rideDoorKey(p.pxKey); rideDoorKey(pk); p.pxKey = pk; }
@@ -13610,24 +13667,46 @@ function mpMachineCopy(v, a, b, k) {
     E.boom = L(1); E.arm = L(2); E.bkt = L(3); E.blade = L(4); E.swing = L(5); E.fill = L(6); exApply(v.name); }
   else if (v.name === 'tele' && a.length === 4) { TB.a = L(0); TB.ext = L(1); TB.tilt = L(2); TB.fill = L(3); teleApply(); }
   else if (v.name === 'dozer' && a.length === 2) { DZ.lift = L(0); DZ.load = L(1); dozerApply(); }
+  else if (v.name==='truck' && a.length===5 && TIP.model) {
+    const st=v.state;
+    TIP.free=!!a[4]; TIP.tilt=L(1); TIP.load=L(2); TIP.side=a[3];
+    if (!TIP.free) {
+      TIP.yaw=mpLerpA(a[0],b[0],k);
+      TIP.hitch.set(st.pos.x+Math.sin(st.yaw)*TIP.kz,st.pos.y,st.pos.z+Math.cos(st.yaw)*TIP.kz);
+    }
+    tipperPlace();
+  } else if (v.name==='mack' && a.length===2) { UJ.tip=L(0); UJ.load=L(1); mackTip(UJ.tip); }
+  else if (v.name==='tractor' && a.length===4 && IMPL.list[a[0]]) {
+    const I=IMPL.hooked=IMPL.list[a[0]];
+    I.hitch.copy(drawbarPos(v.state)); I.yaw=mpLerpA(a[1],b[1],k); I.fold=L(2); I.low=L(3);
+    implPlace(I);
+  }
   else if (v.name === 'monster' && a.length === 8) mtkNetIn(v, a, b, k);
 }
-function mpDriveCopy(p, v, A, B, k, dt, previous, lead) {
+function mpDriveCopy(p, v, A, B, k, dt, previous, lead, delta) {
   if (v.kind === 'ground' && A.g) {
     const g = A.g, h = B && B.g ? B.g : g, L = i => g[i] + (h[i] - g[i]) * k, T = v.model;
-    const yaw = mpLerpA(g[3], h[3], k);
-    placeRemote(T.root.position,g,h,k,previous?.g,lead); T.root.rotation.set(v.name === 'monster' ? mpLerpA(g[4], h[4], k) : L(4), yaw, v.name === 'monster' ? mpLerpA(g[5], h[5], k) : L(5), 'YXZ');
+    const yaw = previous?.g && lead ? mpLerpA(previous.g[3],g[3],1+lead) : mpLerpA(g[3], h[3], k);
+    placeRemote(T.root.position,g,h,k,previous?.g,lead);
+    if (delta) T.root.position.add(_mpP.set(...delta));
+    // The monster truck can roll through ±π. Keep its displayed and
+    // simulated angles on the same short arc during a flip.
+    const pitch = v.name === 'monster' ? mpLerpA(g[4],h[4],k) : L(4);
+    const roll = v.name === 'monster' ? mpLerpA(g[5],h[5],k) : L(5);
+    T.root.rotation.set(pitch, yaw, roll, 'YXZ');
     T.body.rotation.x = L(6); T.body.rotation.z = L(7); T.body.position.y = L(8);
     for (const sp of T.steerPivots || []) sp.rotation.y = L(9); if (T.fork) T.fork.rotation.y = L(9);
     for (const w of T.wheels || []) w.spin.rotation.x += L(10) / w.r * dt;
-    const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 }); st.pos.copy(T.root.position); st.pitch=L(4); st.roll=L(5); st.yaw = yaw; st.steer = L(9); st.v = L(10); st.vx = Math.sin(yaw) * st.v; st.vz = Math.cos(yaw) * st.v;
-    if (v.name === 'truck' && TIP.model) tipperFollow(st, dt);
+    const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 }); st.pos.copy(T.root.position); st.pitch=pitch; st.roll=roll; st.yaw = yaw; st.steer = L(9); st.v = L(10); st.vx = Math.sin(yaw) * st.v; st.vz = Math.cos(yaw) * st.v;
+    if (v.name === 'truck' && TIP.model && !A.mx) tipperFollow(st,0);
     if (A.mx) mpMachineCopy(v, A.mx, B && B.mx && B.mx.length === A.mx.length ? B.mx : A.mx, k);
   } else if (v.kind === 'air' && A.ai) {
     const g = A.ai, h = B && B.ai ? B.ai : g, L = i => g[i] + (h[i] - g[i]) * k, S2 = v.st;
     if (S2.crashed) rebuildAircraft(v);
     S2.autoTO=S2.autoLand=S2.spraying=S2.hold=false;
     placeRemote(S2.pos,g,h,k,previous?.ai,lead); S2.yaw = mpLerpA(g[3], h[3], k); S2.pitch = L(4); S2.roll = L(5); S2.motor = L(6); S2.landed = !!(k<.5?g:h)[7];
+    if (delta) S2.pos.add(_mpP.set(...delta));
+    S2.spraying=!!(k<.5?A:B||A).spray;
     S2.bob = (S2.bob || 0) + dt;
     if (g.length>=15 && h.length>=15) {
       S2.vel.set(L(8),L(9),L(10));
@@ -13637,7 +13716,7 @@ function mpDriveCopy(p, v, A, B, k, dt, previous, lead) {
     if (v.model.rotors) for (const r of v.model.rotors) { r.blades.rotation.y += r.dir * S2.motor * v.P.spin * dt; r.disc.material.opacity = S2.motor * 0.22; r.blades.children[0].visible = S2.motor < 0.92; }
   }
 }
-// both got into the same machine at once: the earlier id keeps it
+// Both tried to drive the same machine. Return the losing driver to the yard.
 function mpConflict(p) {
   const v = activeVeh(); if (v && v.kind === 'ground') bailGround(v); else exitVehicle();
   toast(p.name + ' got in first', 1.8);
@@ -14426,6 +14505,9 @@ function dmgHiss(P) {
 }
 function dmgPop(name, i, why) {
   const st = dmgSt(name), ty = dmgTyres(name), t = ty[i]; if (!t || t.popped) return false;
+  // Send a puncture immediately on the same ordered link as repairs.
+  // A queued flat that arrives after service would undo Matt's work.
+  if (mpwCli() && YARD?.id && !MP.fxQuiet) yardRequest({flat:[name,i]});
   t.popped = true; st.nPop = ty.filter(x => x.popped).length;
   const v = VEH[name], T = v.model; const P = T.root.localToWorld(new THREE.Vector3(t.lx, t.ly, t.lz));
   dmgHiss(P);
@@ -14462,12 +14544,14 @@ function damageContact(v, motion, point, inward, energy, speed, driving) {
   root.rotation.set(motion.pitch || 0,motion.yaw,motion.roll || 0,'YXZ');
   root.updateMatrixWorld(true);
   if (!DMG_NODENT.has(v.name) && !light) {
-    dmgDent(v.name,point,inward,energy);
+    if (dmgDent(v.name,point,inward,energy)) yardContact(v,point,inward,energy);
     if (driving) dmgDentMsg(f,l,energy);
   }
   if (Math.abs(l) > .55) doorHit(v,point,energy*.9,inward);
   const hp = light ? Math.max(0,speed-5)*6 : Math.max(0,energy-10)*.18;
-  if (hp > 0) wpnVehDamage(v,hp,inward,'crash',driving);
+  // The last flag means damage received from the network. A crash in
+  // the local player's car must also reach the other machines.
+  if (hp>0) wpnVehDamage(v,hp,inward,'crash',driving && (!MP.on || SIM.npc>0));
   return true;
 }
 function dmgLanding(name, vn, big) { }      // (hard landings used to burst a tyre; now only shots, blasts and fire do)
@@ -15618,9 +15702,10 @@ function hsFauna() {
   FA.groups.push(G);
   // roos and wallabies on the clearings
   if (!HS.walDone) { HS.walDone = true;
+    let id=7; // 0–4 live near the yard, 5–6 at the shed
     for (const [hx, hz, roo] of [[-6, -150, 0], [40, -200, 1], [60, -120, 0], [120, -228, 1], [-30, -100, 0], [150, -200, 0]]) {
       const M = buildWallaby(), w = { M, home: [hx, hz], pos: new THREE.Vector3(hx + Math.random() * 4, 0, hz + Math.random() * 4), yaw: Math.random() * 6.28, sp: 0, st: 'graze', t: Math.random() * 5, tgt: null, ph: 0, hopH: 0, gy: 0, gT: 0, side: 1, look: 0, pitch: 0.15, sitK: 0, stuck: 0, s: roo ? 1.45 + Math.random() * 0.15 : 0.95 + Math.random() * 0.1 };
-      M.root.scale.setScalar(w.s); w.gy = w.pos.y = groundAt(w.pos.x, w.pos.z, 30, 0); FA.wal.push(w); } }
+      w.netId=id++; M.root.scale.setScalar(w.s); w.gy = w.pos.y = groundAt(w.pos.x, w.pos.z, 30, 0); FA.wal.push(w); } }
   // ducks on the dam
   if (!HS.ducks.length) for (let i = 0; i < 7; i++) { const M = hsDuckModel(), c = HS_DAM.reduce((s, p) => [s[0] + p[0] / 4, s[1] + p[1] / 4], [0, 0]);
     HS.ducks.push({ M, pos: new THREE.Vector3(c[0] + (Math.random() - 0.5) * 18, HS.waterY, c[1] + (Math.random() - 0.5) * 16), yaw: Math.random() * 6.28, st: 'swim', t: Math.random() * 5, vel: new THREE.Vector3(), home: c, ph: Math.random() * 6 }); }
@@ -16527,10 +16612,13 @@ function shedFauna(dt) {
   const have = FA.pigs.filter(a => a.shed).length;
   if (have >= 3) { NPC.shedWait = 0; }
   else { NPC.shedWait -= dt; if (NPC.shedWait <= 0) { NPC.shedWait = have ? 40 : 1.5; spawnShedPig(have === 0); } }
+  shedWallabies();
+}
+function shedWallabies() {
   if (!NPC.walAdded) { NPC.walAdded = true;
     for (let i = 0; i < 2; i++) { const M = buildWallaby(), h = NPC.anchor, p = faPick(h[0], h[1], 14, 0.5, 3) || h;
       const w = { M, home: h, pos: new THREE.Vector3(p[0], 0, p[1]), yaw: Math.random() * 6.28, sp: 0, st: 'graze', t: Math.random() * 5, tgt: null, ph: 0, hopH: 0, gy: 0, gT: 0, side: 1, look: 0, pitch: 0.15, sitK: 0, stuck: 0, s: 0.92 + Math.random() * 0.16 };
-      w.gy = w.pos.y = groundAt(p[0], p[1], 30, 0); M.root.scale.setScalar(w.s); FA.wal.push(w); } }
+      w.netId=5+i; w.gy = w.pos.y = groundAt(p[0], p[1], 30, 0); M.root.scale.setScalar(w.s); FA.wal.push(w); } }
 }
 function spawnShedPig(first) {
   const a0 = NPC.anchor, kinds = ['sow', 'brown', 'spot'];
@@ -16546,7 +16634,7 @@ function npcStep(dt, frameDt = dt) {
   if (!NPC.ready) { if (FA.ready && STRUCTS.ready && HOME.bmw && VEH.bmw && VEH.bmw.state) npcBuild(); else return; }
   dt = Math.min(dt, 0.05); NPC.t += dt;
   // Intermediate physics steps share one playback time on the guest.
-  if (mpwCli()) { if (frameDt) mpwCliNpc(frameDt); return; }
+  if (mpwCli()) { shedWallabies(); if (frameDt) mpwCliNpc(frameDt); return; }
   spkStep();
   for (const n of NPC.list) { plBegin(MP.on ? plFocus(n) : plList()[0]);
     try { if (n.thief || n.cop) thfThink(n, dt); else if (n.mm) mmThink(n, dt); else if (n.matt) { mtThink(n, dt); mtSolid(n); } else if (n.angus) agThink(n, dt); else if (n.dima) { if (saNpc(n, dt)) { n.t += dt; n.lineT = (n.lineT || 0) - dt; } else dmThink(n, dt); } else npcThink(n, dt); } finally { plEnd(); }
@@ -17606,6 +17694,7 @@ function cpRelease() {
   const roll = new THREE.Vector3(-fx, 0, -fz);
   const v = new THREE.Vector3(st.vx || fx * st.v, 0, st.vz || fz * st.v).addScaledVector(roll, 1.3);
   CP.mods.push({ m, pos: _cpA.clone(), v, axis, q: _cpQ.clone(), settled: false, t: 0 });
+  if (mpwCli()) yardQueue(['module',yardModule(CP.mods.at(-1))]);
   if (typeof mtPickModule === 'function') mtPickModule(!!m.userData.partial, CP.mods[CP.mods.length - 1]);
   CP.count++; CP.told.dropped = CP.told.dropped || (toast('Module down. ' + CP.count + (CP.count === 1 ? ' module' : ' modules') + ' on the ground', 2), 1);
 }
@@ -17638,7 +17727,7 @@ function cpModPush() {
     const sp = v.spec, fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), r = Math.min(1.6, sp.halfW || 1), heavy = (VEH_MASS[v.name] || 1500) >= 10000;
     for (const M of CP.mods) for (let t = -(sp.rear || 1) + r; t <= (sp.front || 3) - r * 0.5; t += Math.max(0.8, r)) {
       const px = S.pos.x + fx * t, pz = S.pos.z + fz * t, h = hitBox(M, px, pz, r); if (!h) continue;
-      if (heavy && Math.abs(S.v) > 0.05) { M.pos.x -= h.x; M.pos.z -= h.z; M.v.x = fx * S.v * 0.9; M.v.z = fz * S.v * 0.9; M.settled = false; S.v *= 0.97; if (!M.scrapeT || M.t - M.scrapeT > 0.8) { M.scrapeT = M.t; sfx('thud', M.pos, 0.35, 0.6, 18); } }
+      if (heavy && Math.abs(S.v) > 0.05) { M.pos.x -= h.x; M.pos.z -= h.z; M.v.x = fx * S.v * 0.9; M.v.z = fz * S.v * 0.9; M.settled = false; if (mpwCli() && !(M.netT>MP.clock)) { M.netT=MP.clock+.15;yardQueue(['module',yardModule(M)]); } S.v *= 0.97; if (!M.scrapeT || M.t - M.scrapeT > 0.8) { M.scrapeT = M.t; sfx('thud', M.pos, 0.35, 0.6, 18); } }
       else { S.pos.x += h.x; S.pos.z += h.z; S.v *= -0.15; if (S.vx !== undefined) { S.vx *= -0.15; S.vz *= -0.15; } if (Math.abs(S.v) > 2) sfx('thud', S.pos, 0.6, 0.7, 20); }
       break;
     }
@@ -17662,9 +17751,10 @@ function cpStep(dt) {
   const st = cpSt(), inP = activeName === 'picker', T = C;
   CP.hyd = Math.max(0, CP.hyd - dt * 2);
   // drums: 4 s up, 3 s down (the mod's turnOn/turnOffFadeTime); rotAxis 1/2/3 in the mod = X/Y/Z
-  const run = CP.on && (inP || (VEH.picker.coast));
+  const mirror=!!VEH.picker.mp || (mpwCli() && !inP);
+  const run = CP.on && (inP || VEH.picker.coast || mirror);
   CP.drum = THREE.MathUtils.clamp(CP.drum + (run ? dt / 4 : -dt / 3), 0, 1);
-  if (!inP && CP.on && !VEH.picker.coast) CP.on = false;
+  if (!inP && !mirror && CP.on && !VEH.picker.coast) CP.on = false;
   const drumA = CP.drum * CP.drum * (3 - 2 * CP.drum);
   for (const d of C.spinners) d.rotation.y += 700 * Math.PI / 180 * drumA * dt;
   if (C.nodes.auger) C.nodes.auger.rotation.x += 400 * Math.PI / 180 * drumA * dt;
@@ -17702,31 +17792,33 @@ function cpStep(dt) {
   if (inP && CP.on && CP.acc >= CP_ACC && (CP.phase === 'wrap' || CP.phase === 'unload' || CP.phase === 'close') && !CP.told.accFull) { CP.told.accFull = 1; toast('Accumulator full: wait for the module to clear', 2.2); }
   if (CP.acc < CP_ACC * 0.9) CP.told.accFull = 0;
 
-  // ---- the module cycle ----
-  CP.pt += dt;
-  if (CP.phase === 'pick') {
-    if (CP.acc >= CP_ACC) { CP.phase = 'dump'; CP.pt = 0; CP.dumpFrom = CP.acc; }
-  } else if (CP.phase === 'dump') {        // accumulator into the chamber over 5 s
-    const q = Math.min(CP.acc, CP.dumpFrom / 5 * dt); CP.acc -= q; CP.ch += q; CP.hyd = Math.max(CP.hyd, 0.5);
-    if (CP.ch >= CP_CAP - 1) { CP.acc += CP.ch - CP_CAP; CP.ch = CP_CAP; cpWrapStart(false); }
-    else if (CP.acc <= 0.5 || CP.pt > 5.2) { CP.phase = 'pick'; CP.pt = 0; }
-  } else if (CP.phase === 'wrap') {         // a few turns of film in the chamber
-    CP.wrapAmt = Math.min(1, CP.pt / 5);
-    if (CP.pt > 5.5) {
-      if (CP.carry) { if (CP.hand === 'idle') { cpDrop(); toast('Setting the last module down first', 1.6); } }
-      else { CP.phase = 'unload'; CP.pt = 0; cpPlay(C, 'unloadBale', 0); toast('Module out onto the handler', 1.6); }
-    }
-  } else if (CP.phase === 'unload') {
-    if (!C.anim.unloadBale.on) {
-      // the module goes from the chamber to the handler; a fresh (empty) one starts in the chamber
-      const mod = cpModuleMesh(C, CP_CFG.wrap); CP.inner.updateMatrixWorld(true); CP.inner.getWorldPosition(_cpA); CP.inner.getWorldQuaternion(_cpQ);
-      const hd = C.nodes.baleDropper; hd.updateMatrixWorld(true); hd.add(mod); hd.worldToLocal(mod.position.copy(_cpA)); const hq = hd.getWorldQuaternion(new THREE.Quaternion()).invert(); mod.quaternion.copy(hq.multiply(_cpQ));
-      mod.userData.partial = !!CP.partial; CP.carry = mod; CP.ch = 0; CP.wrapAmt = 0; CP.inner.visible = false; CP.phase = 'close'; CP.pt = 0; cpPlay(C, 'closeDoor', 0);
-      if (!CP.told.carry) { CP.told.carry = 1; toast('You’re carrying it. Tap Drop module where you want it (the next one drops it anyway)', 3.4); }
-    }
-  } else if (CP.phase === 'close') { if (!C.anim.closeDoor.on) { CP.phase = 'pick'; CP.pt = 0; } }
-  // the handler: tilt, let go of the module at the bottom of the tilt, fold back up
-  if (CP.hand === 'drop') { const B = C.anim.dropBale; if (!CP.released && B.t >= 2.0) cpRelease(); if (!B.on) { CP.hand = 'idle'; if (CP.phase === 'wrap') CP.pt = Math.min(CP.pt, 5.4); } }
+  // Only the driver (or the host while parked) advances the module cycle.
+  if (!mirror) {
+    CP.pt += dt;
+    if (CP.phase === 'pick') {
+      if (CP.acc >= CP_ACC) { CP.phase = 'dump'; CP.pt = 0; CP.dumpFrom = CP.acc; }
+    } else if (CP.phase === 'dump') {        // accumulator into the chamber over 5 s
+      const q = Math.min(CP.acc, CP.dumpFrom / 5 * dt); CP.acc -= q; CP.ch += q; CP.hyd = Math.max(CP.hyd, 0.5);
+      if (CP.ch >= CP_CAP - 1) { CP.acc += CP.ch - CP_CAP; CP.ch = CP_CAP; cpWrapStart(false); }
+      else if (CP.acc <= 0.5 || CP.pt > 5.2) { CP.phase = 'pick'; CP.pt = 0; }
+    } else if (CP.phase === 'wrap') {         // a few turns of film in the chamber
+      CP.wrapAmt = Math.min(1, CP.pt / 5);
+      if (CP.pt > 5.5) {
+        if (CP.carry) { if (CP.hand === 'idle') { cpDrop(); toast('Setting the last module down first', 1.6); } }
+        else { CP.phase = 'unload'; CP.pt = 0; cpPlay(C, 'unloadBale', 0); toast('Module out onto the handler', 1.6); }
+      }
+    } else if (CP.phase === 'unload') {
+      if (!C.anim.unloadBale.on) {
+        // the module goes from the chamber to the handler; a fresh (empty) one starts in the chamber
+        const mod = cpModuleMesh(C, CP_CFG.wrap); CP.inner.updateMatrixWorld(true); CP.inner.getWorldPosition(_cpA); CP.inner.getWorldQuaternion(_cpQ);
+        const hd = C.nodes.baleDropper; hd.updateMatrixWorld(true); hd.add(mod); hd.worldToLocal(mod.position.copy(_cpA)); const hq = hd.getWorldQuaternion(new THREE.Quaternion()).invert(); mod.quaternion.copy(hq.multiply(_cpQ));
+        mod.userData.partial = !!CP.partial; CP.carry = mod; CP.ch = 0; CP.wrapAmt = 0; CP.inner.visible = false; CP.phase = 'close'; CP.pt = 0; cpPlay(C, 'closeDoor', 0);
+        if (!CP.told.carry) { CP.told.carry = 1; toast('You’re carrying it. Tap Drop module where you want it (the next one drops it anyway)', 3.4); }
+      }
+    } else if (CP.phase === 'close') { if (!C.anim.closeDoor.on) { CP.phase = 'pick'; CP.pt = 0; } }
+    // the handler: tilt, let go of the module at the bottom of the tilt, fold back up
+    if (CP.hand === 'drop') { const B = C.anim.dropBale; if (!CP.released && B.t >= 2.0) cpRelease(); if (!B.on) { CP.hand = 'idle'; if (CP.phase === 'wrap') CP.pt = Math.min(CP.pt, 5.4); } }
+  }
   // the module growing in the chamber (diameter with the fill, the way the mod's scaleNode does it)
   if (CP.inner) { const f = CP.phase === 'unload' ? 1 : Math.min(1, CP.ch / CP_CAP); CP.inner.visible = f > 0.01 || CP.phase === 'unload';
     if (CP.phase !== 'unload') { const s = 0.35 + 0.65 * f; CP.inner.scale.set(s, s, 1); } else CP.inner.scale.set(1, 1, 1);
@@ -17854,7 +17946,7 @@ function gsItems(items) {
   const moving = GS.door > 0.001 && GS.door < 0.999;
   items.push({ id: 'gs:door', label: moving ? (GS.want ? 'Door going up\u2026' : 'Door coming down\u2026') : GS.want ? 'Close the shed door' : 'Open the shed door', cls: 'ghost', pressed: !!GS.want });
 }
-function gsToggle() { if (!GS.ready) return; GS.want = GS.want ? 0 : 1; const p = GS.dn.getWorldPosition(new THREE.Vector3()); metalSound(p, 0.6, 0.7); }
+function gsToggle() { if (!GS.ready) return; GS.want = GS.want ? 0 : 1; yardQueue(['shed',GS.want]); const p = GS.dn.getWorldPosition(new THREE.Vector3()); metalSound(p, 0.6, 0.7); }
 // circle (x, z, r) against the walls (and the door unless it's up): how far to push it back out, in world space
 function gsPushOut(x, z, r, doorUp) {
   const [lx, lz] = gsLocal(x, z); if (Math.abs(lx) > 9.5 + r || Math.abs(lz) > 13.5 + r) return null;
@@ -18108,7 +18200,7 @@ function ujStep(dt) {
     const sp = C.spout.getWorldPosition(new THREE.Vector3()), q = Math.min(UJ.load, dt * (0.12 + 0.2 * (UJ.tip - 0.35) / 0.65));
     UJ.load -= q; UJ.poured = Math.min(1, UJ.poured + q); if (UJ.load < 1e-3) { UJ.load = 0; UJ.poured = 1; }
     const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), px = sp.x - fx * 0.9, pz = sp.z - fz * 0.9;
-    const P = addToPile(px, pz, q * UJ_LOADV); if (P) { P.mesh.material = ujMat(); P.urea = true; }
+    const P = addToPile(px, pz, q * UJ_LOADV,true); if (P) { P.mesh.material = ujMat(); P.urea = true; }
   }
   ujFx(flow, flow ? C.spout.getWorldPosition(new THREE.Vector3()) : null, dt);
   ujChip();
@@ -18263,6 +18355,7 @@ function ujShedFloor(p) { if (!GS.ready) return false; const [lx, lz] = gsLocal(
 function ujPush(lip, dt) {   // the Merlo's bucket into loose urea in the shed: the heap slides ahead of it, and once it's jammed against the stack it goes up the stack
   if (!GS.ready) return false; const [lx0, lz0] = gsLocal(lip.x, lip.z); if (Math.abs(lx0) > 7.6 || lz0 < -11.5 || lz0 > 11.5) return false;
   const p = PILES.find(q => q.urea && Math.hypot(q.x - lip.x, q.z - lip.z) < q.r * 0.8); if (!p) return false;
+  yardQueue(['push',yardV(lip),dt]);
   const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), D = ujStackDims(), face = -11.45 + (D ? D.depth : 0);
   let [plx, plz] = gsLocal(lip.x + fx * p.r * 0.8, lip.z + fz * p.r * 0.8), pinned = false;
   if (plz < face + p.r * 0.55) { plz = face + p.r * 0.55; pinned = true; }
@@ -18396,6 +18489,7 @@ function m8Items(items) {
   }
 }
 function m8Act(id) {
+  if (mpwCli() && id.startsWith('m8:')) { yardQueue(['trailer',id]); return; }
   if (id === 'm8:hitch') { const v = activeVeh(); M8.hitch = v.name; if (v.name === 'mack') { M8.dYaw = M8.yaw; const [fx, fz] = m8Dir(M8.yaw); M8.dEye = [M8.kp.x + fx * (M8_LD - 0.2), M8.kp.z + fz * (M8_LD - 0.2)]; }
     sfx('thud', M8.kp, 0.6, 0.8, 20); toast(v.name === 'mack' ? 'Module trailer on, on the dolly' : 'Module trailer on', 1.8); }
   else if (id === 'm8:unhitch') { M8.hitch = null; if (M8.dolly) M8.dolly.root.visible = false; sfx('thud', M8.kp, 0.5, 0.9, 20); toast('Module trailer off: legs going down', 1.8); }
@@ -20598,14 +20692,14 @@ function mtBayTarget() {
   return target;
 }
 function mtRestore(v) {
+  YARD?.pendingDents.delete(v.name);
   // A collision can knock a door off without creating a weapon damage record.
   if (WPN.VD[v.name]) wpnUnwreck(v.name);
   else { dmgReset(v.name); doorRestore(v); }
   delete WPN.VD[v.name];
   WPN.hops = WPN.hops.filter(h => h.v !== v);
 }
-// Dents are simulated locally. A service clears them on every copy of
-// the same machine, even when the host saw less damage than the driver.
+// A service also cancels any deformation still being applied on a slower guest.
 function mtShareRepair(v) {
   mpSend({k:'repair',f:MP.me,veh:v.name});
 }
@@ -24661,6 +24755,629 @@ function mpwSendAct(a, x) { mpSend({ k: 'act', f: MP.me, a, x }); }
 // a ground machine's placement, the same shape the players send for theirs
 function mpwG(v) { const st = v.state, T = v.model; return [mpC(st.pos.x), mpC(st.pos.y), mpC(st.pos.z), mpR(st.yaw || 0), mpR(st.pitch || 0), mpR(st.roll || 0), mpR(T.body.rotation.x), mpR(T.body.rotation.z), mpC(T.body.position.y), mpJ(st.steer || 0), mpJ(st.v || 0)]; }
 
+/* ---------- durable state for a shared yard ----------
+   Drivers simulate their own machines immediately. The host arbitrates
+   seats and records shared results. Streaming poses are never used as an
+   event log: a late join gets the state of the yard as it stands now. */
+let YARD=null;
+const yardV=v=>[mpC(v.x),mpC(v.y),mpC(v.z)];
+const yardQ=q=>[mpR(q.x),mpR(q.y),mpR(q.z),mpR(q.w)];
+const yardNums=(a,n)=>Array.isArray(a) && a.length===n && a.every(Number.isFinite);
+const yardOwner=name=>MP.host?YARD.fleet.owner(name):YARD.owners[name];
+function yardBegin(host) {
+  // Monotonic within a host session, including two resets on the same tick.
+  const id=host?Math.max(Date.now(),(YARD?.id||0)+1):null;
+  YARD={id,fleet:createFleet(),owners:{},vehicle:null,joined:new Set(),lastOp:new Map(),driverTime:new Map(),
+    pub:host?createPublisher(id):null,worldClock:{buf:[],offs:[]},next:0,slow:0,beat:0,hello:1.5,
+    seq:0,queue:[],sendAt:0,inFlight:null,retry:0,trailAt:0,lastRig:'',lastPing:0,ping:0,
+    rosterRev:0,pendingDents:new Map(),painted:new Set(),wild:new Map(),ready:false,checks:0};
+  if (host && VEH[activeName]) YARD.fleet.claim(MP.me,activeName);
+}
+function yardClearPeers() {
+  for (const p of MP.peers.values()) {
+    p.park=null;
+    if (p.veh) mpRelease(p,p.veh);
+    p.buf.length=p.offs.length=0;
+    p.offS=p.timeline=p.motion=p.seatT=null;
+    p.last=MP.clock;
+    p.av.root.visible=false;
+  }
+  for (const v of Object.values(VEH)) if (v.mp==='#npc') v.mp=v.npc=null;
+  MPW.buf.clear();MPW.dbuf.length=0;MPW.vbuf.clear();MPW.pigs.clear();
+  MP.fxQ.length=0;
+}
+function yardConnect(id) {
+  const y=YARD;
+  if (y.id) resetAll();
+  y.id=id;y.replica=createReplica(yardApply);
+  y.hello=Infinity;
+  y.worldClock={buf:[],offs:[]};
+  y.ready=false; y.seq=0;y.inFlight=null;y.queue.length=0;
+  y.pendingDents.clear();y.painted.clear();y.wild.clear();y.trailAt=0;
+  y.vehicle=null;y.owners={};y.lastRig='';y.seatTime=0;y.sendAt=0;
+  if (!y.solo) {
+    y.solo={cov:SPRAYFX.cov,piles:yardPiles(),shed:[GS.want,GS.door],stack:UJ.stackV||0,
+      modules:CP.mods.map(yardModule),picker:yardRig('picker'),trailer:M8.ready?yardTrailer():null};
+    saveCoverage();
+  }
+  const c=y.solo.cov;
+  if (c) SPRAYFX.cov=coverage(c.mask,c.nx,c.x0,c.z0);
+  yardClearTracks();
+  if (STRUCTS.dirty) resetStructs();
+  y.lastPing=MP.clock;
+}
+function yardEnd() {
+  const y=YARD;
+  if (!y) return;
+  if (y.solo) {
+    SPRAYFX.cov=y.solo.cov;
+    yardSetPiles(y.solo.piles);
+    yardShed(y.solo.shed);
+    yardApply('modules',y.solo.modules);
+    if (y.solo.trailer) yardSetTrailer(y.solo.trailer);
+    if (y.solo.picker) yardSetRig('picker',y.solo.picker,true);
+    UJ.stackV=y.solo.stack; if (GS.ready) ujStackBuild(true);
+    yardClearTracks();
+    // Restoring the solo marks is local only. Do not reapply spray credit.
+    MP.fxQuiet++;
+    try { for (const row of fieldTrail.read(0,trailLimit).rows) yardPaint(row,false); } finally { MP.fxQuiet--; }
+  }
+  YARD=null;
+}
+function yardDriver(id,veh,time) {
+  const y=YARD;
+  if (time<=(y.driverTime.get(id)??-1)) return;
+  y.driverTime.set(id,time);
+  const name=Object.hasOwn(VEH,veh) && !VEH[veh].npcOnly ? veh : null;
+  if (name && y.fleet.owner(name)===id) return;
+  if (name && id!==MP.me && name===activeName && !y.fleet.owner(name)) y.fleet.claim(MP.me,name);
+  const old=y.fleet.release(id);
+  const ok=!name || (!VEH[name].npc && y.fleet.claim(id,name));
+  if (old || name) YARD.next=0;
+  if (!ok && id!==MP.me) mpSend({k:'yard',f:MP.me,to:id,room:y.id,deny:name,at:time});
+}
+function yardChangeSeat(o) {
+  const y=YARD,prev=VEH[y.vehicle];
+  y.vehicle=o.a; y.lastRig=''; y.next=0;
+  if (MP.host) yardDriver(MP.me,o.a,o.t);
+  if (!y.id) return;
+  const msg={k:'seat',room:y.id,f:MP.me,run:MP.run,t:o.t,a:o.a};
+  if (prev && !prev.npcOnly && !prev.mp) {
+    msg.prev=prev.name;
+    msg.end=prev.kind==='air'?mpAircraftState(prev.st):mpwG(prev);
+    msg.rig=yardRig(prev.name);
+  }
+  y.seatTime=o.t;
+  mpSend(msg);
+}
+function yardPark(v,m) {
+  if (!v || v.npc || v.name===activeName || v.mp || (yardOwner(v.name) && yardOwner(v.name)!==m.f)) return;
+  if (v.kind==='ground' && yardNums(m.end,11)) {
+    mpDriveCopy(null,v,{g:m.end},null,0,0);
+    v.state.v=v.state.vx=v.state.vz=0;
+  } else if (v.kind==='air' && yardNums(m.end,15)) {
+    mpDriveCopy(null,v,{ai:m.end},null,0,0);
+    v.st.autoLand=!v.st.landed;
+  }
+  if (m.rig && yardMachines.includes(v.name)) yardSetRig(v.name,m.rig);
+  if (MP.host) { MPW.parkT=0; if (MPW.pvWas) delete MPW.pvWas[v.name]; }
+}
+function yardQueue(op) {
+  if (mpwCli() && YARD?.id && !MP.fxQuiet && YARD.queue.length<512) YARD.queue.push(op);
+}
+function yardSendRows(rows,to) {
+  for (const batch of batches(rows)) mpSend({k:'yard',f:MP.me,room:YARD.id,to,rows:batch});
+}
+function yardReceive(m) {
+  const y=YARD;
+  if (!y?.id || y.id!==m.room) return;
+  if (m.k==='seat') {
+    if (MP.departed.has(m.f) || !MP.roster.some(r=>r.id===m.f) || !Number.isFinite(m.t) || (MP.runs.get(m.f)||0)>m.run) return;
+    const p=MP.peers.get(m.f);
+    if (p && ((p.seatT??-1)>=m.t || (p.buf.at(-1)?.t>m.t && p.buf.at(-1).a!==m.a))) return;
+    if (p) p.seatT=m.t;
+    if (MP.host) yardDriver(m.f,m.a,m.t);
+    const v=VEH[m.prev];
+    if (v && v.mp===m.f && p) p.park=m;
+    else if (v && !v.mp && (!p?.buf.length || p.buf.at(-1).t<=m.t)) yardPark(v,m);
+    return;
+  }
+  if (MP.host) {
+    if (m.k!=='op' || !MP.roster.some(r=>r.id===m.f) || m.run!==MP.runs.get(m.f)) return;
+    const reply={k:'yard',room:y.id,f:MP.me,to:m.f};
+    if (Array.isArray(m.shove)) yardShove(m.f,m.shove);
+    if (Array.isArray(m.dent)) {
+      const [name,hit]=m.dent;
+      if (GROUND.includes(name) && validContact(hit) && hit[0].startsWith(m.f+'-') &&
+          (!y.fleet.owner(name) || y.fleet.owner(name)===m.f)) yardQueueDent(name,hit);
+    }
+    if (Array.isArray(m.flat) && GROUND.includes(m.flat[0]) && Number.isInteger(m.flat[1]) &&
+        m.flat[1]>=0 && m.flat[1]<24) dmgPop(m.flat[0],m.flat[1]);
+    if (Array.isArray(m.keys)) yardSendRows(y.pub.changes(0,m.keys.slice(0,80)),m.f);
+    if (Number.isSafeInteger(m.from)) yardSendTrail(m.from,m.f);
+    if (Number.isFinite(m.ping)) { reply.pong=m.ping; mpSend(reply); }
+    if (!Array.isArray(m.ops) || m.ops.length>40 || !Number.isSafeInteger(m.seq)) return;
+    if (m.seq>(y.lastOp.get(m.f)||0)) {
+      for (const op of m.ops) if (Array.isArray(op)) yardAction(m.f,op);
+      y.lastOp.set(m.f,m.seq); y.next=0;
+    }
+    mpSend({...reply,ack:m.seq,run:m.run});
+    return;
+  }
+  if (m.k!=='yard' || MPW.hostId!==m.f) return;
+  if (m.deny && m.deny===activeName && m.at>=y.seatTime) {
+    const v=activeVeh();
+    mpConflict({name:'Your mate'});
+    if (v) v.coast=false;
+  }
+  if (y.inFlight && m.run===MP.run && m.ack===y.inFlight.seq) y.inFlight=null;
+  if (m.rows) y.replica.receive(m.rows);
+  if (m.trail) yardReceiveTrail(m.trail);
+  if (Number.isFinite(m.pong)) y.ping=Math.round(1000*(MP.clock-m.pong));
+  if (m.manifest) {
+    const keys=y.replica.missing(m.manifest);
+    const from=m.end>y.trailAt?y.trailAt:undefined;
+    y.ready=!keys.length && from===undefined;
+    if (!y.ready) yardRequest({keys,from});
+  }
+}
+function yardShove(id,[driver,name,...impulse]) {
+  if (!GROUND.includes(name) || YARD.fleet.owner(driver)!==id || YARD.fleet.owner(name) ||
+      !yardNums(impulse,3) || Math.hypot(...impulse)>100) return;
+  const v=VEH[name],st=v.state,from=VEH[driver]?.state;
+  if (!st || !from || v.npc || v.mp || v.wrecked || name===activeName || from.pos.distanceTo(st.pos)>32) return;
+  const body=impactBody(st,v.spec,VEH_MASS[name]||1500,(HND[name]||HND.def).fw);
+  moveImpact(v,st,body,impulse);
+  v.coast=true;
+}
+function yardRequest(data) {
+  mpSend({k:'op',room:YARD.id,f:MP.me,to:MPW.hostId,run:MP.run,...data});
+}
+function yardTick() {
+  const y=YARD, now=MP.clock;
+  if (!y) return;
+  if (y.pendingDents.size) yardApplyDent();
+  if (!MP.host) {
+    if (!y.id) {
+      if (now>=y.hello) { y.hello=now+2; mpSend({k:'hi',f:MP.me,run:MP.run,name:MP.name}); }
+      return;
+    }
+    if (now-y.lastPing>2) { y.lastPing=now; yardRequest({ping:now}); }
+    if (now>=y.sendAt) {
+      y.sendAt=now+.1;
+      // Excavator, telehandler and dozer joints already travel with the
+      // driver. Do not queue a second copy behind reliable player actions.
+      const rig=['picker','tractor','truck','mack'].includes(activeName)?yardRig(activeName):null;
+      const sig=JSON.stringify(rig);
+      if (rig && sig!==y.lastRig) { yardQueue(['rig',activeName,rig]); y.lastRig=sig; }
+      if (!y.inFlight && y.queue.length) {
+        y.inFlight={ops:y.queue.splice(0,40),seq:++y.seq}; y.retry=0;
+      }
+      if (y.inFlight && now>=y.retry) { yardRequest(y.inFlight);y.retry=now+.55; }
+    }
+  } else if (MP.roster.length>1 && (now>=y.next || y.joined.size)) {
+    y.next=now+.2;
+    const pub=y.pub,rev=pub.revision, full=y.joined.size>0;
+    yardCapture(pub,full || now>=y.slow);
+    const rows=pub.changes(rev);
+    if (full) {
+      if (MP.roster.length>y.joined.size+1) yardSendRows(rows);
+      for (const id of y.joined) yardSendRows(pub.changes(),id);
+      y.joined.clear();
+    } else yardSendRows(rows);
+    if (y.trailAt<fieldTrail.end) y.trailAt=yardSendTrail(y.trailAt);
+    if (full || now>=y.beat) {
+      y.beat=now+1.6;
+      mpSend({k:'yard',f:MP.me,manifest:pub.manifest(),end:fieldTrail.end,
+        roster:MP.roster,rosterRev:y.rosterRev});
+    }
+  }
+  if (now>=y.checks) {
+    y.checks=now+.5;
+    const el=$('mpQuality');
+    if (el) el.textContent=MP.host ? 'Hosting · '+MP.roster.length+' players' :
+      (MP.via==='reconnecting'?'Reconnecting…':!y.ready?'Syncing yard…':MP.via==='relay'?'Relay':'Connected')+(y.ping?' · '+y.ping+' ms':'');
+  }
+}
+
+// Attachments and loads survive a driver change, including when the
+// original driver gets out while another phone is still loading the model.
+const yardMachines=['tractor','tele','exc','cx','dozer','truck','mack','picker'];
+function yardRig(name) {
+  const E=EXS[name];
+  if (E) return [E.slew,E.boom,E.arm,E.bkt,E.blade||0,E.swing||0,E.fill].map(mpJ);
+  if (name==='tele') return [mpR(TB.a),mpJ(TB.ext),mpR(TB.tilt),mpJ(TB.fill)];
+  if (name==='dozer') return [mpJ(DZ.lift),mpJ(DZ.load)];
+  if (name==='truck') return [+!!TIP.free,TIP.side,mpR(TIP.tilt),mpR(TIP.tiltT),mpC(TIP.load),mpR(TIP.yaw),...yardV(TIP.hitch)];
+  if (name==='mack') return [mpR(UJ.tip),UJ.tipT,mpR(UJ.load),mpR(UJ.poured)];
+  if (name==='tractor') return [IMPL.list.indexOf(IMPL.hooked),...IMPL.list.map(I=>[...yardV(I.hitch),mpR(I.yaw),mpR(I.fold),I.foldT,+I.lowered,mpR(I.low)])];
+  if (name==='picker' && cpC()?.ready && CP.inner) {
+    const carry=CP.carry;
+    return [+CP.on,mpR(CP.ft),mpR(CP.ftT),mpJ(CP.acc),mpJ(CP.ch),CP.phase,CP.phase==='pick'?0:r1(CP.pt),CP.hand,
+      mpJ(CP.wrapAmt),mpJ(CP.dumpFrom||0),+!!CP.partial,CP.count,mpJ(CP.drum),
+      carry?[...yardV(carry.position),...yardQ(carry.quaternion),+!!carry.userData.partial]:null,
+      ...['unloadBale','closeDoor','dropBale'].map(k=>{const a=cpC().anim[k];return [+a.on,mpJ(a.t||0)];})];
+  }
+  return null;
+}
+function yardSetRig(name,a,restore=false) {
+  const v=VEH[name];
+  if (!v || !Array.isArray(a) || (!restore && activeName===name)) return false;
+  if (EXS[name] || name==='tele' || name==='dozer') {
+    if (EXS[name] && !VEHICLES[name]?.ready) return false;
+    if (a.every(Number.isFinite)) mpMachineCopy(v,a,a,0);
+  } else if (name==='truck' && yardNums(a,9)) {
+    TIP.free=!!a[0]; TIP.side=a[1]; TIP.tilt=a[2]; TIP.tiltT=a[3]; TIP.load=a[4]; TIP.yaw=a[5];
+    TIP.hitch.fromArray(a,6); tipperPlace();
+  } else if (name==='mack' && yardNums(a,4)) {
+    [UJ.tip,UJ.tipT,UJ.load,UJ.poured]=a; mackTip(UJ.tip);
+  } else if (name==='tractor') {
+    if (IMPL.list.length!==a.length-1 || !Number.isInteger(a[0]) || !a.slice(1).every(b=>yardNums(b,8))) return false;
+    IMPL.hooked=IMPL.list[a[0]]||null;
+    IMPL.list.forEach((I,i)=>{
+      const b=a[i+1]; if (!yardNums(b,8)) return;
+      I.hitch.fromArray(b); I.yaw=b[3]; I.fold=b[4]; I.foldT=b[5]; I.lowered=!!b[6]; I.low=b[7];
+      I.last=null;implPlace(I);
+    });
+  } else if (name==='picker') {
+    const C=cpC();
+    if (!C?.ready || !CP.inner || a.length!==17 || !['pick','dump','wrap','unload','close'].includes(a[5]) ||
+        !['idle','drop'].includes(a[7]) || !a.slice(0,13).every((v,i)=>i===5 || i===7 || Number.isFinite(v)) ||
+        (a[13]!==null && !yardNums(a[13],8)) || !a.slice(14).every(b=>yardNums(b,2))) return false;
+    CP.on=!!a[0];CP.ft=a[1];CP.ftT=a[2];CP.acc=a[3];CP.ch=a[4];CP.phase=a[5];CP.pt=a[6];CP.hand=a[7];
+    CP.wrapAmt=a[8];CP.dumpFrom=a[9];CP.partial=!!a[10];CP.count=a[11];CP.drum=a[12];
+    Object.assign(C.anim.folding,{from:CP.ft,to:CP.ftT,on:CP.ft!==CP.ftT});
+    cpAnimApply(C,'folding',CP.ft*CP_ANIM_LEN.folding);
+    const carry=a[13];
+    if (yardNums(carry,8)) {
+      if (!CP.carry) { CP.carry=cpModuleMesh(C,CP_CFG.wrap); C.nodes.baleDropper.add(CP.carry); }
+      CP.carry.position.fromArray(carry);CP.carry.quaternion.fromArray(carry,3).normalize();
+      CP.carry.userData.partial=!!carry[7];CP.released=false;
+    } else if (CP.carry) { CP.carry.removeFromParent();CP.carry=null; }
+    ['unloadBale','closeDoor','dropBale'].forEach((k,i)=>{
+      const b=a[14+i],anim=C.anim[k]; if (!yardNums(b,2)) return;
+      if (b[0] || anim.on) cpAnimApply(C,k,b[1]);
+      anim.on=!!b[0];anim.t=b[1];
+    });
+  }
+  return true;
+}
+// Send a contact in the vehicle's frame, not a vertex buffer. Even if
+// the car is now facing the other way the dent belongs on the same panel.
+// Limit history and replay at most one deformation per frame on late join.
+let contactSerial=0;
+function validContact(a) {
+  return Array.isArray(a) && typeof a[0]==='string' && a[0].length<48 &&
+    yardNums(a.slice(1),7) && a[7]>0 && a[7]<=10000;
+}
+function yardContact(v,point,normal,energy) {
+  if (MP.fxQuiet || (mpwCli() && SIM.npc)) return;
+  const root=v.model.root;
+  const pos=root.worldToLocal(point.clone());
+  const dir=normal.clone().applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()).invert());
+  const hit=[MP.me+'-'+(++contactSerial),...yardV(pos),...yardV(dir),mpC(Math.min(10000,energy))];
+  const hits=dmgSt(v.name).contacts??=[];
+  hits.push(hit);
+  if (hits.length>6) hits.shift();
+  if (mpwCli() && YARD.id) yardRequest({dent:[v.name,hit]});
+}
+function yardQueueDent(name,hit) {
+  if (DMG.v[name]?.contacts?.some(a=>a[0]===hit[0])) return;
+  const q=YARD.pendingDents.get(name)||[];
+  if (q.length>=6 || q.some(a=>a[0]===hit[0])) return;
+  q.push(hit);
+  YARD.pendingDents.set(name,q);
+}
+function yardApplyDent() {
+  const [name,q]=YARD.pendingDents.entries().next().value;
+  const root=VEH[name].model.root,hit=q.shift();
+  if (!q.length) YARD.pendingDents.delete(name);
+  const pos=root.localToWorld(new THREE.Vector3().fromArray(hit,1));
+  const dir=new THREE.Vector3().fromArray(hit,4).transformDirection(root.matrixWorld);
+  const hits=dmgSt(name).contacts??=[];
+  hits.push(hit);
+  if (hits.length>6) hits.shift();
+  if (!VEH[name].wrecked || WPN.VD[name]?.disabled) dmgDent(name,pos,dir,hit[7]);
+}
+function yardCondition(name) {
+  const v=VEH[name],d=WPN.VD[name],hit=DMG.v[name];
+  let open=0,off=0,flats=0;
+  vehDoorList(v).forEach(([,door],i)=>{
+    if (door.off) off|=1<<i;
+    else if (door.tgt && !(door.slamT>0)) open|=1<<i;
+  });
+  hit?.tyres?.forEach((t,i)=>{ if (t.popped) flats|=1<<i; });
+  const state=[d?mpJ(d.hp):-1,+!!v.wrecked,+!!d?.disabled,open,off,flats];
+  if (hit?.contacts?.length) state.push(hit.contacts.slice());
+  return state;
+}
+function yardSetCondition(name,a) {
+  const v=VEH[name];
+  if (!v || !Array.isArray(a) || !yardNums(a.slice(0,6),6)) return;
+  const [hp,wreck,disabled,open,off,flats,contacts]=a, old=yardCondition(name);
+  if ((flats && !v.model?.wheels?.length) || (contacts && !v.model?.root)) return false;
+  if (old[1] && !wreck || old[4]&~off || old[5]&~flats || hp===-1 && old[0]!==-1) mtRestore(v);
+  if (GROUND.includes(name) && Array.isArray(contacts)) {
+    for (const hit of contacts.slice(-6)) if (validContact(hit)) yardQueueDent(name,hit);
+  }
+  if (hp!==-1 || wreck) {
+    const d=vd(name);d.hp=hp;d.disabled=!!disabled;d.wrecked=v.wrecked=!!wreck;
+    if (wreck && !disabled && !d.mats) wpnWreck(v);
+  }
+  if (flats) {
+    const ty=dmgTyres(name);
+    ty.forEach((t,i)=>{ if (flats&(1<<i)) { t.popped=true;t.k=.78;t.w.spin.scale.set(1,.78,.78); } });
+    dmgSt(name).nPop=ty.filter(t=>t.popped).length;
+  }
+  const doors=vehDoorList(v);
+  if ((open||off) && !doors.length) return false;
+  doors.forEach(([,d],i)=>{
+    if (off&(1<<i)) { d.off=true; d.hp=d.a=d.slamT=d.tgt=0; d.obj.visible=false; }
+    else if (!(d.slamT>0) || open&(1<<i)) { d.slamT=0; d.tgt=(open>>i)&1; }
+  });
+  return true;
+}
+function yardPiles() {
+  return PILES.map(p=>[mpC(p.x),mpC(p.z),mpR(p.vol),mpC(p.base),+!!p.urea,mpR(p.mesh.rotation.y)]);
+}
+function yardSetPiles(list) {
+  if (!Array.isArray(list) || list.length>36 || list.some(a=>!yardNums(a,6))) return;
+  if (list.length && !pileGeo) pileAssets();
+  while (PILES.length>list.length) scene.remove(PILES.pop().mesh);
+  list.forEach(([x,z,vol,base,urea,yaw],i)=>{
+    if (!PILES[i]) { const mesh=new THREE.Mesh(pileGeo,pileMat);scene.add(mesh);PILES.push({mesh}); }
+    const p=PILES[i];Object.assign(p,{x,z,vol,base,urea:!!urea});
+    p.mesh.rotation.y=yaw;p.mesh.material=urea?ujMat():pileMat;pileDims(p);
+  });
+}
+function yardShed(a) {
+  if (!GS.ready || !yardNums(a,2)) return false;
+  GS.want=a[0];GS.door=a[1];GS.dn.position.y=GS.d0+4.35*GS.door;
+}
+function yardModule(M) {
+  const id=M.netId??=MP.me+'-'+(++moduleSerial);
+  return [id,...yardV(M.pos),...yardQ(M.q),...yardV(M.v),+!!M.settled,+!!M.m.userData.partial];
+}
+let moduleSerial=0;
+function yardPlaceModule(a) {
+  if (!cpC()?.ready || !Array.isArray(a) || typeof a[0]!=='string' || !yardNums(a.slice(1),12)) return;
+  let M=CP.mods.find(x=>x.netId===a[0]);
+  if (!M) {
+    const m=cpModuleMesh(cpC(),CP_CFG.wrap);
+    scene.add(m);
+    M={netId:a[0],m,pos:new THREE.Vector3(),q:new THREE.Quaternion(),axis:new THREE.Vector3(),v:new THREE.Vector3(),t:0};
+    CP.mods.push(M);
+  }
+  M.pos.fromArray(a,1);M.q.fromArray(a,4).normalize();M.v.fromArray(a,8);
+  M.settled=!!a[11];M.m.userData.partial=!!a[12];
+  M.axis.set(1,0,0).applyQuaternion(M.q);M.axis.y=0;M.axis.normalize();
+  M.m.position.copy(M.pos);M.m.quaternion.copy(M.q);
+}
+function yardTrailer() {
+  return [M8.hitch,mpC(M8.kp.x),mpC(M8.kp.z),mpR(M8.yaw),mpR(M8.dYaw),M8.slots.map(m=>+!!m)];
+}
+function yardSetTrailer(a) {
+  if (!M8.ready || !cpC()?.ready || !Array.isArray(a) || !yardNums(a.slice(1,5),4)) return false;
+  const [hitch,x,z,yaw,dYaw,slots]=a;
+  if (![null,'truck','mack'].includes(hitch) || !Array.isArray(slots) || slots.length!==M8.slots.length) return;
+  // Don't pull a trailer back towards an old host sample while towing.
+  if (!hitch || hitch!==M8.hitch || (hitch!==activeName && !VEH[hitch].mp)) {
+    M8.kp.set(x,0,z);M8.yaw=yaw;M8.dYaw=dYaw;M8.dEye=null;
+  }
+  M8.hitch=hitch;
+  if (M8.dolly) M8.dolly.root.visible=hitch==='mack';
+  slots.forEach((on,i)=>{
+    if (!on && M8.slots[i]) { M8.slots[i].removeFromParent(); M8.slots[i]=null; }
+    if (on && !M8.slots[i]) {
+      const m=M8.slots[i]=cpModuleMesh(cpC(),CP_CFG.wrap);
+      M8.model.root.add(m);m.position.set(0,...M8_SLOTS[i]);
+    }
+  });
+  m8Place();
+}
+
+// Ground marks are drawn from compact endpoints, not thousands of vertices.
+// Play through the tail of the log in small batches on join, with live
+// driving packets continuing independently.
+const trailLimit=3600,fieldTrail=createTrail(trailLimit);
+function yardClearTracks() {
+  cultClear();
+  if (!SPRAYFX.geo) return;
+  const pos=SPRAYFX.geo.attributes.position;pos.array.fill(0);pos.needsUpdate=true;
+  SPRAYFX.slot=0;SPRAYFX.last={};
+}
+function yardTrack(row) {
+  if (MP.fxQuiet) return;
+  if (mpwCli()) {
+    // Local ground marks are immediate. Consume their echo without
+    // drawing the same quad a second time.
+    const painted=YARD.painted;
+    if (painted.size>=512) painted.delete(painted.values().next().value);
+    painted.add(JSON.stringify(row));
+    yardQueue(['track',row]);
+  } else fieldTrail.append(row);
+}
+function yardPaint(row,credit) {
+  if (!Array.isArray(row)) return;
+  if (row[0]===0 && yardNums(row,6) && row[5]>0 && row[5]<=30) {
+    const [,x,z,u,v,w]=row;
+    swathQuad(x,z,u,v,w);
+    if (credit && paintSwath(SPRAYFX.cov,[x,z],[u,v],w) && MP.host && covSaveT===null) covSaveT=setTimeout(saveCoverage,3000);
+  } else if (row[0]===1 && yardNums(row,15) && IMPL.list[row[1]]) {
+    const v=i=>new THREE.Vector3().fromArray(row,i);
+    cultAdd(IMPL.list[row[1]],v(2),v(5),v(8),v(11),row[14]);
+  } else return;
+  if (credit && MP.host) fieldTrail.append(row);
+}
+function yardSendTrail(start,to) {
+  const trail=fieldTrail.read(start,32);
+  trail.base=Math.max(0,fieldTrail.end-trailLimit);
+  if (trail.rows.length) mpSend({k:'yard',room:YARD.id,f:MP.me,to,trail});
+  return trail.start+trail.rows.length;
+}
+function yardReceiveTrail({start,rows,base}) {
+  const y=YARD;
+  if (!Number.isSafeInteger(start) || !Array.isArray(rows) || rows.length>32) return;
+  if (!Number.isSafeInteger(base) || base>start || start+rows.length<=y.trailAt) return;
+  if (start>Math.max(base,y.trailAt)) { yardRequest({from:y.trailAt});return; }
+  for (let i=Math.max(0,y.trailAt-start);i<rows.length;i++) {
+    if (!y.painted.delete(JSON.stringify(rows[i]))) yardPaint(rows[i],true);
+  }
+  y.trailAt=Math.max(y.trailAt,start+rows.length);
+  if (rows.length===32) yardRequest({from:y.trailAt});
+}
+function yardCapture(pub,slow) {
+  pub.set('drivers',YARD.fleet.entries());
+  if (GS.ready) pub.set('shed',[GS.want,mpR(GS.door)]);
+  pub.set('piles',yardPiles());
+  pub.set('stack',mpC(UJ.stackV||0));
+  for (const name of yardMachines) {
+    const a=yardRig(name);
+    if (a) pub.set('rig/'+name,a);
+  }
+  if (cpC()?.ready) pub.set('modules',CP.mods.map(yardModule));
+  if (M8.ready) pub.set('trailer',yardTrailer());
+  // A single pass over doors and damage, including unoccupied vehicles.
+  const condition={};
+  for (const name of [...GROUND,...AIRS]) {
+    const a=yardCondition(name);
+    if (a[0]!==-1 || a.slice(1).some(Boolean)) condition[name]=a;
+  }
+  pub.set('condition',condition);
+  if (!slow) return;
+  YARD.slow=MP.clock+.8;
+  if (STRUCTS.ready) pub.set('yard',yardStructures());
+  const c=SPRAYFX.cov;
+  if (c && YARD.cover!==c.done) {
+    // Only nonempty pages need to travel. A new yard starts empty.
+    YARD.cover=c.done;
+    for(let i=0;i<c.bits.length;i+=768) {
+      const page=c.bits.subarray(i,i+768);
+      if (page.some(Boolean)) pub.set('spray/'+i,packBits(page));
+    }
+  }
+}
+function yardApply(key,data) {
+  if (key==='drivers') {
+    YARD.owners=data;
+    const id=data[activeName];
+    if (id && id!==MP.me && MP.clock-YARD.seatTime>.15) {
+      const v=activeVeh();mpConflict(MP.peers.get(id)||{name:'Your mate'});if(v)v.coast=false;
+    }
+  } else if (key==='shed') return yardShed(data);
+  else if (key==='piles') yardSetPiles(data);
+  else if (key==='stack') { UJ.stackV=data;if(GS.ready) ujStackBuild(true); }
+  else if (key.startsWith('rig/')) {
+    const name=key.slice(4);
+    if (activeName===name) return;
+    if (VEH[name]?.mp && (EXS[name] || name==='tele' || name==='dozer')) return;
+    return yardSetRig(name,data);
+  } else if (key==='condition') {
+    let ready=true;
+    for(const name of [...GROUND,...AIRS]) {
+      if (yardSetCondition(name,data[name]||[-1,0,0,0,0,0])===false) ready=false;
+    }
+    return ready;
+  } else if (key==='modules' && Array.isArray(data)) {
+    if (!cpC()?.ready) return false;
+    const ids=new Set(data.map(a=>a[0]));
+    for (const M of CP.mods.slice()) if (!ids.has(M.netId)) { M.m.removeFromParent(); CP.mods.splice(CP.mods.indexOf(M),1); }
+    for (const a of data) yardPlaceModule(a);
+  } else if (key==='trailer') return yardSetTrailer(data);
+  else if (key==='yard') return yardSetStructures(data);
+  else if (key.startsWith('spray/')) {
+    const c=SPRAYFX.cov,offset=Number(key.slice(6));
+    if (!c || !Number.isInteger(offset) || offset<0 || offset>=c.bits.length) return false;
+    const page=readBits(data,Math.min(768,c.bits.length-offset));
+    if (page) page.forEach((b,i)=>{
+      let added=b&~c.bits[offset+i];
+      while(added) { c.done++; added&=added-1; }
+      c.bits[offset+i]|=b;
+    });
+  }
+}
+function yardAction(id,[kind,a,b,c,d]) {
+  if (kind==='rig' && yardMachines.includes(a) && YARD.fleet.owner(a)===id) yardSetRig(a,b);
+  if (kind==='shed' && (a===0 || a===1)) GS.want=a;
+  if (kind==='track') yardPaint(a,true);
+  if (kind==='pile' && [a,b,c].every(Number.isFinite) && Math.abs(c)<=30) {
+    if (c<0) takeFromPile(a,b,-c);
+    else if (c>0) { const p=addToPile(a,b,c); if (d) { p.urea=true;p.mesh.material=ujMat(); } }
+  }
+  if (kind==='push' && YARD.fleet.owner('tele')===id && yardNums(a,3) && Number.isFinite(b)) {
+    const st=VEH.tele.state,old=[S.v,S.yaw];
+    try { S.yaw=st.yaw;ujPush(new THREE.Vector3(...a),THREE.MathUtils.clamp(b,0,.25)); }
+    finally { [S.v,S.yaw]=old; }
+  }
+  if (kind==='module' && (YARD.fleet.owner('picker')===id || CP.mods.some(m=>m.netId===a?.[0]))) yardPlaceModule(a);
+  if (kind==='trailer' && ['m8:hitch','m8:unhitch','m8:load','m8:unload'].includes(a)) {
+    const q=plById(id);
+    if (q && M8.ready) plWith(q,()=>{
+      const items=[];m8Items(items);
+      if (items.some(it=>it.id===a)) m8Act(a);
+    });
+  }
+}
+// Structural impacts are still immediate. Save the resulting collision
+// state too, so a late joiner can drive through an already-open wall.
+function yardStructures() {
+  const broken=[],boxes=[],trees=[],silos=[];
+  for (const G of STRUCTS.groups) {
+    if (G.rb) boxes.push([G.id,...yardV(G.rb.pos),...yardQ(G.rb.q),+!!G.rb.sleep]);
+    if (G.D && !G.keep) {
+      const parts=[];
+      G.parts.forEach((p,i)=>{ if (!p.alive && p.obj && !p.fixed) parts.push(i); });
+      if (parts.length) broken.push([G.id,parts]);
+    }
+    if (G.silo) {
+      const s=G.silo,F=s.fall||s.downF;
+      silos.push([G.id,mpJ(s.hp),mpJ(s.fill),mpJ(s.heapV),F?[F.hk,...yardV(F.dir),F.th,F.w,...F.ph]:null]);
+    }
+  }
+  TREES.forEach((t,i)=>{ if(t.axis && t.lean) trees.push([i,mpR(t.lean),...yardV(t.axis),+!!t.down,+!!t.falling,mpR(t.w||0),mpJ(t.dmg||0)]); });
+  return {broken,boxes,trees,silos,blown:!!STRUCTS.blown};
+}
+function yardSetStructures(data) {
+  if (!STRUCTS.ready) return false;
+  const groups=new Map(STRUCTS.groups.map(g=>[g.id,g]));
+  for (const [id,parts] of data.broken) {
+    const G=groups.get(id);
+    if (!G?.D || G.keep) continue;
+    for (const i of parts) {
+      const p=G.parts[i]; if (!p?.alive || !p.obj || p.fixed) continue;
+      p.alive=false;p.obj.visible=false;STRUCTS.dirty=true;
+    }
+  }
+  for (const [id,...a] of data.boxes) {
+    const G=groups.get(id),rb=G?.rb;
+    if (!rb || !yardNums(a,8)) continue;
+    if (rb.pos.distanceToSquared(_mpP.fromArray(a))>.001) STRUCTS.dirty=true;
+    rb.pos.fromArray(a);rb.q.fromArray(a,3).normalize();rb.sleep=!!a[7];
+    if (rb.sleep) { rb.vel.set(0,0,0); rb.w.set(0,0,0); }
+    syncBox(G);
+  }
+  for(const [i,lean,x,y,z,down,falling,w,dmg] of data.trees) {
+    const t=TREES[i]; if (!t?.G) continue;
+    if (!t.ext) extractTree(t);
+    t.axis=new THREE.Vector3(x,y,z).normalize(); t.lean=lean;t.down=!!down;t.falling=!!falling;t.w=w;t.dmg=dmg;
+    for (const part of t.parts) part.alive=lean<=1;
+    treeSync(t);STRUCTS.dirty=true;
+  }
+  for (const [id,hp,fill,heap,fold] of data.silos) {
+    const G=groups.get(id), s=G?.silo;if (!s) continue;
+    s.hp=hp;s.fill=fill;s.heapV=heap;
+    if (fold && !s.fall && !s.down) {
+      siloFoldStart(G,new THREE.Vector3(s.x,s.gy+fold[0],s.z),new THREE.Vector3().fromArray(fold,1),0);
+      Object.assign(s.fall,{th:fold[4],w:fold[5],ph:fold.slice(6)});STRUCTS.dirty=true;
+    }
+  }
+  if (data.blown && !STRUCTS.blown) {
+    STRUCTS.dirty=STRUCTS.blown=true;
+    const G=STRUCTS.boxes.tank;
+    if (G) { G.body.visible=false;G.part.alive=false; }
+  }
+}
+
 /* ---------- host: what everyone else needs to see ---------- */
 function mpwNpcSnap(n, joints = true) {
   const R = n.root, inV = R.parent && R.parent !== scene && n.veh ? n.veh.name : '';
@@ -24688,8 +25405,14 @@ function mpwHostSend(dt) {
       const pose = mpwNpcSnap(n,d<=50);
       if (sendNpcPose(MPW.npcSent,pose,MP.clock)) N.push(pose);
     }
-    const o = { k: 'w', f: MP.me, t: mpR(MP.clock), n: N, d: MM.ready ? MM.dogs.map(mpwDogSnap) : [], v: {} };
-    for (const v of Object.values(VEH)) if (v.kind === 'ground' && v.npc && v.state) o.v[v.name] = mpwG(v);
+    // One late NPC packet must not discard the whole weather and quest update.
+    const o = { k: 'w', f: MP.me, t: mpR(MP.clock), n: [], d: MM.ready ? MM.dogs.map(mpwDogSnap) : [], v: {} };
+    for (const v of Object.values(VEH)) {
+      if (v.kind==='ground' && v.state && !v.mp && v.name!==activeName && (v.npc || v.coast)) {
+        o.v[v.name]=mpwG(v);
+        if (MPW.pvWas) delete MPW.pvWas[v.name];
+      }
+    }
     // the sauna, the quests, the hunt, Madman's mood, the bunks, the bench, Matt: only when they change, and every second anyway
     // (this goes on the lossy channel, so a lost change is never more than a second stale)
     let sq = null; if (SA.q) { const q = SA.q, T = WL.trees[q.tree]; sq = { who: q.who, step: q.step, left: r1(q.left), sweat: r1(q.sweat || 0), plunge: r1(q.plunge || 0), hits: q.hits, asks: q.asks, ask: r1(q.ask || 0),
@@ -24701,7 +25424,11 @@ function mpwHostSend(dt) {
     // Send changes promptly and refresh once a second for packet loss and late joins.
     if (CF.ready && (full || CF.dirty)) { o.crop=cfSnapshot(); CF.dirty=false; }
     if (full || WX.dirty) { o.wx = wxNetOut(); WX.dirty = false; }
-    mpSend(o, true); }
+    const groups=poseGroups(N);
+    if (groups.length===1 && JSON.stringify(o).length+JSON.stringify(N).length<1040) o.n=N;
+    mpSend(o,true);
+    if (!o.n.length) for (const n of groups) mpSend({k:'npc',f:MP.me,t:o.t,n},true);
+  }
   // the pigs anybody's near, five times a second: only the ones that moved or changed, and all of them every second
   MPW.pigT -= MP.rdt || dt;
   if (MPW.pigT <= 1e-8) { MPW.pigT = nextSend(MPW.pigT,0.2); const P = [], full = MP.clock - (MPW.pgFull == null ? -9 : MPW.pgFull) > 1, was = MPW.pgWas || (MPW.pgWas = new Map()); if (full) MPW.pgFull = MP.clock;
@@ -24709,10 +25436,22 @@ function mpwHostSend(dt) {
       const id = a.nid || (a.nid = ++MPW.pigId), R = a.M.root, e = [id, a.kind, r2(a.s || 1), mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(a.yaw || 0), a.st, r2(a.sp || 0)];
       if (a.st === 'tumble' || a.st === 'down') e.push(mpR(R.quaternion.x), mpR(R.quaternion.y), mpR(R.quaternion.z), mpR(R.quaternion.w));
       const sig = e.slice(2).join(','); if (!full && was.get(id) === sig) continue; was.set(id, sig); P.push(e); }
-    if (P.length || full) mpSend({ k: 'pg', f: MP.me, t: mpR(MP.clock), p: P, all: full ? 1 : 0 }, true); }
+    if (P.length || full) mpSend({ k: 'pg', f: MP.me, t: mpR(MP.clock), p: P, all: full ? 1 : 0 }, true);
+    // Keep wildlife on the same clock as the vehicles that startle it.
+    const wild=[];
+    for (const w of FA.wal) {
+      const sig=w.st+','+mpC(w.gy)+','+r2(w.sp);
+      // Include the whole group in the one-second refresh so a fast
+      // approach or a camera switch doesn't reveal an empty paddock.
+      if (!full && (near(w.pos.x,w.pos.z)>170 || (w.sp<.05 && YARD.wild.get(w.netId)===sig))) continue;
+      wild.push([w.netId,mpC(w.pos.x),mpC(w.gy),mpC(w.pos.z),mpR(w.yaw),r2(w.sp),r2(w.s),r1(w.t),w.st]);
+      YARD.wild.set(w.netId,sig);
+    }
+    if (wild.length) mpSend({k:'wild',f:MP.me,t:mpR(MP.clock),wild},true);
+  }
   // where the parked machines are (they get shoved about, and NPCs park them): the ones that moved, and all of them every 5 s
   MPW.parkT -= MP.rdt || dt;
-  if (MPW.parkT <= 1e-8) { MPW.parkT = nextSend(MPW.parkT,1); const o = {}, full = MP.clock - (MPW.pvFull == null ? -99 : MPW.pvFull) > 5, was = MPW.pvWas || (MPW.pvWas = {}); if (full) MPW.pvFull = MP.clock;
+  if (MPW.parkT <= 1e-8) { MPW.parkT = nextSend(MPW.parkT,.4); const o = {}, full = MP.clock - (MPW.pvFull == null ? -99 : MPW.pvFull) > 5, was = MPW.pvWas || (MPW.pvWas = {}); if (full) MPW.pvFull = MP.clock;
     for (const v of Object.values(VEH)) if (v.kind === 'ground' && v.state && v.state.pos && !v.npc && !v.mp && v.name !== activeName && !v.coast) { const g = mpwG(v), j = g.join(','); if (!full && was[v.name] === j) continue; was[v.name] = j; o[v.name] = g; }
     for (const name of AIRS) {
       const v=VEH[name];
@@ -24721,11 +25460,37 @@ function mpwHostSend(dt) {
       if (!full && was[name]===sig) continue;
       was[name]=sig; o[name]=a;
     }
-    for (const k in o) { mpSend({ k: 'pv', f: MP.me, t: mpR(MP.clock), v: o }, true); break; } }
+    if (Object.keys(o).length) mpSend({k:'pv',f:MP.me,t:mpR(MP.clock),v:o,full},!full);
+  }
 }
 
 /* ---------- guest: taking it in ---------- */
+function mpwPoses(m) {
+  for (const e of m.n) {
+    if (!Array.isArray(e) || !npcByName(e[0])) continue;
+    let B=MPW.buf.get(e[0]);
+    if (!B) MPW.buf.set(e[0],B=[]);
+    if (B.length && m.t<=B.at(-1).t) continue;
+    B.push({t:m.t,e}); if (B.length>12) B.shift();
+  }
+}
 function mpwRecv(m) {
+  if (m.k==='yard' || m.k==='op' || m.k==='seat') { yardReceive(m); return true; }
+  if (m.k==='wild') {
+    if (!mpwCli() || m.f!==MPW.hostId || !Number.isFinite(m.t) || !Array.isArray(m.wild)) return true;
+    for (const e of m.wild) {
+      if (!Array.isArray(e) || !yardNums(e.slice(0,8),8) || !FA.wal.some(w=>w.netId===e[0])) continue;
+      let buf=YARD.wild.get(e[0]);
+      if (!buf) YARD.wild.set(e[0],buf=[]);
+      if (!buf.length || buf.at(-1).t<m.t) buf.push({t:m.t,e});
+      if (buf.length>6) buf.shift();
+    }
+    return true;
+  }
+  if (m.k==='npc') {
+    if (mpwCli() && m.f===MPW.hostId && Number.isFinite(m.t) && Array.isArray(m.n)) mpwPoses(m);
+    return true;
+  }
   if (m.k==='repair') {
     const v=VEH[m.veh];
     if (mpwCli() && m.f===(MP.roster.find(r=>r.slot===1)?.id || MPW.hostId) && v?.kind==='ground' &&
@@ -24744,8 +25509,9 @@ function mpwRecv(m) {
   }
   if (m.k === 'w') {
     MPW.lastW = MP.clock;
+    recordPlayer(YARD.worldClock,{t:m.t},MP.clock);
     if (m.crop) cfReceive(m.crop);
-    for (const e of m.n) { let B = MPW.buf.get(e[0]); if (!B) MPW.buf.set(e[0], B = []); B.push({ t: m.t, e }); if (B.length > 12) B.shift(); }
+    mpwPoses(m);
     MPW.dbuf.push({ t: m.t, d: m.d }); if (MPW.dbuf.length > 12) MPW.dbuf.shift();
     const seen = new Set(Object.keys(m.v));
     for (const nm of seen) { let B = MPW.vbuf.get(nm); if (!B) MPW.vbuf.set(nm, B = []); B.push({ t: m.t, g: m.v[nm] }); if (B.length > 12) B.shift(); }
@@ -24765,7 +25531,7 @@ function mpwRecv(m) {
         continue;
       }
       if (!v.state) continue;
-      const st = v.state; if (Math.hypot(st.pos.x - g[0], st.pos.z - g[2]) > 0.3 || Math.abs(faAng((st.yaw || 0) - g[3])) > 0.06 || Math.abs(st.pos.y - g[1]) > 0.3) { mpDriveCopy(null, v, { g }, null, 0, 0); st.pitch = g[4]; st.roll = g[5]; } }
+      const st = v.state; if (Math.hypot(st.pos.x-g[0],st.pos.z-g[2])>.025 || Math.abs(faAng((st.yaw||0)-g[3]))>.006 || Math.abs(st.pos.y-g[1])>.04) { mpDriveCopy(null, v, { g }, null, 0, 0); st.pitch = g[4]; st.roll = g[5]; } }
     return true; }
   if (m.k === 'say') { const n = npcByName(m.i); if (n) { SPK.net = true; SPK.allow = !!m.al; const keep = SPK.to; SPK.to = m.ad || null; try { spkLine(n, m.kd, m.ln, m.dur); } finally { SPK.net = false; SPK.allow = false; SPK.to = keep; } } return true; }
   if (m.k === 'snd') { if (m.b != null && typeof mmBarkSfx === 'function') mmBarkSfx(m.b, _mpwP.set(...m.p), m.n); else if (m.fa) faSay(_mpwP.set(...m.p), m.n, m.vol, m.rate, m.ref); else sfx(m.n, _mpwP.set(...m.p), m.vol, m.rate, m.ref); return true; }
@@ -24847,9 +25613,12 @@ function mpwHuntOut(id) {
 }
 
 /* ---------- guest: drawing the host's world ---------- */
-function mpwHostOff() { const hp = MPW.hostId && MP.peers.get(MPW.hostId); return hp && hp.offs.length ? (hp.offS != null ? hp.offS : hp.off) : 0; }
 const mpwSample = sampleAt;
-function mpwRt() { const hp = MPW.hostId && MP.peers.get(MPW.hostId); return MP.clock - mpwHostOff() - Math.max(0.12, ((hp && hp.dlyS) || 0.11) + 0.02); }     // (the world comes 10 times a second: a touch further back)
+function mpwRt() {
+  const clock=YARD.worldClock;
+  const delay=Math.max(.115,(clock.dly || .1)+.04);
+  return playbackTime(clock.timeline??={},MP.clock-(clock.off||0)-delay,MP.clock);
+}
 function mpwCliNpc(dt) {
   spkStep(); const rt = mpwRt();
   for (const n of NPC.list) {
@@ -24905,6 +25674,16 @@ function mpwPigsIn(m) {
     a.tgt.set(e[3], e[4], e[5]); a.tyaw = e[6]; if (a.st !== e[7]) a.t = 0; a.st = e[7]; a.tsp = e[8]; if (Math.abs(a.s - e[2]) > 0.01) { a.s = e[2]; a.M.root.scale.setScalar(a.s); }
     if (e.length > 9) a.tq.set(e[9], e[10], e[11], e[12]); a.miss = 0; }
   if (m.all) for (const [id, a] of MPW.pigs) if (!seen.has(id) && ++a.miss > 1) { MPW.pigs.delete(id); if (FA.pigs.includes(a)) removePig(a); }     // (only the full, once-a-second lists say a pig's gone)
+}
+function mpwWallaby(w,rt) {
+  const s=sampleAt(YARD.wild.get(w.netId),rt);
+  if (!s || rt-s.a.t>3) return false;
+  const a=s.a.e,b=s.b?.e||a,k=s.k,L=i=>a[i]+(b[i]-a[i])*k;
+  // Ground heights can change abruptly as a finer scan loads.
+  w.pos.set(L(1),Math.abs(a[2]-b[2])>1?b[2]:L(2),L(3));w.gy=w.pos.y;
+  w.yaw=mpLerpA(a[4],b[4],k);w.sp=L(5);w.st=a[8];w.t=a[7]+Math.max(0,rt-s.a.t);
+  if (w.s!==a[6]) { w.s=a[6];w.M.root.scale.setScalar(w.s); }
+  return true;
 }
 function mpwPigStep(a, dt) {
   const k = 1 - Math.exp(-10 * dt); a.pos.lerp(a.tgt, k); a.yaw += faAng(a.tyaw - a.yaw) * k; a.sp += ((a.tsp || 0) - a.sp) * k; a.gy = a.pos.y; a.t += dt;
