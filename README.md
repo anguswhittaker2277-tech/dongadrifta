@@ -2,6 +2,12 @@
 
 Free roam around the Wingfield yard. [Play Donga Drifta on GitHub Pages](https://anguswhittaker2277-tech.github.io/dongadrifta/) or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game serves its graphics libraries alongside the yard. If a map download stalls, the game retries the affected file twice. Choose **Try again** if the connection is still down when the retries finish.
 
+## Drive to Warren
+
+Take the south gate past the spray pad and follow the Warren signs. The shortened farm road meets the Oxley Highway. Turn right onto Burton Street at the river and follow it to Dubbo Street. Open the map to see street names or zoom out for the whole route.
+
+[Warren screenshots, coverage and data credits](warren/README.md) · [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Microsoft building footprints](https://github.com/microsoft/GlobalMLBuildingFootprints)
+
 ## Controls
 
 Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help with the vehicle you're using. Tap **More** to see additional actions. Hold the button or its number key for continuous actions like extending a boom.
@@ -138,6 +144,8 @@ node tools/check-startup.cjs --mobile
 node tools/check-workshop.cjs
 node tools/check-workshop.cjs --mobile
 node tools/check-cars.cjs
+node tools/check-warren.cjs
+node tools/check-warren.cjs --mobile
 node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
 node tools/check-controls.cjs

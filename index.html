@@ -538,7 +538,7 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
   Reset
 </button>
 </div>
-<canvas id="minimap" width="112" height="112" aria-label="Map of the yard"></canvas>
+<canvas id="minimap" width="112" height="112" aria-label="Map of Wingfield and Warren"></canvas>
 <div class="ui" id="act" aria-label="Actions"></div>
 <div id="lookZone"></div>
 <button class="ui" id="jump" type="button" aria-label="Jump"><span class="ring">JUMP</span></button>
@@ -685,6 +685,8 @@ import { openYardLink } from './yard-transport.mjs';
 import { playbackTime, reconcileMotion, poseGroups, nextSend, recordPlayer, sampleAt, samplePlayer, placeRemote, skipSnapshot, sendNpcPose } from './multiplayer.mjs';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs';
+import { TOWN, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs';
+import { buildWarren } from './warren.mjs';
 import { BITE, CARS, GAME_GRIP, MODES, SURFACES, STEP, Ticker, Walls, newCar, stepCar, flyCar, hitWalls, outline } from './car-physics.mjs?v=2';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
 import { buildMonsterTruck } from './monster-model.mjs';
@@ -3635,7 +3637,7 @@ function setupWorld(root, parser) {
   shedParking();
   buildStructs(); buildYardTrees(); buildImplements(); implPads(); buildFauna(); wpnBuild();
   buildMinimapBase();
-  buildPaddocks(); mxPaint(); hsBuild(); buildWeather();
+  buildPaddocks(); mxPaint(); hsBuild(); buildWeather(); buildWarrenRoad();
   funInit(); buildPins(); buildSprayFX(); teleApply(); syncThrottle();
   for (const name of ['rx','picker','tele','mack','cx','exc','dirtbike']) {
     const v = VEH[name];
@@ -3656,14 +3658,13 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 const _o = new THREE.Vector3();
 function groundAt(x, z, fromY, fallback) {
   _o.set(x, fromY, z); ray.set(_o, DOWN); ray.far = 40;
-  // the lane to the MX track runs off the ragged edge of the scan: out there, ignore the scan's leftovers
-  let h = (MX.ready && mxIn(x, z) && !insideYard(x, z)) || (hvIn(x, z) && !insideYard(x, z)) ? null : ray.intersectObject(collider, false)[0];   // out in Field 6 the scan's ragged fringe is ignored too
+  let h = scanFringe(x, z) ? null : ray.intersectObject(collider, false)[0];
   const sf = STRUCTS.ready ? shedFloorAt(x, z) : null;
   if (sf !== null && h && h.point.y < sf + 0.35) h = null;                 // the old scan floor under the gravel
   if (STRUCTS.ready) { const sh = structRay(_o, DOWN, h ? h.distance : 40); if (sh) h = sh; }
   let y = h ? h.point.y : fallback;
   if (sf !== null && sf <= fromY + 0.05 && (!h || y < sf)) { y = sf; h = h || true; }
-  if (!h && PAD.grid && insideWorld(x, z)) { const p = padHeight(x, z); if (p <= fromY) y = p; if (MX.ready) { const t = mxHeight(x, z); if (t !== null && t <= fromY + 0.05) y = t; } }   // out in the paddocks
+  if (!h && PAD.grid && insideWorld(x, z)) { const p = padHeight(x, z) + bridgeRise(x, z); if (p <= fromY) y = p; if (MX.ready) { const t = mxHeight(x, z); if (t !== null && t <= fromY + 0.05) y = t; } }   // out in the paddocks
   if (PILES.length && !PILE_OFF) { const ph = pileHeightAt(x, z); if (ph > y && ph <= fromY + 0.05) y = ph; }   // dirt piles are solid ground
   if (LAD_ON) { const ry = siloRoofY(x, z, fromY); if (ry > y && ry <= fromY + 0.05) y = ry; }
   if (FMX_ON) { const fh = fmxHeight(x, z); if (fh > y && fh <= fromY + 0.05) y = fh; }   // FMX ramps   // silo roofs are walkable from above
@@ -3677,8 +3678,8 @@ function castHit(origin, dir, far) {
   return structRay(origin, dir, g ? g.distance : h ? h.distance : far) || g || h;
 }
 // out past the yard, in the fields and on the MX lane, the scan's ragged fringe isn't ground or walls: the paddock surface is
-function scanFringe(x, z) { return ((MX.ready && mxIn(x, z)) || hvIn(x, z)) && !insideYard(x, z); }
-function insidePoly(x, z) { return insideYard(x, z) || (MX.ready && mxIn(x, z)) || hvIn(x, z); }
+function scanFringe(x, z) { return ((MX.ready && mxIn(x, z)) || hvIn(x, z) || roadAccess(x, z)) && !insideYard(x, z); }
+function insidePoly(x, z) { return insideYard(x, z) || (MX.ready && mxIn(x, z)) || hvIn(x, z) || roadAccess(x, z); }
 function insideYard(x, z) {
   let c = false;
   for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
@@ -3949,6 +3950,8 @@ function step(dt) {
 const onSlab = (x, z) => (x > 205.8 && x < 215.4 && z > 328 && z < 342) || shedFloorAt(x, z, 'shedA') !== null;
 function carSurface(x, z) {
   if (insideYard(x, z)) return onSlab(x, z) ? SURFACES.tarmac : SURFACES.gravel;
+  const road = roadSurface(x,z);
+  if (road) return SURFACES[road];
   return MX.ready && (mxLane(x, z) || (hsIn(x, z) && hsTrackD(x, z) < 0)) ? SURFACES.gravel : SURFACES.grass;
 }
 const carWet = () => 1 - 0.6 * (1 - WX.grip);       // rain takes less of a car's grip than of a tractor's: a quarter at most
@@ -3973,7 +3976,13 @@ const WALLS = new Walls({
     return lo - base <= 1.4 && hi - base >= 0.3;
   },
 });
-const syncWalls = () => WALLS.sync(STRUCTS.groups.concat(CAR_GROUPS));
+function syncWalls() {
+  const groups = STRUCTS.groups.concat(CAR_GROUPS);
+  if (S.pos.z>3200) for (const g of townCells) {
+    if (g.ctr.distanceToSquared(S.pos) < (g.rad+100)**2) groups.push(g);
+  }
+  WALLS.sync(groups);
+}
 
 const carPose = () => [S.pos.x, S.pos.y, S.pos.z, S.yaw, S.pitch, S.roll, S.bodyRoll, S.bodyPitch, S.sus, S.steer];
 function setCarPose(p) { S.pos.set(p[0], p[1], p[2]); [, , , S.yaw, S.pitch, S.roll, S.bodyRoll, S.bodyPitch, S.sus, S.steer] = p; }
@@ -4108,7 +4117,7 @@ function driveMachine(dt, throttle, steerIn, braking, handbrake) {
         const off = lane * (along > 0.7 && V.noseLane < 1 ? V.halfW * V.noseLane : span);
         tmp.set(S.pos.x + fwd.x * midZ + px * off, S.pos.y + hgt, S.pos.z + fwd.z * midZ + pz * off);
         const hit = castHit(tmp, tmp2, reach);
-        if (hit && hit.face && !(MX.ready && !hit.struct && mxIn(hit.point.x, hit.point.z) && !insideYard(hit.point.x, hit.point.z)) && !(!hit.struct && hvIn(hit.point.x, hit.point.z) && !insideYard(hit.point.x, hit.point.z))) {
+        if (hit && hit.face && (hit.struct || !scanFringe(hit.point.x, hit.point.z))) {
           tmp.copy(hit.face.normal);
           if (!hit.struct) tmp.transformDirection(collider.matrixWorld);
           if (tmp.x*moveX + tmp.z*moveZ > 0) tmp.negate();
@@ -8318,6 +8327,8 @@ function drawMinimap(cvArg, rFix) {
   ctx.translate(W / 2, W / 2); ctx.rotate(rot); ctx.scale(scale, scale);
   if (PAD.mapCanvas) { const [u0, v0] = mapPx(PAD.x0, PAD.z0), k = mmW.N / (2 * mmW.half); ctx.drawImage(PAD.mapCanvas, u0 - pu, v0 - pv, PAD.sx * k, PAD.sz * k); }
   ctx.drawImage(mmBase, -pu, -pv);
+  ctx.scale(1 / scale, 1 / scale);
+  drawWarrenMap(ctx, me.x, me.z, ppm, dpr, THF_ROUTE, !!rFix);
   ctx.restore();
   const toScreen = (x, z) => {
     const [u, w] = mapPx(x, z); let dx = (u - pu) * scale, dy = (w - pv) * scale;
@@ -8325,6 +8336,15 @@ function drawMinimap(cvArg, rFix) {
     const r = Math.hypot(sx, sy), lim = W / 2 - 9 * dpr; if (r > lim) { sx *= lim / r; sy *= lim / r; }
     return [W / 2 + sx, W / 2 + sy];
   };
+  if (rFix) streetLabels(ctx, me, rFix, dpr, toScreen);
+  if (rFix > 1200 && Math.hypot(TOWN.x-me.x,TOWN.z-me.z)<rFix*.87) {
+    const [x,y] = toScreen(TOWN.x,TOWN.z);
+    ctx.save();
+    ctx.font = 'bold ' + 12*dpr + 'px system-ui'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#213328'; ctx.fillRect(x-31*dpr,y-29*dpr,62*dpr,17*dpr);
+    ctx.fillStyle = '#fff6db'; ctx.fillText('Warren',x,y-16*dpr);
+    ctx.restore();
+  }
   // Keep every vehicle on the expanded map. On the small dial, give
   // nearby vehicles priority over distant ones clamped to the same edge.
   let count = 0;
@@ -9362,8 +9382,8 @@ function funInit() { buildCourses(); buildHunt(); showCourseMarks(); renderChall
    Drawn by one shader from a small layout map, so it costs almost nothing.
    ================================================================ */
 // world bounds for aircraft (the farm runs ~3 km west and ~3.5 km north of the yard)
-const WB = { x0: -3200, x1: 2800, z0: -3800, z1: 2600 };
-const PAD = { y0: 0.2, grid: null, cell: 25, x0: -3300, z0: -3900, sx: 6200, sz: 6600, NX: 249, NZ: 265, mesh: null, mapCanvas: null };
+const WB = { x0: -3700, x1: 2800, z0: -3800, z1: 8900 };
+const PAD = { y0: 0.2, grid: null, cell: 25, x0: -3800, z0: -3900, sx: 6700, sz: 12900, NX: 269, NZ: 517, mesh: null, mapCanvas: null };
 // fields traced from Angus's Google Earth project (field boundaries, channels and storages); rows run N-S off the head ditches.
 // types: 0 dry bank/bare, 1 cotton just up, 2 prepared beds, 3 dryland stubble, 4 road, 5 water, 6 pasture/scrub
 const PADDOCKS = [
@@ -9400,11 +9420,11 @@ const ROADS = [   // [width m, 4 road / 5 water, points]
   [7,4,[[-1712,-901],[-1668,-131],[-1628,824],[-1593,1541],[-1571,2201]]],
   [5,5,[[-1681,-901],[-1637,-131],[-1597,824],[-1562,1541],[-1540,2201]]],
   [5,4,[[-1118,-3233],[-1074,-2639],[-1038,-1825],[-1030,-1068]]],
-  [7,4,[[-3001,-2837],[-2935,-1385],[-2869,-703],[-2737,1035],[-2671,2355],[-2627,5875]]],
+  [7,4,[[-3001,-2837],[-2935,-1385],[-2869,-703],[-2737,1035],[-2671,2355],[-2659,3300]]],
   [5,5,[[-3058,-2705],[-3001,-1385]]],
   [5,5,[[-3331,-2714],[-1835,-3145],[-691,-3431],[365,-3585]]],
-  [8,4,[[497,-3585],[475,-1781],[431,-1341],[387,-285],[189,287],[321,1035],[409,1783],[541,2795],[629,5875]]],
-  [5,5,[[431,441],[761,1651],[915,2751],[981,5875]]],
+  [8,4,[[497,-3585],[475,-1781],[431,-1341],[387,-285],[189,287]]],
+  [5,5,[[431,441],[761,1651],[915,2751],[926,3290]]],
   [5,4,[[-2671,2245],[-2385,2346],[-1571,2201],[409,1783]]]
 ];
 const FARM_TREES = [[409, -3365], [541, -3233], [651, -3013], [541, -2837], [1069, -1957], [1157, -1605], [1333, -1341], [13, -285], [189, -285], [321, -109], [101, 67], [233, 155], [409, 243], [365, 595], [497, 1035]];
@@ -9427,7 +9447,9 @@ function drawLayout(ctx, S, colors) {
   for (const f of fillerFields()) poly(f.poly, enc(f.t, f.row, r()));
   for (const f of PADDOCKS) poly(f.poly, enc(f.t, f.row, 0.3 + r() * 0.4));
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const [w, k, pts] of ROADS) { ctx.beginPath(); pts.forEach(([x, z], i) => i ? ctx.lineTo(tx(x), tz(z)) : ctx.moveTo(tx(x), tz(z))); ctx.strokeStyle = enc(k, 0, 0.5); ctx.lineWidth = Math.max(1.5, w / PAD.sx * S); ctx.stroke(); }
+  // The river has its own bank planting. Keep it out of the irrigation
+  // tree generator, which plants nine metres from the channel centre.
+  for (const [w, k, pts] of ROADS.concat(streamsWorld)) { ctx.beginPath(); pts.forEach(([x, z], i) => i ? ctx.lineTo(tx(x), tz(z)) : ctx.moveTo(tx(x), tz(z))); ctx.strokeStyle = enc(k, 0, 0.5); ctx.lineWidth = Math.max(1.5, w / PAD.sx * S); ctx.stroke(); }
   // the yard itself is the scan: masked out (slightly larger than the drivable boundary)
   if (!colors) { const cxy = boundary.reduce((a, [x, z]) => [a[0] + x / boundary.length, a[1] + z / boundary.length], [0, 0]);
     poly(boundary.map(([x, z]) => { const dx = x - cxy[0], dz = z - cxy[1], l = Math.hypot(dx, dz); return [x + dx / l * 3, z + dz / l * 3]; }), enc(7, 0, 0)); }
@@ -9445,7 +9467,10 @@ function buildPadGrid() {
     let bh = PAD.y0, bd = Infinity;
     if (x > ebx[0] && x < ebx[1] && z > ebx[2] && z < ebx[3]) for (const [ex, ez, eh] of edge) { const d = Math.hypot(x - ex, z - ez); if (d < bd) { bd = d; bh = eh; } }
     const k = THREE.MathUtils.smoothstep(bd, 0, 90);
-    H[j * NX + i] = bh + (PAD.y0 - bh) * k;
+    // Match the scanned lane across its southern cut. The nearest samples on
+    // either side are a drainage ditch and a raised bank.
+    const lane = z >= 425 && z <= 500 && x >= 175 && x <= 225;
+    H[j * NX + i] = lane ? (z === 425 ? .35 : z === 450 ? .24 : PAD.y0) : bh + (PAD.y0 - bh) * k;
   }
   PAD.grid = H;
 }
@@ -9556,6 +9581,30 @@ function buildTrees() {
   scene.add(mT, mC);
 }
 function ptInPoly(P, x, z) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
+let updateWarren;
+// Fixed town geometry has no destruction state to save or replicate. Keep it
+// separate so distant streets never enter the yard's collision and reset loops.
+const townCells = [];
+function buildWarrenRoad() {
+  const groups = new Map();
+  function wall(u,y,v,w,h,d,a=0) {
+    const x=TOWN.x+u, z=TOWN.z+v, i=Math.floor(x/96), j=Math.floor(z/96), key=j*256+i;
+    if (!groups.has(key)) {
+      const group={ id:'warren'+key, fixed:true, parts:[], ctr:new THREE.Vector3(i*96+48,0,j*96+48), rad:0 };
+      groups.set(key,group);
+      townCells.push(group);
+    }
+    const group=groups.get(key), ctr=new THREE.Vector3(x,y,z);
+    group.rad=Math.max(group.rad,group.ctr.distanceTo(ctr)+Math.hypot(w,h,d)/2);
+    const part={kind:'wall', fixed:true, alive:true, group};
+    boxPart(part,ctr,new THREE.Vector3(Math.cos(a),0,-Math.sin(a)),UPV,
+      new THREE.Vector3(Math.sin(a),0,Math.cos(a)),w/2,h/2,d/2);
+    group.parts.push(part);
+  }
+  updateWarren = buildWarren(scene,{ height: padHeight, trees: hsTreeGeos(), random:rng(2824), gate:THF_GATE, ground:groundAt, wall });
+  updateFogForHeight();
+}
+
 // fog opens up when the camera is high, so the paddocks read from the air
 function updateFogForHeight() {
   const g = padHeight(camera.position.x, camera.position.z), h = Math.max(0, camera.position.y - g);
@@ -9563,6 +9612,7 @@ function updateFogForHeight() {
   const fr = typeof WX !== 'undefined' ? Math.max(WX.rain, WX.wet * 0.3) : 0;
   scene.fog.near = (110 + 400 * k) * (1 - 0.55 * fr) * (1 - .94 * WX.fog);
   scene.fog.far = (360 + 1800 * k) * (1 - 0.5 * fr) * (1 - .78 * WX.fog);
+  updateWarren?.(camera.position,scene.fog.far,SKY.daylight.value,WX.wet);
   if (PAD.mat) { PAD.mat.uniforms.fogNear.value = scene.fog.near; PAD.mat.uniforms.fogFar.value = scene.fog.far; }
 }
 
@@ -10065,7 +10115,10 @@ function rayBox(o, d, far, p) {
 }
 function structRay(o, d, far) {
   let best = null, bt = far;
-  for (const G of STRUCTS.groups) {
+  const nearTown = o.z + far > 3300;
+  const count = STRUCTS.groups.length + (nearTown ? townCells.length : 0);
+  for (let i=0;i<count;i++) {
+    const G = i<STRUCTS.groups.length ? STRUCTS.groups[i] : townCells[i-STRUCTS.groups.length];
     if (G === STRUCTS.skip) continue;
     // ray vs bounding sphere
     const ox = G.ctr.x - o.x, oy = G.ctr.y - o.y, oz = G.ctr.z - o.z, tc = ox * d.x + oy * d.y + oz * d.z, d2 = ox * ox + oy * oy + oz * oz - tc * tc;
@@ -13390,6 +13443,7 @@ function chatLog() { const L = CHAT.logEl; if (!L) return; L.textContent = ''; f
     '#mapSheet{position:fixed;inset:0;z-index:45;display:none;align-items:center;justify-content:center;gap:14px;padding:12px;background:rgba(14,16,15,.42)}#mapSheet.show{display:flex}' +
     '#mapSheet .mapC{position:relative;width:min(84vh,58vw,520px);aspect-ratio:1}#mapSheet canvas{width:100%;height:100%;border-radius:50%;border:4px solid var(--card);box-shadow:var(--shadow);background:var(--card)}' +
     '#mapSheet .zm{position:absolute;right:2%;bottom:2%;display:flex;gap:6px}#mapSheet .zm button,#mapSheet .x{width:40px;height:40px;border-radius:50%;border:0;background:var(--card);box-shadow:var(--shadow);font:800 20px var(--font);color:var(--ink);cursor:pointer}' +
+    '#mapSheet .mapCredit{position:absolute;bottom:0;left:0;color:white;background:#17241ef0;font:600 10px/1.35 system-ui;padding:3px 6px;border-radius:5px;text-decoration:none;max-width:55%}' +
     '#mapSheet .x{position:absolute;left:2%;top:2%;font-size:16px}' +
     '#mapSheet .chat{display:none;flex-direction:column;gap:6px;width:min(320px,36vw);max-height:min(84vh,520px);background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:10px}#mapSheet.mp .chat{display:flex}' +
     '#mapSheet .chat h3{margin:0;font:800 12px var(--font);letter-spacing:.06em;color:var(--ink);opacity:.7}' +
@@ -13402,7 +13456,7 @@ function chatLog() { const L = CHAT.logEl; if (!L) return; L.textContent = ''; f
   const feed = document.createElement('div'); feed.id = 'chatFeed'; feed.setAttribute('aria-live', 'polite'); document.body.appendChild(feed); CHAT.feed = feed;
   const box = document.createElement('div'); box.id = 'mapSheet'; box.className = 'ui';
   box.setAttribute('role','dialog'); box.setAttribute('aria-label','Map and chat');
-  box.innerHTML = '<div class="mapC"><canvas aria-label="Map of the yard"></canvas><button type="button" class="x" aria-label="Close map">✕</button><div class="zm"><button type="button" data-z="1" aria-label="Zoom in">+</button><button type="button" data-z="-1" aria-label="Zoom out">−</button></div></div>' +
+  box.innerHTML = '<div class="mapC"><canvas aria-label="Map of Wingfield and Warren"></canvas><a class="mapCredit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a><button type="button" class="x" aria-label="Close map">✕</button><div class="zm"><button type="button" data-z="1" aria-label="Zoom in">+</button><button type="button" data-z="-1" aria-label="Zoom out">−</button></div></div>' +
     '<div class="chat"><h3>CHAT</h3><div class="log"></div><div class="q"><button type="button">G’day</button><button type="button">Follow me</button><button type="button">Wait up</button><button type="button">Over here!</button><button type="button">Nice one!</button><button type="button">Ha ha</button></div>' +
     '<div class="r"><input id="chatIn" type="text" maxlength="80" autocomplete="off" enterkeyhint="send" placeholder="Write a short line…" aria-label="Chat message"><button type="button" id="chatGo">Send</button></div></div>';
   document.body.appendChild(box); CHAT.box = box; CHAT.inp = box.querySelector('#chatIn'); CHAT.map = box.querySelector('canvas'); CHAT.logEl = box.querySelector('.log'); CHAT.R = 160; CHAT.hist = [];
@@ -13411,7 +13465,7 @@ function chatLog() { const L = CHAT.logEl; if (!L) return; L.textContent = ''; f
   box.querySelector('#chatGo').addEventListener('click', send); box.querySelector('.x').addEventListener('click', () => chatOpen(false));
   box.addEventListener('click', e => { if (e.target === box) chatOpen(false); });          // tap outside: close
   box.querySelectorAll('.q button').forEach(b => b.addEventListener('click', () => { if (chatSend(b.textContent)) chatLog(); }));
-  box.querySelectorAll('.zm button').forEach(b => b.addEventListener('click', () => { CHAT.R = THREE.MathUtils.clamp(CHAT.R * (+b.dataset.z > 0 ? 0.6 : 1.65), 40, 900); drawMinimap(CHAT.map, CHAT.R); }));
+  box.querySelectorAll('.zm button').forEach(b => b.addEventListener('click', () => { CHAT.R = THREE.MathUtils.clamp(CHAT.R * (+b.dataset.z > 0 ? 0.6 : 1.65), 40, 7800); drawMinimap(CHAT.map, CHAT.R); }));
   const mm = $('minimap'); if (mm) mm.addEventListener('click', () => chatOpen(!CHAT.open));
   addEventListener('keydown', e => { if (e.key === 'Enter' && MP.on && !CHAT.open && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { e.preventDefault(); chatOpen(true, true); } });
   setInterval(() => { if (CHAT.open) CHAT.box.classList.toggle('mp', !!MP.on); }, 500);
