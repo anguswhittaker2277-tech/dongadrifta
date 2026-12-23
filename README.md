@@ -20,7 +20,7 @@ Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help w
 
 On foot, use **Shift** to run, **Space** to jump, **Q** to punch and **X** to kick. **R** reloads when armed. Otherwise it asks before resetting the game. In a car, **Space** pulls the handbrake.
 
-Choose **Menu → Driving** for touch steering, car slide and assists. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
+Choose **Menu → Driving** for touch steering, car slide and slide help. **Slide help** steers into a slide for you: **Loose** leaves some of the catching to you, **Tidy** does most of it and **Off** none. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
 
 In a solo yard, opening the main menu pauses play, including the clock on a job or time trial. A multiplayer yard stays live. Switching apps no longer resets a running yard. Reloading the page still starts a new session.
 
@@ -106,6 +106,12 @@ The 4WD, ute, buggy, trophy truck and red truck have 3D interiors with steering 
 
 The bike and scooter have rider views. The flyer has a pilot view. Existing machinery cameras are unchanged.
 
+## How the cars drive
+
+The BMW, 4WD, ute, buggy, trophy truck and the thieves' sedan drive on [car-physics.mjs](car-physics.mjs). It takes 120 steps a second whatever the frame rate, so a car drives the same on every device. Each car has a spec sheet at the top of that file: weight, wheelbase, centre of gravity, tyres, engine and gears. The BMW, ute and 4WD use figures for a BMW X5 M (E70), a Toyota HiLux SR5 and an INEOS Grenadier. The other three aren't real models and are about as quick as they were before.
+
+Grip depends on what each axle is standing on. Concrete has the most, then dirt and gravel, then grass, and rain takes some away. Accelerating, braking and cornering share it, so braking in a bend costs you steering. Space or the handbrake button lets the back out. The other machines keep their own simpler handling.
+
 ## Opening doors
 
 Stand beside a parked vehicle and press **O** or tap **Open door**. On the BMW, ute and 4WD the button names the nearest door. Use the same control again to close it. While seated and stopped, press **O** or find **Open doors** in the action menu under **⋯** to move all the doors together.
@@ -114,19 +120,22 @@ The buggy has half-doors. The trophy truck releases its window nets, and the gyr
 
 ## Collisions and repairs
 
+A car that hits a wall loses its speed into the wall and keeps its speed along it.
+
 Closing speed, vehicle mass and where you hit determine how much a ground vehicle slows, turns and crumples. A light nudge can move a parked car without damaging it. A hard front impact can crack a windscreen. A severe crash can disable the engine and leave the vehicle smoking. Fire and fuel tank explosions are separate hazards.
 
 Matt can repair eligible machines near his shed. **Reset everything** restores all vehicles and restarts the whole game.
 
 ### Running the game checks
 
-Run `node tools/check-impacts.mjs` for physics, `node tools/check-field.mjs` for spray coverage and `node tools/check-scan.mjs` for map downloads. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
+Run `node --test tools/check-car-physics.mjs` for how the cars drive, `node tools/check-impacts.mjs` for collisions, `node tools/check-field.mjs` for spray coverage and `node tools/check-scan.mjs` for map downloads. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
 
 ```sh
 node tools/check-startup.cjs
 node tools/check-startup.cjs --mobile
 node tools/check-workshop.cjs
 node tools/check-workshop.cjs --mobile
+node tools/check-cars.cjs
 node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
 node tools/check-controls.cjs

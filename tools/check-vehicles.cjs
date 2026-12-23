@@ -46,7 +46,8 @@ async function check() {
           const m = new THREE.Matrix4().setPosition(ctr);
           const wall = {alive:true,kind:'wall',fixed:true,m,inv:m.clone().invert(),h:[5,2,.05]};
           STRUCTS.groups.push({ctr,rad:6,parts:[wall]});
-          try { step(1/30); } finally { STRUCTS.groups.pop(); }
+          // It's drawn one physics step behind, so give it another frame to show up at the wall.
+          try { step(1/30); step(1/30); } finally { STRUCTS.groups.pop(); }
           const panels = dmgMeshes('suv').filter(m => m.userData.dmg?.sc.some(c => c<1));
           const result = {panels:panels.length, travel:S.pos.z-z, r:S.r, v:S.v};
           VIEW.sel.suv='cab'; VIEW.for='';
@@ -131,7 +132,7 @@ async function check() {
     }
     const wall = await page.evaluate(() => wallTest());
     assert.ok(wall.panels && wall.cracked && wall.restored, JSON.stringify(wall));
-    assert.ok(wall.travel>1 && wall.travel<1.11 && Math.abs(wall.r)<.01 && wall.v<0, JSON.stringify(wall));
+    assert.ok(wall.travel>1 && wall.travel<1.11 && Math.abs(wall.r)<.01 && Math.abs(wall.v)<.01, JSON.stringify(wall));
     const drive = async (...args) => {
       const result = await page.evaluate(args => driveInto(...args), args);
       assert.ok(result.finite);
