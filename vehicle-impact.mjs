@@ -98,7 +98,8 @@ export function applyImpact(state, body, dvx, dvz, dr) {
 // Solve normal first and cap sliding friction by the normal impulse. The
 // second solve uses the resulting slip, including the change in yaw.
 // With no grip and no bounce it only takes off the speed into B.
-export function solveImpact(a, b, { x, z, nx, nz }, grip = 1, bounce = 1) {
+// give is the share of the speed they come apart with, up to 5 m/s, in place of what panels really give back.
+export function solveImpact(a, b, { x, z, nx, nz }, grip = 1, bounce = 1, give = 0) {
   const ax = x-a.x, az = z-a.z, bx = b ? x-b.x : 0, bz = b ? z-b.z : 0;
   const vx = a.vx + a.r*az - (b ? b.vx + b.r*bz : 0);
   const vz = a.vz - a.r*ax - (b ? b.vz - b.r*bx : 0);
@@ -111,7 +112,7 @@ export function solveImpact(a, b, { x, z, nx, nz }, grip = 1, bounce = 1) {
   const kn = inv + an*an*ia + bn*bn*ib;
   const kt = inv + at*at*ia + bt*bt*ib;
   const cross = an*at*ia + bn*bt*ib;
-  const rebound = speed < 1 ? 0 : bounce*(.06 + .20*Math.exp(-speed/7));
+  const rebound = speed < 1 ? 0 : give ? Math.min(give,5/speed) : bounce*(.06 + .20*Math.exp(-speed/7));
   const normal = (1+rebound)*speed / kn;
   const slip = vx*nz - vz*nx;
   const limit = .29 * grip * normal;

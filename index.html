@@ -681,10 +681,12 @@ import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs';
 import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs';
 import { updateCab, renderMirrors } from './interiors.mjs';
 import { createPublisher, createReplica, createFleet, createTrail, batches } from './yard-sync.mjs';
-import { openYardLink } from './yard-transport.mjs';
-import { playbackTime, reconcileMotion, poseGroups, nextSend, recordPlayer, sampleAt, samplePlayer, placeRemote, skipSnapshot, sendNpcPose } from './multiplayer.mjs';
+import { openYardLink } from './yard-transport.mjs?v=2';
+import { CARRY, SILENT, SharedClock, Timeline, Track, nextSend, packAircraft, packCar, poseGroups, readCar, readPlace, sampleAt, sendNpcPose, skipSnapshot } from './multiplayer.mjs?v=2';
+import { LapBook, joinServer } from './server-link.mjs?v=1';
+import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=1';
 import { cacheParkedModel } from './scene-updates.mjs';
-import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs';
+import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
 import { TOWN, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs';
 import { buildWarren } from './warren.mjs';
 import { BITE, CARS, GAME_GRIP, MODES, SURFACES, STEP, Ticker, Walls, newCar, stepCar, flyCar, hitWalls, outline } from './car-physics.mjs?v=2';
@@ -3142,7 +3144,7 @@ function exDemo(name, C, dt, mass) {
     if (overTipper(q.p)) continue;
     for (const v of Object.values(VEH)) {
       if (v.name === name || v.kind !== 'ground') continue;
-      const o = vehicleOBB(v); if (!o) continue;
+      const o = solidOBB(v); if (!o) continue;
       if (q.p.y < o.bottom - q.r || q.p.y > o.top + q.r) continue;
       const dx = q.p.x - o.cx, dz = q.p.z - o.cz, f = dx * o.fx + dz * o.fz, l = dx * o.lx + dz * o.lz;
       if (Math.abs(f) > o.hl + q.r || Math.abs(l) > o.hw + q.r) continue;
@@ -4034,6 +4036,7 @@ function carTick(car, spec, pedals, road) {
     hitWalls(car, { x, z, yaw }, V.body, WALLS, y, rise, lean, w => { S.pos.x = car.x; S.pos.z = car.z; S.yaw = car.yaw; strike(w.x, w.z, w.nx, w.nz, w.wall.hi, w.wall.part); });
   }
   S.pos.x = car.x; S.pos.z = car.z; S.yaw = car.yaw;
+  impact = Math.max(impact, mateContact(STEP));
   const [rl, rr, fl, fr] = car.ground = rideGround(STEP, true, car.ax, S.v * S.r);
   // Too steep to drive up: it loses the uphill part of the move.
   const lead = S.v > 0 ? Math.max(fl, fr) - 0.4 * V.wb : Math.max(rl, rr);
@@ -4190,6 +4193,7 @@ function driveMachine(dt, throttle, steerIn, braking, handbrake) {
     if (slip) { S.vx = D.vx; S.vz = D.vz; S.r = D.r; }
   }
   if (!slip) { S.vx = Math.sin(S.yaw) * S.v; S.vz = Math.cos(S.yaw) * S.v; S.r = yawRate; }
+  impact = Math.max(impact, mateContact(dt));
   return { ground: rideGround(dt, slip, accelObs, latAcc), slip, impact, accelObs };
 }
 
@@ -5139,7 +5143,7 @@ function startTumble(vel) {
 function pushOutOfVehicles(p, r) {
   for (const veh of Object.values(VEH)) {
     if ((p === F.pos && veh.name === activeName) || veh.name === 'drone' || veh === SEQ.veh) continue;      // (the one you're driving is as solid to everyone else as a parked one)
-    const o = vehicleOBB(veh); if (!o) continue;
+    const o = solidOBB(veh); if (!o) continue;
     if (p.y > o.top + 0.2 || p.y + 1.8 < o.bottom) continue;          // (over it, or under it: whatever you're flying overhead)
     const dx = p.x - o.cx, dz = p.z - o.cz;
     const lf = dx * o.fx + dz * o.fz, ll = dx * o.lx + dz * o.lz;
@@ -5325,7 +5329,7 @@ function fpSet(on) { FPS.on = !!on; try { localStorage.setItem('wfy.fp', on ? '1
 function vehCamHit(o, d, far) {
   let best = null; if (typeof VEH === 'undefined') return null;
   for (const v of Object.values(VEH)) {
-    if (v.kind !== 'ground' || v.name === activeName) continue; const b = vehicleOBB(v); if (!b || Math.hypot(b.cx - o.x, b.cz - o.z) > far + b.hl + b.hw) continue;
+    if (v.kind !== 'ground' || v.name === activeName) continue; const b = solidOBB(v); if (!b || Math.hypot(b.cx - o.x, b.cz - o.z) > far + b.hl + b.hw) continue;
     const rx = o.x - b.cx, rz = o.z - b.cz, cy = (b.bottom + b.top) / 2;
     let t0 = 0, t1 = far, ok = true;
     for (const [p, dd, h] of [[rx * b.fx + rz * b.fz, d.x * b.fx + d.z * b.fz, b.hl + 0.25], [rx * b.lx + rz * b.lz, d.x * b.lx + d.z * b.lz, b.hw + 0.25], [o.y - cy, d.y, (b.top - b.bottom) / 2 + 0.25]]) {
@@ -6172,7 +6176,7 @@ function aircraftOBBHit(ac, x, y, z) {
   const P = ac.P;
   for (const veh of Object.values(VEH)) {
     if (veh === ac || veh.name === 'drone') continue;
-    const o = vehicleOBB(veh); if (!o) continue;
+    const o = solidOBB(veh); if (!o) continue;
     if (y > o.top || y + P.height < o.bottom) continue;
     const dx = x - o.cx, dz = z - o.cz;
     const lf = THREE.MathUtils.clamp(dx * o.fx + dz * o.fz, -o.hl, o.hl), ll = THREE.MathUtils.clamp(dx * o.lx + dz * o.lz, -o.hw, o.hw);
@@ -6814,7 +6818,7 @@ function mtkStep(dt) {
   mtkNear(); const was = [...sim.p], fell = sim.v[1];
   sim.step(dt, { throttle: thr, steer, brake, park, hold });
   if (!sim.ok) { sim.ok = true; sim.place(S.pos.x, S.pos.y + 0.3, S.pos.z, S.yaw); }
-  const hit = mtkWalls(was, dt); mtkCrushStep(dt);
+  const hit = Math.max(mtkWalls(was, dt), mtkMates(dt)); mtkCrushStep(dt);
   // back into the game's terms
   const P = sim.pose(), fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), va = sim.velAt(sim.toWorld(0, MGEO.com[1], 0, _mkP), [0, 0, 0]);
   S.pos.set(P.x, P.y, P.z); S.yaw = P.yaw; S.pitch = P.pitch; S.roll = P.roll; S.vx = va[0]; S.vz = va[2]; S.r = sim.w[1]; S.v = S.vx * fx + S.vz * fz; S.vy = sim.v[1]; S.steer = sim.steerF; S.air = sim.air; S.prevV = S.v; S.bodyRoll = S.bodyPitch = 0; S.sus = S.susV = 0;
@@ -6848,6 +6852,15 @@ function mtkWalls(was, dt) {
   const gone = best.s && !best.s.alive; if (im) sim.shove(S.vx - v0[0], S.vz - v0[1], THREE.MathUtils.clamp(S.r - v0[2], -1.5, 1.5) * 0.7, 0.16);
   if (!gone) { const b = Math.min(back, dist + 0.3), k = Math.max(0, -(mx * best.n.x + mz * best.n.y)); sim.p[0] += best.n.x * b * k; sim.p[2] += best.n.y * b * k; }
   return im || 0;
+}
+// a mate's tractor or digger: pushed off it like any other machine is
+function mtkMates(dt) {
+  if (!MP.on || SIM.npc) return 0;
+  const sim = MTK.sim, P = sim.pose(), v0 = [sim.v[0], sim.v[2], sim.w[1]];
+  S.pos.set(P.x, P.y, P.z); S.yaw = P.yaw; [S.vx, S.vz, S.r] = v0; S.v = S.vx * Math.sin(P.yaw) + S.vz * Math.cos(P.yaw);
+  const im = mateContact(dt); sim.p[0] += S.pos.x - P.x; sim.p[2] += S.pos.z - P.z;
+  if (im) sim.shove(S.vx - v0[0], S.vz - v0[1], THREE.MathUtils.clamp(S.r - v0[2], -1.5, 1.5) * 0.7, 0.16);
+  return im;
 }
 // on Normal graphics there's no sun shadow, and something that leaves the ground this much needs one: a soft dark patch on the dirt under it
 function mtkShade() {
@@ -7100,7 +7113,7 @@ function doorBitsStep(dt) {
     B.vel.y -= 9.8 * dt; g.position.addScaledVector(B.vel, dt);
     if (B.w.lengthSq() > 1e-6) { _doffQ.setFromAxisAngle(_doffV.copy(B.w).normalize(), B.w.length() * dt); g.quaternion.premultiply(_doffQ); }
     // not inside a machine (its own included: it's flung clear of the side it came off)
-    for (const ov of Object.values(VEH)) { if (ov.kind !== 'ground') continue; const o = vehicleOBB(ov); if (!o || g.position.y > o.top + 0.2) continue;
+    for (const ov of Object.values(VEH)) { if (ov.kind !== 'ground') continue; const o = solidOBB(ov); if (!o || g.position.y > o.top + 0.2) continue;
       const dx = g.position.x - o.cx, dz = g.position.z - o.cz, f = dx * o.fx + dz * o.fz, l = dx * o.lx + dz * o.lz, m = 0.35, pf = o.hl + m - Math.abs(f), pl = o.hw + m - Math.abs(l);
       if (pf > 0 && pl > 0) { if (pl < pf) { const s2 = Math.sign(l) || 1; g.position.x += o.lx * pl * s2; g.position.z += o.lz * pl * s2; const vn = B.vel.x * o.lx + B.vel.z * o.lz; if (vn * s2 < 0) { B.vel.x -= o.lx * vn * 1.4; B.vel.z -= o.lz * vn * 1.4; } }
         else { const s2 = Math.sign(f) || 1; g.position.x += o.fx * pf * s2; g.position.z += o.fz * pf * s2; const vn = B.vel.x * o.fx + B.vel.z * o.fz; if (vn * s2 < 0) { B.vel.x -= o.fx * vn * 1.4; B.vel.z -= o.fz * vn * 1.4; } } } }
@@ -7848,15 +7861,20 @@ function vehicleOBB(veh) {
   const sp = veh.spec, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), mid = (sp.front - sp.rear) / 2;
   return { cx: s.pos.x + fx * mid, cz: s.pos.z + fz * mid, fx, fz, lx: fz, lz: -fx, hl: (sp.front + sp.rear) / 2, hw: sp.halfW, bottom: s.pos.y - 0.3, top: s.pos.y + veh.top };
 }
+// The same, unless it's a mate's who's dropped out and it isn't being drawn: nothing there to see, so nothing to hit.
+const solidOBB = veh => veh.gone ? null : vehicleOBB(veh);
 // The moving ground vehicle against the other footprints. Ignore a contact
 // that's already separating, so reversing out of a tight park stays possible.
-function groundVehicleHit(nx, nz, yaw) {
+function footprint(x, z, yaw) {
   const fx = Math.sin(yaw), fz = Math.cos(yaw), mid = (V.front - V.rear) / 2;
-  const a = { cx: nx + fx*mid, cz: nz + fz*mid, fx, fz, lx: fz, lz: -fx, hl: (V.front + V.rear)/2, hw: V.halfW };
+  return { cx: x + fx*mid, cz: z + fz*mid, fx, fz, lx: fz, lz: -fx, hl: (V.front + V.rear)/2, hw: V.halfW };
+}
+function groundVehicleHit(nx, nz, yaw) {
+  const a = footprint(nx, nz, yaw);
   let best = null;
   for (const veh of Object.values(VEH)) {
-    if (veh.name === activeName || (activeName === 'monster' && mtkSoft(veh))) continue;      // (cars it drives up and over)
-    const b = vehicleOBB(veh);
+    if (veh.name === activeName || (activeName === 'monster' && mtkSoft(veh)) || mateMeets(veh)) continue;      // (cars it drives up and over; mates' machines are below)
+    const b = solidOBB(veh);
     if (!b || S.pos.y > b.top || S.pos.y + 2 < b.bottom) continue;
     const o = vehSt(veh) || {}, crush = CARS[activeName] ? .02 * Math.hypot(S.vx-(o.vx||0),S.vz-(o.vz||0)) : 0;
     const hit = vehicleContact(a,b,nx-S.pos.x,nz-S.pos.z,crush);
@@ -7865,6 +7883,76 @@ function groundVehicleHit(nx, nz, yaw) {
   return best;
 }
 
+// Other players' machines. Everyone's own device moves only their own, so ours is pushed out the shortest way, comes off with
+// about half the speed it went in with, and that's that. It runs when we're parked too, since they can drive into us.
+// (The monster truck still climbs over a mate's car.)
+const mateMeets = veh => !!veh.mp && !SIM.npc && !(veh.name === 'monster' && mtkSoft(activeVeh()));
+const MATE = { bounce: 0.5, push: 6, told: 350 };     // told: ms until a mate's own device has felt a knock and we've heard back
+function mateContact(dt) {
+  if (!MP.on || SIM.npc) return 0;
+  let impact = 0;
+  for (const p of MP.peers.values()) while (p.bumps.length && p.bumps[0].t <= (VEH[p.bumps[0].by]?.mp === '#npc' ? YARD.world.t : p.time.t)) impact = Math.max(impact, mateBump(p.bumps.shift()));
+  for (const veh of Object.values(VEH)) {
+    if (!mateMeets(veh) || veh.gone || (activeName === 'monster' && mtkSoft(veh))) continue;
+    const b = vehicleOBB(veh);
+    if (!b || Math.abs(b.cx-S.pos.x) + Math.abs(b.cz-S.pos.z) > 40 || S.pos.y > b.top || S.pos.y + 2 < b.bottom) continue;
+    const u = mateBody(veh), hit = vehicleContact(footprint(S.pos.x,S.pos.z,S.yaw), b, 0, 0, .02 * Math.hypot(S.vx-u.vx,S.vz-u.vz));
+    if (!hit) continue;
+    const out = Math.min(Math.max(0, hit.depth - .01), MATE.push*dt), height = Math.min(V.rayH[1] || .8, veh.spec?.rayH?.[1] || .8);
+    S.pos.x += hit.nx*out; S.pos.z += hit.nz*out;
+    impact = Math.max(impact, groundImpact({ x:hit.x, y:S.pos.y + height, z:hit.z, nx:hit.nx, nz:hit.nz }, veh, null, V.skid || V.moto ? null : S, S.r || 0, 0, 0));
+  }
+  return impact;
+}
+// A mate's machine as something to run into: its size, its weight and how fast it's going. Their device feels the knock when it
+// sees us hit it, and it's a moment more before we see that. Until then it counts as already moving the way we knocked it.
+function mateBody(v) {
+  const o = vehicleOBB(v), u = v.kind === 'air' ? { vx: v.st.vel.x, vz: v.st.vel.z } : v.state, mass = VEH_MASS[v.name] || 1500, kick = mateKick(v);
+  return { fx: o.fx, fz: o.fz, b: 0, mass, inertia: mass*(o.hl*o.hl + o.hw*o.hw)/3, r: 0, x: o.cx, z: o.cz, vx: (u.vx || 0) + kick[0], vz: (u.vz || 0) + kick[1] };
+}
+function mateKick(v) {
+  const k = v.kick, left = k ? Math.max(0, 1 - (performance.now()-k.at)/MATE.told) : 0;
+  return left ? [k.x*left, k.z*left] : [0, 0];
+}
+// We've hit a mate's machine, or a local has. It's over in a moment here, so by the time they see us touch them we've lost our speed.
+// And if they're driving along, on their screen we're metres behind and never get there. So tell them what they got: the shove,
+// where it landed and how hard, all as seen from their own seat. s is when our picture of them was from.
+// One hit can be a couple of pushes in a row, so it goes at the end of the frame, all in one.
+function mateTell(veh, hit, at) {
+  const st = veh.state; if (veh.kind !== 'ground' || !st || !MP.peers.has(veh.mp)) return;
+  const fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), seat = (x, z) => [x*fx + z*fz, x*fz - z*fx];
+  const b = [...seat(hit.b[0],hit.b[1]), hit.b[2], ...seat(at.x-st.pos.x,at.z-st.pos.z), hit.damageB, hit.speed, hit.loss];
+  if (veh.tell && veh.tell.by !== activeName) mateSay(veh);
+  const was = veh.tell?.b;
+  if (was) { for (const i of [0,1,2,5,7]) b[i] += was[i]; if (was[6] > b[6]) for (const i of [3,4,6]) b[i] = was[i]; }
+  veh.tell = { by:activeName, b };
+}
+function mateSay(veh) {
+  const { by, b } = veh.tell, p = MP.peers.get(veh.mp); veh.tell = null;
+  if (!p || b[6] < 1) return;
+  const m = { k:'bump', f:MP.me, to:p.id, t:Math.round(MP.now), s:Math.round(p.time.t), by, v:veh.name, p:[mpR(veh.state.pos.x),mpR(veh.state.pos.z)], b:b.map(mpR) };
+  mpSend(m); if (!MP.tx.room) mpSend(m,true);          // (phone to phone, whichever way's quicker. The other one's ignored)
+}
+// That, at the other end, once we've seen them get to where they hit us. We may have noticed it ourselves, or only a bit of
+// it, in which case it's the rest we want.
+function mateBump({ f, t, s, v, by, p, b:[ahead, across, turn, px, pz, damage, speed, loss] }) {
+  const veh = VEH[by], mine = activeVeh();
+  if (v !== activeName || mine?.kind !== 'ground' || !veh || (veh.mp !== f && veh.mp !== '#npc') || MP.now-t > 1500) return 0;          // (too late: we weren't in it to feel it)
+  if (Math.hypot(S.pos.x-p[0],S.pos.z-p[1]) > 3 + .0015*(MP.now-s)*Math.max(10,Math.abs(S.v))) return 0;          // (we've been put somewhere else since)
+  const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), most = Math.min(1, 15/Math.hypot(ahead,across)), mass = VEH_MASS[v] || 1500;
+  const x = (ahead*fx + across*fz)*most, z = (ahead*fz - across*fx)*most, along = V.skid || V.moto, share = mass/(VEH_MASS[by] || 1500), had = veh.had;
+  let rest = 1;
+  if (had?.at > s-300 && had.at <= MP.now) { const k = THREE.MathUtils.clamp((had.x*x + had.z*z)/(x*x + z*z),0,1); had.x -= k*x; had.z -= k*z; rest -= k; }
+  if (!(rest > .1)) return 0;
+  const body = impactBody({ pos:S.pos, yaw:S.yaw, r:S.r || 0, vx:along ? S.v*fx : S.vx, vz:along ? S.v*fz : S.vz }, V, mass, (HND[v] || HND.def).fw);
+  moveImpact(mine,S,body,[x*rest,z*rest,THREE.MathUtils.clamp(turn,-3,3)*rest]);
+  veh.kick = { x:-x*share, z:-z*share, at:performance.now() };
+  if (speed > 1.8) {
+    const point = new THREE.Vector3(S.pos.x + px*fx + pz*fz, S.pos.y + (V.rayH[1] || .8), S.pos.z + px*fz - pz*fx);
+    if (damageContact(mine,S,point,new THREE.Vector3(x,0,z).normalize(),Math.min(damage,400)*rest,Math.min(speed,40),true)) metalSound(point,Math.min(1,loss/80),.75);
+  }
+  return Math.min(speed,40)*rest;
+}
 function moveImpact(v, st, body, impulse) {
   applyImpact(st,body,...impulse);
   // Tracks and two-wheelers use the longitudinal drive model.
@@ -7883,9 +7971,10 @@ function groundImpact(contact, other, structure, D, yawRate, moveX, moveZ) {
   // A mate's machine is driven by that mate. Leave its state under their control.
   const st = other && other.kind === 'ground' && !other.mp && !other.wrecked &&
     !(other.npc && other.npc.mm && MM.npcDriving) && vehSt(other);
-  const b = st ? impactBody(st, other.spec, VEH_MASS[other.name] || 1500, (HND[other.name] || HND.def).fw) : null;
+  const mate = !!other && mateMeets(other);
+  const b = st ? impactBody(st, other.spec, VEH_MASS[other.name] || 1500, (HND[other.name] || HND.def).fw) : mate ? mateBody(other) : null;
   const slides = !other && CARS[v.name];        // a car loses its speed into a wall and keeps the rest
-  const hit = slides ? solveImpact(a,b,contact,0,0) : solveImpact(a,b,contact,WX.grip);
+  const hit = slides ? solveImpact(a,b,contact,0,0) : solveImpact(a,b,contact,WX.grip,1,mate ? MATE.bounce : 0);
   const {nx,nz,x,y,z} = contact;
   if (!hit) {
     S.vx = motion.vx; S.vz = motion.vz; S.r = yawRate;
@@ -7906,7 +7995,14 @@ function groundImpact(contact, other, structure, D, yawRate, moveX, moveZ) {
     if (['tree','wall','roof','gable'].includes(structure.kind)) hit.damageA *= .5;
   }
   moveImpact(v,S,a,hit.a);
-  if (b) {
+  if (mate) {
+    const [kx,kz] = mateKick(other); mateTell(other,hit,contact);
+    other.kick = { x: kx+hit.b[0], z: kz+hit.b[1], at: performance.now() };
+    const was = Math.abs(MP.now - other.had?.at) < 300 ? other.had : { x:0, z:0 }; other.had = { x: was.x+hit.a[0], z: was.z+hit.a[1], at: MP.now };
+  } else if (SIM.npc && other && MP.on && MP.peers.has(other.mp)) {
+    const theirs = solveImpact(a,mateBody(other),contact,WX.grip,1,MATE.bounce); if (theirs) mateTell(other,theirs,contact);
+  }
+  if (st) {
     moveImpact(other,st,b,hit.b);
     // The driver feels the hit immediately. Give the host the same impulse
     // to simulate the parked machine until it comes to rest.
@@ -7979,7 +8075,7 @@ function nearestVehicle() {
     if (isRemote(v)) { if (v.name === 'spray' && typeof AG !== 'undefined' && AG.mx) continue; d = F.pos.distanceTo(v.st.pos); if (d > v.range) continue; d += 6; }      // a remote control works from a distance (not the spray drone's while you're mixing a batch)
     else {
       if (v.kind === 'air' && (!v.st.landed || (v.P.plane && v.st.spd > 1))) continue;
-      const o = vehicleOBB(v); if (!o) continue;
+      const o = solidOBB(v); if (!o) continue;
       const dx = F.pos.x - o.cx, dz = F.pos.z - o.cz;
       d = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
       if (d > v.range || Math.abs(F.pos.y - o.bottom) > 2.5) continue;
@@ -9153,12 +9249,8 @@ const STORE = {
 const fmtT = s => { const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); };
 const fmtT2 = s => { const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(2); };
 
-const COURSES = {
-  ground: { key: 'ground', label: 'Yard loop', who: ['suv', 'bmw', 'tractor', 'tele', 'scooter', 'bike', 'dirtbike', 'trophy', 'dozer', 'buggy'], r: 4.6,
-            pts: [[26, 40], [35, 60], [20, 85], [-15, 80], [-40, 66], [-37, 30], [-33, -1], [-5, -3], [18, -12], [36, 5], [34, 25]] },
-  air:    { key: 'air', label: 'Shed run', who: ['drone', 'flyer', 'spray', 'racer', 'gyro'], r: 4.3,
-            pts: [[20, 30, 6], [-4, 26, 14], [-30, 0, 9], [-30, -36, 13], [-10, -62, 8], [15, -40, 4], [35, -5, 6]] },
-};
+// (the courses are in yard-rules.mjs, so the yard server can check laps against the same ones)
+const LAPS = new LapBook(() => STORE.get('wfy.laps', []), laps => STORE.set('wfy.laps', laps));     // driven, but the yard server hasn't said it has them yet
 const TR = { told: {}, c: null, i: 0, t: 0, veh: '', hudT: 0, armed: { ground: false, air: false }, best: STORE.get('wfy.best', {}), last: null };
 const TRM = {
   start: new THREE.MeshBasicMaterial({ color: 0x2fd07a, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }),
@@ -9223,6 +9315,7 @@ function passes(C, idx, p) {
 }
 function startTrial(C, v) {
   TR.c = C; TR.i = 1; TR.t = 0; TR.veh = v.name; TR.hudT = 0; TR.armed[C.key] = false;
+  TR.cp = []; TR.at = [MP.now]; TR.born = lapYard();
   sfx('go'); toast(`${C.label}: go! Through the yellow ${C.key === 'ground' ? 'markers' : 'rings'}`, 2.2);
   $('trial').classList.add('show'); showCourseMarks(); updateTrialHud(true);
 }
@@ -9247,6 +9340,7 @@ function trialUpdate(dt) {
   TR.t += dt;
   const p = vehPoint(v);
   if (passes(C, TR.i, p)) {
+    TR.cp.push(Math.round(TR.t * 1000)); TR.at.push(MP.now);
     if (TR.i === 0) return finishTrial(C, v);
     TR.i = (TR.i + 1) % C.P.length; sfx('cp'); showCourseMarks(); updateTrialHud(true);
   }
@@ -9264,9 +9358,24 @@ function finishTrial(C, v) {
   const isBest = !old || t < old;
   if (isBest) { TR.best[k] = t; STORE.set('wfy.best', TR.best); }
   sfx('fin');
-  const label = { suv: '4WD', bmw: 'BMW', tractor: 'Tractor', drone: 'Drone', flyer: 'Flyer' }[v.name];
+  const label = PIN_NAMES[v.name];
   endTrial(); toast(`${C.label} in the ${label}: ${fmtT2(t)}${isBest ? (old ? ` · New best (was ${fmtT2(old)})` : ' · First lap set') : ` · Best ${fmtT2(old)}`}`, 4);
   TR.armed[C.key] = false; renderChallenges();
+  // Kept on this device until the yard server has it, however long that takes. at: when we were at the start and each checkpoint, on
+  // the clock everyone shares, which only means anything to the yard it was driven in.
+  const there = TR.born !== null && TR.born === lapYard();
+  LAPS.add({ c: C.key, a: v.name, ms: TR.cp.at(-1), cp: TR.cp, ...(there && { at: TR.at.map(Math.round), born: TR.born }) });
+}
+const lapYard = () => MP.on && MP.tx.room && MP.now ? MP.born : null;
+// What the yard server made of a lap, or that somebody has the record.
+function lapSaid(m) {
+  if (m.k === 'rec') {
+    const C = COURSES[m.c]; if (!C) return;
+    (MP.tx.room.best[m.c] ||= {})[m.a] = [m.n, m.ms];
+    toast(`Yard record! ${C.label} in the ${PIN_NAMES[m.a]}: ${fmtT2(m.ms / 1000)} by ${m.n}`, 4); return;
+  }
+  const lap = LAPS.answered(m.id);
+  if (lap && m.k === 'lapno') toast(`The yard didn’t count that lap: ${m.why}`, 4);
 }
 function updateTrialHud(force) {
   TR.hudT = 0.1; const C = TR.c; if (!C) return;
@@ -9346,8 +9455,8 @@ function renderChallenges() {
   const box = $('chalBody'); if (!box) return;
   const trials = Object.values(COURSES).map(course => {
     const records = course.who.map(name => {
-      const best = TR.best[bestKey(course, name)];
-      return `<div class="ch-row"><span>${PIN_NAMES[name]}</span><b class="mono">${best ? fmtT2(best) : '—'}</b></div>`;
+      const best = TR.best[bestKey(course, name)], top = MP.on && MP.tx.room?.best[course.key]?.[name];
+      return `<div class="ch-row"><span>${PIN_NAMES[name]}${top ? `<br><small>Yard record ${fmtT2(top[1] / 1000)}, ${String(top[0]).replace(/[<>&]/g, '')}</small>` : ''}</span><b class="mono">${best ? fmtT2(best) : '—'}</b></div>`;
     }).join('');
     return `<section><h3>${course.label}</h3><p>${course.key === 'ground' ? 'Drive' : 'Fly'} through the green flag to start.</p>${records}</section>`;
   }).join('');
@@ -11589,6 +11698,7 @@ function frame() {
   if (STRUCTS.slowT > 0) { STRUCTS.slowT -= raw; dt *= 0.35; }      // a moment of slow motion when something big goes up
   if (MEL.slowT > 0) { MEL.slowT -= raw; dt *= 0.18; }
   dt *= fmxTimeScale(raw);               // hit-stop on a clean punch, kick or headbutt
+  if (raw > 0) MP.pace = dt / raw;       // everyone else sees us in real time, so that's how fast we tell them we're going
   if (collider && raw > 0) {
     advanceWorld(dt);
     if (drift.flashT > 0) { drift.flashT -= dt; if (drift.flashT <= 0) $('dflash').className = ''; }
@@ -12078,7 +12188,7 @@ function faThreats() {
   const T = FA.threats; T.length = 0; const v = activeVeh();
   if (!v || isRemote(v)) T.push({ kind: 'foot', x: F.pos.x, y: F.pos.y, z: F.pos.z, sp: typeof MEL !== 'undefined' && MEL.cur ? 0 : F.speedH || 0, walk: F.mode === 'walk' });   // mid-move they're too surprised to run
   if (v && v.kind === 'ground') T.push({ kind: 'veh', x: S.pos.x, y: S.pos.y, z: S.pos.z, sp: Math.abs(S.v), dir: Math.sign(S.v) || 1, fx: Math.sin(S.yaw), fz: Math.cos(S.yaw), f: V.front, r: V.rear, w: V.halfW, name: activeName, horn: AU.hornOn });
-  if (MP.on && MP.host) for (const p of MP.peers.values()) { const pv = p.veh && VEH[p.veh], last = p.buf[p.buf.length - 1]; if (!last) continue;
+  if (MP.on && MP.host) for (const p of MP.peers.values()) { const pv = p.veh && VEH[p.veh], last = p.latest; if (!last || !p.shown) continue;
     if (!pv) { const R = p.av.root.position, pp = p.prevP || (p.prevP = R.clone()), sp = Math.min(12, pp.distanceTo(R) * 60); pp.copy(R); T.push({ kind: 'foot', x: R.x, y: R.y, z: R.z, sp, walk: last.m === 'walk', id: p.id }); }
     else if (pv.kind === 'ground' && pv.state) { const st = pv.state; T.push({ kind: 'veh', x: st.pos.x, y: st.pos.y, z: st.pos.z, sp: Math.abs(st.v || 0), dir: Math.sign(st.v || 0) || 1, fx: Math.sin(st.yaw), fz: Math.cos(st.yaw), f: pv.spec.front, r: pv.spec.rear, w: pv.spec.halfW, name: p.veh, horn: false, id: p.id }); } }
   if (v && v.kind === 'air' && !v.st.landed && !v.st.crashed) { const A = v.st; T.push({ kind: 'air', x: A.pos.x, y: A.pos.y, z: A.pos.z, sp: Math.hypot(A.vel.x, A.vel.z), agl: A.pos.y - faTop(A.pos.x, A.pos.z), name: activeName, A, multi: !v.P.plane && !v.P.gyro }); }
@@ -12500,7 +12610,7 @@ function faunaStep(dt) {
       if (a.st === 'down' && a.downT > 90 && far && plMinD(a.pos.x, a.pos.z) > 70) removePig(a);
       else if (G.st === 'leave' && G.exit && a.st !== 'down' && a.st !== 'tumble' && Math.hypot(a.pos.x - G.exit[0], a.pos.z - G.exit[1]) < 3 && faCamD(a.pos) > 25) removePig(a); } }
   FA.pigT -= dt; if (FA.pigT <= 0) { FA.pigT = 160 + Math.random() * 160; if (!PH.on && FA.groups.length < 2 && !mpwCli()) spawnPigs(); }
-  const rt=mpwCli()?mpwRt()-.1:null;
+  const rt=mpwCli()?mpwRt()-100:null;
   for (const w of FA.wal) {
     if (rt===null) walStep(w,dt);
     else if (!mpwWallaby(w,rt)) { w.M.root.visible=false;continue; }
@@ -13058,11 +13168,11 @@ function wxNetIn(w) {
   $('wxCycle').checked = cycle;
   WX.uiT = 0;
 }
-function wxFollowHost(follow) {
+function wxFollowHost(follow, keep) {
   if (follow) {
-    WX.solo = wxNetOut();
+    WX.solo ||= wxNetOut();
     WX.strike = null;
-  } else if (WX.solo) {
+  } else if (WX.solo && !keep) {
     // Leave the player's own weather and saved preferences intact.
     const saved = WX.solo;
     wxNetIn({...saved,t:WX.t,manualUntil:WX.t+saved.manualUntil-saved.t,strike:null});
@@ -13216,25 +13326,30 @@ function wxReset() { if (!mpwCli()) { WX.front = 'auto'; WX.next = 210; WX.dirty
 
 /*MP-START*/
 /* ================================================================
-   MULTIPLAYER (phase 1): see each other, and pull each other out of the machinery.
-   One phone hosts and gets a 4-letter code; up to three mates join with it. The phones talk
-   directly (WebRTC data channels via PeerJS; the host relays between joiners). Phones that can't reach each other
-   directly (mobile data, Starlink) go through a public MQTT relay instead (see mpTxNet). ?mp=local uses
-   a BroadcastChannel instead, for two tabs on one device and for testing.
-   Each player simulates their own farmer and whatever they're driving, and sends up to 20 updates a
-   second while moving (about 4 standing still): the farmer's whole pose (so walking, emotes, tumbles
-   and seated poses all just mirror) plus the machine's placement. Everyone else's copy of that machine
-   is driven by those updates. The frequent updates go on a second, lossy channel (no resends, no queueing
-   behind a lost packet); actions, hits, quests and chat on the reliable one. Messages for one player are
-   relayed to that player only. Idle for 10 minutes and you're taken out of the game (see AFK).
-   Phase 2 (further down, "ONE SHARED WORLD") shares the people, the dogs, the pigs, the sauna and the quests.
-   Movement uses timed snapshots. The host also publishes versioned records for persistent changes and late joins.
+   MULTIPLAYER: see each other, and pull each other out of the machinery.
+   Everyone in a yard has one WebSocket to the yard server (server/), which passes messages on, keeps the clock and checks laps.
+   A yard has a 4-letter code. Whoever opened it is its host, and when they go the next in line takes over (mpChange). Where
+   there's no server to be had, the old link does the job for up to four: straight from phone to phone (WebRTC data channels via
+   PeerJS) or through a public MQTT relay when they can't reach each other, with the host passing things on (see mpTxNet).
+   ?server uses the server the page came from (node server/node.mjs). ?mp=local uses a BroadcastChannel, for two tabs on one
+   device and for testing.
+   Each device runs its own farmer and whatever they're driving. A car goes out 20 times a second as a short list of numbers
+   (packCar in multiplayer.mjs, under 150 bytes); the farmer's pose goes separately, and only as often as it changes. Every
+   update carries the time on the clock everyone shares. Mates and their machines are drawn 150 ms in the past, between the
+   updates either side (Track, Timeline), and nobody but the driver moves a car: run into a mate's and yours gets the push
+   (mateContact). Idle for 10 minutes and you're taken out of the game (see AFK).
+   Further down, "ONE SHARED WORLD" shares the people, the dogs, the pigs, the sauna and the quests, which the host runs.
+   The host also publishes versioned records for persistent changes and late joins.
    ================================================================ */
-const MP = { run: 0, runs: new Map(), departed: new Set(), waiting: new Map(), expired: new Map(), fxQuiet: 0, fxQ: [], pub: false, on: false, me: Math.random().toString(36).slice(2, 8), host: false, code: '', name: 'Player', slot: 1, peers: new Map(), tx: null, sendT: 0, clock: 0, hitCD: 0, jack: null,
-             status: '', local: /[?&]mp=local/.test(location.search), roster: [] };
+const MP = { run: 0, runs: new Map(), departed: new Set(), waiting: new Map(), expired: new Map(), fxQuiet: 0, fxQ: [], pub: false, on: false, me: Math.random().toString(36).slice(2, 8).padEnd(6, '0'), host: false, code: '', name: 'Player', slot: 1, peers: new Map(), tx: null, sendT: 0, clock: 0, hitCD: 0, jack: null,
+             status: '', local: /[?&]mp=local/.test(location.search), roster: [],
+             key: Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join(''),   // proves to the yard server that it's still us after a dropout
+             sync: new SharedClock(), now: 0, pace: 1 };   // the clock everyone shares, its time at this frame (ms), and how fast this device's world is running (slow motion)
 try { MP.name = STORE.get('wfy.mpname', '') || 'Player'; } catch (_) {}
-const MP_COL = [0x2f6db5, 0x2f6db5, 0xc8402e, 0x2e9a4f, 0x8a4fc2];   // shirts by slot (1 = host)
-const MP_CSS = ['#2f6db5', '#2f6db5', '#c8402e', '#2e9a4f', '#8a4fc2'];
+// shirts by number: the first four, then as different from each other as they come
+const MP_CSS = ['#2f6db5', '#c8402e', '#2e9a4f', '#8a4fc2'];
+for (let i = MP_CSS.length; i < LIMITS.players; i++) MP_CSS.push('#' + new THREE.Color().setHSL((i * 0.382 + 0.09) % 1, 0.62, i % 2 ? 0.36 : 0.5).getHexString());
+const mpCss = slot => MP_CSS[(slot - 1) % MP_CSS.length] || MP_CSS[1];
 const _mpP = new THREE.Vector3(), _mpQ = new THREE.Quaternion(), _mpQ2 = new THREE.Quaternion();
 const mpR = v => Math.round(v * 1000) / 1000, mpC = v => Math.round(v * 100) / 100, mpJ = v => Math.round(v * 100) / 100;   // angles to 0.001, places to the cm, joints to 0.01
 
@@ -13260,7 +13375,7 @@ function mpTxLocal(code, isHost, onMsg) {
 })();
 async function mpTxPeer(code, isHost, onMsg, onDrop, fwd, wait) {      // fwd (host only): what came in from a phone, for the relay; wait: how long to try
   const Peer = await mpLoadPeer();
-  const id = 'wfy-mx-' + code.toLowerCase();
+  const id = 'wfy-my-' + code.toLowerCase();
   return new Promise((res, rej) => {
     // STUN finds a direct route; where there isn't one (a phone on mobile data, behind the carrier's shared address) PeerJS's own relay
     // servers carry the link, which is quicker than the MQTT relay below. (Our settings used to replace PeerJS's list, relays and all.)
@@ -13359,7 +13474,7 @@ function mqttOpen(url, cid, topic, onData, onClose) {
   });
 }
 async function mpRelayOpen(code, onData, onClose) {
-  const topic = 'dongadrifta-06bd1y/' + code.toLowerCase(), cid = 'wfy-' + MP.me + Math.random().toString(36).slice(2, 6);
+  const topic = 'dongadrifta-06bd1z/' + code.toLowerCase(), cid = 'wfy-' + MP.me + Math.random().toString(36).slice(2, 6);
   for (const u of MP_RELAYS) { try { return await mqttOpen(u, cid, topic, onData, onClose); } catch (_) {} }
   throw new Error('relay');
 }
@@ -13368,49 +13483,123 @@ function mpTxNet(code,isHost,onMsg,onDrop) {
 }
 
 /* ---------- session ---------- */
+// The yard server passes everything on: one WebSocket each, so nobody's phone has to be reachable from anybody else's
+// (server/room.mjs). It's tried first. If it can't be reached, or there isn't one, the phones find each other as above.
+// With ?server in the address the game uses the server the page came from.
+const SERVER = { url: /[?&]server\b/.test(location.search) ? location.origin.replace(/^http/, 'ws') : '', again: 0 };
+async function mpTxServer(code, want, run, ours) {
+  if (!SERVER.url || performance.now() < SERVER.again) return null;
+  try {
+    return await joinServer(SERVER.url, { code, want, id: MP.me, key: MP.key, run, name: MP.name, clock: MP.sync, wait: 6000,
+      onMessage: ours(m => mpSaid(m) || mpRecv(m)), onRoom: ours((room, again) => { if (again) mpBack(room); }), onState: ours(mpLine) });
+  } catch (e) {
+    if (e.why && e.why !== 'nocode') throw e;                 // it's there, and it said no
+    if (!e.why) SERVER.again = performance.now() + 60000;     // it isn't: don't keep everyone waiting on it again straight away
+    return null;
+  }
+}
 async function mpStart(isHost, code, fixed, pub) {
   if (MP.on) mpLeave(true);
   code = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (isHost && !fixed) code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
   if (code.length !== 4) { mpStatus('Codes are 4 letters'); return false; }
-  const run = ++MP.run;
-  MP.pub = !!pub; MP.code = code; MP.host = isHost; MP.slot = isHost ? 1 : 0; MP.roster = isHost ? [{ id: MP.me, slot: 1, name: MP.name }] : [];
+  // Old connections can finish opening or closing after joining a new room.
+  const run = ++MP.run, ours = f => (...a) => { if (MP.run === run) f(...a); };
+  MP.pub = !!pub; MP.code = code; MP.host = isHost; MP.via = ''; MP.no = ''; MP.sync.reset();
   mpStatus(isHost ? 'Opening a game…' : 'Joining ' + code + '…');
   try {
-    // Old connections can finish opening or closing after joining a new room.
-    const receive = m => { if (MP.run === run) mpRecv(m); };
-    const drop = why => { if (MP.run === run) { toast(why, 2.6); mpLeave(true); } };
-    MP.via = '';
-    const tx = await (MP.local ? mpTxLocal : mpTxNet)(code, isHost, receive, drop);
-    if (MP.run !== run) { tx.close(); return false; }
+    let tx = MP.local ? null : await mpTxServer(code, pub ? undefined : isHost ? 'new' : 'old', run, ours);
+    if (!tx && MP.run === run) tx = await (MP.local ? mpTxLocal : mpTxNet)(code, isHost, ours(mpRecv), ours(why => { toast(why, 2.6); mpLeave(true); }));
+    if (MP.run !== run) { tx?.close(); return false; }
     MP.tx = tx;
   } catch (e) {
-    if (MP.run === run) { MP.pub=false; mpStatus(pub ? '' : (e.message || 'Couldn’t connect')); }
+    if (MP.run === run) {
+      MP.pub=false; MP.no = e.why ? e.message : ''; if (pub && e.why === 'version') PUB.wanted = false;
+      mpStatus(pub ? MP.no : (e.message || 'Couldn’t connect'));
+    }
     return false;
   }
-  Object.assign(MP,{on:true,clock:0,wall:0,rdt:0,sendT:0,sentT:0,hitCD:0,hostSeen:0,fxQ:[],sig:'',lkSent:'',lkT:0,jack:null});
-  yardBegin(isHost);
+  mpEnter(MP.tx.room ? MP.tx.room.host === MP.me : isHost);
+  mpStatus(mpWhere()); mpSheet(); return true;
+}
+const mpWhere = () => (MP.pub ? (MP.host ? 'You’re hosting the yard. Anyone who opens the link joins you' : 'In the public yard') : MP.host ? 'Hosting. Tell your mate the code' : 'Connected') + (MP.via === 'relay' && !MP.host ? ' (through the relay, a little more lag)' : '');
+// Into the yard, either running it or as a guest. And again whenever it changes hands.
+function mpEnter(host) {
+  const room = MP.tx.room;
+  MP.host = host; MP.slot = room ? room.n : host ? 1 : 0; MP.born = room?.born; MP.lost = false;
+  MP.roster = !host ? [] : room ? room.players.map(([id, slot, name]) => ({ id, slot, name })) : [{ id: MP.me, slot: 1, name: MP.name }];
+  Object.assign(MP,{on:true,clock:0,wall:0,rdt:0,now:0,sendT:0,carT:0,sentT:0,fullT:0,hitCD:0,hostSeen:0,askT:0,asks:5,fxQ:[],sig:'',carSig:'',mxSig:'',carAt:-9,mxAt:-9,seq:0,carWas:null,sent:null,lkSent:'',jack:null});
+  if (host && !room) MP.sync.keep(performance.now());          // with no server, the host keeps the time
+  yardBegin(host);
   MP.runs.clear(); MP.departed.clear(); MP.waiting.clear(); MP.expired.clear(); AFK.warned=false;
   mpFreshWorld();
-  if (!isHost) {
+  if (host) CF.room=WX.solo=null;      // whatever's in the yard is ours to look after now
+  else {
     MPW.cli=true;
+    if (room) MPW.hostId=room.host;
     mpwCliBegin();
-    MP.tx.send({ k:'hi', f:MP.me, name:MP.name, run });
+    mpHello();
   }
-  mpStatus((pub ? (isHost ? 'You opened the yard. Anyone who opens the link joins you' : 'In the public yard') : isHost ? 'Hosting. Tell your mate the code' : 'Connected') + (MP.via === 'relay' && !isHost ? ' (through the relay, a little more lag)' : '')); mpSheet(); return true;
+}
+// The yard has a different host, or we've been gone too long to pick up where we left off. It stays as it was, unless
+// it's ours to run now and we'd only just got here ourselves.
+function mpChange(host) {
+  mpExit(!host || MP.host || YARD.ready);
+  mpEnter(host); mpStatus(mpWhere()); mpSheet();
+}
+const mpHello = () => mpSend({ k:'hi', f:MP.me, name:MP.name, run:MP.run });
+function mpExit(keep) {
+  for (const p of MP.peers.values()) mpDrop(p);
+  if (!keep) yardEnd();
+  MP.peers.clear(); MP.on = false; MP.roster = [];
+  if (MPW.cli) { MPW.cli=false; mpwCliEnd(keep); }
+}
+function mpHangUp(tx, run) {
+  if (tx.room) { tx.close(); return; }          // (it says goodbye itself)
+  try { tx.send({ k:'bye', f:MP.me, run }); } catch (_) {}
+  setTimeout(() => tx.close(), 200);
 }
 function mpLeave(quiet) {
   const run=MP.run++; // Invalidate previous callbacks before closing the channel.
   const wasPub = MP.pub; MP.pub = false;
-  if (MP.tx) { try { MP.tx.send({ k:'bye', f:MP.me, run }); } catch (_) {} setTimeout(((t) => () => t.close())(MP.tx), 200); }
-  for (const p of MP.peers.values()) mpDrop(p);
-  yardEnd();
-  MP.peers.clear(); MP.tx = null; MP.on = false; MP.roster = []; MP.code = '';
-  if (MPW.cli) { MPW.cli=false; mpwCliEnd(); }
+  if (MP.tx) mpHangUp(MP.tx, run);
+  mpExit();
+  MP.tx = null; MP.code = '';
   if (!quiet) toast('Left the game', 1.4); mpStatus(''); mpSheet();
   if (wasPub && typeof PUB !== 'undefined' && PUB.wanted) PUB.retryT = 1 + Math.random() * 3;     // the host left: somebody opens the yard again
 }
-
+// The line to the yard server went quiet, or it's back.
+function mpLine(state, error) {
+  if (!MP.on) return;
+  if (state === 'refused') { if (error.why === 'version') PUB.wanted = false; mpLeave(true); toast(error.message, 4); mpStatus(error.message); }
+  else if (state === 'reconnecting' && !MP.lost) { MP.lost = true; mpStatus('Connection dropped. Getting you back in…'); toast(MP.status, 3); }
+  else if (state === 'connected' && MP.lost) { MP.lost = false; mpStatus(mpWhere()); toast('Back in the yard', 1.6); }
+}
+// Back after a dropout. If it's the same yard with the same player running it, carry on from here.
+function mpBack(room) {
+  if (!MP.on) return;
+  const host = room.host === MP.me;
+  if (!room.back || room.born !== MP.born || host !== MP.host || (!host && room.host !== MPW.hostId)) { mpChange(host); return; }
+  for (const id of new Set([...MP.peers.keys(), ...MP.roster.map(r => r.id)])) if (id !== MP.me && !room.players.some(p => p[0] === id)) mpForget(id);
+  mpAfresh();
+  if (host) { YARD.next=0; mpSend({k:'ros',f:MP.me,roster:MP.roster,rosterRev:++YARD.rosterRev}); } else mpHello();
+}
+// What the yard server says itself: who's come and gone, who runs the yard, and how a lap went.
+function mpSaid(m) {
+  if (!MP.on) return true;
+  if (m.k === 'in') { if (!m.back) { MP.runs.delete(m.p[0]); MP.departed.delete(m.p[0]); } mpAfresh(); return true; }      // here anew: whatever they sent before doesn't count
+  if (m.k === 'out') { mpRecv({ k:'bye', f:m.f, run:m.run }); return true; }
+  if (m.k === 'host') {
+    if (m.f === (MP.host ? MP.me : MPW.hostId)) return true;
+    mpChange(m.f === MP.me);
+    toast(MP.host ? 'You’re the host now' : ((MP.tx.room.players.find(p => p[0] === m.f) || [])[2] || 'Someone else') + ' is the host now', 2);
+    return true;
+  }
+  if (m.k === 'lapok' || m.k === 'lapno' || m.k === 'rec') { lapSaid(m); return true; }
+  return false;
+}
+// Somebody new is watching, so send everything about us again.
+function mpAfresh() { MP.lkSent=MP.sig=MP.carSig=MP.mxSig=''; MP.sent=null; MP.sendT=MP.carT=0; }
 /* ---------- multiplayer chat: a small speech-bubble button by the other buttons (only in a game), a one-line box, and a
    short feed of messages under the map that fades on its own. Enter opens it on a keyboard. ---------- */
 const CHAT = { open: false, lastT: 0, feed: null, box: null, inp: null };
@@ -13472,8 +13661,8 @@ function chatLog() { const L = CHAT.logEl; if (!L) return; L.textContent = ''; f
 })();
 
 /* AFK: no input for 10 minutes in a multiplayer game and you're taken out of it, with a warning a minute before. A guest just leaves
-   (and the host closes their connection if their game doesn't); the host is only taken out in the public yard, where somebody else
-   opens it again, since in a private game the host leaving would end it for everyone. Touch anything and you're back. */
+   (and the host closes their connection if their game doesn't); without the yard server the host is only taken out in the public yard,
+   where somebody else opens it again, since in a private game the host leaving would end it for everyone. Touch anything and you're back. */
 const AFK = { last: performance.now(), warned: false, out: false };
 const afkIdle = () => (performance.now() - AFK.last) / 1000;
 function afkPoke() {
@@ -13486,20 +13675,21 @@ function afkOut(msg) {
   mpLeave(true); toast(msg, 5);
 }
 setInterval(() => {
-  if (!MP.on) return; const s = afkIdle(), out = !MP.host || MP.pub;
+  if (!MP.on) return; const s = afkIdle(), out = !MP.host || MP.pub || !!MP.tx.room;
   if (out && s > 540 && !AFK.warned) { AFK.warned = true; toast('Still there? You’ll be taken out of the game in a minute unless you move', 5); }
   if (out && s > 600) afkOut('You were idle for 10 minutes, so you’ve left the game');
 }, 1000);
 // hosting the public yard and gone to another app for half a minute: hand the yard over (somebody else opens it) rather than freeze it
+// (the yard server does that by itself, and keeps your place)
 let afkHidT = 0;
 document.addEventListener('visibilitychange', () => {
   clearTimeout(afkHidT);
-  if (document.hidden) afkHidT = setTimeout(() => { if (document.hidden && MP.on && MP.host && MP.pub) afkOut('You were away, so the yard went to someone else'); }, 30000);
-  else afkPoke();
+  if (document.hidden) afkHidT = setTimeout(() => { if (document.hidden && MP.on && MP.host && MP.pub && !MP.tx.room) afkOut('You were away, so the yard went to someone else'); }, 30000);
+  else { afkPoke(); MP.tx?.wake?.(); }
 });
 // closing the tab (or the phone dropping it): let go of the game at once, so the public yard's code is free for somebody else straight away
 // (otherwise the matchmaking server holds it for a minute or so, and everyone trying to get back in waits on a game that's gone)
-addEventListener('pagehide', () => { if (MP.on && MP.tx) { try { MP.tx.send({ k: 'bye', f: MP.me, run: MP.run }); } catch (_) {} try { MP.tx.close(); } catch (_) {} } });
+addEventListener('pagehide', () => { if (!MP.on || !MP.tx) return; if (!MP.tx.room) try { MP.tx.send({ k: 'bye', f: MP.me, run: MP.run }); } catch (_) {} try { MP.tx.close(); } catch (_) {} });
 addEventListener('pageshow', e => { if (e.persisted && MP.on) mpLeave(true); });
 function mpStatus(s) { MP.status = s; const el = $('mpNote'); if (el) el.textContent = s; }
 function mpSend(o,quick) {
@@ -13513,13 +13703,15 @@ function mpRecv(m) { MP.fxQuiet++; try { return mpRecv0(m); } finally { MP.fxQui
 function mpRecv0(m) {
   if (!m || m.f === MP.me || !MP.on) return;            // (nothing once you've left: late messages would bring people back)
   if (m.to && m.to !== MP.me) return;
+  if (m.k === 'clk') { mpClockIn(m); return; }
   // A guest can miss the roster during a relay outage or host reset.
   if (!MP.host && m.k==='yard' && m.roster && m.f===MPW.hostId &&
       (m.room!==YARD.id || m.rosterRev>YARD.rosterRev)) {
     mpRecv0({k:'ros',f:m.f,room:m.room,roster:m.roster,rosterRev:m.rosterRev});
   }
   if (m.room && m.room!==YARD.id && m.k!=='ros') return;
-  if (!MP.host) { const h = MP.roster.find(r => r.slot === 1); if (!h || h.id === m.f) MP.hostSeen = MP.clock; }
+  if (!MP.host && (!MPW.hostId || MPW.hostId === m.f)) MP.hostSeen = MP.clock;
+  if (m.k === 'c' || m.k === 'mx') { mpCarIn(m); return; }
   if (m.k === 'kick') { afkOut('The host took you out of the game for being idle'); return; }
   if (m.k === 'chat') { chatIn(m); return; }
   if (m.k === 'thf') { thfNetMsg(m); return; }
@@ -13546,11 +13738,12 @@ function mpRecv0(m) {
     return;
   }
   if (m.k==='ros') {
-    if (MP.host || !Array.isArray(m.roster) || !m.roster.some(r=>r.id===m.f && r.slot===1) ||
-        (MPW.hostId && MPW.hostId!==m.f) || (YARD.id && m.room && m.room<YARD.id)) return;
+    if (MP.host || !Array.isArray(m.roster) || (MPW.hostId ? MPW.hostId!==m.f : !m.roster.some(r=>r.id===m.f && r.slot===1)) ||
+        (YARD.id && m.room && m.room<YARD.id)) return;
     if (m.room===YARD.id && m.rosterRev && m.rosterRev<=YARD.rosterRev) return;
     YARD.rosterRev=m.rosterRev||0;
     MPW.hostId=m.f;
+    if (m.roster.some(r=>!MP.roster.some(q=>q.id===r.id))) mpAfresh();
     MP.roster=m.roster;
     if (m.room && m.room!==YARD.id) yardConnect(m.room);
     for (const r of m.roster) {
@@ -13570,9 +13763,9 @@ function mpRecv0(m) {
     mpForget(m.f,false); return;
   }
   if (m.k==='s') {
+    if (!m.r && m.tl) { const last=MP.peers.get(m.f)?.latest; if (!last) return; m={...last,t:m.t,tl:m.tl}; }      // just their dog: the rest's as it was
     if (MP.departed.has(m.f) || !Number.isFinite(m.t) || !m.r || !m.j) return;
-    if (!yardNums(m.r,7) || !yardNums(m.j,17) || (m.g && !yardNums(m.g,11)) || (m.ai && !yardNums(m.ai,15)) ||
-        (m.mx && (!Array.isArray(m.mx) || !m.mx.every(Number.isFinite)))) return;
+    if (!yardNums(m.r,7) || !yardNums(m.j,17) || (m.in !== undefined && !Object.hasOwn(VEH,m.in))) return;
     const old=MP.expired.get(m.f);
     if (old) {
       if (m.t<=old.t) return;
@@ -13580,15 +13773,18 @@ function mpRecv0(m) {
     }
     MP.waiting.delete(m.f);
     const p=mpPeer(m.f);
-    const now=MP.clock + (MP.wall ? Math.min(.25,Math.max(0,performance.now()/1000-MP.wall)) : 0);
-    if (recordPlayer(p,m,now)) {
+    mpHeard(p,m.t);
+    // m.in: they're in or on that machine, and m.r is where they are in it rather than in the yard
+    if (m.lk && m.lk!==p.lk) mpPeerLook(p,m.lk);
+    if (p.pose.add({t:m.t,car:m.in||'',p:m.r.slice(0,3),n:m.j,m})) {
+      p.latest=m;
       if (MP.host && MP.roster.some(r=>r.id===m.f)) yardDriver(m.f,m.a,m.t);
-      if (m.lk && m.lk!==p.lk) mpPeerLook(p,m.lk);
     }
     return;
   }
   if (m.k === 'tox') { toxNet(m); return; }
   if (m.k === 'si') { mpImpactIn(m); return; }
+  if (m.k === 'bump') { const p=MP.peers.get(m.f); if (p && m.t<MP.now+1000 && !(m.t<=p.bumped) && yardNums(m.b,8) && yardNums(m.p,2) && p.bumps.length<20) { p.bumped=m.t; p.bumps.push(m); } return; }
   if (m.k === 'mk') { mtkCrushIn(m); return; }
   if (m.k === 'sh' || m.k === 'dmg' || m.k === 'boom' || m.k === 'fire' || m.k === 'vdmg' || m.k === 'vfix' || m.k === 'fl') { if (typeof wpnNet === 'function') wpnNet(m); return; }
   if (m.k === 'jack') { mpGotJacked(m); return; }
@@ -13606,17 +13802,24 @@ function mpRecv0(m) {
 // The hello and the first movement arrive on different channels. A player
 // who disconnects between them must not occupy a slot indefinitely.
 function mpWelcome(id,name) {
+  const known=MP.roster.find(r=>r.id===id);          // (back after a dropout)
   YARD.joined.add(id);
   MP.expired.delete(id);
   if (!MP.peers.has(id)) MP.waiting.set(id,MP.clock);
-  mpFreshWorld();
-  MP.lkSent=''; MP.sig=''; MP.sendT=0;
+  mpFreshWorld(); mpAfresh();
+  if (known) known.name=name || known.name;
+  else MP.roster.push({id,slot:mpSlot(id),name:name || 'Mate'});
+  mpSend({k:'ros',f:MP.me,roster:MP.roster,rosterRev:++YARD.rosterRev});
+  mpSheet(); if (!known) toast((name || 'A mate')+' joined',2);
+}
+// The yard server numbers everyone. Without it the host gives out the next number going.
+function mpSlot(id) {
+  const given=MP.tx?.room?.players.find(p=>p[0]===id);
+  if (given) return given[1];
   const used=new Set(MP.roster.map(r=>r.slot));
   let slot=2;
-  while (used.has(slot) && slot<4) slot++;
-  if (!MP.roster.some(r=>r.id===id)) MP.roster.push({id,slot,name:name || 'Mate'});
-  mpSend({k:'ros',f:MP.me,roster:MP.roster,rosterRev:++YARD.rosterRev});
-  mpSheet(); toast((name || 'A mate')+' joined',2);
+  while (used.has(slot) && slot<LIMITS.players) slot++;
+  return slot;
 }
 function mpForget(id,timeout) {
   YARD.joined.delete(id);
@@ -13628,7 +13831,7 @@ function mpForget(id,timeout) {
   MP.waiting.delete(id);
   if (MP.host) {
     const r=MP.roster.find(r=>r.id===id);
-    if (timeout && r) MP.expired.set(id,{name:r.name,t:p?.buf.at(-1)?.t ?? -Infinity});
+    if (timeout && r) MP.expired.set(id,{name:r.name,t:p?.latest?.t ?? -Infinity});
     else MP.expired.delete(id);
     MP.roster=MP.roster.filter(r=>r.id!==id);
     mpSend({k:'ros',f:MP.me,roster:MP.roster,rosterRev:++YARD.rosterRev});
@@ -13639,18 +13842,20 @@ function mpPeer(id) {
   let p = MP.peers.get(id); if (p) return p;
   const r = MP.roster.find(r => r.id === id) || { slot: 2, name: 'Mate' };
   const av = buildFarmer(); scene.add(av.root); av.root.matrixAutoUpdate = true;
-  p = { id, slot: r.slot, name: r.name, av, buf: [], offs: [], off: 0, last: MP.clock, veh: null, tag: null, wheelT: 0 };
+  // time: how far in the past to draw them. car and pose: what they've sent of each. mx: a digger's arm, a tipper's tray and so on
+  p = { id, slot: r.slot, name: r.name, av, time: new Timeline(), car: new Track(), pose: new Track(), mx: [], bumps: [], latest: null, heard: performance.now(), shown: false, last: MP.clock, veh: null, tag: null, wheelT: 0 };
+  av.root.visible = false;            // (until there's somewhere to put them)
   MP.peers.set(id, p); mpTint(p); return p;
 }
 function mpTint(p) {
-  const col = new THREE.Color(MP_COL[p.slot] || MP_COL[2]);
+  const col = new THREE.Color(mpCss(p.slot));
   if (!p.mats) { p.mats = {}; p.av.root.traverse(o => { if (!o.isMesh) return; if (o.material === FM.shirt) o.material = p.mats.shirt || (p.mats.shirt = FM.shirt.clone()); else if (o.material === FM.shirtDark) o.material = p.mats.dark || (p.mats.dark = FM.shirtDark.clone()); }); }
   if (p.mats.shirt) p.mats.shirt.color.copy(col); if (p.mats.dark) p.mats.dark.color.copy(col).multiplyScalar(0.7);
   p.av.tint = col; pplPaint(p.av, p.av.look);          // (the realistic body: their colour, if they're in the default shirt)
   // name tag
   if (p.tag) { p.av.root.remove(p.tag); p.tag.material.map.dispose(); p.tag.material.dispose(); }
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
-  x.fillStyle = MP_CSS[p.slot] || MP_CSS[2]; x.beginPath(); x.roundRect ? x.roundRect(4, 8, 248, 48, 24) : x.rect(4, 8, 248, 48); x.fill();
+  x.fillStyle = mpCss(p.slot); x.beginPath(); x.roundRect ? x.roundRect(4, 8, 248, 48, 24) : x.rect(4, 8, 248, 48); x.fill();
   x.fillStyle = '#fff'; x.font = '800 30px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(p.name.slice(0, 12) + (p.afk ? ' · AFK' : ''), 128, 33);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   p.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, sizeAttenuation: false }));
@@ -13666,7 +13871,7 @@ function mpDrop(p) {
 function mpRelease(p, name) {
   p.veh=null;
   const v = VEH[name]; if (!v || v.mp!==p.id) return;
-  v.mp=null;
+  v.mp=null; if (v.gone) mpHide(v,false);
   if (p.park?.prev===name) { yardPark(v,p.park); p.park=null; }
   if (v.kind==='air') {
     const A=v.st;
@@ -13675,6 +13880,11 @@ function mpRelease(p, name) {
     A.thr=0;
   }
   if (v.kind === 'ground' && v.state) { v.state.v = 0; v.state.vx = v.state.vz = 0; }
+}
+// one the host was running, with a local in it or nobody at all, is an ordinary parked machine again too
+function mpNpcOff(v) {
+  if (v?.mp !== '#npc') return;
+  v.mp = v.npc = null; if (v.state) v.state.v = v.state.vx = v.state.vz = 0;
 }
 
 /* ---------- per frame ---------- */
@@ -13685,34 +13895,61 @@ function mpAircraftState(A) {
   return [mpC(A.pos.x),mpC(A.pos.y),mpC(A.pos.z),mpR(A.yaw),mpR(A.pitch),mpR(A.roll),mpJ(A.motor || 0),A.landed?1:0,
     mpC(A.vel.x),mpC(A.vel.y),mpC(A.vel.z),mpC(A.tank || 0),mpC(A.spd || 0),mpR(A.ng || 0),mpR(A.rotor || 0)];
 }
+const mpSeatOf = v => v.kind === 'air' ? v.model.tilt : v.model.body;          // what somebody in or on it moves with
+// The farmer, as everyone else is told about him. In or on a machine, it's where he is in it that's sent, and everyone puts
+// him on their own copy of it, so his own seat never leaves him behind.
 function mpState() {
-  const R = DAZZA.root; R.updateWorldMatrix(true, false); R.getWorldPosition(_mpP); R.getWorldQuaternion(_mpQ);
-  const o = { k: 's', hz:20, f: MP.me, run: MP.run, t: mpR(MP.clock), a: activeName, m: F.mode, c: DAZZA.can.visible ? 1 : 0, rm: DAZZA.remote.visible ? 1 : 0,
+  const R = DAZZA.root, on = R.parent !== scene && [activeVeh(), RIDE.v, SEQ.veh, VEH.ute].find(v => v && mpSeatOf(v) === R.parent);
+  if (on) { _mpP.copy(R.position); _mpQ.copy(R.quaternion); } else { R.updateWorldMatrix(true, false); R.getWorldPosition(_mpP); R.getWorldQuaternion(_mpQ); }
+  const o = { k: 's', f: MP.me, run: MP.run, t: Math.round(MP.now), a: activeName, m: F.mode, c: DAZZA.can.visible ? 1 : 0, rm: DAZZA.remote.visible ? 1 : 0,
               r: [mpC(_mpP.x), mpC(_mpP.y), mpC(_mpP.z), mpR(_mpQ.x), mpR(_mpQ.y), mpR(_mpQ.z), mpR(_mpQ.w)], j: MP_JOINTS(DAZZA).map(mpJ) };
-  const v = activeVeh();
-  if (v && v.kind === 'ground') { const T = v.model; o.g = [mpC(S.pos.x), mpC(S.pos.y), mpC(S.pos.z), mpR(S.yaw), mpR(S.pitch), mpR(S.roll), mpR(T.body.rotation.x), mpR(T.body.rotation.z), mpC(T.body.position.y), mpJ(S.steer || 0), mpJ(S.v)];
-    // a digger's arm, the Merlo's boom, the dozer's blade: where they are (the machine only drove about for everyone else before; the arm stayed still)
-    const E = EXS[v.name]; if (E) o.mx = [mpJ(E.slew), mpJ(E.boom), mpJ(E.arm), mpJ(E.bkt), mpJ(E.blade || 0), mpJ(E.swing || 0), mpJ(E.fill)];
-    else if (v.name === 'tele') o.mx = [mpR(TB.a), mpJ(TB.ext), mpR(TB.tilt), mpJ(TB.fill)];
-    else if (v.name === 'dozer') o.mx = [mpJ(DZ.lift), mpJ(DZ.load)];
-    else if (v.name==='truck') o.mx=[mpR(TIP.yaw),mpR(TIP.tilt),mpC(TIP.load),TIP.side,+!!TIP.free];
-    else if (v.name==='mack') o.mx=[mpR(UJ.tip),mpR(UJ.load)];
-    else if (v.name==='tractor' && IMPL.hooked) { const I=IMPL.hooked; o.mx=[IMPL.list.indexOf(I),mpR(I.yaw),mpR(I.fold),mpR(I.low)]; }
-    else if (v.name === 'monster' && MTK.sim) o.mx = mtkNet();
-  }
+  if (on) o.in = on.name;
   if (RIDE.v) o.px = [RIDE.v.name, RIDE.i];
   if (SEQ.phase === 'anim' && SEQ.veh) o.sq = SEQ.veh.name + (SEQ.dir === 'in' ? '>' : '<');          // climbing in or out: their door swings with it
   if (typeof WPN !== 'undefined' && wpnArmed()) o.w = WPN.cur;
-  if (v && v.kind === 'air') {
-    o.ai=mpAircraftState(v.st);
-    if (v.st.spraying) o.spray=1;
-  }
   const idl = afkIdle(); if (idl >= 60) o.id = Math.floor(idl / 30) * 30;          // idle a minute or more: everyone sees "AFK"
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap) o.mc = [EM.cur.mocap, mpR(EM.t)];          // breaking: which move, and how far in
   if (F.gw > 0.01) o.gt = mpGaitSnap(F.gph, F.speedH, F.gw, F.gArms);                            // walking / running: where in the step, how fast
   tlMpOut(o);                                                                                     // Tilly: where she is and what she's doing
-  if (LOOKC !== MP.lkSent || MP.clock - (MP.lkT || -9) > 2) { o.lk = LOOKC; MP.lkSent = LOOKC; MP.lkT = MP.clock; }   // your look: when it changes, and every 2 s for anyone new
+  if (LOOKC !== MP.lkSent) { o.lk = LOOKC; MP.lkSent = LOOKC; }                                   // your look: when it changes, and whenever somebody new turns up
   return o;
+}
+// a digger's arm, the Merlo's boom, the dozer's blade, a tipper's tray: how far each of them has moved
+function mpMachineState(v) {
+  const E = EXS[v.name]; if (E) return [mpJ(E.slew), mpJ(E.boom), mpJ(E.arm), mpJ(E.bkt), mpJ(E.blade || 0), mpJ(E.swing || 0), mpJ(E.fill)];
+  if (v.name === 'tele') return [mpR(TB.a), mpJ(TB.ext), mpR(TB.tilt), mpJ(TB.fill)];
+  if (v.name === 'dozer') return [mpJ(DZ.lift), mpJ(DZ.load)];
+  if (v.name === 'truck') return [mpR(TIP.yaw), mpR(TIP.tilt), mpC(TIP.load), TIP.side, +!!TIP.free];
+  if (v.name === 'mack') return [mpR(UJ.tip), mpR(UJ.load)];
+  if (v.name === 'tractor' && IMPL.hooked) { const I = IMPL.hooked; return [IMPL.list.indexOf(I), mpR(I.yaw), mpR(I.fold), mpR(I.low)]; }
+  if (v.name === 'monster' && MTK.sim) return mtkNet();
+  return null;
+}
+// Where your machine is, how fast it's going and what you're doing with it: one short list of numbers, twenty times a second.
+// Parked with nothing happening, a few times a second will do.
+function mpCarOut(v, crowd) {
+  const t = Math.round(MP.now), air = v.kind === 'air', A = v.st, P = air ? A.pos : S.pos, was = MP.carWas, same = was && was.name === v.name;
+  if (same && t <= was.t) return;
+  const secs = same ? (t - was.t) / 1000 : 0, moved = same ? Math.hypot(P.x - was.x, P.z - was.z) : 0, jump = moved > speedLimit(v.name) * secs * 0.9 + 0.8;      // put back at the start, or pulled clear: it didn't drive there
+  let u;
+  if (air) u = packAircraft(v.name, MP.seq, t, { x: P.x, y: P.y, z: P.z, yaw: A.yaw, pitch: A.pitch, roll: A.roll, vx: A.vel.x * MP.pace, vy: A.vel.y * MP.pace, vz: A.vel.z * MP.pace,
+    tank: A.tank, motor: A.motor, ng: A.ng, rotor: A.rotor, spd: A.spd, flags: (jump ? FLAG.jump : 0) | (A.landed ? FLAG.landed : 0) | (A.spraying ? FLAG.spray : 0) });
+  else {
+    const B = v.model.body, hand = input.hb || input.kb, monster = v.name === 'monster' && MTK.sim;
+    u = packCar(v.name, MP.seq, t, { x: P.x, y: P.y, z: P.z, yaw: S.yaw, pitch: S.pitch, roll: S.roll,
+      vx: (S.vx || 0) * MP.pace, vy: secs && secs < 0.3 && !jump ? THREE.MathUtils.clamp((P.y - was.y) / secs, -60, 60) : 0, vz: (S.vz || 0) * MP.pace,
+      steer: S.steer, throttle: S.thr, brake: input.brake ? 1 : 0, rpm: monster ? MTK.sim.rpm : CARS[v.name] && S.car ? S.car.rpm : 0, slip: monster ? 0 : THREE.MathUtils.clamp(S.slipA || 0, -1.6, 1.6),
+      flags: (hand ? FLAG.hand : 0) | (S.air ? FLAG.air : 0) | (S.wspin ? FLAG.spin : 0) | (jump ? FLAG.jump : 0), dive: B.rotation.x, lean: B.rotation.z, heave: B.position.y });
+  }
+  const sig = u.slice(2).map((x, i) => i > 15 ? Math.round(x / 10) : x).join(), gap = MP.clock - MP.carAt;       // (the last three are the body settling on its springs)
+  if (sig === MP.carSig && gap < (crowd > 10 ? 0.98 : 0.23)) return;
+  MP.carSig = sig; MP.carAt = MP.clock; MP.seq = (MP.seq + 1) % 100000; MP.carWas = { name: v.name, t, x: P.x, y: P.y, z: P.z };
+  if (MP.tx.car) MP.tx.car(u); else mpSend({ k: 'c', f: MP.me, run: MP.run, c: u }, true);
+}
+function mpMachineOut(v, crowd) {
+  const x = mpMachineState(v); if (!x) return;
+  const sig = v.name + x.join(), gap = MP.clock - MP.mxAt; if (sig === MP.mxSig ? gap < 0.98 : gap < (crowd > 10 ? 0.19 : crowd > 4 ? 0.09 : 0.04)) return;
+  MP.mxSig = sig; MP.mxAt = MP.clock; mpSend({ k: 'mx', f: MP.me, run: MP.run, t: Math.round(MP.now), a: v.name, x }, true);
 }
 const mpLerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 // the walk / run cycle as sent ([step point 0..1, speed, weight, arms 1/0]); played back at a point between two updates
@@ -13724,73 +13961,123 @@ function mpGaitPlay(P, ga, gb, k) {
 }
 // Advance once per rendered frame, before the host and player snapshots.
 // Effects such as slow motion change physics time, not network time.
+// MP.now is the time on the clock everyone shares, at the moment this frame's world is for. (Anything that steps the world by hand has no frame, so it gets the time it is.)
 function mpClock(dt) {
-  const now=performance.now()/1000;
+  const real=performance.now(), at=real-clock.oldTime<50 ? clock.oldTime : real, now=at/1000;
   const elapsed=MP.wall ? Math.max(0,now-MP.wall) : dt;
   MP.rdt=Math.min(.25,elapsed);
-  MP.wall=now;
+  MP.wall=Math.max(MP.wall,now);
   MP.clock+=elapsed;
+  if (MP.sync.ready) MP.now=Math.max(MP.now,MP.sync.at(at));
+}
+// Without the yard server the host keeps the time. A guest asks for it a few times quickly, then every five seconds.
+function mpAskClock() {
+  if (MP.tx.room || MP.host || !MPW.hostId || MP.clock<MP.askT) return;
+  MP.asks--; MP.askT=MP.clock+(MP.asks>0 ? .5 : 5);
+  mpSend({k:'clk',f:MP.me,to:MPW.hostId,c:Math.round(performance.now()*10)/10},true);
+}
+function mpClockIn(m) {
+  if (MP.tx.room || !Number.isFinite(m.c)) return;
+  if (MP.host) mpSend({k:'clk',f:MP.me,to:m.f,c:m.c,s:Math.round(MP.sync.at(performance.now())*10)/10},true);
+  else if (m.f===MPW.hostId && Number.isFinite(m.s)) { MP.sync.heard(m.c,m.s,performance.now()); if (MP.asks>0) MP.askT=0; }
+}
+// Something stamped t just came in. The yard server's line is quick, so 150 to 200 ms in the past is far enough back to draw it.
+// The other ways round can take a lot longer than that, so there it's as far back as it needs to be.
+function mpLate(line,t) {
+  if (!MP.sync.ready || !Number.isFinite(t)) return;
+  const now=MP.sync.at(performance.now());
+  line.heard(t,now);
+  if (MP.tx.room) return;
+  line.least ??= line.uneven; line.lag=Math.max(now-t,(line.lag || 0)*.995);
+  line.uneven=Math.max(line.least,Math.min(900,line.lag+60));
+}
+function mpHeard(p,t) { p.last=MP.clock; p.heard=performance.now(); mpLate(p.time,t); }
+// A mate's machine: where it is and how fast it's going (c), or its arm, boom or tray (mx).
+function mpCarIn(m) {
+  const p=MP.peers.get(m.f);
+  if (!p || MP.departed.has(m.f) || (m.run!==undefined && m.run!==MP.runs.get(m.f))) return;
+  if (m.k==='c') { const u=readCar(m.c); if (u) { mpHeard(p,u.t); p.car.add(u); } return; }
+  if (!Object.hasOwn(VEH,m.a) || !Number.isFinite(m.t) || m.t<=p.mx.at(-1)?.t || !Array.isArray(m.x) || m.x.length>12 || !m.x.every(Number.isFinite)) return;
+  p.mx.push({t:m.t,a:m.a,x:m.x}); if (p.mx.length>40) p.mx.shift();
+}
+// Nothing from a mate for five seconds: out of sight and out of everyone's way until there is.
+const mpHide=(v,gone)=>{ v.gone=gone; v.model.root.visible=!gone; };
+function mpShow(p,on) {
+  if (on===p.shown) return;
+  p.shown=on; p.av.root.visible=on;
+  if (p.veh) mpHide(VEH[p.veh],!on);
+  if (!on && p.tl) p.tl.M.root.visible=false;
 }
 function mpStep(dt) {
   if (!MP.on) return;
   dt=MP.rdt;
   yardTick();
+  LAPS.send(MP.tx.room ? MP.tx : null);
   if (CF.room) cfSendCuts();
-  if (MP.host) for (const [id,since] of MP.waiting) if (MP.clock-since>8) mpForget(id,true);
+  if (MP.host && !MP.tx.room) for (const [id,since] of MP.waiting) if (MP.clock-since>8) mpForget(id,true);
   if (MP.host && !MP.peers.size && MP.roster.length<2) {
     MP.fxQ.length=0;
     return;
   }
-  MP.sendT-=dt;
-  MP.hitCD-=dt;
+  mpAskClock();
+  // a guest whose host has gone silent (phone locked, app switched away, signal gone) stops waiting after 20 seconds. The yard server finds another host
+  if (!MP.host && !MP.tx.room && MP.clock - (MP.hostSeen || 0) > 20) { toast('Lost touch with the host', 2.6); mpLeave(true); return; }
+  if (!MP.sync.ready || !MP.now) return;         // nobody can say where anyone was without the time
+  mpTell(dt); mpDraw(dt); mpHitCheck();
+}
+// What everyone else needs to know about you, and no more often than they need it.
+function mpTell(dt) {
+  const v=activeVeh(), crowd=MP.roster.length, changed=YARD.vehicle!==activeName;
+  for (const o of Object.values(VEH)) if (o.tell) mateSay(o);
+  MP.hitCD-=dt; MP.carT-=dt; MP.sendT-=dt;
+  if (!v) MP.carWas=null;
+  else if (MP.carT<=1e-8 || changed) {
+    MP.carT=changed ? 1/20 : nextSend(MP.carT,1/20);
+    mpCarOut(v,crowd); mpMachineOut(v,crowd);
+  }
   // Movement never queues behind a missing action. Seat transitions also
   // go over the reliable link, including the final pose when parking.
-  if (MP.sendT<=1e-8 || YARD.vehicle!==activeName) {
-    const changed=YARD.vehicle!==activeName;
-    const hz=20;
-    MP.sendT=changed ? 1/hz : nextSend(MP.sendT,1/hz);
-    const o=mpState();
-    o.hz=hz;
-    if (changed) yardChangeSeat(o);
-    const moving=o.g && Math.abs(o.g[10])>.05 || o.ai && !o.ai[7] || F.speedH>.1 || o.gt || o.sq || o.mc;
-    // Idle breathing and a dog's wag no longer force full rate uploads.
-    const sig=moving?'':JSON.stringify([o.a,o.m,o.c,o.rm,o.r,o.g,o.ai,o.w,o.id,o.px,o.mx,o.spray,o.tl?.[4],o.tl?.[5],o.tl?.[15]]);
-    const activeDog=o.tl && (o.tl[7]>.1 || o.tl[5]);
-    if (changed || moving || activeDog || o.lk || sig!==MP.sig || MP.clock-MP.sentT>=.25) {
-      MP.sig=sig; MP.sentT=MP.clock; mpSend(o,!changed);
-    }
-    mpImpactFlush();
+  if (MP.sendT>1e-8 && !changed) return;
+  MP.sendT=changed ? 1/20 : nextSend(MP.sendT,1/20);
+  const o=mpState(), was=MP.sent, gap=MP.clock-MP.sentT;
+  if (changed) yardChangeSeat(o);
+  const sig=JSON.stringify([o.a,o.m,o.c,o.rm,o.in,o.w,o.id,o.px,o.sq,o.mc?.[0],o.tl?.[4],o.tl?.[5],o.tl?.[15]]);
+  // Breathing and a dog's wag don't count. Sat in a machine there's not much to see move.
+  const moving=!was || o.gt || o.mc || o.r.some((x,i)=>Math.abs(x-was.r[i])>.015) || o.j.some((x,i)=>i<16 && Math.abs(x-was.j[i])>.05), dog=o.tl && (o.tl[7]>.1 || o.tl[5]);
+  const often=o.in ? (crowd>10 ? .28 : crowd>4 ? .19 : .09) : crowd>10 ? .19 : crowd>4 ? .09 : .04, rest=o.in && crowd>10 ? 1.98 : o.in || crowd>10 ? .98 : .23;
+  if (changed || o.lk || sig!==MP.sig || MP.clock-MP.fullT>=(moving ? often : rest)) {
+    MP.sig=sig; MP.sentT=MP.fullT=MP.clock; MP.sent=o; mpSend(o,!changed && !o.lk);
+  } else if (dog && gap>=often) {        // running along beside the car: only she's moved
+    MP.sentT=MP.clock; mpSend({k:'s',f:MP.me,run:MP.run,t:o.t,tl:o.tl},true);
   }
-  // a guest whose host has gone silent (phone locked, app switched away, signal gone) stops waiting after 20 seconds
-  if (!MP.host && MP.clock - (MP.hostSeen || 0) > 20) { toast('Lost touch with the host', 2.6); mpLeave(true); return; }
+  mpImpactFlush();
+}
+// Everyone else, a moment ago: their machines first, then them, since most of them are sitting in one.
+function mpDraw(dt) {
   for (const p of MP.peers.values()) {
-    if (MP.clock - p.last > 8) { toast(p.name + ' dropped out', 2); mpForget(p.id,true); continue; }
-    const idl = (p.buf.length && p.buf[p.buf.length - 1].id) || 0;
+    if (!MP.tx.room && MP.clock - p.last > 8) { toast(p.name + ' dropped out', 2); mpForget(p.id,true); continue; }
+    const idl = p.latest?.id || 0;
     if ((idl >= 60) !== !!p.afk) { p.afk = idl >= 60; mpTint(p); }
     if (MP.host && idl >= 630 && !p.kicked) { p.kicked = true; mpSend({ k: 'kick', f: MP.me, to: p.id, why: 'afk' }); if (MP.tx.kick) MP.tx.kick(p.id); toast(p.name + ' was idle too long and left', 2.4); }
-    const s = samplePlayer(p,MP.clock,dt); if (!s) continue;
-    const delta=reconcileMotion(p,s,dt);
-    const A = s.a, Bb = s.b, k = s.k, cur = Bb && k > 0.5 ? Bb : A;
+    const t = p.time.time(MP.now), s = p.pose.draw(t,MP.now), c = p.car.draw(t,MP.now);
+    mpShow(p, !!s && performance.now() - p.heard < SILENT); if (!p.shown) continue;
+    const A = s.a.m, Bb = s.b && s.b.m, k = s.k, cur = p.cur = Bb && k > 0.5 ? Bb : A; p.at = s;
     // the farmer
-    const R = p.av.root, ra = A.r, rb = Bb ? Bb.r : ra;
-    R.visible=true;
-    placeRemote(R.position,ra,rb,k,s.prev?.r,s.lead);
-    if (!A.rm) R.position.add(_mpP.set(...delta));
-    _mpQ.set(ra[3], ra[4], ra[5], ra[6]); _mpQ2.set(rb[3], rb[4], rb[5], rb[6]); R.quaternion.slerpQuaternions(_mpQ, _mpQ2, k);
-    const ja = A.j, jb = Bb ? Bb.j : ja, P = p.av, J = [P.hipL.rotation, 'x', P.hipR.rotation, 'x', P.kneeL.rotation, 'x', P.kneeR.rotation, 'x', P.shL.rotation, 'x', P.shL.rotation, 'z', P.shR.rotation, 'x', P.shR.rotation, 'z', P.elL.rotation, 'x', P.elR.rotation, 'x',
+    const P = p.av, J = [P.hipL.rotation, 'x', P.hipR.rotation, 'x', P.kneeL.rotation, 'x', P.kneeR.rotation, 'x', P.shL.rotation, 'x', P.shL.rotation, 'z', P.shR.rotation, 'x', P.shR.rotation, 'z', P.elL.rotation, 'x', P.elR.rotation, 'x',
       P.torso.rotation, 'x', P.torso.rotation, 'y', P.body.rotation, 'z', P.head.rotation, 'x', P.head.rotation, 'y', P.body.position, 'y', P.belly.scale, 'y'];
-    for (let q = 0; q < 17; q++) J[q * 2][J[q * 2 + 1]] = ja[q] + (jb[q] - ja[q]) * k;
+    for (let q = 0; q < 17; q++) J[q * 2][J[q * 2 + 1]] = s.n[q];
     P.vest.scale.y = P.belly.scale.y; P.can.visible = !!cur.c; P.remote.visible = !!cur.rm;
     if (cur.mc && PPL.mv) { const ta = A.mc && A.mc[0] === cur.mc[0] ? A.mc[1] : cur.mc[1], tb = Bb && Bb.mc && Bb.mc[0] === cur.mc[0] ? Bb.mc[1] : ta;
       pplMocap(P, cur.mc[0], ta + (tb - ta) * k, 1); } else if (P.mc) pplSettle(P, 1);
     if (cur.gt && !cur.mc) mpGaitPlay(P, A.gt || cur.gt, Bb && Bb.gt ? Bb.gt : null, k);      // their walk or run, in step
-    tlPeer(p, A, Bb, k, dt);                                                                     // their Tilly
+    tlPeer(p, A, Bb, k, dt, Bb ? 0 : Math.min(CARRY, Math.max(0, t - s.a.t)) / 1000);                                                                     // their Tilly
     if (typeof wpnHold === 'function') wpnHold(p.av, cur.w || null, p.gun || (p.gun = {}));
     // what they're driving
     let vn = Object.hasOwn(VEH,cur.a) ? cur.a : null;
     const driver=vn && yardOwner(vn);
     if (driver && driver!==p.id) vn=null;
     if (p.block && MP.clock < p.block.until && vn === p.block.veh) vn = null;      // just pulled them out: ignore the last few stale updates
+    if (vn && vn !== p.veh && c?.a.car !== vn) vn = null;                          // no word yet of where they've got it
     // a mate climbing in or out of the driver's seat: the door swings with their climb (or, jumping straight in or out, as they do)
     const sq = cur.sq || ''; if (sq !== (p.sq || '')) { const sv = sq && VEH[sq.slice(0, -1)]; if (sv && sv.door) { doorSwing(sv, sv.door, sq.endsWith('>') ? 1.0 : 0.9); p.sqT = MP.clock; } p.sq = sq; }
     const swung = p.sqT && MP.clock - p.sqT < 3;
@@ -13807,16 +14094,25 @@ function mpStep(dt) {
     }
     if (vn !== p.veh) { if (p.veh) { const ov = VEH[p.veh]; if (ov.door && !swung) doorSwing(ov, ov.door, 1.0); mpRelease(p, p.veh); }
       if (vn) { const v = VEH[vn]; v.mp = p.id; v.coast = false; p.veh = vn; if (v.door && !swung) doorSwing(v, v.door, 1.3); } }
-    if (p.veh && VEH[p.veh].mp === p.id) mpDriveCopy(p, VEH[p.veh], A, Bb, k, dt, s.prev, s.lead, delta);
+    const v = p.veh && VEH[p.veh];
+    if (v && v.mp === p.id && c?.a.car === p.veh) {
+      const x = sampleAt(p.mx,t), arm = x && x.a.a === v.name ? x.a.x : null;
+      mpDriveCopy(v, c, dt);
+      if (arm) mpMachineCopy(v, arm, x.b?.a === v.name && x.b.x.length === arm.length ? x.b.x : arm, x.k);
+      else if (v.name === 'truck' && TIP.model) tipperFollow(v.state,0);
+    }
     const px = cur.px, pv = px && VEH[px[0]], ps = pv && RIDE_SEATS[px[0]] && RIDE_SEATS[px[0]][px[1]];
     p.seat = ps ? { v: pv, s: ps } : null; const pk = ps ? px[0] + ':' + px[1] : '';
     if (pk !== (p.pxKey || '')) { rideDoorKey(p.pxKey); rideDoorKey(pk); p.pxKey = pk; }
   }
-  for (const p of MP.peers.values()) { const R = p.av.root, last = p.buf[p.buf.length - 1], dv = p.veh && VEH[p.veh];
-    const sc = p.seat ? 0.9 * p.seat.s.k : last && last.m === 'seated' && dv && dv.seat ? 0.9 * dv.seat.k : 0.9 * (p.lkH || 1); if (Math.abs(R.scale.x - sc) > 1e-4) R.scale.setScalar(sc);
-    if (!p.seat) continue; const b = p.seat.v.model.body, s = p.seat.s; b.updateMatrixWorld(true);
-    R.position.copy(b.localToWorld(_rideV.set(s.x, s.hip - HIPK * s.k, s.z))); b.getWorldQuaternion(R.quaternion); }
-  mpHitCheck();
+  for (const p of MP.peers.values()) {
+    if (!p.shown) continue;
+    const R = p.av.root, { a, b, k } = p.at, dv = p.veh && VEH[p.veh], on = p.seat ? p.seat.v : a.car && VEH[a.car];
+    const sc = p.seat ? 0.9 * p.seat.s.k : p.cur.m === 'seated' && dv && dv.seat ? 0.9 * dv.seat.k : 0.9 * (p.lkH || 1); if (Math.abs(R.scale.x - sc) > 1e-4) R.scale.setScalar(sc);
+    if (p.seat) { const s = p.seat.s; R.position.set(s.x, s.hip - HIPK * s.k, s.z); R.quaternion.identity(); }
+    else { R.position.fromArray(p.at.p); R.quaternion.slerpQuaternions(_mpQ.fromArray(a.m.r,3), _mpQ2.fromArray((b || a).m.r,3), k); }
+    if (on) { const body = mpSeatOf(on); body.updateWorldMatrix(true,false); body.localToWorld(R.position); R.quaternion.premultiply(body.getWorldQuaternion(_mpQ)); }
+  }
 }
 // knocks on sheds, walls, silos, tanks and trees: queued as they happen, sent with the next update (the strongest 24 if a lot's going on)
 function mpImpactOut(part, point, dir, speed, mass) {
@@ -13857,37 +14153,25 @@ function mpMachineCopy(v, a, b, k) {
   }
   else if (v.name === 'monster' && a.length === 8) mtkNetIn(v, a, b, k);
 }
-function mpDriveCopy(p, v, A, B, k, dt, previous, lead, delta) {
-  if (v.kind === 'ground' && A.g) {
-    const g = A.g, h = B && B.g ? B.g : g, L = i => g[i] + (h[i] - g[i]) * k, T = v.model;
-    const yaw = previous?.g && lead ? mpLerpA(previous.g[3],g[3],1+lead) : mpLerpA(g[3], h[3], k);
-    placeRemote(T.root.position,g,h,k,previous?.g,lead);
-    if (delta) T.root.position.add(_mpP.set(...delta));
-    // The monster truck can roll through ±π. Keep its displayed and
-    // simulated angles on the same short arc during a flip.
-    const pitch = v.name === 'monster' ? mpLerpA(g[4],h[4],k) : L(4);
-    const roll = v.name === 'monster' ? mpLerpA(g[5],h[5],k) : L(5);
-    T.root.rotation.set(pitch, yaw, roll, 'YXZ');
-    T.body.rotation.x = L(6); T.body.rotation.z = L(7); T.body.position.y = L(8);
-    for (const sp of T.steerPivots || []) sp.rotation.y = L(9); if (T.fork) T.fork.rotation.y = L(9);
-    for (const w of T.wheels || []) w.spin.rotation.x += L(10) / w.r * dt;
-    const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 }); st.pos.copy(T.root.position); st.pitch=pitch; st.roll=roll; st.yaw = yaw; st.steer = L(9); st.v = L(10); st.vx = Math.sin(yaw) * st.v; st.vz = Math.cos(yaw) * st.v;
-    if (v.name === 'truck' && TIP.model && !A.mx) tipperFollow(st,0);
-    if (A.mx) mpMachineCopy(v, A.mx, B && B.mx && B.mx.length === A.mx.length ? B.mx : A.mx, k);
-  } else if (v.kind === 'air' && A.ai) {
-    const g = A.ai, h = B && B.ai ? B.ai : g, L = i => g[i] + (h[i] - g[i]) * k, S2 = v.st;
-    if (S2.crashed) rebuildAircraft(v);
-    S2.autoTO=S2.autoLand=S2.spraying=S2.hold=false;
-    placeRemote(S2.pos,g,h,k,previous?.ai,lead); S2.yaw = mpLerpA(g[3], h[3], k); S2.pitch = L(4); S2.roll = L(5); S2.motor = L(6); S2.landed = !!(k<.5?g:h)[7];
-    if (delta) S2.pos.add(_mpP.set(...delta));
-    S2.spraying=!!(k<.5?A:B||A).spray;
-    S2.bob = (S2.bob || 0) + dt;
-    if (g.length>=15 && h.length>=15) {
-      S2.vel.set(L(8),L(9),L(10));
-      S2.tank=L(11); S2.spd=L(12); S2.ng=L(13); S2.rotor=L(14);
-    } else S2.vel.set(0,0,0);
+// Put a machine where somebody else has it. s says where (p), at what angles (q), how fast (v) and the rest (n): see readCar in multiplayer.mjs.
+function mpDriveCopy(v, s, dt) {
+  const [yaw, pitch, roll] = s.q, flags = (s.a || s).flags;
+  if (v.kind === 'ground') {
+    const T = v.model, [steer, , , , , dive, lean, heave] = s.n, speed = s.v[0] * Math.sin(yaw) + s.v[2] * Math.cos(yaw);
+    T.root.position.fromArray(s.p); T.root.rotation.set(pitch, yaw, roll, 'YXZ');
+    T.body.rotation.x = dive; T.body.rotation.z = lean; T.body.position.y = heave;
+    for (const sp of T.steerPivots || []) sp.rotation.y = steer; if (T.fork) T.fork.rotation.y = steer;
+    for (const w of T.wheels || []) w.spin.rotation.x += speed / w.r * dt;
+    const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 });
+    st.pos.copy(T.root.position); st.yaw = yaw; st.pitch = pitch; st.roll = roll; st.steer = steer; st.v = speed; st.vx = s.v[0]; st.vz = s.v[2];
+  } else {
+    const A = v.st, [tank, motor, ng, rotor, spd] = s.n;
+    if (A.crashed) rebuildAircraft(v);
+    A.autoTO = A.autoLand = A.hold = false; A.spraying = !!(flags & FLAG.spray); A.landed = !!(flags & FLAG.landed);
+    A.pos.fromArray(s.p); A.vel.fromArray(s.v); A.yaw = yaw; A.pitch = pitch; A.roll = roll;
+    A.tank = tank; A.motor = motor; A.ng = ng; A.rotor = rotor; A.spd = spd; A.bob = (A.bob || 0) + dt;
     placeAircraft(v);
-    if (v.model.rotors) for (const r of v.model.rotors) { r.blades.rotation.y += r.dir * S2.motor * v.P.spin * dt; r.disc.material.opacity = S2.motor * 0.22; r.blades.children[0].visible = S2.motor < 0.92; }
+    if (v.model.rotors) for (const r of v.model.rotors) { r.blades.rotation.y += r.dir * motor * v.P.spin * dt; r.disc.material.opacity = motor * 0.22; r.blades.children[0].visible = motor < 0.92; }
   }
 }
 // Both tried to drive the same machine. Return the losing driver to the yard.
@@ -13900,7 +14184,7 @@ function mpHitCheck() {
   const v = activeVeh(); if (!v || v.kind !== 'ground' || Math.abs(S.v) < 3 || MP.hitCD > 0) return;
   const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw);
   for (const p of MP.peers.values()) {
-    if (p.veh) continue; const last = p.buf[p.buf.length - 1]; if (!last || !(last.m === 'walk' || last.m === 'emote' || last.m === 'air')) continue;
+    if (p.veh || !p.shown) continue; const last = p.latest; if (!last || !(last.m === 'walk' || last.m === 'emote' || last.m === 'air')) continue;
     const R = p.av.root.position, dx = R.x - S.pos.x, dz = R.z - S.pos.z, f = dx * fx + dz * fz, l = dx * fz - dz * fx;
     if (f > -V.rear - 0.3 && f < V.front + 0.4 && Math.abs(l) < V.halfW + 0.35 && Math.abs(R.y - S.pos.y) < 2) {
       MP.hitCD = 1.2; const sp = Math.abs(S.v), sg = Math.sign(l) || 1;
@@ -13914,7 +14198,7 @@ function mpHitCheck() {
 function mpJackable() {
   if (!MP.on || activeName !== 'foot' || !(F.mode === 'walk' || F.mode === 'air')) return null;
   let best = null, bd = 1e9;
-  for (const p of MP.peers.values()) { if (!p.veh) continue; const v = VEH[p.veh]; if (v.kind !== 'ground' || !v.state) continue;
+  for (const p of MP.peers.values()) { if (!p.veh || !p.shown) continue; const v = VEH[p.veh]; if (v.kind !== 'ground' || !v.state) continue;
     if (Math.abs(v.state.v || 0) > 7) continue; const o = vehicleOBB(v); if (!o) continue;
     const dx = F.pos.x - o.cx, dz = F.pos.z - o.cz, d = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
     if (d < 2.6 && d < bd) { bd = d; best = { p, v }; } }
@@ -13959,7 +14243,7 @@ const RIDE_SEATS = {
 };
 const _rideV = new THREE.Vector3(), rideAng = d => Math.atan2(Math.sin(d), Math.cos(d));
 // seats in a machine that mates have already sat in (by their latest update)
-function rideTaken(name) { const t = new Set(); if (!MP.on) return t; for (const p of MP.peers.values()) { const b = p.buf[p.buf.length - 1]; if (b && b.px && b.px[0] === name) t.add(b.px[1]); } return t; }
+function rideTaken(name) { const t = new Set(); if (!MP.on) return t; for (const p of MP.peers.values()) { const b = p.latest; if (b && b.px && b.px[0] === name) t.add(b.px[1]); } return t; }
 // the free seat nearest where you're standing (-1: full)
 function rideFree(v) {
   const L = RIDE_SEATS[v.name]; if (!L || !v.state) return -1; const t = rideTaken(v.name), me = toLocal2(vehFrame(v), F.pos.x, F.pos.z);
@@ -13970,7 +14254,7 @@ function rideFree(v) {
 function rideable() {
   if (!MP.on || RIDE.v || activeName !== 'foot' || !(F.mode === 'walk' || F.mode === 'air')) return null;
   let best = null, bd = 1e9;
-  for (const p of MP.peers.values()) { if (!p.veh) continue; const v = VEH[p.veh]; if (!v || v.kind !== 'ground' || !v.state || !RIDE_SEATS[v.name] || v.mp !== p.id || v.wrecked) continue;
+  for (const p of MP.peers.values()) { if (!p.veh || !p.shown) continue; const v = VEH[p.veh]; if (!v || v.kind !== 'ground' || !v.state || !RIDE_SEATS[v.name] || v.mp !== p.id || v.wrecked) continue;
     if (Math.abs(v.state.v || 0) > 3) continue; const o = vehicleOBB(v); if (!o) continue;
     const dx = F.pos.x - o.cx, dz = F.pos.z - o.cz, d = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
     if (d > 2.6 || d >= bd || Math.abs(F.pos.y - o.bottom) > 2.5) continue;
@@ -14011,7 +14295,7 @@ function rideStep(dt) {
   if (DAZZA.root.parent !== v.model.body) { RIDE.v = null; RIDE.i = -1; document.body.classList.remove('ride'); return; }
   if (!MP.on || F.dead > 0 || v.wrecked || activeName !== 'foot' || !v.state) { rideOut(); return; }
   // a mate sat in this same seat at the same moment: the earlier id keeps it, and you shift over (or climb out if it's full)
-  for (const p of MP.peers.values()) { const b = p.buf[p.buf.length - 1]; if (!b || !b.px || b.px[0] !== v.name || b.px[1] !== RIDE.i || p.id > MP.me) continue;
+  for (const p of MP.peers.values()) { const b = p.latest; if (!b || !b.px || b.px[0] !== v.name || b.px[1] !== RIDE.i || p.id > MP.me) continue;
     const i = rideFree(v); if (i >= 0) { RIDE.i = i; seatFarmer(v.model.body, RIDE_SEATS[v.name][i]); } else { toast(p.name + ' got that seat', 1.6); rideOut(); return; } break; }
   const s = RIDE_SEATS[v.name][RIDE.i], body = v.model.body; body.updateMatrixWorld(true);
   body.localToWorld(F.pos.set(s.x, s.hip - 0.6, s.z)); F.speedH = 0; F.vel.set(0, 0, 0);
@@ -14067,8 +14351,8 @@ function rideDoorKey(key) { if (!key) return; const [n, i] = key.split(':'), v =
 /* ---------- UI ---------- */
 function mpOnMap(ctx, toScreen, dpr) {
   if (!MP.on) return;
-  for (const p of MP.peers.values()) { const P = p.veh ? (VEH[p.veh].kind === 'air' ? VEH[p.veh].st.pos : p.av.root.position) : p.av.root.position, [x, y] = toScreen(P.x, P.z);
-    ctx.beginPath(); ctx.arc(x, y, 5.5 * dpr, 0, Math.PI * 2); ctx.fillStyle = MP_CSS[p.slot] || MP_CSS[2]; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+  for (const p of MP.peers.values()) { if (!p.shown) continue; const P = p.veh ? (VEH[p.veh].kind === 'air' ? VEH[p.veh].st.pos : p.av.root.position) : p.av.root.position, [x, y] = toScreen(P.x, P.z);
+    ctx.beginPath(); ctx.arc(x, y, 5.5 * dpr, 0, Math.PI * 2); ctx.fillStyle = mpCss(p.slot); ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke(); }
 }
 function mpSheet() {
   const el = $('mpSheet'); if (!el) return;
@@ -14079,7 +14363,7 @@ function mpSheet() {
   $('mpLeave').textContent = MP.pub ? 'Leave the public yard' : 'Leave the game';
   if (MP.on) { $('mpCodeLine').innerHTML = MP.pub ? 'The <b style="font-size:18px;letter-spacing:0">public yard</b>' : 'Code <b id="mpCodeShow" class="mono">' + MP.code + '</b>';
     const rows = (MP.roster.length ? MP.roster : [{ id: MP.me, slot: MP.slot || 1, name: MP.name }, ...[...MP.peers.values()].map(p => ({ id: p.id, slot: p.slot, name: p.name }))]);
-    $('mpList').innerHTML = rows.map(r => `<div class="ch-row"><b><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${MP_CSS[r.slot] || MP_CSS[2]};margin-right:8px"></i>${r.name.replace(/[<>&]/g, '')}${r.id === MP.me ? ' (you)' : ''}</b><span>${r.slot === 1 ? 'host' : ''}</span></div>`).join(''); }
+    $('mpList').innerHTML = rows.map(r => `<div class="ch-row"><b><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${mpCss(r.slot)};margin-right:8px"></i>${r.name.replace(/[<>&]/g, '')}${r.id === MP.me ? ' (you)' : ''}</b><span>${r.id === (MP.host ? MP.me : MPW.hostId) ? 'host' : ''}</span></div>`).join(''); }
   $('mpNote').textContent = MP.status;
   $('mpWhere').hidden = MP.local || PUB.on || ['localhost','127.0.0.1','t.test'].includes(location.hostname);
 }
@@ -14096,12 +14380,13 @@ function mpSheet() {
   $('mpLeave').addEventListener('click', () => { if (MP.pub) PUB.wanted = false; mpLeave(); });
   for (const id of ['mpName', 'mpCode']) { const i = $(id); ['keydown', 'keyup'].forEach(ev => i.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter') (id === 'mpCode' ? $('mpJoin') : $('mpHost')).click();
     if (ev === 'keydown' && e.key === 'Escape') $('mpX').click(); })); }
-  addEventListener('beforeunload', () => { if (MP.on) mpSend({ k: 'bye', f: MP.me, run: MP.run }); });
+  addEventListener('beforeunload', () => { if (MP.on && !MP.tx.room) mpSend({ k: 'bye', f: MP.me, run: MP.run }); });
 })();
 
 /* ---------- the public yard ----------
    On the live site everyone who opens the link lands in the same room (the fixed code YARD): the first
-   one in opens it, the rest join them, and when the host leaves somebody else opens it again.
+   one in opens it, the rest join them, and when the host leaves somebody else takes it over (or, without
+   the yard server, opens it again).
    A tiny push alert (ntfy) tells the owner when someone arrives, so he can jump in too. */
 const PUB = { on: /(^|\.)github\.io$/.test(location.hostname) || /[?&]public=1/.test(location.search), solo: /[?&]solo=1/.test(location.search),
   code: 'YARD', topic: 'wfy-06bd1y2q17dx4a', wanted: true, busy: false, retryT: 0, pinged: false, booted: false, role: (location.search.match(/[?&]pubrole=(\w+)/) || [])[1] || '' };
@@ -14114,10 +14399,10 @@ async function pubJoin(delay) {
     if (MP.on || !PUB.wanted) return;
     let ok = false;
     if (!(MP.local && PUB.role === 'host')) ok = await mpStart(false, PUB.code, false, true);          // somebody's already in the yard
-    if (!ok && PUB.wanted && !MP.on) ok = await mpStart(true, PUB.code, true, true);                    // nobody is: open it
+    if (!ok && PUB.wanted && !MP.on && !MP.no) ok = await mpStart(true, PUB.code, true, true);          // nobody is: open it
     if (ok) { pubPing(); PUB.fails = 0; }
     else if (PUB.wanted) { PUB.retryT = 4 + Math.random() * 6; PUB.fails = (PUB.fails || 0) + 1;      // (say so, rather than nothing happening)
-      mpStatus('Can’t get into the public yard yet. Trying again…'); if (PUB.fails === 2) toast('Still trying to get into the public yard…', 3); }
+      mpStatus(MP.no || 'Can’t get into the public yard yet. Trying again…'); if (PUB.fails === 2) toast(MP.no || 'Still trying to get into the public yard…', 3); }
   } finally { PUB.busy = false; }
 }
 function pubPing() {
@@ -14900,7 +15185,7 @@ function wpnTrace(o, d, far) {
   const h = castHit(o, d, far);
   if (h && h.distance < best.t) { best = { t: h.distance, kind: h.struct ? 'struct' : 'world', part: h.struct || null, n: h.face ? (h.struct ? _w1.copy(h.face.normal) : _w1.copy(h.face.normal).transformDirection(collider.matrixWorld)).clone() : new THREE.Vector3(0, 1, 0) }; }
   for (const v of Object.values(VEH)) { if ((v === activeVeh() && (v.kind === 'ground' || v.name === 'para')) || (MH.pax && v.name === 'ute') || v === RIDE.v) continue; if (v.kind === 'air' && v.st.crashed) continue;      // (and not the car you're shooting out of)
-    let b = vehicleOBB(v); if (!b && v.name === 'drone') { const p = v.st.pos; b = { cx: p.x, cz: p.z, fx: 1, fz: 0, lx: 0, lz: 1, hl: 0.25, hw: 0.25, bottom: p.y, top: p.y + 0.15 }; } if (!b) continue;
+    let b = solidOBB(v); if (!b && v.name === 'drone' && !v.gone) { const p = v.st.pos; b = { cx: p.x, cz: p.z, fx: 1, fz: 0, lx: 0, lz: 1, hl: 0.25, hw: 0.25, bottom: p.y, top: p.y + 0.15 }; } if (!b) continue;
     const t = rayOBB(o, d, b, best.t); if (t !== null && t < best.t && t > 0.3) best = { t, kind: 'veh', v }; }
   for (const a of FA.pigs) { const s = a.s || 1, c = _w2.set(a.pos.x, a.pos.y + (a.st === 'down' ? 0.25 : 0.45) * s, a.pos.z);
     const t = raySphere(o, d, c, 0.42 * s, best.t); if (t !== null && t < best.t) best = { t, kind: 'pig', a }; }
@@ -15434,7 +15719,7 @@ function melMove() {
 function melSolid(h, dirs, reach) {
   const o = new THREE.Vector3(F.pos.x, F.pos.y + h, F.pos.z), d = new THREE.Vector3();
   for (const a of dirs) { d.set(Math.sin(a), 0, Math.cos(a)); const hit = castHit(o, d, reach); if (hit && hit.distance < reach) return { what: hit.struct ? (hit.struct.kind === 'tank' || hit.struct.kind === 'container' ? 'steel' : hit.struct.kind === 'tree' ? 'tree' : 'tin') : 'scan', p: hit.point }; }
-  for (const v of Object.values(VEH)) { if (v.kind !== 'ground' || v === activeVeh()) continue; const b = vehicleOBB(v); if (!b) continue;
+  for (const v of Object.values(VEH)) { if (v.kind !== 'ground' || v === activeVeh()) continue; const b = solidOBB(v); if (!b) continue;
     const dx = F.pos.x - b.cx, dz = F.pos.z - b.cz, gap = Math.hypot(Math.max(0, Math.abs(dx * b.fx + dz * b.fz) - b.hl), Math.max(0, Math.abs(dx * b.lx + dz * b.lz) - b.hw));
     if (gap < reach - 0.25 && F.pos.y + h > b.bottom && F.pos.y + h < b.top + 0.3) { for (const a of dirs) { const fx = Math.sin(a), fz = Math.cos(a); if (-(dx * fx + dz * fz) > -0.2) return { what: 'machine', v, p: new THREE.Vector3(F.pos.x + fx * gap, F.pos.y + h, F.pos.z + fz * gap) }; } } }
   return null;
@@ -16538,11 +16823,13 @@ function npcGoTo(n, tx, tz, sp, dt, tol = 1.5) {
   npcWalk(n, R.pts.length > 1 ? faSteer(n, h, look) : faSteer(n, h, 2.5), sp, dt);
   return 'go';
 }
+// is somebody at the wheel of it on this device? (While they're dealing with a mate, activeName is what the mate's in and SIM.real is what you are)
+const beingDriven = name => name === activeName || name === SIM.real?.a;
 // a parked machine one of them can pinch
 function npcPickVehicle(n) {
   let best = null, bd = 60;
   for (const name of ['bmw', 'tractor', 'suv', 'tele', 'dozer', 'trophy', 'truck']) {
-    const v = VEH[name]; if (!v || v.coast || v.mp || v.npc || name === activeName || (WPN.VD[name] && WPN.VD[name].wrecked) || !v.state || !v.state.pos) continue;
+    const v = VEH[name]; if (!v || v.coast || v.mp || v.npc || beingDriven(name) || (WPN.VD[name] && WPN.VD[name].wrecked) || !v.state || !v.state.pos) continue;
     if (name === 'tractor' && typeof IMPL !== 'undefined' && IMPL.hooked) continue;
     if (name === 'bmw' && !(n.grudgeT > NPC.t)) continue;                 // the BMW's yours: they leave it alone unless you've had a go at them
     const d = Math.hypot(v.state.pos.x - n.pos.x, v.state.pos.z - n.pos.z); if (name === 'bmw' && d < 60) return v;          // ...and then it's the first thing they go for
@@ -16796,7 +17083,7 @@ function npcThink(n, dt) {
     return;
   }
   if (n.st === 'toVeh') {
-    const v = n.veh; if (!v || v.coast || v.mp || v.npc || v.name === activeName || n.t > 30) { n.veh = null; n.st = 'wander'; return; }
+    const v = n.veh; if (!v || v.coast || v.mp || v.npc || beingDriven(v.name) || n.t > 30) { n.veh = null; n.st = 'wander'; return; }
     const o = vehicleOBB(v); if (!o) { n.veh = null; n.st = 'wander'; return; }
     const dx = n.pos.x - o.cx, dz = n.pos.z - o.cz, gap = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
     if (gap < 1.1) { npcEnter(n, v); n.route = null; return; }
@@ -19661,7 +19948,7 @@ function snThink(n, dt) {
 // where a player really is: for someone on another phone, the newest position they've sent (their figure here trails it a little,
 // and a shot decided on that would catch them after they'd already moved off)
 const _snP = new THREE.Vector3();
-function snPosOf(q) { const b = q.p && q.p.buf, last = b && b[b.length - 1]; if (!q.veh && last && last.r) return _snP.set(last.r[0], last.r[1], last.r[2]); return _snP.copy(q.pos); }
+function snPosOf(q) { const last = q.p && q.p.latest; if (!q.veh && last && !last.in) return _snP.set(last.r[0], last.r[1], last.r[2]); return _snP.copy(q.pos); }
 function snCompany(n, q, L) {
   const R = 18; if (NPC.list.some(m => m !== n && npcAlive(m) && Math.hypot(m.pos.x - q.pos.x, m.pos.z - q.pos.z) < R)) return true;
   return (L || plList()).some(o => o.id !== q.id && !o.dead && Math.hypot(o.pos.x - q.pos.x, o.pos.z - q.pos.z) < R); }
@@ -22795,7 +23082,7 @@ function mmThink(n, dt) {
     if (activeName === 'ute' && Math.hypot(mmUteSt().vx || 0, mmUteSt().vz || 0) > 5.5) { n.st = 'toDoor'; n.t = 0; return; }       // you've floored it: he's left grabbing at air
     if (n.t > 0.55) { if (activeName === 'ute') mmYank(n); n.st = MM.hostileT > 0 && n.angry ? 'chase' : 'home'; n.t = 0; } return; }
   if (n.st === 'toRide') {
-    const r = n.ride, ok = r && !r.mp && !r.npc && r.name !== activeName && r.state && !(WPN.VD[r.name] && WPN.VD[r.name].wrecked);
+    const r = n.ride, ok = r && !r.mp && !r.npc && !beingDriven(r.name) && r.state && !(WPN.VD[r.name] && WPN.VD[r.name].wrecked);
     if (activeName !== 'ute' || !ok) { n.ride = null; n.st = activeName === 'ute' ? 'toDoor' : MM.hostileT > 0 && n.angry ? 'chase' : 'home'; n.t = 0; return; }
     const o = vehicleOBB(r), dx = n.pos.x - o.cx, dz = n.pos.z - o.cz, gap = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
     // you've pulled up, and the ute's nearer than the machine: he just runs at it
@@ -22991,7 +23278,7 @@ function mmRun(n, x, z, sp, dt, still = true) {
 function mmPickRide(n) {
   let best = null, bs = 1e9;
   for (const name of ['bmw', 'suv', 'trophy', 'tractor', 'tele', 'truck', 'dozer']) {
-    const r = VEH[name]; if (!r || r.mp || r.npc || name === activeName || !r.state || !r.state.pos || (WPN.VD[name] && WPN.VD[name].wrecked)) continue;
+    const r = VEH[name]; if (!r || r.mp || r.npc || beingDriven(name) || !r.state || !r.state.pos || (WPN.VD[name] && WPN.VD[name].wrecked)) continue;
     if (name === 'tractor' && typeof IMPL !== 'undefined' && IMPL.hooked) continue;
     const sc = Math.hypot(r.state.pos.x - n.pos.x, r.state.pos.z - n.pos.z) + (r.spec.top < 14 ? 60 : 0); if (sc < bs) { bs = sc; best = r; }
   }
@@ -23727,7 +24014,7 @@ function mhScan(st, back) {
       const g0 = groundAt(px, pz, st.pos.y + 3, st.pos.y), g1 = groundAt(nx, nz, st.pos.y + 3, g0);
       if (!insidePoly(nx, nz)) hit = 'edge';
       else for (const h of k === 1 ? [0.45, 0.75, 1.4] : [0.45, 0.75]) { _w1.set(px, g0 + h, pz); _w2.set(fx, (g1 - g0), fz).normalize(); if (castHit(_w1, _w2, 1.05)) { hit = 'ray' + h; break; } }
-      if (!hit) for (const n of GROUND) { if (n === 'ute') continue; const o = VEH[n] && VEH[n].state && vehicleOBB(VEH[n]); if (!o) continue; const dx = nx - o.cx, dz = nz - o.cz; if (Math.abs(dx * o.fx + dz * o.fz) < o.hl + 0.4 && Math.abs(dx * o.lx + dz * o.lz) < o.hw + 0.4) { hit = 'veh:' + n; break; } }
+      if (!hit) for (const n of GROUND) { if (n === 'ute') continue; const o = VEH[n] && VEH[n].state && solidOBB(VEH[n]); if (!o) continue; const dx = nx - o.cx, dz = nz - o.cz; if (Math.abs(dx * o.fx + dz * o.fz) < o.hl + 0.4 && Math.abs(dx * o.lx + dz * o.lz) < o.hw + 0.4) { hit = 'veh:' + n; break; } }
       if (!hit && k === 1 && !drvOkXZ(nx, nz) && d > 2) out.off = Math.min(out.off || 99, d);           // keep to the drivable ground
       if (hit) { res[k5] = d - 1; MH.lastHit = hit + '@' + k5; break; } px = nx; pz = nz; } if (res[k5] === undefined) res[k5] = 99; });
   out[0] = Math.min(res[0], res[1]); out[1] = res[2]; out[2] = Math.min(res[3], res[4]);
@@ -24569,16 +24856,19 @@ function tlMpOut(o) {
     (D.wag ? 1 : 0) + (D.pant ? 2 : 0) + (D.mouth ? 4 : 0) + (D.lie ? 8 : 0) + (D.sn ? 16 : 0), TL.mode === 'veh' ? TL.v.name : '', TL.si, mpR(D.ju || 0), mpR(M.root.scale.x),
     b && (b.st === 'fly' || b.st === 'ground') ? [mpC(b.pos.x), mpC(b.pos.y), mpC(b.pos.z)] : 0];
 }
-function tlPeer(p, A, B, k, dt) {
+function tlPeer(p, A, B, k, dt, late = 0) {      // late: seconds since the last we heard, for carrying on running
   const a = A.tl, bb = B && B.tl ? B.tl : a; if (!a) { if (p.tl) p.tl.M.root.visible = false; return; }
   if (!p.tl) { const M = buildLab(); scene.add(M.root); const m = new THREE.Mesh(TL.ball ? TL.ball.m.geometry : new THREE.SphereGeometry(0.034, 12, 8), TL.ball ? TL.ball.m.material : new THREE.MeshStandardMaterial({ color: 0xc8e033 })); m.visible = false; scene.add(m);
-    p.tl = { M, Z: {}, D: { ph: 0 }, ball: m, wp: 0 }; }
+    p.tl = { M, Z: {}, D: { ph: 0 }, ball: m, wp: 0, late: 0, off: new THREE.Vector3() }; }
   const T = p.tl, M = T.M, D = T.D, cur = k > 0.5 ? bb : a, L = i => a[i] + (bb[i] - a[i]) * k; M.root.visible = true;
-  D.st = TL_ST[cur[4]] || 'stand'; D.tr = cur[5] || ''; D.tt = cur[5] === a[5] && cur[5] === bb[5] ? L(6) : cur[6]; D.sp = L(7); const dph = bb[8] - a[8]; D.ph = a[8] + (dph - Math.round(dph)) * k; D.hy = L(9);
+  D.st = TL_ST[cur[4]] || 'stand'; D.tr = cur[5] || ''; D.tt = cur[5] === a[5] && cur[5] === bb[5] ? L(6) : cur[6]; D.sp = L(7); const dph = bb[8] - a[8]; D.ph = a[8] + (dph - Math.round(dph)) * k + late * tlFreq(D.sp); D.hy = L(9);
   const f = cur[10] | 0; D.wag = !!(f & 1); D.pant = !!(f & 2); D.mouth = !!(f & 4); D.lie = !!(f & 8); D.sn = !!(f & 16); D.ju = L(13);
   const vn = cur[11], v = vn && VEH[vn], s = v && TL_SPOTS[vn] && TL_SPOTS[vn][cur[12]];
-  if (v && s) { const P = tlParent(v); if (M.root.parent !== P) P.add(M.root); M.root.position.set(s.x, s.y, s.z); P.updateMatrixWorld(true); M.root.scale.setScalar((s.s || 1) / (P.getWorldScale(_tlW).x || 1)); D.yaw = s.yaw; }
-  else { if (M.root.parent !== scene) scene.attach(M.root); M.root.position.set(L(0), L(1), L(2)); D.yaw = mpLerpA(a[3], bb[3], k); M.root.scale.setScalar(cur[14] || 1); }
+  if (v && s) { const P = tlParent(v); T.late = 0; T.off.set(0, 0, 0); if (M.root.parent !== P) P.add(M.root); M.root.position.set(s.x, s.y, s.z); P.updateMatrixWorld(true); M.root.scale.setScalar((s.s || 1) / (P.getWorldScale(_tlW).x || 1)); D.yaw = s.yaw; }
+  else { if (M.root.parent !== scene) scene.attach(M.root); D.yaw = mpLerpA(a[3], bb[3], k); M.root.scale.setScalar(cur[14] || 1);
+    const on = D.tr ? 0 : D.sp * late, at = _tlU.set(L(0) + Math.sin(D.yaw) * on, L(1), L(2) + Math.cos(D.yaw) * on);
+    if (late < T.late) { T.off.subVectors(M.root.position, at); if (T.off.lengthSq() > 4) T.off.set(0, 0, 0); }      // she'd run on a bit differently from that: ease her over
+    T.late = late; M.root.position.addVectors(at, T.off.multiplyScalar(Math.exp(-dt / 0.06))); }
   tlPose(M, D, dt, T.Z); tlPeerBark(T, D);
   const bp = cur[15]; if (D.mouth) { M.jaw.updateMatrixWorld(true); M.jaw.localToWorld(T.ball.position.set(0, -0.01, 0.13)); T.ball.visible = true; }
   else if (bp) { T.ball.position.set(bp[0], bp[1], bp[2]); T.ball.visible = true; } else T.ball.visible = false;
@@ -24934,7 +25224,7 @@ function plRealPos() { if (PX.saved) return PX.saved.me; const v = activeVeh(); 
 function plList() {
   if (PX.listT === MPW.frame && PX.list) return PX.list;
   const v = activeVeh(), L = [{ id: MP.me, local: true, pos: plRealPos(), veh: v ? activeName : null, mode: F.mode, dead: F.dead > 0, w: typeof WPN !== 'undefined' ? WPN.cur : null, name: MP.name }];
-  if (MP.on) for (const p of MP.peers.values()) { const last = p.buf[p.buf.length - 1]; if (!last) continue; const pv = p.veh && VEH[p.veh];
+  if (MP.on) for (const p of MP.peers.values()) { const last = p.latest; if (!last || !p.shown) continue; const pv = p.veh && VEH[p.veh];
     const pos = pv ? (pv.kind === 'air' ? pv.st.pos : pv.state && pv.state.pos) : p.av.root.position; if (!pos) continue;
     L.push({ id: p.id, local: false, p, pos, veh: p.veh || null, mode: p.veh ? 'seated' : (last.m || 'walk'), dead: last.m === 'down' && (p.downT || 0) > 6, w: last.w || null, name: p.name }); }
   PX.list = L; PX.listT = MPW.frame; return L;
@@ -24961,15 +25251,18 @@ function plFocus(n) {
 function plBegin(q) {
   SPK.to = q ? q.id : null;
   if (!q || q.local || PX.saved) return;
-  PX.saved = { me: plRealPos(), pos: F.pos, an: activeName, mode: F.mode, dead: F.dead, vel: F.vel, spd: F.speedH, spos: S.pos, sv: S.v, svx: S.vx, svz: S.vz, syaw: S.yaw, cs: camShake, w: typeof WPN !== 'undefined' ? WPN.cur : null };
+  const s = { ...S };                    // (whatever you're driving is still yours, and still where it was. A shove it gets meanwhile goes into this)
+  PX.saved = { me: plRealPos(), pos: F.pos, an: activeName, mode: F.mode, dead: F.dead, vel: F.vel, spd: F.speedH, s, real: SIM.real, cs: camShake, w: typeof WPN !== 'undefined' ? WPN.cur : null };
+  SIM.real ||= { a: activeName, s };
   PX.cur = q; F.pos = PX.v1.copy(q.pos); activeName = q.veh || 'foot'; F.mode = q.veh ? 'seated' : q.mode; F.dead = q.dead ? 1 : 0; F.vel = PX.v3.set(0, 0, 0); F.speedH = 0;
   if (typeof WPN !== 'undefined') WPN.cur = q.w || null;
   if (q.veh) { const st = VEH[q.veh] && VEH[q.veh].state; S.pos = PX.v2.copy(q.pos); if (st) { S.v = st.v || 0; S.vx = st.vx || 0; S.vz = st.vz || 0; S.yaw = st.yaw || 0; } }
 }
 function plEnd() {
-  SPK.to = null; if (!PX.saved) return; const s = PX.saved;
-  F.pos = s.pos; activeName = s.an; F.mode = s.mode; F.dead = s.dead; F.vel = s.vel; F.speedH = s.spd; S.pos = s.spos; S.v = s.sv; S.vx = s.svx; S.vz = s.svz; S.yaw = s.syaw; camShake = s.cs;
-  if (typeof WPN !== 'undefined') WPN.cur = s.w;
+  SPK.to = null; if (!PX.saved) return; const o = PX.saved;
+  F.pos = o.pos; activeName = o.an; F.mode = o.mode; F.dead = o.dead; F.vel = o.vel; F.speedH = o.spd; camShake = o.cs; SIM.real = o.real;
+  for (const k of ['pos', 'v', 'vx', 'vz', 'yaw', 'r']) S[k] = o.s[k];
+  if (typeof WPN !== 'undefined') WPN.cur = o.w;
   PX.saved = null; PX.cur = null;
 }
 function plWith(q, fn) {
@@ -25027,10 +25320,12 @@ const yardNums=(a,n)=>Array.isArray(a) && a.length===n && a.every(Number.isFinit
 const yardOwner=name=>MP.host?YARD.fleet.owner(name):YARD.owners[name];
 function yardBegin(host) {
   // Monotonic within a host session, including two resets on the same tick.
-  const id=host?Math.max(Date.now(),(YARD?.id||0)+1):null;
+  // Taking over from another host, it's their yard that carries on, wheel tracks and all.
+  const id=host?Math.max(Date.now(),(YARD?.id||0)+1):null, {solo,trail}=YARD||{};
+  if (host && trail) { fieldTrail.clear(); for (const row of trail.read(0,trailLimit).rows) fieldTrail.append(row); }
   YARD={id,fleet:createFleet(),owners:{},vehicle:null,joined:new Set(),lastOp:new Map(),driverTime:new Map(),
-    pub:host?createPublisher(id):null,worldClock:{buf:[],offs:[]},next:0,slow:0,beat:0,hello:1.5,
-    seq:0,queue:[],sendAt:0,inFlight:null,retry:0,trailAt:0,lastRig:'',lastPing:0,ping:0,
+    pub:host?createPublisher(id):null,world:new Timeline(200,300,100),next:0,slow:0,beat:0,hello:1.5,
+    seq:0,queue:[],sendAt:0,inFlight:null,retry:0,trailAt:0,lastRig:'',solo,
     rosterRev:0,pendingDents:new Map(),painted:new Set(),wild:new Map(),ready:false,checks:0};
   if (host && VEH[activeName]) YARD.fleet.claim(MP.me,activeName);
 }
@@ -25038,12 +25333,12 @@ function yardClearPeers() {
   for (const p of MP.peers.values()) {
     p.park=null;
     if (p.veh) mpRelease(p,p.veh);
-    p.buf.length=p.offs.length=0;
-    p.offS=p.timeline=p.motion=p.seatT=null;
+    p.car.clear();p.pose.clear();p.mx.length=0;
+    p.latest=p.seatT=null;
     p.last=MP.clock;
-    p.av.root.visible=false;
+    p.shown=true;mpShow(p,false);
   }
-  for (const v of Object.values(VEH)) if (v.mp==='#npc') v.mp=v.npc=null;
+  for (const v of Object.values(VEH)) mpNpcOff(v);
   MPW.buf.clear();MPW.dbuf.length=0;MPW.vbuf.clear();MPW.pigs.clear();
   MP.fxQ.length=0;
 }
@@ -25052,9 +25347,9 @@ function yardConnect(id) {
   if (y.id) resetAll();
   y.id=id;y.replica=createReplica(yardApply);
   y.hello=Infinity;
-  y.worldClock={buf:[],offs:[]};
+  y.world=new Timeline(200,300,100);
   y.ready=false; y.seq=0;y.inFlight=null;y.queue.length=0;
-  y.pendingDents.clear();y.painted.clear();y.wild.clear();y.trailAt=0;
+  y.pendingDents.clear();y.painted.clear();y.wild.clear();y.trailAt=0;y.trail=createTrail(trailLimit);
   y.vehicle=null;y.owners={};y.lastRig='';y.seatTime=0;y.sendAt=0;
   if (!y.solo) {
     y.solo={cov:SPRAYFX.cov,piles:yardPiles(),shed:[GS.want,GS.door],stack:UJ.stackV||0,
@@ -25065,7 +25360,6 @@ function yardConnect(id) {
   if (c) SPRAYFX.cov=coverage(c.mask,c.nx,c.x0,c.z0);
   yardClearTracks();
   if (STRUCTS.dirty) resetStructs();
-  y.lastPing=MP.clock;
 }
 function yardEnd() {
   const y=YARD;
@@ -25114,10 +25408,10 @@ function yardChangeSeat(o) {
 function yardPark(v,m) {
   if (!v || v.npc || v.name===activeName || v.mp || (yardOwner(v.name) && yardOwner(v.name)!==m.f)) return;
   if (v.kind==='ground' && yardNums(m.end,11)) {
-    mpDriveCopy(null,v,{g:m.end},null,0,0);
+    mpDriveCopy(v,readPlace(v.name,0,m.end),0);
     v.state.v=v.state.vx=v.state.vz=0;
   } else if (v.kind==='air' && yardNums(m.end,15)) {
-    mpDriveCopy(null,v,{ai:m.end},null,0,0);
+    mpDriveCopy(v,readPlace(v.name,0,m.end),0);
     v.st.autoLand=!v.st.landed;
   }
   if (m.rig && yardMachines.includes(v.name)) yardSetRig(v.name,m.rig);
@@ -25135,12 +25429,12 @@ function yardReceive(m) {
   if (m.k==='seat') {
     if (MP.departed.has(m.f) || !MP.roster.some(r=>r.id===m.f) || !Number.isFinite(m.t) || (MP.runs.get(m.f)||0)>m.run) return;
     const p=MP.peers.get(m.f);
-    if (p && ((p.seatT??-1)>=m.t || (p.buf.at(-1)?.t>m.t && p.buf.at(-1).a!==m.a))) return;
+    if (p && ((p.seatT??-1)>=m.t || (p.latest?.t>m.t && p.latest.a!==m.a))) return;
     if (p) p.seatT=m.t;
     if (MP.host) yardDriver(m.f,m.a,m.t);
     const v=VEH[m.prev];
     if (v && v.mp===m.f && p) p.park=m;
-    else if (v && !v.mp && (!p?.buf.length || p.buf.at(-1).t<=m.t)) yardPark(v,m);
+    else if (v && !v.mp && (!p?.latest || p.latest.t<=m.t)) yardPark(v,m);
     return;
   }
   if (MP.host) {
@@ -25156,7 +25450,6 @@ function yardReceive(m) {
         m.flat[1]>=0 && m.flat[1]<24) dmgPop(m.flat[0],m.flat[1]);
     if (Array.isArray(m.keys)) yardSendRows(y.pub.changes(0,m.keys.slice(0,80)),m.f);
     if (Number.isSafeInteger(m.from)) yardSendTrail(m.from,m.f);
-    if (Number.isFinite(m.ping)) { reply.pong=m.ping; mpSend(reply); }
     if (!Array.isArray(m.ops) || m.ops.length>40 || !Number.isSafeInteger(m.seq)) return;
     if (m.seq>(y.lastOp.get(m.f)||0)) {
       for (const op of m.ops) if (Array.isArray(op)) yardAction(m.f,op);
@@ -25174,7 +25467,6 @@ function yardReceive(m) {
   if (y.inFlight && m.run===MP.run && m.ack===y.inFlight.seq) y.inFlight=null;
   if (m.rows) y.replica.receive(m.rows);
   if (m.trail) yardReceiveTrail(m.trail);
-  if (Number.isFinite(m.pong)) y.ping=Math.round(1000*(MP.clock-m.pong));
   if (m.manifest) {
     const keys=y.replica.missing(m.manifest);
     const from=m.end>y.trailAt?y.trailAt:undefined;
@@ -25203,7 +25495,6 @@ function yardTick() {
       if (now>=y.hello) { y.hello=now+2; mpSend({k:'hi',f:MP.me,run:MP.run,name:MP.name}); }
       return;
     }
-    if (now-y.lastPing>2) { y.lastPing=now; yardRequest({ping:now}); }
     if (now>=y.sendAt) {
       y.sendAt=now+.1;
       // Excavator, telehandler and dozer joints already travel with the
@@ -25236,8 +25527,8 @@ function yardTick() {
   if (now>=y.checks) {
     y.checks=now+.5;
     const el=$('mpQuality');
-    if (el) el.textContent=MP.host ? 'Hosting · '+MP.roster.length+' players' :
-      (MP.via==='reconnecting'?'Reconnecting…':!y.ready?'Syncing yard…':MP.via==='relay'?'Relay':'Connected')+(y.ping?' · '+y.ping+' ms':'');
+    if (el) el.textContent=(MP.lost || MP.via==='reconnecting' ? 'Reconnecting…' : MP.host ? 'Hosting · '+MP.roster.length+' players' :
+      !y.ready?'Syncing yard…':MP.via==='relay'?'Relay':'Connected')+(MP.sync.trip?' · '+Math.round(MP.sync.trip)+' ms':'');
   }
 }
 
@@ -25483,6 +25774,7 @@ function yardReceiveTrail({start,rows,base}) {
   if (start>Math.max(base,y.trailAt)) { yardRequest({from:y.trailAt});return; }
   for (let i=Math.max(0,y.trailAt-start);i<rows.length;i++) {
     if (!y.painted.delete(JSON.stringify(rows[i]))) yardPaint(rows[i],true);
+    y.trail.append(rows[i]);
   }
   y.trailAt=Math.max(y.trailAt,start+rows.length);
   if (rows.length===32) yardRequest({from:y.trailAt});
@@ -25522,7 +25814,7 @@ function yardApply(key,data) {
   if (key==='drivers') {
     YARD.owners=data;
     const id=data[activeName];
-    if (id && id!==MP.me && MP.clock-YARD.seatTime>.15) {
+    if (id && id!==MP.me && MP.now-YARD.seatTime>150) {
       const v=activeVeh();mpConflict(MP.peers.get(id)||{name:'Your mate'});if(v)v.coast=false;
     }
   } else if (key==='shed') return yardShed(data);
@@ -25652,7 +25944,7 @@ function mpFreshWorld() {
   if (!MP.host) Object.assign(MPW,{hostId:null,lastW:0,wt:-Infinity,pgt:-Infinity,pvt:-Infinity});
 }
 function mpwHostSend(dt) {
-  if (!MP.on || !MP.host || !NPC.ready || (!MP.peers.size && MP.roster.length<2)) return;
+  if (!MP.on || !MP.host || !MP.now || !NPC.ready || (!MP.peers.size && MP.roster.length<2)) return;
   MPW.sendT -= MP.rdt || dt;           // (real seconds, like the clock: see mpStep)
   // how far the nearest guest is from a spot (NPCs and pigs nobody's near get sent less, or not at all)
   const near = (x, z) => { let d = 1e9; for (const p of MP.peers.values()) d = Math.min(d, Math.hypot(p.av.root.position.x - x, p.av.root.position.z - z)); return d; };
@@ -25667,7 +25959,7 @@ function mpwHostSend(dt) {
       if (sendNpcPose(MPW.npcSent,pose,MP.clock)) N.push(pose);
     }
     // One late NPC packet must not discard the whole weather and quest update.
-    const o = { k: 'w', f: MP.me, t: mpR(MP.clock), n: [], d: MM.ready ? MM.dogs.map(mpwDogSnap) : [], v: {} };
+    const o = { k: 'w', f: MP.me, t: Math.round(MP.now), n: [], d: MM.ready ? MM.dogs.map(mpwDogSnap) : [], v: {} };
     for (const v of Object.values(VEH)) {
       if (v.kind==='ground' && v.state && !v.mp && v.name!==activeName && (v.npc || v.coast)) {
         o.v[v.name]=mpwG(v);
@@ -25697,7 +25989,7 @@ function mpwHostSend(dt) {
       const id = a.nid || (a.nid = ++MPW.pigId), R = a.M.root, e = [id, a.kind, r2(a.s || 1), mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(a.yaw || 0), a.st, r2(a.sp || 0)];
       if (a.st === 'tumble' || a.st === 'down') e.push(mpR(R.quaternion.x), mpR(R.quaternion.y), mpR(R.quaternion.z), mpR(R.quaternion.w));
       const sig = e.slice(2).join(','); if (!full && was.get(id) === sig) continue; was.set(id, sig); P.push(e); }
-    if (P.length || full) mpSend({ k: 'pg', f: MP.me, t: mpR(MP.clock), p: P, all: full ? 1 : 0 }, true);
+    if (P.length || full) mpSend({ k: 'pg', f: MP.me, t: Math.round(MP.now), p: P, all: full ? 1 : 0 }, true);
     // Keep wildlife on the same clock as the vehicles that startle it.
     const wild=[];
     for (const w of FA.wal) {
@@ -25708,7 +26000,7 @@ function mpwHostSend(dt) {
       wild.push([w.netId,mpC(w.pos.x),mpC(w.gy),mpC(w.pos.z),mpR(w.yaw),r2(w.sp),r2(w.s),r1(w.t),w.st]);
       YARD.wild.set(w.netId,sig);
     }
-    if (wild.length) mpSend({k:'wild',f:MP.me,t:mpR(MP.clock),wild},true);
+    if (wild.length) mpSend({k:'wild',f:MP.me,t:Math.round(MP.now),wild},true);
   }
   // where the parked machines are (they get shoved about, and NPCs park them): the ones that moved, and all of them every 5 s
   MPW.parkT -= MP.rdt || dt;
@@ -25721,7 +26013,7 @@ function mpwHostSend(dt) {
       if (!full && was[name]===sig) continue;
       was[name]=sig; o[name]=a;
     }
-    if (Object.keys(o).length) mpSend({k:'pv',f:MP.me,t:mpR(MP.clock),v:o,full},!full);
+    if (Object.keys(o).length) mpSend({k:'pv',f:MP.me,t:Math.round(MP.now),v:o,full},!full);
   }
 }
 
@@ -25754,15 +26046,14 @@ function mpwRecv(m) {
   }
   if (m.k==='repair') {
     const v=VEH[m.veh];
-    if (mpwCli() && m.f===(MP.roster.find(r=>r.slot===1)?.id || MPW.hostId) && v?.kind==='ground' &&
+    if (mpwCli() && m.f===MPW.hostId && v?.kind==='ground' &&
         v.name!=='ute' && v.name!=='bomb' && !v.npc && !v.mp && activeName!==v.name) mtRestore(v);
     return true;
   }
   if (m.k==='crop') { cfGuestCuts(m); return true; }
   if (m.k==='w' || m.k==='pg' || m.k==='pv') {
     if (!mpwCli() || !Number.isFinite(m.t)) return true;
-    const host=MP.roster.find(r=>r.slot===1)?.id || MPW.hostId;
-    if (host && host!==m.f) return true;
+    if (MPW.hostId && MPW.hostId!==m.f) return true;
     MPW.hostId=m.f;
     const key=m.k==='w'?'wt':m.k==='pg'?'pgt':'pvt';
     if (m.t<=MPW[key]) return true;
@@ -25770,13 +26061,13 @@ function mpwRecv(m) {
   }
   if (m.k === 'w') {
     MPW.lastW = MP.clock;
-    recordPlayer(YARD.worldClock,{t:m.t},MP.clock);
+    mpLate(YARD.world,m.t);
     if (m.crop) cfReceive(m.crop);
     mpwPoses(m);
     MPW.dbuf.push({ t: m.t, d: m.d }); if (MPW.dbuf.length > 12) MPW.dbuf.shift();
     const seen = new Set(Object.keys(m.v));
-    for (const nm of seen) { let B = MPW.vbuf.get(nm); if (!B) MPW.vbuf.set(nm, B = []); B.push({ t: m.t, g: m.v[nm] }); if (B.length > 12) B.shift(); }
-    for (const nm of [...MPW.vbuf.keys()]) if (!seen.has(nm)) { MPW.vbuf.delete(nm); const v = VEH[nm]; if (v && v.mp === '#npc') { v.mp = null; v.npc = null; if (v.state) { v.state.v = v.state.vx = v.state.vz = 0; } } }
+    for (const nm of seen) { let B = MPW.vbuf.get(nm); if (!B) MPW.vbuf.set(nm, B = new Track()); if (yardNums(m.v[nm],11)) B.add(readPlace(nm, m.t, m.v[nm])); }
+    for (const nm of [...MPW.vbuf.keys()]) if (!seen.has(nm)) { MPW.vbuf.delete(nm); mpNpcOff(VEH[nm]); }
     // the rest only comes when it's changed (or the once-a-second refresh)
     if (m.sa) { SA.lit = !!m.sa[0]; SA.temp = m.sa[1]; if (m.sa[2] > SA.steam + 0.4) for (let k = 0; k < 6; k++) saPuff(true); SA.steam = m.sa[2]; }
     if ('sq' in m) mpwCliQuestIn(m.sq || null);
@@ -25788,11 +26079,11 @@ function mpwRecv(m) {
   if (m.k === 'pg') { mpwPigsIn(m); return true; }
   if (m.k === 'pv') { for (const nm in m.v) { const v = VEH[nm], g = m.v[nm]; if (!v || v.npc || v.mp || nm === activeName || SEQ.veh === v || v.coast) continue;
       if (v.kind==='air') {
-        if (Array.isArray(g) && g.length===15 && g[7] && g.every(Number.isFinite)) mpDriveCopy(null,v,{ai:g},null,0,0);
+        if (Array.isArray(g) && g.length===15 && g[7] && g.every(Number.isFinite)) mpDriveCopy(v,readPlace(nm,0,g),0);
         continue;
       }
-      if (!v.state) continue;
-      const st = v.state; if (Math.hypot(st.pos.x-g[0],st.pos.z-g[2])>.025 || Math.abs(faAng((st.yaw||0)-g[3]))>.006 || Math.abs(st.pos.y-g[1])>.04) { mpDriveCopy(null, v, { g }, null, 0, 0); st.pitch = g[4]; st.roll = g[5]; } }
+      if (!v.state || !yardNums(g,11)) continue;
+      const st = v.state; if (Math.hypot(st.pos.x-g[0],st.pos.z-g[2])>.025 || Math.abs(faAng((st.yaw||0)-g[3]))>.006 || Math.abs(st.pos.y-g[1])>.04) mpDriveCopy(v, readPlace(nm, 0, g), 0); }
     return true; }
   if (m.k === 'say') { const n = npcByName(m.i); if (n) { SPK.net = true; SPK.allow = !!m.al; const keep = SPK.to; SPK.to = m.ad || null; try { spkLine(n, m.kd, m.ln, m.dur); } finally { SPK.net = false; SPK.allow = false; SPK.to = keep; } } return true; }
   if (m.k === 'snd') { if (m.b != null && typeof mmBarkSfx === 'function') mmBarkSfx(m.b, _mpwP.set(...m.p), m.n); else if (m.fa) faSay(_mpwP.set(...m.p), m.n, m.vol, m.rate, m.ref); else sfx(m.n, _mpwP.set(...m.p), m.vol, m.rate, m.ref); return true; }
@@ -25875,11 +26166,8 @@ function mpwHuntOut(id) {
 
 /* ---------- guest: drawing the host's world ---------- */
 const mpwSample = sampleAt;
-function mpwRt() {
-  const clock=YARD.worldClock;
-  const delay=Math.max(.115,(clock.dly || .1)+.04);
-  return playbackTime(clock.timeline??={},MP.clock-(clock.off||0)-delay,MP.clock);
-}
+// the host sends the people and animals ten times a second, so they're drawn a little further back than the players are
+function mpwRt() { return YARD.world.time(MP.now); }
 function mpwCliNpc(dt) {
   spkStep(); const rt = mpwRt();
   for (const n of NPC.list) {
@@ -25910,7 +26198,7 @@ function mpwApplyNpc(n, a, b, k) {
 function mpwCliVeh(dt) {
   const rt = mpwRt();
   for (const [nm, B] of MPW.vbuf) { const v = VEH[nm]; if (!v || nm === activeName) continue; if (v.mp && v.mp !== '#npc') continue;
-    v.mp = '#npc'; v.coast = false; const s = mpwSample(B, rt); if (s) mpDriveCopy(null, v, s.a, s.b, s.k, dt); }
+    v.mp = '#npc'; v.coast = false; const s = B.draw(rt, MP.now); if (s) mpDriveCopy(v, s, dt); }
 }
 function mpwCliDogs(dt) {
   if (!MM.ready) return; const s = mpwSample(MPW.dbuf, mpwRt()); if (!s) return;
@@ -25938,11 +26226,11 @@ function mpwPigsIn(m) {
 }
 function mpwWallaby(w,rt) {
   const s=sampleAt(YARD.wild.get(w.netId),rt);
-  if (!s || rt-s.a.t>3) return false;
+  if (!s || rt-s.a.t>3000) return false;
   const a=s.a.e,b=s.b?.e||a,k=s.k,L=i=>a[i]+(b[i]-a[i])*k;
   // Ground heights can change abruptly as a finer scan loads.
   w.pos.set(L(1),Math.abs(a[2]-b[2])>1?b[2]:L(2),L(3));w.gy=w.pos.y;
-  w.yaw=mpLerpA(a[4],b[4],k);w.sp=L(5);w.st=a[8];w.t=a[7]+Math.max(0,rt-s.a.t);
+  w.yaw=mpLerpA(a[4],b[4],k);w.sp=L(5);w.st=a[8];w.t=a[7]+Math.max(0,rt-s.a.t)/1000;
   if (w.s!==a[6]) { w.s=a[6];w.M.root.scale.setScalar(w.s); }
   return true;
 }
@@ -25983,7 +26271,7 @@ function mpwFrame(dt, frameDt) {
 function mpwCliBegin() {
   thfEnd(true); // A guest always follows the host’s mission, even after playing solo.
   wxFollowHost(true);
-  CF.room={solo:CF.cut?.slice(),epoch:null,pending:new Set(),sendAt:0};
+  CF.room={solo:CF.room?.solo || CF.cut?.slice(),epoch:null,pending:new Set(),sendAt:0};
   // the host's world replaces ours: our own pigs go (theirs arrive), the quests and hunts are theirs to run
   for (const a of FA.pigs.slice()) if (!a.mirror) removePig(a);
   if (typeof PH !== 'undefined' && PH.mobs) { PH.buildQ.length = 0; for (const mob of PH.mobs) { for (const m of mob.members) m.a = null; mob.G = null; } }
@@ -25994,14 +26282,17 @@ function mpwCliBegin() {
   if (MT.w) mtWeldExit(true); MT.q = null;
   MPW.wt = MPW.pgt = MPW.pvt = -1e9;
 }
-function mpwCliEnd() {
+// keep: the yard's changing hands, so its weather and crops stay as they are
+function mpwCliEnd(keep) {
   thfEnd(true);
-  wxFollowHost(false);
-  for (let k=0;k<CF.total;k++) cfSet(k,CF.room?.solo?.[k] || 0);
-  CF.room=null;
+  wxFollowHost(false,keep);
+  if (!keep) {
+    for (let k=0;k<CF.total;k++) cfSet(k,CF.room?.solo?.[k] || 0);
+    CF.room=null;
+  }
   // back on our own: the mirrors become ordinary again
   for (const a of FA.pigs.slice()) if (a.mirror) removePig(a); MPW.pigs.clear();
-  for (const nm of MPW.vbuf.keys()) { const v = VEH[nm]; if (v && v.mp === '#npc') { v.mp = null; v.npc = null; } } MPW.vbuf.clear(); MPW.buf.clear(); MPW.dbuf.length = 0;
+  for (const v of Object.values(VEH)) mpNpcOff(v); MPW.vbuf.clear(); MPW.buf.clear(); MPW.dbuf.length = 0;
   for (const n of NPC.list) { if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.veh = null; n.root.quaternion.identity(); n.tilt = 0; n.sp = 0; n.angry = false; n.ko = false; n.hp = n.max || 100;
     n.gy = n.pos.y = groundAt(n.pos.x, n.pos.z, n.pos.y + 2, n.pos.y); n.st = n.mm || n.dima || n.matt || n.angus ? 'home' : 'wander'; n.t = 0; n.atkPh = ''; }
   for (const v of Object.values(VEH)) if (v.npc && !v.npc.veh) v.npc = null;
