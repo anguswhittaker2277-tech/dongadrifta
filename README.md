@@ -43,6 +43,18 @@ Press **E** or tap **Play darts** for a nine-dart challenge. Beat Madman’s mar
 
 Drive through the second opening from the left and follow the painted arrows into **01 Service**. After Matt’s parts run, stop a damaged vehicle between the blue posts and hop out. Choose **Repair** beside the bay to fix that vehicle, including flat tyres and lost doors. The hoist stays lowered. Matt still handles larger machines through his regular dialogue. Keep the striped centre lane clear for the rocket trolley. The launch pad and controls only appear in the yard during a launch job.
 
+## The monster truck
+
+**Cotton Crusher** is parked out the back of Matt's workshop, along the rear wall. Climb up between the tyres on the left.
+
+- **GAS** goes. **BRAKE** stops, then reverses. The back wheels steer too at low speed, opposite to the front. Tap **Rear steer** to crab sideways instead.
+- Stopped, hold **HANDBRAKE and GAS** together (**Space and W**) to build revs, then let the handbrake go for a wheelie.
+- Tug the **HANDBRAKE**, then hold full lock and full gas for doughnuts. Ease off the steering to come out.
+- In the air, gas lifts the nose and brake drops it. If it ends up on its roof it rocks itself back over.
+- It drives over the cars, bikes and buggies and flattens them. It bounces off the big machinery. The FMX ramps south of the machinery shed are a good place to start.
+
+Its physics are in [monster.mjs](monster.mjs), the model and paint in [monster-model.mjs](monster-model.mjs), and the build scripts for the model and sounds in [tools/monster](tools/monster). Run `node tools/check-monster.mjs` after changing how it drives.
+
 ## Performance and multiplayer
 
 If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. If the frame rate stays low at the minimum resolution, the game draws fewer distant details and raindrops. On High, it also updates sun shadows every other frame. Detail and resolution recover as the frame rate stabilises. For a lighter graphics setting, select **Menu → Settings → Graphics → Normal**.
@@ -279,6 +291,13 @@ solved in the game. Its engine, crawler-track and hydraulic sounds are the mod's
 loop is unpacked from the mod's `.gls` file, an Ogg stream behind a short header).
 
 ## The big excavator
+
+The monster truck (`monster.glb`) is ["Monster Pickup" by vinish.dev](https://vinish.dev/free-3d-models/), licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was changed for the game by `tools/monster/build.mjs`: split into moving axles, links and
+shocks, simplified, its shading baked in, and given new paint and signwriting.
+
+Its engine, supercharger, tyre and backfire sounds (`monster-sfx-v1.bin`) were made for this game by `tools/monster/sound.py`. Its landing, crunch and
+glass sounds are layered from the recordings credited above, including the CC BY metal crash sounds, pitched and mixed.
 
 The Case CX350D (`cx350.glb`) is from the Farming Simulator 25 ModHub mod **"Case CX350D"** by **kenny456**, converted with
 `tools/fs-mod/build_vehicle.py` (Angus downloaded it from ModHub). The mod states no licence for reuse, the same footing as the
