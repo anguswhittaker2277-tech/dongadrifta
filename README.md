@@ -1,6 +1,150 @@
 # Donga Drifta
 
-Wingfield yard free-roam game. Open the live site, or index.html.
+Free roam around the Wingfield yard. [Play Donga Drifta on GitHub Pages](https://anguswhittaker2277-tech.github.io/dongadrifta/) or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game serves its graphics libraries alongside the yard. If a map download stalls, the game retries the affected file twice. Choose **Try again** if the connection is still down when the retries finish.
+
+## Controls
+
+Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help with the vehicle you're using. Tap **More** to see additional actions. Hold the button or its number key for continuous actions like extending a boom.
+
+| Action | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Move or drive | WASD | Left stick, or steering buttons and pedals in a car |
+| Look around | Click the yard, move the mouse, press Esc to release | Drag outside the controls |
+| Interact or exit | E | Tap the action beside the vehicle |
+| Change camera | Q in a vehicle | Camera icon |
+| Open the map | N | Tap the minimap |
+| Tilly’s tricks | Y on foot | Tap the paw in the emote wheel |
+| Throw the ball | Shift+N | Choose Fetch in the paw menu or Throw Tilly the ball in a vehicle |
+| Open settings | P | Menu icon |
+| Operate equipment | Arrow keys for the bucket or blade | Right stick |
+
+On foot, use **Shift** to run, **Space** to jump, **Q** to punch and **X** to kick. **R** reloads when armed. Otherwise it asks before resetting the game. In a car, **Space** pulls the handbrake.
+
+Choose **Menu → Driving** for touch steering, car slide and assists. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
+
+In a solo yard, opening the main menu pauses play, including the clock on a job or time trial. A multiplayer yard stays live. Switching apps no longer resets a running yard. Reloading the page still starts a new session.
+
+If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return to start on foot**. You keep your jobs and leave the vehicles where you parked them. **Reset everything** still restarts the yard.
+
+## Around the dongas
+
+The paraglider is on the open ground beside **Bunks**, past the 4WD end of the car park. Walk up to the harness, press **E** or tap the action, then choose **Take off**. The wing stays clear of the parked vehicles when you reset.
+
+Walk into the **Rec Room** across the breezeway from Bunks. Use **Stereo** to switch between Techno, House and off. Music stops when you leave.
+
+Press **E** or tap **Play darts** for a nine-dart challenge. Beat Madman’s mark of 210 in three rounds of three throws.
+
+- Hold the mouse button or touch and drag to aim. Release as the needle crosses the middle of the green band. Low power drops the dart and too much sends it high. The meter speeds up each round and the sight sways more.
+- On a keyboard aim with the arrow keys, hold **Shift** for small adjustments and hold then release **Space** or **Enter** to throw.
+- The narrow outer ring doubles the number and the inner ring trebles it. The green bull scores 25 and the red centre scores 50.
+- The TV shows your last completed game and your best timed score on this device. Earlier scores stay saved separately. Choose **Play again** for another go, or close with **Esc** or **×**.
+
+## Matt’s workshop
+
+Drive through the second opening from the left and follow the painted arrows into **01 Service**. After Matt’s parts run, stop a damaged vehicle between the blue posts and hop out. Choose **Repair** beside the bay to fix that vehicle, including flat tyres and lost doors. The hoist stays lowered. Matt still handles larger machines through his regular dialogue. Keep the striped centre lane clear for the rocket trolley. The launch pad and controls only appear in the yard during a launch job.
+
+## The monster truck
+
+**Cotton Crusher** is parked out the back of Matt's workshop, along the rear wall. Climb up between the tyres on the left.
+
+- **GAS** goes. **BRAKE** stops, then reverses. The back wheels steer too at low speed, opposite to the front. Tap **Rear steer** to crab sideways instead.
+- Stopped, hold **HANDBRAKE and GAS** together (**Space and W**) to build revs, then let the handbrake go for a wheelie.
+- Tug the **HANDBRAKE**, then hold full lock and full gas for doughnuts. Ease off the steering to come out.
+- In the air, gas lifts the nose and brake drops it. If it ends up on its roof it rocks itself back over.
+- It drives over the cars, bikes and buggies and flattens them. It bounces off the big machinery. The FMX ramps south of the machinery shed are a good place to start.
+
+Its physics are in [monster.mjs](monster.mjs), the model and paint in [monster-model.mjs](monster-model.mjs), and the build scripts for the model and sounds in [tools/monster](tools/monster). Run `node tools/check-monster.mjs` after changing how it drives.
+
+## Performance and multiplayer
+
+If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. If the frame rate stays low at the minimum resolution, the game draws fewer distant details and raindrops. On High, it also updates sun shadows every other frame. Detail and resolution recover as the frame rate stabilises. For a lighter graphics setting, select **Menu → Settings → Graphics → Normal**.
+
+Choose **Menu → Play with a mate** to host or join a yard. Open that menu again to check your connection and round-trip time. Everyone should refresh the game to the same version before joining.
+
+Your own steering responds immediately. Moving players send up to 20 updates a second, easing off to about four when idle. The receiving game buffers roughly 56 ms on a steady connection and allows more time when updates arrive unevenly. It estimates up to 90 ms of missing movement, then holds position until the next update. A seat change or teleport ends that prediction. The host decides who gets the driver's seat and releases it after eight seconds of silence. An abandoned airborne drone starts to land.
+
+The host shares weather, characters, nearby animals, vehicle condition, equipment, the grain shed, dirt and urea piles, and damage to the yard. A late arrival can see the pickup's open door, the picker load, modules on the trailer and the rows already harvested, cultivated or sprayed. Guests automatically request missing changes. Returning to the start as a guest leaves the shared yard intact. Only the host can reset it for everyone.
+
+Leaving restores your solo cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's browser runs the yard. Closing it ends the session. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
+
+Matt skips healthy and moving vehicles when looking for a repair. Repairs carry across the connected yard.
+
+## Sky and weather
+
+Open **Menu → Weather** to change conditions while you play.
+
+In multiplayer, the **host** controls weather, time of day and the day cycle. Everyone shares the same storm, wind and wet ground, including players joining mid-game. Guests can still switch lightning flashes off on their own screen. Leaving restores the guest’s previous solo weather and clock.
+
+- **Auto** starts with scattered clouds and brings in weather fronts over time. Choose **Clear**, **Cloudy**, **Fog**, **Rain** or **Storm** to hold a particular forecast.
+- Drag the clock slider or tap **Dawn**, **Day**, **Sunset** or **Night**. Enable **24-minute day cycle** for a full day every 24 minutes of game time. The browser saves your chosen time, cycle setting and weather.
+- Work lights come on automatically at night, in fog and in storms. Watch the ground indicator. Wet soil reduces grip and stays slippery for a while after the rain stops.
+- Turn off **Lightning flashes** to keep the thunder without the flashes. The game also respects the device’s reduced motion setting.
+
+The cloud texture is generated offline. The build commands are in [tools/clouds.cpp](tools/clouds.cpp). The checked-in texture is ready to use.
+
+## Diesel thieves (night mission)
+
+Open **Menu → Missions & time trials** and tap **Start mission** under **Diesel thieves**. It goes to night and you wake up at the dongas.
+Two townies are siphoning the diesel tank by the red container. The Agbot fuel monitor on the tank pings your phone. From the
+alert you can switch on the yard floodlight or call 000. The buttons tuck away after a few seconds.
+Tap the objective or press **I** to reopen the phone, see the tank level or check on both suspects. The arrow points toward your next target as you turn the camera.
+
+- They spot you if you walk close, come in with an engine running, sound the horn, sweep past the lookout's torch, or put the floodlight on. They leave by themselves once the boot's full.
+- They run for their car and head south down the main road, through the **front gate** and off the place. Jerry cans bounce out of the open boot as they go.
+- Stop the car: ram it about four times, shoot out two tyres, or shoot the radiator (it steams and then cooks). You can also **shut the front gate** on the road south of the yard, or park a machine across the road.
+- Once they bail they run for the scrub. Knock them over (shoot them, punch them, bump them with a vehicle) and they give up. Nobody dies and there's no blood. Walk up and tap **Cable-tie**.
+- The cops come up the road with lights and siren. The siren fades as they park to take the suspects away. The score counts diesel saved, thieves caught, time taken from the alert, the damage bill on whatever you drove, and +250 if the gate stopped them. Your phone keeps the top ten.
+- With mates, the host runs it and anyone can start it from the same menu. The objective shows your job (chase, shut the gate, floodlight), but anyone can do anything.
+
+Tilly barks when the alert comes in. Once you're on foot she goes after the nearest thief who's running, gets him by the trackies and holds him till you've cable-tied him.
+
+## Driving from the cab
+
+Press **Q** or tap the **camera button** to cycle views. In **Inside** view, use the mouse or drag to look around. The game remembers your camera choice for each vehicle.
+
+The 4WD, ute, buggy, trophy truck and red truck have 3D interiors with steering wheels, instruments and side mirrors. The dashboard shows your speed, drive direction, revs, time and vehicle condition. Wipers run in the rain on the 4WD, ute and red truck. Both mirrors share a rear camera that updates up to eight times per second on desktop and four on phones.
+
+The bike and scooter have rider views. The flyer has a pilot view. Existing machinery cameras are unchanged.
+
+## Opening doors
+
+Stand beside a parked vehicle and press **O** or tap **Open door**. On the BMW, ute and 4WD the button names the nearest door. Use the same control again to close it. While seated and stopped, press **O** or find **Open doors** in the action menu under **⋯** to move all the doors together.
+
+The buggy has half-doors. The trophy truck releases its window nets, and the gyro and crop duster lift their canopies. Doors open during normal entry and exit and close when you drive off. An impact can tear off a door. Repairing the vehicle restores it.
+
+## Collisions and repairs
+
+Closing speed, vehicle mass and where you hit determine how much a ground vehicle slows, turns and crumples. A light nudge can move a parked car without damaging it. A hard front impact can crack a windscreen. A severe crash can disable the engine and leave the vehicle smoking. Fire and fuel tank explosions are separate hazards.
+
+Matt can repair eligible machines near his shed. **Reset everything** restores all vehicles and restarts the whole game.
+
+### Running the game checks
+
+Run `node tools/check-impacts.mjs` for physics, `node tools/check-field.mjs` for spray coverage and `node tools/check-scan.mjs` for map downloads. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
+
+```sh
+node tools/check-startup.cjs
+node tools/check-startup.cjs --mobile
+node tools/check-workshop.cjs
+node tools/check-workshop.cjs --mobile
+node tools/check-vehicles.cjs
+node tools/check-vehicles.cjs --mobile
+node tools/check-controls.cjs
+node tools/check-controls.cjs --mobile
+node tools/check-weather.cjs
+node tools/check-weather.cjs --mobile
+node tools/check-frame-timing.cjs
+node tools/check-scene.cjs
+node tools/check-multiplayer.cjs
+node tools/check-multiplayer.cjs --mobile
+node tools/check-multiplayer.cjs --mobile --loss
+node tools/check-yard.mjs
+node tools/check-diesel.cjs
+node tools/check-rec-room.cjs
+node tools/check-rec-room.cjs --mobile
+```
+
+The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. Run `node tools/check-network.mjs` and `node tools/check-yard.mjs` without a server to exercise motion playback, seat ownership, state recovery and simulated relay disconnections.
 
 ## Sound credits
 
@@ -93,6 +237,7 @@ They were trimmed, layered, compressed and level-matched, and converted to MP3 h
 Madman's, the backpackers', Dima's and the urea truckie's voices were generated with [Kokoro-82M](https://github.com/hexgrad/kokoro)
 (Apache-2.0), using phonemes from espeak-ng. See `tools/voices/README.md` for how the voice pack is made.
 Matt's voice was made in Voicebox from his own voice profile (the recordings are in `tools/voices/rec_mt/`).
+The diesel thieves and the cops were generated with Kokoro-82M too, into their own small pack (`voices-thf.bin`). The game loads it when the mission starts.
 
 ## The BMW
 
@@ -153,6 +298,13 @@ loop is unpacked from the mod's `.gls` file, an Ogg stream behind a short header
 
 ## The big excavator
 
+The monster truck (`monster.glb`) is ["Monster Pickup" by vinish.dev](https://vinish.dev/free-3d-models/), licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was changed for the game by `tools/monster/build.mjs`: split into moving axles, links and
+shocks, simplified, its shading baked in, and given new paint and signwriting.
+
+Its engine, supercharger, tyre and backfire sounds (`monster-sfx-v1.bin`) were made for this game by `tools/monster/sound.py`. Its landing, crunch and
+glass sounds are layered from the recordings credited above, including the CC BY metal crash sounds, pitched and mixed.
+
 The Case CX350D (`cx350.glb`) is from the Farming Simulator 25 ModHub mod **"Case CX350D"** by **kenny456**, converted with
 `tools/fs-mod/build_vehicle.py` (Angus downloaded it from ModHub). The mod states no licence for reuse, the same footing as the
 other Farming Simulator mods here. Its slew, boom, dipper and quick hitch are the mod's moving tools with the mod's limits
@@ -178,8 +330,23 @@ The data used in this project was obtained from mocap.cs.cmu.edu. The database w
 The odd characters that "Surprise me" sometimes rolls (an emu, a cane toad, a roo, a blowfly, a sheep, a drop bear and a galah)
 are the game's own, built in code from simple shapes on the same joints. No outside models or textures.
 
+## Tilly
+
+Tilly is your black Labrador, in a red collar. She follows you on foot, jumps in whatever you drive (the passenger seat, the
+ute's tray, the cab floor of the big machines, your lap in the aircraft), runs beside a bike or scooter, and sits by you while
+you fly a drone. Tap the paw in the middle of the emote wheel (or press **Y**) for her tricks: sit, lie down, shake, high five,
+roll over, play dead, spin, beg, speak, stay / come and fetch. **Shift+N** throws her the ball, on foot or out the window; she brings it
+back to you, or to the machine and jumps back in. Mates see your Tilly, and you see theirs.
+
+She is built in code (no outside models or textures): one smooth skinned body over a skeleton with a bending spine and three-part dog legs, and walk, trot and gallop gaits with the footfall order real dogs use.
+Her barks are the CC0 dog recordings already credited above for Madman's dogs.
+
+## Typeface
+
+The instruments and menus use a local copy of Barlow Condensed ExtraBold Italic by the Barlow Project Authors, distributed under the [SIL Open Font License](fonts/OFL.txt).
+
 ## Libraries
 
-Loaded from jsDelivr: [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT),
+The game ships with [three.js](https://threejs.org) (MIT), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) (MIT),
 and [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT, by Arseny Kapoulkine), which works out the lighter far-off
-versions of the scan in the background once the game's running.
+versions of the scan in the background once the game's running. See the [licences](vendor/LICENSES.txt) and [rebuild instructions](tools/vendor-graphics.cjs). Internet multiplayer still uses PeerJS from jsDelivr.

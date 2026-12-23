@@ -1,0 +1,453 @@
+// With the game on localhost:3000, run two clients on the game's real
+// BroadcastChannel transport. Neither client connects to a public yard.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+
+function install() {
+  window.net = {
+    async join(host, code) {
+      MP.me=host?'alpha':'bravo';
+      MP.name=MP.me;
+      const joined=await mpStart(host,code,true,false);
+      if (!joined) throw Error(MP.status);
+      const tx=MP.tx, send=tx.send;
+      this.sent={};
+      tx.send=(m,q)=>{
+        this.sent[m.k]=(this.sent[m.k]||0)+1;
+        if (m.k==='s') this.latest=m;
+        if (m.k==='crop' && this.dropCrop) { this.dropCrop=false; return; }
+        if (m.wx) {
+          if (this.dropWeather) { this.dropWeather=false; this.dropped=true; return; }
+          this.lastWeather=m;
+        }
+        if (m.k==='ros' && this.dropRoster) { this.dropRoster=false; return; }
+        if (m.k==='ros') this.roster=m;
+        if (this.json) m=JSON.parse(JSON.stringify(m));
+        if (m.rows && this.dropBaseline) { this.dropBaseline=false; return; }
+        if (m.ack && this.dropAck) { this.dropAck=false; return; }
+        if (this.unstable && q) {
+          if (++this.frame%6===0) return;
+          const copy=structuredClone(m);
+          setTimeout(()=>{ if (MP.on && MP.tx===tx) send(copy,q); }, [40,125,35,45,70][this.frame%5]);
+          return;
+        }
+        send(m,q);
+      };
+    },
+    loaded() { return GS.ready && cpC()?.ready && CP.inner && M8.ready && STRUCTS.ready && !!IMPL.list.length; },
+    seed() {
+      addToPile(50,30,6);
+      dmgPop('suv',0);
+      GS.want=1;
+      doorTo(VEH.bmw,true,VEH.bmw.door);
+      TIP.load=9; TIP.free=true;
+      TB.ext=1.6; teleApply();
+      CP.acc=780;
+      const trailer=yardTrailer();
+      trailer[5][0]=1;
+      yardSetTrailer(trailer);
+      yardPlaceModule(['sample',30,1,50,0,0,0,1,0,0,0,1,0]);
+      const c=SPRAYFX.cov,k=c.mask.indexOf(1),x=c.x0+12*(k%c.nx),z=c.z0+12*Math.floor(k/c.nx)+4.5;
+      yardPaint([0,x,z,x+6,z,5],true);
+      const corner=(x,z)=>new THREE.Vector3(x,0,z);
+      cultAdd(IMPL.list[0],corner(-100,-100),corner(-96,-100),corner(-100,-98),corner(-96,-98),0);
+      const wall=p=>p.kind==='wall' && !p.fixed && p.obj;
+      const part=STRUCTS.groups.find(g=>g.D && !g.keep && g.parts.some(wall)).parts.find(wall);
+      part.alive=false; part.obj.visible=false; STRUCTS.dirty=true;
+      this.dropBaseline=true;
+    },
+    soloLoad() {
+      CP.acc=210;
+      yardPlaceModule(['solo',20,1,50,0,0,0,1,0,0,0,1,0]);
+    },
+    shared() {
+      return {volume:PILES[0]?.vol||0,flat:DMG.v.suv?.nPop||0,grain:GS.want,door:VEH.bmw.door.tgt,
+        tip:TIP.load,arm:TB.ext,acc:CP.acc,worked:CULT.used,modules:CP.mods.map(m=>m.netId),trailer:M8.slots.filter(Boolean).length,sprayed:SPRAYFX.cov.done,
+        broken:yardStructures().broken};
+    },
+    change() { gsToggle(); addToPile(50,30,2); },
+    dent() {
+      const v=VEH.bmw,root=v.model.root;
+      const point=root.localToWorld(new THREE.Vector3(.4,.65,v.spec.front-.22));
+      const dir=new THREE.Vector3(0,0,-1).transformDirection(root.matrixWorld);
+      damageContact(v,S,point,dir,150,15,true);
+    },
+    damageState() { return [mpJ(WPN.VD.bmw?.hp),DMG.v.bmw?.contacts?.length||0,DMG.v.bmw?.dents||0]; },
+    nearWildlife() {
+      const [x,z]=WAL_HOMES[0];
+      standFarmerAt({x:x+20,y:groundAt(x+20,z,30,0),z},0);
+    },
+    wildlife() {
+      const seen=FA.wal.filter(w=>YARD.wild.has(w.netId));
+      return Object.fromEntries(seen.map(w=>[w.netId,[w.pos.x,w.gy,w.pos.z]]));
+    },
+    dropReset() {
+      const old=this.roster;
+      this.dropRoster=true;
+      resetAll();
+      this.stale=()=>MP.tx.send(old);
+    },
+    restart() { resetAll(); },
+    tick(n=1) {
+      for (let i=0;i<n;i++) { advanceWorld(1/30); scene.updateMatrixWorld(); }
+    },
+    info() {
+      const p=[...MP.peers.values()][0];
+      return {on:MP.on, players:MP.roster.length, peers:MP.peers.size, vehicle:p?.veh, stamp:p?.buf.at(-1)?.t,
+        owner:VEH.bmw.mp||null, driver:activeName, npc:MPW.buf.size, world:MPW.wt, parked:MPW.pvt,
+        time:MP.clock, sent:this.sent, boom:TB.ext, bmw:VEH.bmw.model.root.position.toArray()};
+    },
+    pick(k) { return cfPick(k); },
+    cotton() { return [CF.total-CF.left,CF.cut[2],CF.cut[7],CF.cut[9]]; },
+    park() { VEH.drone.st.pos.x+=7; return VEH.drone.st.pos.x; },
+    fly() {
+      __game.enterNow('spray');
+      const A=VEH.spray.st;
+      A.landed=A.autoTO=A.autoLand=false; A.pos.y+=20; A.tank=12;
+    },
+    air() {
+      const A=VEH.spray.st;
+      return [VEH.spray.mp || null,A.landed,A.autoLand,A.tank];
+    },
+    damage() {
+      const st=VEH.bmw.state, [x,z]=mtW(MT_BAY.u,MT_BAY.v);
+      MT.stage=1;
+      st.pos.x=x; st.pos.z=z; st.v=st.vx=st.vz=0;
+      F.pos.x=x+2; F.pos.z=z;
+      vd('bmw').hp=20; dmgPop('bmw',0);
+    },
+    service() { mtAct('mt:service'); },
+    fixed() { return !WPN.VD.bmw && !DMG.v.bmw; },
+    timeout() {
+      const hello={k:'hi',f:'lost',run:1,name:'Lost'};
+      mpRecv(hello);
+      MP.waiting.set('lost',MP.clock-9);
+      this.tick();
+      const counts=[MP.roster.length];
+      const state={...mpState(),a:'foot',f:'lost',t:1,run:1};
+      mpRecv(state);
+      counts.push(MP.roster.length);
+      MP.peers.get('lost').last=MP.clock-9;
+      this.tick(); mpRecv(state);
+      counts.push(MP.roster.length,MP.peers.size);
+      mpRecv({...state,t:2});
+      counts.push(MP.roster.length);
+      mpRecv({...hello,k:'bye'});
+      return counts;
+    },
+    storm() { this.setSky('storm',1260,true); WX.wet=.72; wxAdvance(0,true); },
+    resetFront() { WX.next=0; wxReset(); this.tick(3); },
+    weather() {
+      const {mode,front,hour,cycle,grip,wet,wind,rain,flash,thunderT}=WX;
+      return {mode,front,hour,cycle,grip,wet,wind,rain,flash,thunderT,
+        drift:SKY.driftPhase.value,bolt:WX.strike?.bearing};
+    },
+    setSky(mode,minutes,cycle=false) {
+      wxSet(mode); wxSetTime(minutes);
+      const toggle=$('wxCycle');
+      if (toggle.checked!==cycle) toggle.click();
+    },
+    late() {
+      const p=[...MP.peers.values()][0], packet=p.buf.at(-1), stamp=packet.t, world=MPW.wt;
+      mpRecv({...packet,t:stamp-5,a:'foot'});
+      mpRecv({k:'w',f:p.id,t:world-5,n:[],v:{},d:[]});
+      return p.buf.at(-1).t===stamp && MPW.wt===world;
+    },
+    launch() {
+      MT.stage=2; MT.welded=true; MT.sinceParts=0;
+      mtStart();
+    },
+    gear() { return [MT.launchGear.visible,...MT.launchParts.map(p=>p.alive)]; },
+    leave() {mpLeave(true);},
+  };
+}
+
+async function run() {
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader'],
+    proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:'127.0.0.1'}:undefined});
+  try {
+    const context=await browser.newContext({viewport:{width:844,height:390}});
+    const url='http://127.0.0.1:3000/?mp=local&solo=1', errors=[];
+    await context.addInitScript(()=>{localStorage.setItem('wfy.sound','0');localStorage.setItem('wfy.gfx','normal');});
+    await context.route(url,async route=>{
+      const response=await route.fetch();
+      const body=(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();');
+      await route.fulfill({response,body});
+    });
+    const pages=await Promise.all([context.newPage(),context.newPage()]);
+    const [host,guest]=pages;
+    const mobile=process.argv.includes('--mobile');
+    const cdp=mobile && await context.newCDPSession(guest);
+    if (mobile) {
+      await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+      await cdp.send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:2,mobile:true});
+    }
+    await Promise.all(pages.map(async page=>{
+      page.on('pageerror',e=>errors.push(String(e.stack||e).slice(0,350)));
+      await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
+      await page.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors && __game.VEH.tele.doors,null,{timeout:180000});
+      await page.evaluate(()=>net.tick(3));
+    }));
+    const code=Math.random().toString(36).slice(2,6).toUpperCase();
+    const info=page=>page.evaluate(()=>net.info());
+    const step=async n=>{
+      for (let i=0;i<n;i++) {
+        await Promise.all(pages.map(p=>p.evaluate(()=>net.tick())));
+        await new Promise(r=>setTimeout(r,26));
+      }
+    };
+    const weather=page=>page.evaluate(()=>net.weather());
+    await guest.evaluate(()=>net.setSky('fog',375));
+    await host.evaluate(()=>net.storm());
+    const cotton=page=>page.evaluate(()=>net.cotton());
+    const droneX=await host.evaluate(()=>net.park());
+    await host.evaluate(()=>net.pick(7));
+    await guest.evaluate(()=>net.pick(2));
+    await host.evaluate(code=>net.join(true,code),code);
+    await host.evaluate(()=>net.tick(10));
+    assert.equal((await info(host)).sent.w,undefined,'host waits for guests');
+    const join=async()=>{
+      await guest.evaluate(code=>net.join(false,code),code);
+      await host.waitForFunction(()=>net.info().players===2,null,{timeout:5000});
+      await step(14);
+      assert.equal((await info(guest)).players,2);
+      assert.equal((await info(host)).peers,1);
+      const state=await info(guest);
+      assert.ok(state.npc && state.parked>=0 && state.world>=0,'initial full world');
+    };
+    if (process.argv.includes('--loss')) {
+      const shared=page=>page.evaluate(()=>net.shared());
+      for (const page of pages) await page.waitForFunction(()=>!!net.loaded(),null,{timeout:60000});
+      for (const page of pages) await page.evaluate(()=>{net.json=true;});
+      await guest.evaluate(()=>{net.nearWildlife();net.soloLoad();});
+      const solo=await shared(guest);
+      await host.evaluate(()=>net.seed());
+      await join();
+      await step(48);
+      const first=await shared(host);
+      assert.ok(first.broken.length && first.sprayed && first.worked && first.modules.includes('sample') && first.trailer,JSON.stringify(first));
+      assert.equal(await host.evaluate(()=>net.dropBaseline),false);
+      assert.deepEqual(await shared(guest),first,'late join recovers the missing baseline');
+      const [a,b]=await Promise.all(pages.map(p=>p.evaluate(()=>net.wildlife())));
+      assert.ok(b[0],'missing nearby wallaby '+JSON.stringify({a,b,host:await info(host),guest:await info(guest),errors}));
+      for (const [id,pos] of Object.entries(b)) {
+        assert.ok(pos.every(Number.isFinite),'invalid wildlife pose '+id);
+        if (id==='0') assert.ok(Math.hypot(pos[0]-a[id][0],pos[2]-a[id][2])<4,'nearby wallaby '+pos+' vs '+a[id]);
+      }
+      await Promise.all(pages.map(p=>p.evaluate(()=>{net.unstable=true;net.frame=0;})));
+      await host.evaluate(()=>{net.dropAck=true;});
+      await guest.evaluate(()=>{net.change();__game.enterNow('bmw');});
+      await step(42);
+      assert.equal(await host.evaluate(()=>net.dropAck),false);
+      assert.equal((await shared(host)).volume,8,'retry did not duplicate dirt');
+      assert.equal((await shared(guest)).grain,0);
+      assert.equal((await info(host)).owner,'bravo');
+      await guest.evaluate(()=>net.dent());
+      await step(15);
+      const damage=await guest.evaluate(()=>net.damageState());
+      assert.ok(Number.isFinite(damage[0]) && damage[1]===1 && damage[2]===1,'local impact '+damage);
+      assert.deepEqual(await host.evaluate(()=>net.damageState()),damage,'driver damage reaches the host exactly once');
+      await guest.evaluate(()=>net.restart());
+      await step(46);
+      assert.equal((await info(host)).owner,null);
+      assert.deepEqual(await shared(guest),await shared(host),'guest respawn keeps the yard intact');
+      await guest.evaluate(()=>__game.enterNow('tele'));
+      await step(14);
+      await host.evaluate(()=>net.dropReset());
+      await step(30);
+      await host.evaluate(()=>net.stale());
+      await step(25);
+      assert.equal((await info(guest)).driver,'foot','reset reaches the guest even without the roster');
+      assert.equal((await info(host)).vehicle,null,'stale driver was released');
+      assert.equal((await shared(host)).volume,0);
+      assert.deepEqual(await shared(guest),await shared(host),'room reset discards delayed packets');
+      await guest.evaluate(()=>net.leave());
+      const restored=await shared(guest);
+      for (const k of ['volume','worked','sprayed','acc','modules','trailer']) assert.deepEqual(restored[k],solo[k],k);
+      assert.deepEqual(errors,[]);
+      console.log('Shared yard passed delayed and dropped movement, missing baseline, trailer loads, wildlife, dents, lost acknowledgement, seat release, reset and solo restoration.');
+      return;
+    }
+    await join();
+    assert.ok(Math.abs((await guest.evaluate(()=>__game.VEH.drone.st.pos.x))-droneX)<.02,'parked aircraft on join');
+    assert.deepEqual(await cotton(guest),[1,0,1,0],'host field replaces solo field');
+    await guest.evaluate(()=>{net.dropCrop=true; net.pick(9);});
+    await step(18);
+    assert.ok((await info(guest)).sent.crop>=2,'resend lost harvest');
+    for (const page of pages) assert.deepEqual(await cotton(page),[2,0,1,1]);
+    await guest.evaluate(()=>net.fly());
+    await step(12);
+    assert.deepEqual(await host.evaluate(()=>net.air()),['bravo',false,false,12]);
+    await guest.evaluate(()=>__game.exit());
+    await step(12);
+    assert.deepEqual(await host.evaluate(()=>net.air()),[null,false,true,12],'auto-land on release');
+    await Promise.all(pages.map(p=>p.evaluate(()=>net.damage())));
+    await guest.evaluate(()=>net.service());
+    await step(5);
+    for (const page of pages) assert.ok(await page.evaluate(()=>net.fixed()),'Matt repairs both copies');
+    const original=await host.evaluate(()=>net.lastWeather);
+    const matchesHost=async()=>{
+      const [a,b]=await Promise.all(pages.map(weather));
+      for (const k of ['mode','front','cycle']) assert.equal(b[k],a[k],k);
+      for (const [k,tol] of Object.entries({wet:.01,grip:.005,hour:.006,rain:.08,wind:.55,drift:.01})) {
+        assert.ok(Math.abs(a[k]-b[k])<tol,k+' '+a[k]+' vs '+b[k]);
+      }
+    };
+    await matchesHost();
+    assert.ok((await weather(guest)).grip<.8,'wet grip on late join');
+    // Both pages must share a context for the local yard. Only emulate
+    // a touch screen on the guest, leaving the host on mouse and keyboard.
+    const press=async selector=>{
+      if (!mobile) return guest.click(selector,{timeout:4000});
+      const button=guest.locator(selector);
+      await button.scrollIntoViewIfNeeded({timeout:4000});
+      const r=await button.boundingBox();
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    };
+    await press('#conditions');
+    await guest.waitForSelector('#wxSheet[open]',{timeout:4000});
+    assert.match(await guest.textContent('#wxTitle'),/Host/);
+    assert.ok(await guest.isDisabled('#wxTime') && await guest.isDisabled('#wxCycle'));
+    assert.ok(await guest.isDisabled('#wxModes [data-mode=clear]'));
+    assert.ok(!await guest.isDisabled('#wxFlash'));
+    await press('#wxClose');
+    await guest.waitForSelector('#wxSheet',{state:'hidden',timeout:4000});
+    await guest.evaluate(()=>net.setSky('clear',780,false));
+    assert.equal((await weather(guest)).mode,'storm','host controls weather');
+    await guest.emulateMedia({reducedMotion:'reduce'});
+    await host.evaluate(()=>{__game.WX.strikeT=0;});
+    await step(6);
+    const strike=await weather(guest);
+    assert.ok((await weather(host)).flash>0 && strike.flash===0 && strike.thunderT>0,'local flash preference');
+    assert.equal(strike.bolt,(await weather(host)).bolt,'same lightning bearing');
+    await guest.emulateMedia({reducedMotion:'no-preference'});
+    await host.evaluate(()=>{net.setSky('auto',780); __game.WX.next=0;});
+    await step(8);
+    await matchesHost();
+    assert.equal((await weather(guest)).front,'cloudy','host rolls automatic front');
+    await guest.evaluate(()=>net.resetFront());
+    assert.equal((await weather(guest)).front,'cloudy','guest cannot reset or reroll');
+    await guest.evaluate(o=>__game.mpRecv(o),original);
+    assert.equal((await weather(guest)).mode,'auto','stale weather ignored');
+    await host.evaluate(()=>{net.dropWeather=true; net.setSky('rain',1060);});
+    await step(41);
+    assert.ok(await host.evaluate(()=>net.dropped));
+    await matchesHost();
+    assert.equal((await weather(guest)).mode,'rain','lost change repaired by periodic refresh');
+    assert.ok(await guest.evaluate(()=>__game.MP.peers.get('alpha').tl?.M.root.visible),'host’s Tilly visible');
+    await host.keyboard.press('Shift+n');
+    await step(12);
+    assert.ok(await guest.evaluate(()=>__game.MP.peers.get('alpha').tl.ball.visible),'remote fetch');
+    await host.evaluate(()=>__game.reset());
+    // The monster truck has its own suspension and four-wheel steering.
+    // Keep that packet intact alongside the machinery and position stream.
+    await step(10);
+    await guest.evaluate(()=>__game.enterNow('monster'));
+    await guest.keyboard.down('a');
+    await guest.keyboard.down('w');
+    await step(24);
+    await guest.keyboard.up('w');
+    await guest.keyboard.up('a');
+    const monster=await host.evaluate(()=>{
+      const v=__game.VEH.monster, p=__game.MP.peers.get('bravo');
+      return {owner:v.mp,packet:p.buf.at(-1).mx,steer:v.model.pose.steer[0],
+        position:v.model.root.position.toArray()};
+    });
+    assert.equal(monster.owner,'bravo');
+    assert.ok(monster.packet?.length===8 && monster.packet.every(Number.isFinite),'monster suspension packet');
+    assert.ok(Math.abs(monster.steer)>.01,'remote monster steering');
+    const truck=await guest.evaluate(()=>__game.VEH.monster.model.root.position.toArray());
+    assert.ok(Math.hypot(...monster.position.map((x,i)=>x-truck[i]))<5,'remote monster follows guest');
+    await host.evaluate(()=>__game.reset());
+    await step(12);
+    await host.evaluate(()=>__game.enterNow('bmw'));
+    await step(12);
+    assert.equal((await info(guest)).owner,'alpha','guest sees driver');
+    await host.keyboard.down('w');
+    await step(24);
+    await host.keyboard.up('w');
+    const a=await info(host), b=await info(guest);
+    assert.ok(Math.hypot(...a.bmw.map((v,i)=>v-b.bmw[i]))<5,'remote driving follows host');
+    assert.ok(await guest.evaluate(()=>net.late()),'delayed messages cannot rewind the world');
+    await host.evaluate(()=>__game.reset());
+    await step(12);
+    assert.equal((await info(guest)).owner,null,'vehicle released');
+    await Promise.all(pages.map(p=>p.evaluate(()=>__game.enterNow('bmw'))));
+    await step(18);
+    assert.equal((await info(host)).driver,'bmw');
+    assert.equal((await info(host)).owner,null,'winning owner keeps control');
+    assert.equal((await info(guest)).owner,'alpha');
+    assert.equal((await info(guest)).driver,'foot','only one driver wins');
+    await guest.evaluate(()=>__game.enterNow('tele'));
+    await guest.keyboard.down('x');
+    await step(19);
+    await guest.keyboard.up('x');
+    assert.equal((await info(host)).vehicle,'tele');
+    assert.ok((await info(host)).boom>0,'remote boom extended');
+    const stale=await guest.evaluate(()=>net.latest);
+    await guest.evaluate(()=>net.leave());
+    assert.deepEqual(await cotton(guest),[1,1,0,0],'solo cotton restored');
+    const solo=await weather(guest);
+    assert.deepEqual([solo.mode,solo.hour,solo.cycle,solo.wet],['fog',6.25,false,0],'solo settings restored');
+    assert.ok(!await guest.isDisabled('#wxTime'));
+    await host.waitForFunction(()=>net.info().peers===0,null,{timeout:3000});
+    await host.evaluate(m=>__game.mpRecv(m),stale);
+    assert.equal((await info(host)).peers,0,'late state after departure');
+    assert.deepEqual(await host.evaluate(()=>net.timeout()),[1,2,1,0,2],'lost guests and stale packets');
+    // Rejoin while Matt is setting up a launch. Both players need the
+    // same yard geometry, including the pad, control box and TV collisions.
+    const gear=page=>page.evaluate(()=>net.gear());
+    assert.deepEqual(await gear(guest),[false,false,false,false]);
+    await host.evaluate(()=>net.launch());
+    await join();
+    await matchesHost();
+    assert.deepEqual(await cotton(guest),[0,0,0,0],'replanted field on rejoin');
+    for (const page of pages) assert.deepEqual(await gear(page),[true,true,true,true]);
+    await host.evaluate(m=>{
+      __game.mpRecv({k:'bye',f:m.f,run:m.run});
+      __game.mpRecv(m);
+    },stale);
+    assert.equal((await info(host)).vehicle,'tele','old disconnect cannot evict the new driver');
+    assert.equal((await info(host)).players,2);
+
+    // Start from the guest. The host runs the NPCs and sends the mission
+    // alongside the normal world updates, including after a reconnect.
+    await host.evaluate(()=>__game.reset());
+    await step(8);
+    for (const page of pages) assert.deepEqual(await gear(page),[false,false,false,false]);
+    await guest.evaluate(()=>__game.reset());
+    await step(8);
+    await guest.evaluate(()=>__game.thfStart());
+    await host.waitForFunction(()=>__game.THF.on,null,{timeout:3000});
+    await host.evaluate(()=>{ __game.THF.t=3.4; });
+    await step(10);
+    await matchesHost();
+    assert.equal((await weather(guest)).mode,'clear');
+    assert.equal(await guest.evaluate(()=>__game.THF.ph),'raid');
+    assert.equal(await guest.evaluate(()=>__game.THF.role),'gate');
+    assert.ok(await guest.evaluate(()=>__game.VEH.bomb.model.root.visible));
+    await host.evaluate(()=>{ __game.THF.clock=6.5; });
+    await step(10);
+    assert.ok(await guest.isVisible('#thfPhone.show'),'guest receives the fuel alert during the raid');
+    assert.equal(await guest.textContent('#thfchip strong'),'Shut gate');
+    assert.equal(await host.textContent('#thfchip strong'),'Fuel alert');
+    await press('#thfPhone [data-a=flood]');
+    await step(10);
+    assert.ok(await host.evaluate(()=>__game.THF.flood),'guest operates floodlight');
+    assert.ok(await guest.evaluate(()=>__game.THF.on && __game.THF.flood));
+    for (const p of pages) assert.ok(!await p.isVisible('#thfPhone'),'alarm dismisses both alerts');
+    await host.evaluate(()=>__game.thfCopsGo());
+    await step(10);
+    assert.ok(await guest.evaluate(()=>__game.THF.cop?.root.visible),'guest sees the police arrive');
+    assert.equal(await guest.textContent('#thfchip strong'),'Police');
+    await guest.evaluate(()=>net.leave());
+    assert.ok(await guest.evaluate(()=>!__game.THF.meOn && !__game.VEH.bomb.model.root.visible),'mission cleanup on leave');
+    assert.ok(!await guest.isVisible('#thfchip'));
+    assert.equal((await weather(guest)).mode,'fog','leaving a mission restores solo sky');
+    await host.evaluate(()=>net.leave());
+    assert.deepEqual(errors,[]);
+    console.log(mobile?'Touch':'Desktop','host and guest passed join, dropout, cotton, aircraft, repairs, shared sky, wet grip, host controls, lost weather, world sync, driving, late packets, driver conflict, monster truck, equipment, leave, rejoin, launch gear, Tilly and Diesel thieves.');
+  } finally { await browser.close(); }
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});
