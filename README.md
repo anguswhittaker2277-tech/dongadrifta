@@ -299,11 +299,12 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the whines and whistles (turbo, hydraulics, motors, tyre hum): Wind Turbine Whine 2 (434101) by **DeVern** and
     Toy Drone Engine Different Speeds (188243) by **qubodup**, pitched as needed;
   - fires use the bunks' fire recording above.
-- Warren, also from Freesound, in their own small pack (`town-sfx-v1.bin`, made by [tools/make-town-sounds.py](tools/make-town-sounds.py)):
+- Warren and the night mission, also from Freesound, in their own small pack (`town-sfx-v1.bin`, made by [tools/make-town-sounds.py](tools/make-town-sounds.py)):
   - the police siren: MISC_Police_Siren_Wailer_Static_001 (159753) and MISC_Police_Siren_Various_Stationary_001 (159754) by **conleec**;
   - eating a pie: Eating a Toastie (235905) by **squashy555**;
   - the crowd at the burnout comp: Voice_Crowd_Small_Expression_Applause_Cheer_Stereo (752709) by **Nox_Sound** and yay.wav (353923) by **dr_skitz**;
-  - shop doors: Shop_Door_Opens_with_Bell_Rings_SFX (726253) by **bigspamtonfan69**.
+  - shop doors: Shop_Door_Opens_with_Bell_Rings_SFX (726253) by **bigspamtonfan69**;
+  - the phone buzzing in the night mission: FX LuMu cellphone vibrating buzzing Huawei Y6 desk 200ms B (459065) by **LudwigMueller**.
 - Music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
   - BMW radio, Techno: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
   - BMW radio, House: ElectroHouse Cheesy (51278) by **RutgerMuller**;

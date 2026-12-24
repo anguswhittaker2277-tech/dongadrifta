@@ -87,7 +87,7 @@ const head=file=>{const b=fs.readFileSync(path.join(root,file)), n=b.readUInt32L
   const T=await import(path.join(root,'townsfolk.mjs')), voices=head('voices-town.bin'), missing=[];
   for (const who in T.LINES) for (const line of Object.values(T.LINES[who]).flat()) if (!(voices[who]?.[line]?.[2]>.3)) missing.push(who+': '+line);
   assert.deepEqual(missing,[],'run tools/voices/render_thf.mjs for the new lines');
-  assert.deepEqual(head('town-sfx-v1.bin').map(c=>c[0]).sort(),['bell','bite','cheer','wail','yay','yelp']);
+  assert.deepEqual(head('town-sfx-v1.bin').map(c=>c[0]).sort(),['bell','bite','buzz','cheer','wail','yay','yelp']);
   const line=T.RACE.line, along=line.map((p,i)=>i?Math.hypot(p[0]-line[i-1][0],p[1]-line[i-1][1]):0).map((d=>s=>d+=s)(0));
   const gates=T.RACE.gates.map((_,i)=>{const [x,z,r]=T.gateAt(i), near=line.map((p,k)=>{const q=line[Math.min(k+1,line.length-1)],L=Math.hypot(q[0]-p[0],q[1]-p[1])||1,t=Math.max(0,Math.min(1,((x-p[0])*(q[0]-p[0])+(z-p[1])*(q[1]-p[1]))/L/L));return [Math.hypot(p[0]+(q[0]-p[0])*t-x,p[1]+(q[1]-p[1])*t-z),along[k]+L*t];}).sort((a,b)=>a[0]-b[0])[0]; assert.ok(near[0]<r-3,'gate '+i+' is off the line'); return near[1];});
   assert.deepEqual(gates,gates.slice().sort((a,b)=>a-b)); assert.ok(along[T.RACE.finish]>gates.at(-1)+15,'the finish is before the last gate');

@@ -30,12 +30,13 @@ def fade(y, i, o):
 def level(y, rms): return np.tanh(y * rms / np.sqrt((y ** 2).mean()))      # as loud as this, with the clicks held down
 
 
-wail, yelp, toast = load(159753), load(159754), load(235905)
+wail, yelp, toast, phone = load(159753), load(159754), load(235905), load(459065)
 bite = np.concatenate([fade(level(cut(toast, .2, .85), .2), .01, .06), fade(level(cut(toast, 3.1, 4.4), .08), .04, .15)])      # a good bite, then the chewing
+buzz = np.concatenate([fade(cut(phone, a, a + .5), .01, .06) for a in (6.37, 7.59)])      # two of its buzzes, half a second apart
 CLIPS = {      # name: [samples, loop seconds, kbit/s]
     'wail': [loop(wail, 6.55, 4.543946), 4.543946, 64], 'yelp': [loop(yelp, 10.88, 1.588549), 1.588549, 64],
     'cheer': [fade(cut(load(752709), .2, 2.95), .02, .5), 0, 56], 'yay': [fade(cut(load(353923), 0, 3.15), .02, .5), 0, 56],
-    'bite': [bite, 0, 56], 'bell': [fade(cut(load(726253), .58, 3.3), .01, .6), 0, 56],
+    'bite': [bite, 0, 56], 'bell': [fade(cut(load(726253), .58, 3.3), .01, .6), 0, 56], 'buzz': [buzz, 0, 56],
 }
 head, body = [], b''
 for name, (y, secs, rate) in CLIPS.items():

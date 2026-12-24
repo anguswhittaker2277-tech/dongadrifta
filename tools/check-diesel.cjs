@@ -44,6 +44,15 @@ function install() {
         stopped:rms(0,4)===0 && rms(1,4)===0
       };
     },
+    async buzz() {
+      // The phone's buzz is a recording too. Anything made up would fail on this stand-in.
+      const keep=[AU.ctx,AU.on,sfx], played=[];
+      AU.ctx={currentTime:0}; AU.on=true; sfx=name=>played.push(name);
+      const clip=(await twSounds()).buzz;
+      thfBuzz(); await new Promise(done=>setTimeout(done,50));
+      [AU.ctx,AU.on,sfx]=keep;
+      return [played,clip.duration>.8 && clip.duration<1.2];
+    },
     audioStart() {
       // Use the same Web Audio nodes without writing to the system speakers.
       AU.ctx = new OfflineAudioContext(2,44100,44100);
@@ -164,6 +173,7 @@ async function run() {
     assert.equal(await p.evaluate(()=>raid.catchBoth()),'cops');
     await fit('on foot');
     assert.deepEqual(await p.evaluate(()=>raid.audioCheck()),{closer:true,left:true,right:true,stopped:true});
+    assert.deepEqual(await p.evaluate(()=>raid.buzz()),[['tw_buzz'],true]);
     assert.equal(await p.evaluate(()=>raid.audioStart()),true);
     assert.deepEqual(await p.evaluate(()=>raid.park()),['park',false]);
     assert.deepEqual(await p.evaluate(()=>raid.finish()),[2,true,true,0x404448]);
