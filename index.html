@@ -8557,7 +8557,7 @@ function resetAll() {
   doorRestoreAll();
   if (typeof thfEnd === 'function') thfEnd(true);
   twReset();
-  clearDirt(); if (typeof tkReset === 'function' && GS.root) tkReset(); resetStructs(); resetImplements(); faunaReset(); wxReset(); wpnReset(); resetHunt(); if (HS.ready) { hsReset(); hsFauna(); } MEL.cur = null; MEL.queued = false; F.sprintT = 0; F.sprinting = false; MX.lap = null; MX.prevRel = undefined; MOTO.crash = null; Object.assign(DZ, { lift: 0.25, load: 0, hyd: 0, told: false, fullTold: false }); dozerApply(); input.rudL = input.rudR = false;
+  clearDirt(); if (typeof tkReset === 'function') tkReset(); resetStructs(); resetImplements(); faunaReset(); wxReset(); wpnReset(); resetHunt(); if (HS.ready) { hsReset(); hsFauna(); } MEL.cur = null; MEL.queued = false; F.sprintT = 0; F.sprinting = false; MX.lap = null; MX.prevRel = undefined; MOTO.crash = null; Object.assign(DZ, { lift: 0.25, load: 0, hyd: 0, told: false, fullTold: false }); dozerApply(); input.rudL = input.rudR = false;
   keys.clear(); readKeys(); // settling also reads keyboard axes, even before the next frame
   for (const k of ['x', 'y', 'rx', 'ry']) input[k] = 0; input.gas = input.brake = input.hb = input.jump = false;
   if (activeName !== 'foot') { const pv = activeVeh(); if (pv && pv.kind === 'ground') pv.state = snapshotS(); }
@@ -17252,7 +17252,7 @@ function npcPose(n, dt) {
     R.position.copy(n.pos); _fe.set(n.tilt, n.yaw, 0, 'YXZ'); R.quaternion.setFromEuler(_fe);
     if (n.tilt < -0.2) R.position.y = n.pos.y + Math.min(0.2, -n.tilt * 0.14);
   }
-  R.visible = seated ? true : n.st !== 'twIn' && faCamD(n.pos) < 180;
+  n.far = !seated && n.st !== 'twIn' && faCamD(n.pos) >= 180; R.visible = seated || (n.st !== 'twIn' && !n.far);
   // speech bubble follows their head and fades
   const B = n.bub; if (B.time > 0) { B.time -= dt; bubPlace(n, B, R); B.sp.material.opacity = Math.min(1, B.time * 2.5); if (B.time <= 0) B.sp.visible = false; }
 }
@@ -18900,7 +18900,7 @@ function tkHide() {
   const st = v.state, [x, z, yaw] = twSpot(TWN.TRUCK_HOME), n = tkBuild(); if (v.mp !== '#npc') { st.pos.set(x, groundAt(x, z, padHeight(x, z) + 3, padHeight(x, z)) + 0.2, z); st.yaw = yaw; st.v = st.vx = st.vz = 0; if (st.r !== undefined) st.r = 0; for (let k = 0; k < 20; k++) npcDrive(v, 1 / 60, 0, 0); st.v = st.vx = st.vz = 0; }
   const [a, b, c] = twSpot(TWN.TRUCKIE_AT); n.pos.set(a, standY(a, b), b); n.yaw = n.homeYaw = c; n.sp = 0; n.tgt = n.route = n.face = null; n.root.visible = false;
 }
-function tkReset() { UJ.stackV = 0; ujStackBuild(true); UJ.st = 'idle'; UJ.showT = 0; tkHide(); TK.veh = null; }      // (a reset goes on to park everything at the yard: he heads home again after that)
+function tkReset() { UJ.stackV = 0; if (GS.root) ujStackBuild(true); UJ.st = 'idle'; UJ.showT = 0; tkHide(); TK.veh = null; }      // (a reset goes on to park everything at the yard: he heads home again after that)
 // One load, thanks. servo: you asked him in person, so he sets off once you have
 function tkOrder(servo) {
   TK.veh = VEH.mack; TK.lv = UJ.lvl; TK.t = 0; TK.settle = null; actKey = '';
@@ -19901,7 +19901,7 @@ function bbStep(dt) {
 
 /* ---------- the builder: one of the backpackers, putting it back up a sheet at a time ---------- */
 function bbPickBuilder() {
-  const ok = n => n && !n.mm && !n.dima && !n.matt && !n.angus && !n.sniper && npcAlive(n) && !n.angry;
+  const ok = n => n && !n.mm && !n.dima && !n.matt && !n.angus && !n.sniper && !n.tw && npcAlive(n) && !n.angry;
   const n = [npcByName('Mathieu'), npcByName('Chloé'), ...NPC.list].find(ok); BB.who = n ? n.name : null;
   if (n) { if (n.veh) npcEject(n, 'park'); n.st = 'wander'; n.bbPh = null; npcSay(n, npcPick(NPC_L.build), 3); }
 }
@@ -23276,7 +23276,7 @@ function mmChatter(n, dt, dP) {
 /* ---------- Madman and the backpackers ----------
    He can't stand them: when one wanders close he has a dig (and sometimes gets one back). But if one of them has a go
    at you and he's about, he's on your side: he storms over and sorts them out. */
-const mmBackpackers = () => NPC.list.filter(b => !b.mm && !b.dima && !b.matt && !b.angus && !b.thief && !b.cop && !b.veh && npcAlive(b));
+const mmBackpackers = () => NPC.list.filter(b => !b.mm && !b.dima && !b.matt && !b.angus && !b.thief && !b.cop && !b.tw && !b.veh && npcAlive(b));
 // a backpacker having a go at you (or a mate), within reach of him
 function mmFightNear(n, r) { return mmBackpackers().find(b => b.angry && (b.st === 'chase' || b.st === 'fight') && Math.hypot(b.pos.x - n.pos.x, b.pos.z - n.pos.z) < r) || null; }
 function mmDefend(n, dt) {
@@ -26075,7 +26075,7 @@ function yardSetStructures(data) {
 function mpwNpcSnap(n, joints = true) {
   const R = n.root, inV = R.parent && R.parent !== scene && n.veh ? n.veh.name : '';
   return [n.name, inV, mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(R.quaternion.x), mpR(R.quaternion.y), mpR(R.quaternion.z), mpR(R.quaternion.w), mpJ(R.scale.x),
-    joints ? MP_JOINTS(n.P).map(mpJ).concat(n.gw > 0.01 ? mpGaitSnap(n.gph || 0, n.sp || 0, n.gw, n.gArms) : []) : 0, n.st, (n.angry ? 1 : 0) | (n.ko ? 2 : 0) | (R.visible ? 4 : 0) | (n.pack && n.pack.visible ? 8 : 0), Math.round(n.hp || 0)].concat(
+    joints ? MP_JOINTS(n.P).map(mpJ).concat(n.gw > 0.01 ? mpGaitSnap(n.gph || 0, n.sp || 0, n.gw, n.gArms) : []) : 0, n.st, (n.angry ? 1 : 0) | (n.ko ? 2 : 0) | (R.visible || n.far ? 4 : 0) | (n.pack && n.pack.visible ? 8 : 0), Math.round(n.hp || 0)].concat(
     !inV && R.parent === scene && Math.abs(n.pos.x - R.position.x) + Math.abs(n.pos.y - R.position.y) + Math.abs(n.pos.z - R.position.z) < 0.02 ? [] : [mpC(n.pos.x), mpC(n.pos.y), mpC(n.pos.z)]);      // (where they stand, only when it isn't where the body is)
 }
 function mpwDogSnap(d) { const M = d.M, R = M.root; if (d.mode === 'tray' || R.parent !== scene) return [0]; return [1, mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(R.rotation.y), d.st, mpJ(d.spd || 0), mpC(M.body.position.y), d.barkPh > 0 ? 1 : 0]; }
@@ -26093,8 +26093,8 @@ function mpwHostSend(dt) {
     // their joints (too far to see the limbs; the guest keeps the last pose)
     const N = [];
     for (const n of NPC.list) {
-      const d = near(n.pos.x, n.pos.z);
-      if (n.tw && d > 400) continue;                        // (Warren: only to whoever's there)
+      const d = n.st === 'twIn' && n.door ? near(...townPoint(n.door.u, n.door.v)) : near(n.pos.x, n.pos.z);
+      if (n.tw && d > 400 && MPW.wN % 20 && MPW.wN !== 1) continue;      // (Warren, and nobody else is there: just enough to know they've gone off somewhere)
       if (d > 160 && MPW.wN % 5 && MPW.wN !== 1) continue;
       const pose = mpwNpcSnap(n,d<=50);
       if (sendNpcPose(MPW.npcSent,pose,MP.clock)) N.push(pose);
@@ -26332,7 +26332,7 @@ function mpwApplyNpc(n, a, b, k) {
     if (ja.length > 17) mpGaitPlay(P, ja.slice(17), jb.length > 17 ? jb.slice(17) : null, k); }      // (walking or running: the motion-captured cycle, in step)
   if (P.vest) P.vest.scale.y = P.belly.scale.y;
   const cur = b && k > 0.5 ? b : a, fl = cur[12];
-  n.st = cur[11]; n.angry = !!(fl & 1); n.ko = !!(fl & 2); R.visible = !!(fl & 4); if (n.pack) n.pack.visible = !!(fl & 8); n.hp = cur[13];
+  n.st = cur[11]; n.angry = !!(fl & 1); n.ko = !!(fl & 2); R.visible = !!(fl & 4) && (!!v || faCamD(R.position) < 180); if (n.pack) n.pack.visible = !!(fl & 8); n.hp = cur[13];
   if (a.length > 14) { if (b && b.length > 14) n.pos.set(L(14), L(15), L(16)); else n.pos.set(a[14], a[15], a[16]); } else n.pos.copy(R.position);
   if ((n.veh && n.veh !== v) || (!v && n.veh)) { if (n.veh.npc === n) n.veh.npc = null; n.veh = null; }
   if (v) { n.veh = v; v.npc = n; }
@@ -27605,13 +27605,14 @@ function twDo(a, id, x) {
 
 /* ---------- your side of it: who's near you, what they've got going, and the jobs. All of it's kept on your own phone ---------- */
 const TW_TALKY = new Set(['twPost', 'twTalk', 'twWalk', 'twChat', 'twCheer', 'twBack']);
+const _twM = new THREE.Matrix4();
 const twCar = () => { const v = activeVeh(); return v && v.kind === 'ground' ? v : null; };
 const twEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // who's close enough to talk to: on foot, or out the window if you've pulled up beside them
 function twFind() {
-  if (!TW.on || THF.meOn || seqBusy() || F.dead > 0) return null; const foot = activeName === 'foot' && (F.mode === 'walk' || F.mode === 'air'), v = twCar();
-  if (!foot && !(v && Math.hypot(S.vx || 0, S.vz || 0) < 1.2 && !S.air)) return null; const p = plRealPos(); let best = null, bd = foot ? 3 : 7.5;
-  for (const n of [...NPC.list, TK.n]) { if (!n || !n.root.visible || (n.tk ? TK.st !== 'away' : !twWas(n) || !TW_TALKY.has(n.st))) continue; const d = Math.hypot(n.pos.x - p.x, n.pos.z - p.z); if (d < bd) { bd = d; best = n; } }
+  if (!TW.on || THF.meOn || TW.job || twChaseNow() || seqBusy() || F.dead > 0) return null; const foot = activeName === 'foot' && (F.mode === 'walk' || F.mode === 'air'), v = twCar();
+  if (!foot && !(v && Math.hypot(S.vx || 0, S.vz || 0) < 1.2 && !S.air)) return null; const p = plRealPos(); let best = null, bd = 1e9;
+  for (const n of [...NPC.list, TK.n]) { if (!n || !n.root.visible || (n.tk ? TK.st !== 'away' : !twWas(n) || !TW_TALKY.has(n.st))) continue; const d = Math.hypot(n.pos.x - p.x, n.pos.z - p.z), e = d - (n.tk || TW_ASK[n.name] ? 2 : 0); if (d < (foot ? 3 : 9) && e < bd) { bd = e; best = n; } }      // (somebody with a job for you first)
   return best;
 }
 // what each of them has for you: [id, title, what it is]
@@ -27730,7 +27731,7 @@ function twCopStep(dt) {
   if (mine) { TW.runT = (TW.runT || 0) + dt; if (!TW.running) { TW.running = true; TW.runT = 0; twAsk0(); } if (!TW.job || TW.job.kind !== 'race') twChip('COPS ON YA', Math.round(C.gap) + ' m', fmtT(TW.runT), '', C.gap < 40); }
   else if (TW.running) { TW.running = false; if (!C || C.ph !== 'stop') { const t = Math.round(TW.runT * 10) / 10, B = TW.mem.best.cops; if (!B || t > B[0]) TW.mem.best.cops = [t, 3]; twSave(); renderChallenges(); sfx('fin'); toast('Lost them! ' + fmtT(t) + ' on the run', 3.2); } }
 }
-function twAsk0() { toast('Lose them! Get out of sight and a long way off', 2.8); }
+function twAsk0() { toast('Lose them! Get well out of sight', 2.8); }
 function twBooked() {
   const B = TW.book; if (!B || B.n === TW.bookSeen) return; TW.bookSeen = B.n; if (B.id !== twMe()) return;
   const K = TWN.ticket(B.c); TW.mem.fines += K.total; twSave(); setTimeout(() => twCard({ title: 'You’re nicked', rows: [...K.rows.map(([a, b]) => [a, '$' + b]), ['Total', '$' + K.total.toLocaleString(), 'tot'], ['You owe Warren', '$' + TW.mem.fines.toLocaleString()]], note: 'Sgt Reid: “Sign here, lead foot.”' }), 1800);
@@ -27739,19 +27740,25 @@ function twBooked() {
 /* ---------- the chip up the top, the yellow marker, the arrow, the card at the end ---------- */
 function twUi() {
   if (TW.ui.chip) return; const st = document.createElement('style');
-  st.textContent = '#twChip{position:fixed;z-index:9;left:50%;top:calc(58px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;gap:10px;align-items:center;white-space:nowrap;background:rgba(22,26,25,.82);color:#fff;border-radius:14px;padding:7px 14px;font:700 13px var(--font);font-variant-numeric:tabular-nums;pointer-events:none}#twChip.show{display:flex}#twChip b{color:#f2c14e;font-size:15px}#twChip :empty{display:none}#twChip .lo{color:#ff8a6a}@media (max-height:400px){#twChip{top:calc(52px + env(safe-area-inset-top,0px))}}'
-    + '#twRes .c{text-align:center}#twRes .g{display:grid;grid-template-columns:1fr auto;gap:5px 18px;text-align:left;margin:12px 0;font-size:14px}#twRes .g b{text-align:right}#twRes .stars{font-size:28px;color:#f2c14e;letter-spacing:4px}#twRes .tot{color:#f2c14e;font-size:17px}#twRes .btns{display:flex;gap:8px;justify-content:center;margin-top:12px}#twRes .btns button{flex:1;min-height:44px}';
+  // (same spot and same look as the night mission's panel: the two are never up together)
+  st.textContent = '#twChip{--origin:calc(var(--padL) + var(--map) + 12px);position:fixed;z-index:9;left:calc(var(--origin) + 180px);top:var(--padT);height:44px;box-sizing:border-box;padding:0 14px;display:none;gap:10px;align-items:center;white-space:nowrap;background:var(--panel);color:#fff;border:1px solid var(--rim);box-shadow:var(--float);border-radius:12px;font:700 13px var(--font);font-variant-numeric:tabular-nums;pointer-events:none}#twChip.show{display:flex}#twChip span:first-child{font:var(--rally);text-transform:uppercase}#twChip b{color:var(--gold);font-size:15px}#twChip :empty{display:none}#twChip .lo{color:#ff8a6a}'
+    + '@media(pointer:coarse),(hover:none){#twChip{left:var(--origin)}body.gnd #twChip{left:calc(var(--origin) + 143px)}body.gnd #talkBtn{bottom:calc(var(--padB) + var(--thumb) + var(--space))!important}}'
+    + '@media(max-width:754px){html.twjob #conditions{display:none}#twChip{gap:7px;padding:0 9px;font-size:12px}#twChip span:first-child{font-size:18px}}'
+    + '@media(max-width:559px){#twChip{--origin:calc(var(--padL) + var(--map) + 6px)}body.gnd #twChip{left:var(--padL);top:calc(var(--padT) + var(--map) + 18px)}html.twjob #toast{top:calc(var(--padT) + 168px);max-width:min(290px,42vw)}}'
+    + '#twRes .c{text-align:center}#twRes h2{margin:16px 0 4px}#twRes .g{display:grid;grid-template-columns:1fr auto;gap:5px 18px;text-align:left;margin:12px 0;font-size:14px}#twRes .g b{text-align:right}#twRes .stars{font-size:28px;color:#f2c14e;letter-spacing:4px}#twRes .tot{color:#f2c14e;font-size:17px}#twRes .btns{display:flex;gap:8px;justify-content:center;margin-top:12px}#twRes .btns button{flex:1;min-height:44px}';
   document.head.appendChild(st); const c = document.createElement('div'); c.id = 'twChip'; c.className = 'ui'; c.innerHTML = '<span></span><b></b><span></span><span></span>'; document.body.appendChild(c); TW.ui.chip = c;
   const g = TW.ui.mark = new THREE.Group(); const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 40, 1, true), TRM.next), ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48), TRM.next); wall.position.y = 0.5; ring.rotation.x = -Math.PI / 2; ring.position.y = 0.12; g.add(wall, ring); g.visible = false; g.userData = { wall, ring }; scene.add(g);
   const a = TW.ui.arrow = new THREE.Mesh(TR.arrow.geometry, TR.arrow.material); a.visible = false; scene.add(a);
 }
-function twChip(a, b, c, d, lo) { twUi(); const key = [a, b, c, d, lo].join('|'), el = TW.ui.chip; TW.ui.chipT = 0.4; if (key === TW.ui.chipKey) return; TW.ui.chipKey = key; [...el.children].forEach((e, i) => { e.textContent = [a, b, c, d][i] || ''; }); el.lastChild.className = lo ? 'lo' : ''; el.classList.add('show'); }
+function twChip(a, b, c, d, lo) { twUi(); const key = [a, b, c, d, lo].join('|'), el = TW.ui.chip; TW.ui.chipT = 0.4; if (key === TW.ui.chipKey) return; TW.ui.chipKey = key; [...el.children].forEach((e, i) => { e.textContent = [a, b, c, d][i] || ''; }); el.lastChild.className = lo ? 'lo' : ''; el.classList.add('show'); document.documentElement.classList.add('twjob'); }
 // a yellow ring to drive to, r metres across, with an arrow over you that points at it
 function twMark(p, r = 3, h = 3) { if (!p) { TW.target = null; if (TW.ui.mark) TW.ui.mark.visible = TW.ui.arrow.visible = false; return; } twUi(); TW.target = p; const g = TW.ui.mark; if (g.position.x !== p[0] || g.position.z !== p[1]) g.position.set(p[0], groundAt(p[0], p[1], padHeight(p[0], p[1]) + 2.5, padHeight(p[0], p[1])), p[1]); g.visible = true; g.userData.wall.scale.set(r, h, r); g.userData.wall.position.y = h / 2; g.userData.ring.scale.set(r, r, 1); }
 function twUiStep(dt) {
-  if (!TW.ui.chip) return; if ((TW.ui.chipT -= dt) <= 0 && TW.ui.chipKey) { TW.ui.chipKey = ''; TW.ui.chip.classList.remove('show'); }
+  if (!TW.ui.chip) return; if ((TW.ui.chipT -= dt) <= 0 && TW.ui.chipKey) { TW.ui.chipKey = ''; TW.ui.chip.classList.remove('show'); document.documentElement.classList.remove('twjob'); }
   const a = TW.ui.arrow, p = TW.target; a.visible = !!p && !TR.c; if (!a.visible) return; const me = plRealPos(), v = activeVeh(), dx = p[0] - me.x, dz = p[1] - me.z; if (Math.hypot(dx, dz) < 9) { a.visible = false; return; }
-  a.position.set(me.x, me.y + (v ? (v.top || 1.5) + 1.7 : 2.7), me.z); a.rotation.set(0, Math.atan2(-dx, -dz) + Math.PI, 0); a.scale.setScalar(v ? 1 : 0.5);
+  a.position.set(me.x, me.y + (v ? (v.top || 1.5) + 1.7 : 2.7), me.z); a.scale.setScalar(v ? 1 : 0.5);
+  // tipped towards you, so it reads from a camera down behind the car: up the screen is on ahead, down is behind you
+  _w1.set(camera.position.x - me.x, 0, camera.position.z - me.z); if (_w1.lengthSq() < 1) _w1.set(0, 0, 0); else _w1.normalize(); _w2.set(0, 1, 0).addScaledVector(_w1, 0.9).normalize(); _w3.set(dx, 0, dz).normalize(); _w3.addScaledVector(_w2, -_w3.dot(_w2)).normalize(); a.quaternion.setFromRotationMatrix(_twM.makeBasis(_w1.crossVectors(_w2, _w3), _w2, _w3));
 }
 function twCard({ title, stars, rows, note, again }) {
   twUi(); releaseControls(); let el = TW.ui.res;
@@ -27765,7 +27772,7 @@ function twCard({ title, stars, rows, note, again }) {
 function twAgain(k) { if (!TW.on || THF.on) return; if (k === 'pies') twGoThere('pies', () => twPies()); else if (k === 'skid') { twJobGo({ kind: 'skid', ph: 'go', pts: 0, left: TWN.BURNOUT.time }); } else twGoThere('race', () => { twAsk('tw:race'); twJobGo({ kind: 'race', ph: 'line', i: 0 }); }); }
 
 /* ---------- the Missions menu: what there is to do in town, and a lift there ---------- */
-const TW_JOBS = [['pies', 'Pie run', 'Shaz, at the bakery', [84.5, 7.4, -1, 0]], ['skid', 'Burnout comp', 'Robbo, by the roundabout', [33, 3.2, -1, 0]], ['race', 'Race the thieves', 'Jaxon and Brayden, at the caravan', [66, 99.4, -1, 0]], ['cops', 'Outrun the police', 'Sgt Reid, at the station', [262, -3.4, 1, 0]]];
+const TW_JOBS = [['pies', 'Pie run', 'Shaz, at the bakery', [80.4, 8.4, -1, 0]], ['skid', 'Burnout comp', 'Robbo, by the roundabout', [23, 4.9, -1, 0]], ['race', 'Race the thieves', 'Jaxon and Brayden, at the caravan', [65, 102.4, -1, 0]], ['cops', 'Outrun the police', 'Sgt Reid, at the station', [279.6, -6.6, .5, .866]]];
 function twChalHtml() {
   const best = (k, b) => !b ? '' : k === 'race' ? fmtT2(b[0] / 1000) : k === 'cops' ? fmtT(b[0]) : b[0].toLocaleString() + (b[1] ? ' <span style="color:var(--gold)">' + '★'.repeat(b[1]) + '</span>' : '');
   return `<section class="nightJob"><header><small>Warren</small><h3>Jobs in town</h3></header><p>Pull up beside them and hit Talk, or talk to them on foot.</p>${TW_JOBS.map(([k, name, who]) => `<div class="row"><span><b>${name}</b><br>${who}${TW.mem.best[k] ? '<br>Best <b>' + best(k, TW.mem.best[k]) + '</b>' : ''}</span><button type="button" data-twgo="${k}">Go there</button></div>`).join('')}</section>`;
