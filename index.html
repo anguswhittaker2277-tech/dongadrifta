@@ -154,12 +154,13 @@ body.drift #dcard{display:flex}
 .d-rows div{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-2)}
 .d-rows b{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
 body.drift #dflash{display:block}
-#dflash{left:50%;top:calc(76px + env(safe-area-inset-top,0px));transform:translate(-50%,-6px);opacity:0;pointer-events:none;
+#dflash{left:50%;top:calc(var(--padT) + var(--dock) + 68px);transform:translate(-50%,-6px);opacity:0;pointer-events:none;
   font:800 20px var(--font);letter-spacing:-0.01em;padding:8px 16px;border-radius:999px;background:var(--card);box-shadow:var(--shadow);
   transition:opacity .25s,transform .25s;white-space:nowrap;font-variant-numeric:tabular-nums}
 #dflash.show{opacity:1;transform:translate(-50%,0)}
 #dflash.pos{color:var(--accent)}
 #dflash.neg{color:var(--neg)}
+@media (max-width:640px){#dflash{top:calc(var(--padT) + 292px)}}
 @media (prefers-reduced-motion:reduce){#dflash{transition:none}}
 @media (max-height:360px){#dcard{top:calc(96px + env(safe-area-inset-top,0px));padding:8px 10px}.d-chain{font-size:22px}}
 
@@ -689,7 +690,7 @@ import { cacheParkedModel } from './scene-updates.mjs';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
 import { TOWN, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=2';
 import { buildWarren } from './warren.mjs?v=2';
-import * as TWN from './townsfolk.mjs?v=1';
+import * as TWN from './townsfolk.mjs?v=2';
 import { BITE, CARS, GAME_GRIP, MODES, SURFACES, STEP, Ticker, Walls, newCar, stepCar, flyCar, hitWalls, outline } from './car-physics.mjs?v=2';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
 import { buildMonsterTruck } from './monster-model.mjs';
@@ -3256,7 +3257,7 @@ let puffAcc = 0;
 /* All the dust in one draw: each puff is a soft billowy blob, facing the camera, drawn by the shader (no texture), a little paler
    on top where the sun catches it and a little different in colour from the next. Each puff in the pool looks like a sprite to the
    code that throws them about (s.position, s.scale, s.visible, s.material.opacity). High has a bigger pool, kicks up more, and
-   lets it hang about longer. */
+   lets it hang about longer. smoke: it's off a tyre sliding on sealed road, so it's pale grey and thinner. */
 const DUSTK = HIGH ? { n: 240, rate: 2.4, life: 1.6, grow: 1.35, op: 0.5 } : { n: 80, rate: 1.25, life: 1.2, grow: 1.12, op: 0.6 };
 const dust = [];
 const DUSTR = (() => {
@@ -3264,23 +3265,24 @@ const DUSTR = (() => {
   g.index = b.index; g.setAttribute('position', b.attributes.position); g.setAttribute('uv', b.attributes.uv);
   const P = new Float32Array(N * 3), Z = new Float32Array(N * 3);          // position; size x, size y, opacity
   const aP = new THREE.InstancedBufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage), aZ = new THREE.InstancedBufferAttribute(Z, 3).setUsage(THREE.DynamicDrawUsage);
-  const sd = new Float32Array(N); for (let i = 0; i < N; i++) sd[i] = Math.random();
-  g.setAttribute('iP', aP); g.setAttribute('iZ', aZ); g.setAttribute('iS', new THREE.InstancedBufferAttribute(sd, 1)); g.instanceCount = 0;
+  const K = new Float32Array(N), aK = new THREE.InstancedBufferAttribute(K, 1).setUsage(THREE.DynamicDrawUsage);      // which look it has, and 2 more if it's smoke
+  g.setAttribute('iP', aP); g.setAttribute('iZ', aZ); g.setAttribute('iS', aK); g.instanceCount = 0;
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tint: { value: new THREE.Color(0xe2d2b8) } }]),
     vertexShader: `
-      attribute vec3 iP, iZ; attribute float iS; varying vec2 vU; varying float vA, vS;
+      attribute vec3 iP, iZ; attribute float iS; varying vec2 vU; varying float vA, vS, vK;
       #include <fog_pars_vertex>
       void main(){
-        float a = iS * 6.2832; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a));
+        vK = step(1.5, iS); vS = iS - 2.0 * vK;
+        float a = vS * 6.2832; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a));
         vec4 mvPosition = viewMatrix * vec4(iP, 1.0);
         mvPosition.xy += R * (position.xy * iZ.xy);
         gl_Position = projectionMatrix * mvPosition;
-        vU = R * position.xy * 2.0; vA = iZ.z; vS = iS;
+        vU = R * position.xy * 2.0; vA = iZ.z;
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform vec3 tint; varying vec2 vU; varying float vA, vS;
+      uniform vec3 tint; varying vec2 vU; varying float vA, vS, vK;
       #include <fog_pars_fragment>
       void main(){
         vec2 q = vU; float r = length(q);
@@ -3288,17 +3290,17 @@ const DUSTR = (() => {
         float lobes = 0.13 * sin(th * 3.0 + k) + 0.08 * sin(th * 5.0 - k * 1.7) + 0.05 * sin(th * 8.0 + k * 2.3);   // a lumpy edge
         float a = vA * (1.0 - smoothstep(0.25, 1.0, r * (1.0 - lobes))) * (0.82 + 0.18 * sin(q.x * 5.0 + k) * sin(q.y * 4.0 - k));
         if (a < 0.004) discard;
-        vec3 c = tint * (0.86 + 0.16 * vS) * (0.9 + 0.16 * clamp(q.y * 0.6 + 0.5, 0.0, 1.0));
+        vec3 c = mix(tint, vec3(0.8, 0.81, 0.83), vK) * (0.86 + 0.16 * vS) * (0.9 + 0.16 * clamp(q.y * 0.6 + 0.5, 0.0, 1.0));
         gl_FragColor = vec4(c, a);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }` });
   const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 3; scene.add(mesh);
-  return { g, P, Z, aP, aZ, mesh };
+  return { g, P, Z, K, aP, aZ, aK, mesh };
 })();
 for (let i = 0; i < DUSTK.n; i++) {
   const s = { position: new THREE.Vector3(0, -1e4, 0), scale: new THREE.Vector3(1, 1, 1), visible: false, material: { opacity: 0 } };
-  dust.push({ s, life: 0, max: 1, big: 1, vel: new THREE.Vector3() });
+  dust.push({ s, life: 0, max: 1, big: 1, smoke: 0, seed: Math.random(), vel: new THREE.Vector3() });
 }
 // a light breeze from the west carries it off
 const DUST_WIND = new THREE.Vector3(0.7, 0, 0.15);
@@ -3306,9 +3308,9 @@ function dustDraw() {
   const R = DUSTR; let n = 0;
   for (const p of dust) { if (!p.s.visible || p.life <= 0 || p.s.material.opacity <= 0.003) continue;
     R.P[n * 3] = p.s.position.x; R.P[n * 3 + 1] = p.s.position.y; R.P[n * 3 + 2] = p.s.position.z;
-    R.Z[n * 3] = p.s.scale.x; R.Z[n * 3 + 1] = p.s.scale.y; R.Z[n * 3 + 2] = p.s.material.opacity; n++; }
+    R.Z[n * 3] = p.s.scale.x; R.Z[n * 3 + 1] = p.s.scale.y; R.Z[n * 3 + 2] = p.s.material.opacity; R.K[n] = p.seed + 2 * p.smoke; n++; }
   R.g.instanceCount = n; R.mesh.visible = n > 0;
-  if (n) { R.aP.addUpdateRange(0, n * 3); R.aZ.addUpdateRange(0, n * 3); R.aP.needsUpdate = R.aZ.needsUpdate = true; }
+  if (n) { R.aP.addUpdateRange(0, n * 3); R.aZ.addUpdateRange(0, n * 3); R.aK.addUpdateRange(0, n); R.aP.needsUpdate = R.aZ.needsUpdate = R.aK.needsUpdate = true; }
 }
 let dustAcc = 0;
 
@@ -3986,6 +3988,13 @@ function carSurface(x, z) {
   if (road) return SURFACES[road];
   return MX.ready && (mxLane(x, z) || (hsIn(x, z) && hsTrackD(x, z) < 0)) ? SURFACES.gravel : SURFACES.grass;
 }
+// Is there anything loose there to kick up? Not on sealed road or concrete, or on the brick footpaths and car parks in the middle of
+// Warren (from, to along Dubbo Street, then the same along Burton Street).
+const PAVED = [[-286, 341, -15.6, 14.7], [-16.4, 18.6, -127, -46], [-9, 16, -46, 94], [-35.4, -10, -62, -46], [-133, -116, -66, -15], [174.8, 182.2, 14, 96], [-57, -18, 44, 70.9], [40.3, 78, 62, 94], [57, 77, -131, -71]];
+function sealedAt(x, z) {
+  if (carSurface(x, z) === SURFACES.tarmac) return true;
+  const [u, v] = TWN.toStreet(x, z); return u * u + v * v > 51 && PAVED.some(([a, b, c, d]) => u > a && u < b && v > c && v < d);
+}
 const carWet = () => 1 - 0.6 * (1 - WX.grip);       // rain takes less of a car's grip than of a tractor's: a quarter at most
 const CAR_GROUPS = [];                  // walls that aren't in STRUCTS: the thieves' gate and the grain shed
 const WALLS = new Walls({
@@ -4306,7 +4315,9 @@ function showVehicle(dt, { ground: [hRL, hRR, hFL, hFR], slip, impact, accelObs 
     p.vel.set((Math.random() - 0.5) * 0.4, 1.2 + load * 1.3, (Math.random() - 0.5) * 0.4).addScaledVector(fwd, S.v * 0.6);
   }
 
-  // dust and tyre marks from the rear wheels: heavy while sliding, a light trail at speed
+  // Dust and tyre marks from the rear wheels: heavy while sliding, a light trail at speed. On sealed road there's nothing loose to
+  // throw about, only a bit of smoke off a tyre that's really sliding.
+  const seal = tyrePoints().map(([x, z]) => sealedAt(x, z));
   const vFn = S.vx * fwd.x + S.vz * fwd.z, vLn = S.vx * side.x + S.vz * side.z;
   const rearSlip = Math.abs(vLn - S.r * (slip && !CARS[activeName] ? V.wb * (HND[activeName] || HND.def).fw : 0)) + (handbrake ? Math.abs(vFn) * 0.6 : 0) + (slip && S.wspin && throttle > 0.6 ? 3 : 0);
   const sliding = rearSlip > 2.2 && Math.hypot(S.vx, S.vz) > 2;
@@ -4314,16 +4325,16 @@ function showVehicle(dt, { ground: [hRL, hRR, hFL, hFR], slip, impact, accelObs 
   dustAcc += dt * dustRate;
   while (dustAcc >= 1) {
     dustAcc -= 1;
+    const sideSel = Math.random() < 0.5 ? 1 : -1, smoke = seal[sideSel > 0 ? 0 : 1]; if (smoke && Math.random() > (rearSlip - 3) / 6) continue;
     const p = dust.find(p => p.life <= 0); if (!p) break;
-    const sideSel = Math.random() < 0.5 ? 1 : -1;
     const [wx, wz] = sideSel > 0 ? [rlx, rlz] : [rrx, rrz];
-    p.max = sliding ? 1.6 + Math.random() : 1.0 + Math.random() * 0.6; p.life = p.max; p.big = sliding ? 1 : 0.45;
+    p.max = sliding ? 1.6 + Math.random() : 1.0 + Math.random() * 0.6; p.life = p.max; p.big = sliding ? 1 : 0.45; p.smoke = smoke ? 1 : 0;
     p.s.position.set(wx, (sideSel > 0 ? hRL : hRR) + 0.3, wz); p.s.visible = true;
     p.vel.set(S.vx * 0.25 + (Math.random() - 0.5) * 1.5, 0.5 + Math.random() * 0.8, S.vz * 0.25 + (Math.random() - 0.5) * 1.5);
     p.s.position.x += (Math.random() - 0.5) * 0.5; p.s.position.z += (Math.random() - 0.5) * 0.5;
   }
-  const rut = !S.air && (sliding || (WX.wet > 0.3 && Math.abs(S.v) > 1));   // wet ground ruts up behind every wheel
-  addMark(0, rut, rlx, hRL, rlz); addMark(1, rut && V.trackR > 0.1, rrx, hRR, rrz);
+  const rut = seal => !S.air && (sliding || (!seal && WX.wet > 0.3 && Math.abs(S.v) > 1));   // wet ground ruts up behind every wheel
+  addMark(0, rut(seal[0]), rlx, hRL, rlz); addMark(1, rut(seal[1]) && V.trackR > 0.1, rrx, hRR, rrz);
 
   // mud off each tyre: heavy from the rear when sliding or spinning up, a light spatter at speed
   const big = !T.halo ? 1 : 1.6;                          // the tractor's lugs throw more
@@ -4335,7 +4346,7 @@ function showVehicle(dt, { ground: [hRL, hRR, hFL, hFR], slip, impact, accelObs 
     let rate = isRear ? (sliding ? 30 + rearSlip * 7 : Math.max(0, as - 4.5) * 2.6) : Math.max(0, as - 6) * 1.1;
     if (isRear && slip && S.wspin && throttle > 0.6 && Math.hypot(S.vx, S.vz) > 0.5) rate += 45;   // wheelspin
     if (!isRear && slip && sliding) rate += 10;
-    rate = S.air ? 0 : (rate + (WX.wet > 0.2 && as > 1.5 ? WX.wet * (isRear ? 12 : 5) : 0)) * (1 + 1.5 * WX.wet);
+    rate = S.air || seal[k] ? 0 : (rate + (WX.wet > 0.2 && as > 1.5 ? WX.wet * (isRear ? 12 : 5) : 0)) * (1 + 1.5 * WX.wet);
     mudAcc[k] += dt * rate * big * (HIGH ? 1.6 : 1);
     let n = 0;
     while (mudAcc[k] >= 1 && n < 6) {
@@ -4412,7 +4423,7 @@ function scoreDrift(dt, vF, vL, impact) {
   }
 }
 function flash(text, kind) {
-  const el = $('dflash'); el.textContent = text; el.className = 'show ' + kind; drift.flashT = 2.2;
+  const el = $('dflash'); el.textContent = text; el.className = 'ui show ' + kind; drift.flashT = 2.2;
   if (kind === 'pos') say(text.includes('best') ? 'drift_best' : 'drift_big', text.includes('best')); else if (text.startsWith('Spun')) say('spin');
 }
 
@@ -6088,18 +6099,12 @@ function paraMode(A) {
 }
 // the motor: a buzzy single-cylinder two-stroke (it fires every turn, ~2,500 to 8,500 rpm) and the prop's thrum behind it
 function makeParaVoice() {
-  const c = AU.ctx, sp = spatial(), bus = gn(0); bus.connect(sp.in);
-  const lp = filt('lowpass', 2400, 0.8); lp.connect(bus);
-  const o1 = c.createOscillator(); o1.type = 'sawtooth'; const g1 = gn(0.5); o1.connect(g1); g1.connect(lp); o1.start();
-  const o2 = c.createOscillator(); o2.type = 'square'; const g2 = gn(0.16); o2.connect(g2); g2.connect(lp); o2.start();
-  const prop = src(AU.rl.gyroProp, true), pg = gn(0); prop.connect(pg); pg.connect(sp.in); prop.start();
+  const sp = spatial(), out = gn(0); out.connect(sp.in); let s = null, ask = 0;
   return { update(dt, ac) {
-    const A = ac.st, on = !A.crashed && A.motor > 0.05 && (A.thr || 0) > 0.01;
-    const rpm = 2500 + 6000 * Math.min(1, (A.thr || 0) / 0.95), f = rpm / 60;
-    ramp(o1.frequency, f + Math.sin(A.bob * 9) * 1.5, 0.05); ramp(o2.frequency, f * 2.01, 0.05); ramp(lp.frequency, 900 + rpm * 0.25, 0.08);
-    ramp(bus.gain, on ? 0.05 + 0.1 * (A.thr || 0) : 0, 0.08);
-    ramp(prop.playbackRate, Math.max(0.1, rpm / 2.6 / 2260), 0.06); ramp(pg.gain, on ? 0.12 + 0.3 * (A.thr || 0) : 0, 0.1);
-    sp.place(A.pos, 10, 1); } };
+    const A = ac.st, thr = A.thr || 0, on = !A.crashed && A.motor > 0.05 && thr > 0.01;
+    if (!s && (on || activeName === 'para')) { const b = AU.real?.tw_para; if (b) { s = src(b, true); s.connect(out); s.start(); } else if ((ask -= dt) <= 0) { ask = 5; twSounds(); } }      // (fetched as you strap in)
+    if (s) ramp(s.playbackRate, (2500 + 6000 * Math.min(1, thr / 0.95)) / 6060, 0.06);
+    ramp(out.gain, on ? 0.175 + 0.29 * thr : 0, 0.1); sp.place(A.pos, 10, 1); } };
 }
 
 /* ---------- gyro flight extras (planeStep does the rest) ---------- */
@@ -6331,7 +6336,7 @@ function flightStep(ac, dt, controlled) {
     }
   }
   // rotor wash kicks up dust near the ground
-  if (!A.landed && agl < P.washH) {
+  if (!A.landed && agl < P.washH && !sealedAt(A.pos.x, A.pos.z)) {
     washAcc += dt * 26 * (1 - agl / P.washH) * (ac.name === 'drone' ? 0.35 : 1);
     while (washAcc >= 1) {
       washAcc -= 1; const p = dust.find(q => q.life <= 0); if (!p) break;
@@ -6969,23 +6974,23 @@ function mtkFX(dt, sim, thr, mine, fell, hit) {
   const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), sp = Math.hypot(S.vx, S.vz), wet = WX.wet; let land = 0;
   // dirt off the tyres: a rooster tail when they're spinning, a spatter at speed, a thump of dust when it lands
   sim.wheels.forEach((k, i) => {
-    if (k.land > land) land = k.land; if (!k.on || !k.c) { addMark(i & 1, false, 0, 0, 0); return; } const c = k.c, surf = k.w * MGEO.R, spin = Math.abs(k.slip), onCar = MTK.near.length && mtkGround(c[0], c[2], -99, c[1] + 0.5) > -90;
-    if (k.land > 2.2 && !onCar) { for (let n = 0; n < Math.min(9, 2 + k.land); n++) { const p = dust.find(p => p.life <= 0); if (!p) break; p.max = p.life = 1.2 + Math.random() * 0.9; p.big = 1; const a = Math.random() * 6.28; p.s.position.set(c[0] + Math.cos(a) * 0.7, c[1] + 0.2, c[2] + Math.sin(a) * 0.7); p.s.visible = true; p.vel.set(Math.cos(a) * (1 + k.land * 0.35), 0.4 + Math.random(), Math.sin(a) * (1 + k.land * 0.35)); }
+    if (k.land > land) land = k.land; if (!k.on || !k.c) { addMark(i & 1, false, 0, 0, 0); return; } const c = k.c, surf = k.w * MGEO.R, spin = Math.abs(k.slip), onCar = MTK.near.length && mtkGround(c[0], c[2], -99, c[1] + 0.5) > -90, seal = !onCar && sealedAt(c[0], c[2]);
+    if (k.land > 2.2 && !onCar && !seal) { for (let n = 0; n < Math.min(9, 2 + k.land); n++) { const p = dust.find(p => p.life <= 0); if (!p) break; p.max = p.life = 1.2 + Math.random() * 0.9; p.big = 1; const a = Math.random() * 6.28; p.s.position.set(c[0] + Math.cos(a) * 0.7, c[1] + 0.2, c[2] + Math.sin(a) * 0.7); p.s.visible = true; p.vel.set(Math.cos(a) * (1 + k.land * 0.35), 0.4 + Math.random(), Math.sin(a) * (1 + k.land * 0.35)); }
       for (let n = 0; n < Math.min(16, k.land * 2.2); n++) { const a = Math.random() * 6.28, q = 1.5 + Math.random() * k.land * 0.6; spawnMud(c[0] + Math.cos(a) * 0.6, c[1] + 0.1, c[2] + Math.sin(a) * 0.6, Math.cos(a) * q, 1.5 + Math.random() * 2.5, Math.sin(a) * q, c[1]); } }
     if (onCar) return; const m = MTK.mud || (MTK.mud = [0, 0, 0, 0]), d = Math.sign(surf) || 1;
-    m[i] = Math.min(8, m[i] + dt * (Math.max(0, spin - 1.5) * 9 + Math.max(0, Math.abs(surf) - 5) * 1.6) * (1 + wet) * (HIGH ? 1.5 : 1));
+    m[i] = seal ? 0 : Math.min(8, m[i] + dt * (Math.max(0, spin - 1.5) * 9 + Math.max(0, Math.abs(surf) - 5) * 1.6) * (1 + wet) * (HIGH ? 1.5 : 1));
     while (m[i] >= 1) { m[i]--; const fl = Math.min(Math.abs(surf), 26) * (0.2 + Math.random() * 0.34), w = (Math.random() - 0.5) * 1.05, h = 0.25 + Math.random() * 0.6; spawnMud(c[0] - fx * d * 0.6 + fz * w, c[1] + h, c[2] - fz * d * 0.6 - fx * w, S.vx * 0.4 - fx * d * fl + (Math.random() - 0.5) * 1.6, 1.8 + Math.random() * 2 + fl * 0.42, S.vz * 0.4 - fz * d * fl + (Math.random() - 0.5) * 1.6, c[1]); }
-    if (i < 2) { MTK.dustA = (MTK.dustA || 0) + dt * (Math.max(0, spin - 1.2) * 5 + Math.max(0, sp - 4) * 1.1) * DUSTK.rate * (1 - 0.92 * wet); while (MTK.dustA >= 1) { MTK.dustA--; const p = dust.find(p => p.life <= 0); if (!p) { MTK.dustA = 0; break; } p.max = p.life = 1.3 + Math.random(); p.big = spin > 3 ? 1.25 : 0.6; p.s.position.set(c[0] + (Math.random() - 0.5), c[1] + 0.35, c[2] + (Math.random() - 0.5)); p.s.visible = true; p.vel.set(S.vx * 0.2 - fx * d * Math.min(5, spin * 0.5) + (Math.random() - 0.5) * 1.5, 0.7 + Math.random(), S.vz * 0.2 - fz * d * Math.min(5, spin * 0.5) + (Math.random() - 0.5) * 1.5); } }
-    if (i < 2) addMark(i, spin > 2.4 || (wet > 0.3 && sp > 1), c[0], c[1], c[2], 0.44);
+    if (i < 2) { MTK.dustA = (MTK.dustA || 0) + dt * (seal ? Math.max(0, spin - 3) * 3 : Math.max(0, spin - 1.2) * 5 + Math.max(0, sp - 4) * 1.1) * DUSTK.rate * (1 - 0.92 * wet); while (MTK.dustA >= 1) { MTK.dustA--; const p = dust.find(p => p.life <= 0); if (!p) { MTK.dustA = 0; break; } p.max = p.life = 1.3 + Math.random(); p.big = spin > 3 ? 1.25 : 0.6; p.smoke = seal ? 1 : 0; p.s.position.set(c[0] + (Math.random() - 0.5), c[1] + 0.35, c[2] + (Math.random() - 0.5)); p.s.visible = true; p.vel.set(S.vx * 0.2 - fx * d * Math.min(5, spin * 0.5) + (Math.random() - 0.5) * 1.5, 0.7 + Math.random(), S.vz * 0.2 - fz * d * Math.min(5, spin * 0.5) + (Math.random() - 0.5) * 1.5); } }
+    if (i < 2) addMark(i, spin > 2.4 || (!seal && wet > 0.3 && sp > 1), c[0], c[1], c[2], 0.44);
   });
-  MTK.dirt = THREE.MathUtils.clamp(MTK.dirt + dt * (sp * 0.0009 + (S.slipA > 3 ? 0.006 : 0)) * (1 + 2 * wet) - dt * WX.rain * 0.01, 0.1, 0.85); T.dirt.value = MTK.dirt;
+  MTK.dirt = THREE.MathUtils.clamp(MTK.dirt + dt * (sealedAt(S.pos.x, S.pos.z) ? 0 : sp * 0.0009 + (S.slipA > 3 ? 0.006 : 0)) * (1 + 2 * wet) - dt * WX.rain * 0.01, 0.1, 0.85); T.dirt.value = MTK.dirt;
   // header smoke at idle, and flame when it backs off from big revs
   if (sim.on && mine) { MTK.ex.r += dt * (3 + 14 * sim.load); while (MTK.ex.r > 1) { MTK.ex.r--; const p = puffs.find(p => p.life <= 0); if (!p) break; const t = T.tips[Math.random() < 0.5 ? 0 : 1]; p.max = p.life = 0.5 + Math.random() * 0.4; p.load = 0.12 + 0.35 * sim.load; T.body.localToWorld(p.s.position.set(...t)); p.s.visible = true; p.vel.set(S.vx * 0.7, 2.2 + 3 * sim.load, S.vz * 0.7); }
     if (MTK.lastThr > 0.75 && thr < 0.2 && sim.rpm > 5200) MTK.ex.p = 5 + Math.random() * 4 | 0; MTK.lastThr = thr > 0.75 ? thr : Math.max(0, (MTK.lastThr || 0) - dt * 3);
     if ((MTK.ex.p > 0 && Math.random() < dt * 14) || (sim.limiter > 0.05 && Math.random() < dt * 20)) { if (MTK.ex.p > 0) MTK.ex.p--; for (const t of T.tips) { T.body.localToWorld(_mkA.set(...t)); for (let i = 0; i < 5; i++) wpnPart(WPN.flame, _mkA, 0.1 + Math.random() * 0.12, _mkB.set(S.vx * 0.9 + (Math.random() - 0.5) * 0.8, 3.5 + Math.random() * 3, S.vz * 0.9 + (Math.random() - 0.5) * 0.8)); } if (AU.mkV) AU.mkV.pop(); } }
   // the shell hitting the dirt
   MTK.hullT = (MTK.hullT || 0) - dt; let big = null; for (const h of sim.hits) if (!big || h.v + h.t * 0.3 > big.v + big.t * 0.3) big = h;
-  if (big) { if (Math.random() < 0.5) dustBurst(_mkA.set(big.x, big.y, big.z), 1, 0.5); if (MTK.hullT <= 0) { MTK.hullT = 0.35; const e = 0.45 * big.v * big.v * big.k; metalSound(_mkA.set(big.x, big.y, big.z), Math.min(1, 0.15 + big.v / 8 + big.t / 30), 0.7); if (big.v > 3) { sfx('mk_crunch', _mkA, Math.min(1, big.v / 7), 0.9, 18); damageContact(VEH.monster, S, _mkA.clone(), new THREE.Vector3(0, 1, 0), e * 1.3 + 8, big.v, mine); } } }
+  if (big) { if (Math.random() < 0.5 && !sealedAt(big.x, big.z)) dustBurst(_mkA.set(big.x, big.y, big.z), 1, 0.5); if (MTK.hullT <= 0) { MTK.hullT = 0.35; const e = 0.45 * big.v * big.v * big.k; metalSound(_mkA.set(big.x, big.y, big.z), Math.min(1, 0.15 + big.v / 8 + big.t / 30), 0.7); if (big.v > 3) { sfx('mk_crunch', _mkA, Math.min(1, big.v / 7), 0.9, 18); damageContact(VEH.monster, S, _mkA.clone(), new THREE.Vector3(0, 1, 0), e * 1.3 + 8, big.v, mine); } } }
   // landing: the suspension's thump, the camera's, and how you did
   if (sim.air) { const A = MTK.air || (MTK.air = { x: S.pos.x, z: S.pos.z, y: S.pos.y, peak: S.pos.y, t: 0, fl: 0, pp: S.pitch }); A.t += dt; A.peak = Math.max(A.peak, S.pos.y); }
   else if (MTK.air && land > 0.5) { const A = MTK.air; MTK.air = null; MTK.thump = 1; const vn = Math.max(land, -fell);
@@ -8477,6 +8482,7 @@ function drawMinimap(cvArg, rFix) {
   ctx.drawImage(mmBase, -pu, -pv);
   ctx.scale(1 / scale, 1 / scale);
   drawWarrenMap(ctx, me.x, me.z, ppm, dpr, THF_ROUTE, !!rFix);
+  guideOnMap(ctx, me, ppm, dpr);
   ctx.restore();
   const toScreen = (x, z) => {
     const [u, w] = mapPx(x, z); let dx = (u - pu) * scale, dy = (w - pv) * scale;
@@ -8585,7 +8591,7 @@ function resetAll() {
   standFarmerAt({ x: h.x, y: farmerHomeY(h), z: h.z }, h.yaw);
   DAZZA.root.visible = true;
   for (const p of puffs) { p.life = 0; p.s.visible = false; }
-  for (const p of dust) { p.life = 0; p.s.visible = false; }
+  for (const p of dust) { p.life = p.smoke = 0; p.s.visible = false; }
   mud.forEach((p, i) => { p.life = 0; mudPos[i * 3 + 1] = -1e4; }); mudGeo.attributes.position.needsUpdate = true;
   clearMarks(); drift.chain = 0; drift.mult = 1; drift.chainTime = 0;
   crashBigT = 0; $('crashbig').classList.remove('show'); toastT = 0; $('toast').classList.remove('show'); camShake = 0;
@@ -8617,13 +8623,13 @@ function updateFX(dt) {
   for (const p of dust) {
     if (p.life <= 0) continue;
     p.life -= dt / DUSTK.life;          // (High lets it hang about longer)
-    if (p.life <= 0) { p.s.visible = false; continue; }
+    if (p.life <= 0) { p.s.visible = false; p.smoke = 0; continue; }
     const t = 1 - p.life / p.max;
     p.vel.multiplyScalar(Math.exp(-1.2 * dt));
     p.s.position.addScaledVector(p.vel, dt).addScaledVector(DUST_WIND, dt * t);
     const sc = ((0.8 + t * 2.6) * p.big + 0.4) * DUSTK.grow; p.s.scale.set(sc, sc * 0.8, 1);
     const near = Math.min(1, Math.max(0, (p.s.position.distanceTo(camera.position) - 2) / 3));
-    p.s.material.opacity = DUSTK.op * p.big * (1 - t) * (1 - t * 0.3) * Math.min(1, t * 6) * near;
+    p.s.material.opacity = DUSTK.op * p.big * (p.smoke ? 0.62 : 1) * (1 - t) * (1 - t * 0.3) * Math.min(1, t * 6) * near;
   }
   dustDraw();
   updateMud(dt);
@@ -8668,7 +8674,7 @@ function updateWorld(dt, frameDt = dt) {
   trialUpdate(dt); huntUpdate(dt); updateFogForHeight();
   updateFX(dt); updateSay(dt);
   if (!frameDt) return;
-  updatePins(); updateActions(); updateHud(); audioUpdate(frameDt);
+  guideStep(frameDt); updatePins(); updateActions(); updateHud(); audioUpdate(frameDt);
   if ((mmFrame++ % 3) === 0) { drawMinimap(); if (CHAT.open && CHAT.map) drawMinimap(CHAT.map, CHAT.R); }
 }
 
@@ -9090,19 +9096,21 @@ function makeBeeper() {
   const c = AU.ctx, o = c.createOscillator(), g = gn(0), sp = spatial(); o.type = 'square'; o.frequency.value = 1000; const f = filt('bandpass', 1000, 4); o.connect(f); f.connect(g); g.connect(sp.in); o.start();
   let t = 0; return { update(dt, on, pos) { t += dt; ramp(g.gain, on && (t % 1) < 0.5 ? 0.12 : 0, 0.01); if (pos) sp.place(pos, 10, 1); } };
 }
-// tyres on dirt and gravel: rolling crunch, sliding scrabble, tractor lug thrum, all-terrain tyre hum
+// tyres on dirt and gravel: rolling crunch, sliding scrabble, tractor lug thrum, all-terrain tyre hum. On sealed road a car's howl when they slide
 function makeTyreVoice() {
   const c = AU.ctx, sp = spatial(), bus = gn(1); bus.connect(sp.in);
   const roll = src(AU.buf.gravel, true), rollG = gn(0); roll.connect(rollG); rollG.connect(bus); roll.start();
   const slide = src(AU.buf.scrab, true), slideF = filt('bandpass', 1400, 0.6), slideG = gn(0); slide.connect(slideF); slideF.connect(slideG); slideG.connect(bus); slide.start();
   const lug = src(AU.buf.lug, true), lugG = gn(0); lug.connect(lugG); lugG.connect(bus); lug.start();
   const hum = realOsc('motor'); hum.type = 'triangle'; const humF = filt('bandpass', 600, 3), humG = gn(0); hum.connect(humF); humF.connect(humG); humG.connect(bus); hum.start();
-  const V = { pingT: 0 };
-  V.update = (dt, kind, speed, slip, pos) => {
-    const s = Math.abs(speed);
-    ramp(rollG.gain, kind ? Math.min(1, s / 14) * (kind === 'tractor' ? 0.32 : 0.4) : 0, 0.05); ramp(roll.playbackRate, 0.6 + Math.min(1.2, s / 18), 0.05);
+  const V = { pingT: 0 }, howlG = gn(0); let howl = null, ask = 0; howlG.connect(bus);
+  V.update = (dt, kind, speed, slip, pos, seal) => {
+    const s = Math.abs(speed), sq = seal && CARS[kind] ? THREE.MathUtils.clamp((slip - 1.8) / 5, 0, 1) : 0;
+    if (!howl && seal && CARS[kind]) { const b = AU.real?.tw_skid; if (b) { howl = src(b, true); howl.connect(howlG); howl.start(); } else if ((ask -= dt) <= 0) { ask = 5; twSounds(); } }
+    if (howl) { ramp(howlG.gain, Math.pow(sq, 0.7) * 0.5, 0.05); ramp(howl.playbackRate, 0.86 + sq * 0.2 + Math.min(0.12, s / 200), 0.08); }
+    ramp(rollG.gain, kind ? Math.min(1, s / 14) * (kind === 'tractor' ? 0.32 : 0.4) * (seal ? 0.15 : 1) : 0, 0.05); ramp(roll.playbackRate, 0.6 + Math.min(1.2, s / 18), 0.05);
     const sl = kind ? THREE.MathUtils.clamp((slip - 1.6) / 6, 0, 1) : 0;
-    ramp(slideG.gain, sl * 0.55, 0.04); ramp(slide.playbackRate, 0.8 + sl * 0.5, 0.05); ramp(slideF.frequency, 900 + sl * 1400, 0.05);
+    ramp(slideG.gain, seal ? 0 : sl * 0.55, 0.04); ramp(slide.playbackRate, 0.8 + sl * 0.5, 0.05); ramp(slideF.frequency, 900 + sl * 1400, 0.05);
     ramp(lugG.gain, kind === 'tractor' ? Math.min(1, s / 9) * 0.3 : 0, 0.05); ramp(lug.playbackRate, Math.max(0.05, s / 0.27 / 40), 0.03);
     ramp(hum.frequency, Math.max(20, s / 0.034), 0.05); ramp(humF.frequency, Math.max(40, s / 0.034), 0.05); ramp(humG.gain, kind === 'suv' ? Math.pow(Math.min(1, s / 22), 2) * 0.06 : 0, 0.1);
     if (false) { V.pingT -= dt * sl * 14; if (V.pingT <= 0) { V.pingT = 0.3 + Math.random(); playAt(AU.buf.ping[Math.floor(Math.random() * 3)], pos, 0.25 + Math.random() * 0.3, 0.85 + Math.random() * 0.3); } }
@@ -9264,7 +9272,7 @@ function audioUpdate(dt) {
   }
   // tyres follow whichever ground vehicle you're in (or the one rolling away after a bail)
   const gv = v && v.kind === 'ground' ? v : GROUND.map(n => VEH[n]).find(g => g.coast) || null;
-  if (AU.tyre) { const st = gv ? (gv === v ? S : gv.state) : null; AU.tyre.update(dt, gv ? gv.name : '', st ? Math.hypot(st.vx, st.vz) : 0, gv === v ? (S.slipA || 0) : 0, st ? st.pos : null); }
+  if (AU.tyre) { const st = gv ? (gv === v ? S : gv.state) : null; AU.tyre.update(dt, gv ? gv.name : '', st ? Math.hypot(st.vx, st.vz) : 0, gv === v ? (S.slipA || 0) : 0, st ? st.pos : null, !!st && sealedAt(st.pos.x, st.pos.z)); }
   for (const name of ['drone', 'flyer', 'spray']) if (AU.rot[name]) AU.rot[name].update(dt, VEH[name]);
   if (AU.tp) AU.tp.update(dt, VEH.duster);
   for (const [nm, voice] of [['scooter', AU.ev], ['bike', AU.bk]]) if (voice) { const veh = VEH[nm], st = veh === v ? S : veh.state; voice.update(veh === v || veh.coast, st ? st.v : 0, veh === v ? Math.max(0, S.thr || 0) : 0, st ? st.pos : null); }
@@ -9345,9 +9353,9 @@ function buildCourses() {
       g.visible = false; return g;
     });
   }
-  // the arrow that floats over you during a trial, pointing at the next checkpoint
+  // the arrow that floats over you, pointing at the next checkpoint or job, when there's no way there by road to show (see THE WAY THERE)
   const sh = new THREE.Shape(); sh.moveTo(0, 0.9); sh.lineTo(0.6, 0); sh.lineTo(0.22, 0); sh.lineTo(0.22, -0.7); sh.lineTo(-0.22, -0.7); sh.lineTo(-0.22, 0); sh.lineTo(-0.6, 0); sh.closePath();
-  const ag = new THREE.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: false }); ag.rotateX(-Math.PI / 2); ag.translate(0, 0, 0);
+  const ag = new THREE.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: false }); ag.rotateX(Math.PI / 2);      // (its tip is at +z, the way things face)
   TR.arrow = new THREE.Mesh(ag, new THREE.MeshBasicMaterial({ color: 0xffc21a })); TR.arrow.visible = false; scene.add(TR.arrow);
 }
 function showCourseMarks() {
@@ -9400,7 +9408,7 @@ function trialUpdate(dt) {
   }
   // arrow over the vehicle
   const tgt = C.P[TR.i], a = TR.arrow, up = v.kind === 'air' ? (v.name === 'drone' ? 0.9 : 3.3) : v.top + 1.7;
-  a.visible = true; a.position.set(p.x, p.y + up, p.z);
+  a.visible = !GD.way; a.position.set(p.x, p.y + up, p.z);
   const dx = tgt.x - p.x, dz = tgt.z - p.z, dy = tgt.y - p.y;
   a.rotation.set(0, 0, 0); a.rotation.order = 'YXZ'; a.rotation.y = Math.atan2(-dx, -dz) + Math.PI; a.rotation.x = v.kind === 'air' ? -Math.atan2(dy, Math.hypot(dx, dz)) * 0.8 : 0;
   a.scale.setScalar(v.name === 'drone' ? 0.45 : v.name === 'tractor' ? 1.4 : v.name === 'scooter' || v.name === 'bike' ? 0.6 : 1);
@@ -11781,7 +11789,7 @@ function frame() {
   if (raw > 0) MP.pace = dt / raw;       // everyone else sees us in real time, so that's how fast we tell them we're going
   if (collider && raw > 0) {
     advanceWorld(dt);
-    if (drift.flashT > 0) { drift.flashT -= dt; if (drift.flashT <= 0) $('dflash').className = ''; }
+    if (drift.flashT > 0) { drift.flashT -= dt; if (drift.flashT <= 0) $('dflash').className = 'ui'; }
     if (!Number.isFinite(S.v + S.pos.x + S.pos.y + S.pos.z + S.yaw + S.pitch + S.roll + F.pos.x + F.pos.y + F.pos.z)) resetAll();   // never stay stuck on a bad number
     { const c = camera.position, q = camera.quaternion;            // a bad number that reached the camera stays there (it eases from where it was), and the next draw throws: the whole game stops on "Something went wrong"
       if (!Number.isFinite(c.x + c.y + c.z + q.x + q.y + q.z + q.w + lookAt.x + lookAt.y + lookAt.z + camPos.x + camPos.y + camPos.z)) {
@@ -27261,7 +27269,7 @@ function twWake() {
   setTimeout(() => { if (TW.on) TWN.driveRoute(TOWN.x + 100, TOWN.z, TOWN.x, TOWN.z + 100); }, 1500);      // (the first one sorts the streets out, which takes a moment: do it now rather than mid-chase)
 }
 function twSleep() {
-  TW.on = false; twChaseEnd(); twRaceEnd(); if (TW.job) twJobEnd();
+  TW.on = false; twChaseEnd(); twRaceEnd(); if (TW.job && TW.job.kind !== 'pies') { twJobEnd(); toast('Job’s off', 2); }      // (you can go for miles with the pies: see twJobStep)
   npcRetire(TW.n); if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } TW.crew = false; TW.heat.clear();
 }
 // take people out of the world without leaving their name, their bubble or half a sentence behind
@@ -27673,7 +27681,7 @@ function twCansBack() {
 function twJobGo(J) { if (TW.job) twJobEnd(); TW.job = Object.assign({ t: 0, tick: 0 }, J); }
 function twJobEnd() { const J = TW.job; TW.job = null; twMark(null); if (J && J.loose && DRIFTM) driftModeSet(false, true); if (J && J.kind === 'race' && J.ph === 'line') twAsk('tw:norace'); }
 function twJobStep(dt) {
-  const J = TW.job; if (!J) return; J.t += dt; J.tick += dt; const me = plRealPos(), v = twCar();
+  const J = TW.job; if (!J) return; if (J.kind !== 'pies') J.t += dt; J.tick += dt; const me = plRealPos(), v = twCar();
   if (F.dead > 0 || THF.meOn || twFar(me.x, me.z) > 2600) { twJobEnd(); if (!THF.meOn) toast('Job’s off', 2); return; }
   if (J.kind === 'pies') twPiesStep(J, dt, me, v); else if (J.kind === 'skid') twSkidStep(J, dt, me, v); else twLapStep(J, dt, me, v);
 }
@@ -27682,15 +27690,19 @@ function twWhereIs(name) { if (name === 'Nugget') return townPoint(...TWN.TRUCKI
 
 function twPies() {
   const to = TWN.pieOrder().filter(k => k !== 'Nugget' || TK.st === 'away'), spots = [townPoint(79.6, 9), ...to.map(twWhereIs)];
-  twJobGo({ kind: 'pies', to, i: 0, heats: [], knock: 0, warm: TWN.pieTime(spots), hold: 0, hp: null }); toast('First pie: ' + to[0] + '. Follow the arrow', 3);
+  twJobGo({ kind: 'pies', to, i: 0, heats: [], knock: 0, warm: TWN.pieTime(spots), hold: 0, hp: null }); toast('First pie: ' + to[0] + '. Follow the blue arrows', 3);
 }
 function twPiesStep(J, dt, me, v) {
-  const D = v && WPN.VD[v.name], who = J.to[J.i], [x, z] = twWhereIs(who), d = Math.hypot(x - me.x, z - me.z);
-  if (D && J.car === v.name && D.hp < J.hp - 3) { J.knock += Math.min(0.12, (J.hp - D.hp) / D.max); if (!(J.ow > J.t)) { J.ow = J.t + 5; toast('Watch the pies!', 1.6); } } J.car = v ? v.name : ''; J.hp = D ? D.hp : 0;
+  const D = v && WPN.VD[v.name], who = J.to[J.i], [x, z] = twWhereIs(who), d = Math.hypot(x - me.x, z - me.z), C = twOnMe(), held = C || TW.ui.res?.classList.contains('show');
+  // The police don't spoil it. The pies stay hot while they're after you, whatever they do to your car, till you've lost them or put the
+  // ticket away, and then for as long as it should take to get back from wherever that was.
+  if (C) J.far ??= d; else if (J.far !== undefined) { J.back = Math.max(0, d - J.far) * 0.11; J.far = undefined; }
+  if (!held) { if (J.back > 0) J.back -= dt; else J.t += dt; }
+  if (D && J.car === v.name && D.hp < J.hp - 3 && !held) { J.knock += Math.min(0.12, (J.hp - D.hp) / D.max); if (!(J.ow > J.t)) { J.ow = J.t + 5; toast('Watch the pies!', 1.6); } } J.car = v ? v.name : ''; J.hp = D ? D.hp : 0;
   const heat = Math.max(0, TWN.pieHeat(J.t, J.warm) - J.knock); twMark([x, z], v ? 5 : 2.2, 3);
   J.hold = d < (v ? 9 : 3.2) && (!v || Math.abs(S.v) < 2.5) ? J.hold + dt : 0;
-  twChip('PIE RUN', J.i + '/' + J.to.length, who, Math.round(heat * 100) + '% hot', heat < 0.35);
-  if (J.hold > 0.35) { J.hold = 0; J.heats.push(heat); J.i++; sfx('cp'); const eats = twBy(who); twSfx('bite', eats ? eats.pos : null, 0.7, 0.95 + J.i * 0.03, 6); setTimeout(() => twAsk('tw:say', [who, 'pie']), 700); if (J.i < J.to.length) toast(who + ' got theirs. Next: ' + J.to[J.i], 2.4); }
+  twChip('PIE RUN', J.i + '/' + J.to.length, who, twCopsAt(C) || Math.round(heat * 100) + '% hot', C ? C.gap < 40 : heat < 0.35);
+  if (J.hold > 0.35 || J.give) { J.hold = 0; J.give = false; J.far = undefined; J.heats.push(heat); J.i++; sfx('cp'); const eats = twBy(who); twSfx('bite', eats ? eats.pos : null, 0.7, 0.95 + J.i * 0.03, 6); setTimeout(() => twAsk('tw:say', [who, 'pie']), 700); if (J.i < J.to.length) toast(who + ' got theirs. Next: ' + J.to[J.i], 2.4); }
   if (J.i >= J.to.length || heat <= 0) {
     const cold = J.i < J.to.length; while (J.heats.length < J.to.length) J.heats.push(0); const R = TWN.pieScore(J.heats), top = twBest('pies', R.score, R.stars); twJobEnd(); sfx(cold ? 'thud' : 'fin');
     const q = R.stars === 3 ? 'good' : cold || R.stars < 2 ? 'bad' : 'ok'; twPhone('shaz', TWN.LINES.shaz[q][0]);
@@ -27701,14 +27713,14 @@ function twBest(k, score, stars, less) { const B = TW.mem.best[k], better = !B |
 
 function twSkidStep(J, dt, me, v) {
   const B = TWN.BURNOUT, d = twFar(me.x, me.z), inIt = v && d < B.r;
-  if (J.ph === 'go') { twMark([TOWN.x, TOWN.z], 8.4, 4.5); twChip('BURNOUT', '', v ? 'get on the roundabout' : 'grab a car', ''); if (inIt && d < 26) { J.ph = 'on'; J.t = 0; sfx('go'); toast('Go! Full lock, and feather the gas', 2.6);
+  if (J.ph === 'go') { twMark([TOWN.x, TOWN.z], 8.4, 4.5); twChip('BURNOUT', '', v ? 'get on the roundabout' : 'grab a car', twCopsAt(twOnMe())); if (inIt && d < 26) { J.ph = 'on'; J.t = 0; sfx('go'); toast('Go! Full lock, and feather the gas', 2.6);
       if (!DRIFTM) { J.loose = true; driftModeSet(true, true); try { localStorage.setItem('wfy.driftmode', '0'); } catch (_) {} } }      // (there's no doing it in normal mode: drift mode's on for the comp, and off again after)
     else if (J.t > 240) { twJobEnd(); toast('Burnout comp’s off', 2); } return; }
   J.left = Math.max(0, B.time - J.t); twMark(null); const crowd = twBy('Robbo')?.pos || null, got = TWN.burnoutStars(J.pts);
   if (inIt && !S.air) { const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), f = (S.vx || 0) * fx + (S.vz || 0) * fz, l = (S.vx || 0) * fz - (S.vz || 0) * fx, was = J.pts; J.pts += TWN.burnoutPoints(Math.atan2(Math.abs(l), Math.max(2, Math.abs(f))), Math.abs(f), Math.max(0, (S.spinRear || 0) - Math.abs(f)), dt); J.gain = (J.gain || 0) + J.pts - was; }
   if (got > (J.got || 0)) { J.got = got; if (got < 3) twSfx('cheer', crowd, 0.9, 1, 16); }
   if (J.tick > 1) { J.tick = 0; if (J.gain > 40) twAsk('tw:skid', Math.round(J.pts)); J.gain = 0; }
-  twChip('BURNOUT', Math.round(J.pts).toLocaleString(), '★'.repeat(TWN.burnoutStars(J.pts)), '0:' + String(Math.ceil(J.left)).padStart(2, '0'), J.left < 10);
+  twChip('BURNOUT', Math.round(J.pts).toLocaleString(), twCopsAt(twOnMe()) || '★'.repeat(TWN.burnoutStars(J.pts)), '0:' + String(Math.ceil(J.left)).padStart(2, '0'), J.left < 10);
   if (J.left <= 0) { const p = Math.round(J.pts), s = TWN.burnoutStars(p), top = twBest('skid', p, s); twJobEnd(); sfx('fin'); if (s) twSfx(s === 3 ? 'yay' : 'cheer', crowd, 1, 1, 18); const q = s === 3 ? 'good' : s ? 'ok' : 'bad'; twAsk('tw:say', ['Robbo', q]);
     twCard({ title: s === 3 ? 'That’s art' : s ? 'Not bad' : 'Was that it?', stars: s, rows: [['Points', p.toLocaleString(), 'tot'], ['Best', top.toLocaleString()]], note: 'Robbo: “' + TWN.LINES.robbo[q][0] + '”', again: 'skid' }); }
 }
@@ -27735,28 +27747,33 @@ function twLapStep(J, dt, me, v) {
 
 /* ---------- the police on your phone: the chip, the siren, and the ticket ---------- */
 const twChaseNow = () => { const C = thfHost() ? TW.chase : null, h = !thfHost() && TW.host ? TW.host.c : null; return C ? { ph: C.ph, id: C.id, gap: C.gap } : h ? { ph: h[0], id: h[1], gap: h[2] } : null; };
+// them, if it's you they're after or writing up. How far back they are goes on the panel of whatever job you're on.
+const twOnMe = () => { const C = twChaseNow(); return C && C.id === twMe() && (C.ph === 'go' || C.ph === 'stop') ? C : null; };
+const twCopsAt = C => C && C.ph === 'go' ? 'cops ' + Math.round(C.gap) + ' m' : '';
 function twCopStep(dt) {
   if (THF.meOn || THF.on) return; const C = twChaseNow(), hot = !!C && C.ph === 'go', v = VEH.patrol, on = v.model.root.visible;
   if (on && (hot || TW.lit)) { TW.lit = hot; twBar(v, hot); }
   if (hot && on) thfSirenStep(true, v.state.pos, v.state.yaw, v.state.v); else if (THF.siren) thfSirenStop();
   const mine = hot && C.id === twMe();
-  if (mine) { TW.runT = (TW.runT || 0) + dt; if (!TW.running) { TW.running = true; TW.runT = 0; twAsk0(); } if (!TW.job || TW.job.kind !== 'race') twChip('COPS ON YA', Math.round(C.gap) + ' m', fmtT(TW.runT), '', C.gap < 40); }
+  if (mine) { TW.runT = (TW.runT || 0) + dt; if (!TW.running) { TW.running = true; TW.runT = 0; twAsk0(); } if (!TW.job) twChip('COPS ON YA', Math.round(C.gap) + ' m', fmtT(TW.runT), '', C.gap < 40); }
   else if (TW.running) { TW.running = false; if (!C || C.ph !== 'stop') { const t = Math.round(TW.runT * 10) / 10, B = TW.mem.best.cops; if (!B || t > B[0]) TW.mem.best.cops = [t, 3]; twSave(); renderChallenges(); sfx('fin'); toast('Lost them! ' + fmtT(t) + ' on the run', 3.2); } }
 }
-function twAsk0() { toast('Lose them! Get well out of sight', 2.8); }
+function twAsk0() { toast(TW.job?.kind === 'pies' ? 'Coppers! The pies stay hot while you lose them' : 'Lose them! Get well out of sight', 2.8); }
 function twBooked() {
   const B = TW.book; if (!B || B.n === TW.bookSeen) return; TW.bookSeen = B.n; if (B.id !== twMe()) return;
-  const K = TWN.ticket(B.c); TW.mem.fines += K.total; twSave(); setTimeout(() => twCard({ title: 'You’re nicked', rows: [...K.rows.map(([a, b]) => [a, '$' + b]), ['Total', '$' + K.total.toLocaleString(), 'tot'], ['You owe Warren', '$' + TW.mem.fines.toLocaleString()]], note: 'Sgt Reid: “Sign here, lead foot.”' }), 1800);
+  const K = TWN.ticket(B.c), J = TW.job, pies = J?.kind === 'pies'; if (pies && J.to[J.i] === 'Sgt Reid') J.give = true;      // (might as well)
+  TW.mem.fines += K.total; twSave(); setTimeout(() => twCard({ title: 'You’re nicked', rows: [...K.rows.map(([a, b]) => [a, '$' + b]), ['Total', '$' + K.total.toLocaleString(), 'tot'], ['You owe Warren', '$' + TW.mem.fines.toLocaleString()]], note: 'Sgt Reid: “Sign here, lead foot.”' + (pies ? ' Your pies are still hot, too.' : '') }), 1800);
 }
 
 /* ---------- the chip up the top, the yellow marker, the arrow, the card at the end ---------- */
 function twUi() {
   if (TW.ui.chip) return; const st = document.createElement('style');
   // (same spot and same look as the night mission's panel: the two are never up together)
+  const air = 'body:is(.c-drone,.c-flyer,.c-spray,.c-racer,.c-para,.c-gyro,.c-duster)';      // (clear of the flight instruments)
   st.textContent = '#twChip{--origin:calc(var(--padL) + var(--map) + 12px);position:fixed;z-index:9;left:calc(var(--origin) + 180px);top:var(--padT);height:44px;box-sizing:border-box;padding:0 14px;display:none;gap:10px;align-items:center;white-space:nowrap;background:var(--panel);color:#fff;border:1px solid var(--rim);box-shadow:var(--float);border-radius:12px;font:700 13px var(--font);font-variant-numeric:tabular-nums;pointer-events:none}#twChip.show{display:flex}#twChip span:first-child{font:var(--rally);text-transform:uppercase}#twChip b{color:var(--gold);font-size:15px}#twChip :empty{display:none}#twChip .lo{color:#ff8a6a}'
-    + '@media(pointer:coarse),(hover:none){#twChip{left:var(--origin)}body.gnd #twChip{left:calc(var(--origin) + 143px)}body.gnd #talkBtn{bottom:calc(var(--padB) + var(--thumb) + var(--space))!important}}'
+    + '@media(pointer:coarse),(hover:none){#twChip{left:var(--origin)}body.gnd #twChip{left:calc(var(--origin) + 143px)}' + air + ' #twChip{left:var(--padL);top:calc(var(--padT) + var(--map) + 24px)}body.gnd #talkBtn{bottom:calc(var(--padB) + var(--thumb) + var(--space))!important}}'
     + '@media(max-width:754px){html.twjob #conditions{display:none}#twChip{gap:7px;padding:0 9px;font-size:12px}#twChip span:first-child{font-size:18px}}'
-    + '@media(max-width:640px){#twChip{--origin:calc(var(--padL) + var(--map) + 6px)}body.gnd #twChip{left:var(--padL);top:calc(var(--padT) + var(--map) + 18px)}html.twjob #toast{top:calc(var(--padT) + 168px);max-width:min(290px,42vw)}}'
+    + '@media(max-width:640px){#twChip{--origin:calc(var(--padL) + var(--map) + 6px)}#twChip,body.gnd #twChip{left:var(--padL);top:calc(var(--padT) + var(--map) + 18px)}html.twjob #toast{top:calc(var(--padT) + 168px);max-width:min(290px,42vw)}' + air + ' #twChip{top:calc(var(--padT) + var(--map) + 158px)}html.twjob ' + air + ' #toast{top:calc(var(--padT) + 284px)}}'
     + '@media(max-width:380px){#twChip{gap:5px;padding:0 8px;font-size:11px}#twChip span:first-child{font-size:14px}#twChip b{font-size:13px}}'
     + '#twRes .c{text-align:center}#twRes h2{margin:16px 0 4px}#twRes .g{display:grid;grid-template-columns:1fr auto;gap:5px 18px;text-align:left;margin:12px 0;font-size:14px}#twRes .g b{text-align:right}#twRes .stars{font-size:28px;color:#f2c14e;letter-spacing:4px}#twRes .tot{color:#f2c14e;font-size:17px}#twRes .btns{display:flex;gap:8px;justify-content:center;margin-top:12px}#twRes .btns button{flex:1;min-height:44px}';
   document.head.appendChild(st); const c = document.createElement('div'); c.id = 'twChip'; c.className = 'ui'; c.innerHTML = '<span></span><b></b><span></span><span></span>'; document.body.appendChild(c); TW.ui.chip = c;
@@ -27764,11 +27781,11 @@ function twUi() {
   const a = TW.ui.arrow = new THREE.Mesh(TR.arrow.geometry, TR.arrow.material); a.visible = false; scene.add(a);
 }
 function twChip(a, b, c, d, lo) { twUi(); const key = [a, b, c, d, lo].join('|'), el = TW.ui.chip; TW.ui.chipT = 0.4; if (key === TW.ui.chipKey) return; TW.ui.chipKey = key; [...el.children].forEach((e, i) => { e.textContent = [a, b, c, d][i] || ''; }); el.lastChild.className = lo ? 'lo' : ''; el.classList.add('show'); document.documentElement.classList.add('twjob'); }
-// a yellow ring to drive to, r metres across, with an arrow over you that points at it
+// a yellow ring to drive to, r metres across (THE WAY THERE, further down, shows you how to get to it)
 function twMark(p, r = 3, h = 3) { if (!p) { TW.target = null; if (TW.ui.mark) TW.ui.mark.visible = TW.ui.arrow.visible = false; return; } twUi(); TW.target = p; const g = TW.ui.mark; if (g.position.x !== p[0] || g.position.z !== p[1]) g.position.set(p[0], groundAt(p[0], p[1], padHeight(p[0], p[1]) + 2.5, padHeight(p[0], p[1])), p[1]); g.visible = true; g.userData.wall.scale.set(r, h, r); g.userData.wall.position.y = h / 2; g.userData.ring.scale.set(r, r, 1); }
 function twUiStep(dt) {
   if (!TW.ui.chip) return; if ((TW.ui.chipT -= dt) <= 0 && TW.ui.chipKey) { TW.ui.chipKey = ''; TW.ui.chip.classList.remove('show'); document.documentElement.classList.remove('twjob'); }
-  const a = TW.ui.arrow, p = TW.target; a.visible = !!p && !TR.c; if (!a.visible) return; const me = plRealPos(), v = activeVeh(), dx = p[0] - me.x, dz = p[1] - me.z; if (Math.hypot(dx, dz) < 9) { a.visible = false; return; }
+  const a = TW.ui.arrow, p = TW.target; a.visible = !!p && !TR.c && !GD.way; if (!a.visible) return; const me = plRealPos(), v = activeVeh(), dx = p[0] - me.x, dz = p[1] - me.z; if (Math.hypot(dx, dz) < 9) { a.visible = false; return; }
   a.position.set(me.x, me.y + (v ? (v.top || 1.5) + 1.7 : 2.7), me.z); a.scale.setScalar(v ? 1 : 0.5);
   // tipped towards you, so it reads from a camera down behind the car: up the screen is on ahead, down is behind you
   _w1.set(camera.position.x - me.x, 0, camera.position.z - me.z); if (_w1.lengthSq() < 1) _w1.set(0, 0, 0); else _w1.normalize(); _w2.set(0, 1, 0).addScaledVector(_w1, 0.9).normalize(); _w3.set(dx, 0, dz).normalize(); _w3.addScaledVector(_w2, -_w3.dot(_w2)).normalize(); a.quaternion.setFromRotationMatrix(_twM.makeBasis(_w1.crossVectors(_w2, _w3), _w2, _w3));
@@ -27843,10 +27860,11 @@ function twVoxSay(n, text) {
 }
 // somebody ringing you up, wherever they are
 function twPhone(who, text) { if (!twVoxOk()) return; const C = twVoxClip(who, text); if (C) C.p.then(b => { if (!b || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; g.gain.value = 0.9; s.connect(g); g.connect(AU.master); s.start(); }); }
-// real recordings (CC0 from Freesound: see README), in a small pack of their own: the police siren, a shop's door, the crowd and a mouthful of pie
+// Real recordings (CC0 from Freesound: see README), in a small pack of their own that's fetched when it's first wanted: the police siren,
+// a shop's door, the crowd, a mouthful of pie, a phone's buzz, tyres howling on the road and the paraglider's motor
 function twSounds() {
   if (!AU.ctx) return Promise.resolve(null);
-  return TW.sndP ||= Promise.all([fetchLater('town-sfx-v1.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
+  return TW.sndP ||= Promise.all([fetchLater('town-sfx-v1.bin?v=2').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
     const n = new DataView(ab).getUint32(0, true), L = {}; await Promise.all(JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))).map(async ([k, o, l, secs]) => {
       const b = await new Promise((ok, bad) => { const r = AU.ctx.decodeAudioData(ab.slice(4 + n + o, 4 + n + o + l), ok, bad); if (r && r.catch) r.catch(bad); }); L[k] = secs ? twLoop(b, secs) : realTrim(b); }));
     AU.real = AU.real || {}; for (const k in L) AU.real['tw_' + k] = L[k]; if (AU.var) realAssign(); return L;
@@ -27876,7 +27894,105 @@ function twStep(dt) {
 }
 // a night mission's about to start, or the yard's being reset: they drop what they're doing
 function twCrewOff() { twChaseEnd(); twRaceEnd(); TW.crew = false; if (TW.job) twJobEnd(); twShut(); }
-function twReset() { if (TW.on) twSleep(); TW.host = TW.book = null; TW.bookSeen = undefined; TW.wakeT = 0; TW.cool = 0; TW.heat.clear(); twShut(); }
+function twReset() { if (TW.job) twJobEnd(); if (TW.on) twSleep(); TW.host = TW.book = null; TW.bookSeen = undefined; TW.wakeT = 0; TW.cool = 0; TW.heat.clear(); twShut(); }
+
+/* ================================================================
+   THE WAY THERE: a blue line on the map and blue arrows on the road, to wherever a job in town or the yard's time trial wants you next.
+   The line is a Way (townsfolk.mjs): it keeps left, goes round the roundabout the right way and knows where its corners are. Arrows
+   lie along the road in front of you, and three big ones stand at the next corner pointing the way to go. If you head off somewhere
+   else it's worked out again from there.
+   ================================================================ */
+const GD = { way: null, key: '', to: null, at: 0, off: 0, back: 0, wait: 0, t: 0, race: null, gates: null, stops: null, laid: [], mesh: null };
+const GD_N = 20, GD_GAP = 6, GD_LONG = 5, GD_WIDE = 3.2, GD_TIP = 0.45;     // how many arrows on the road, how far apart, their size, and how far the tip's lifted so you can see them from down low
+// what you're after now. stop: which one of the stops along the way, if it's a lap with more than the one
+function guideGoal() {
+  if (TR.c) return TR.c.key === 'ground' ? { key: 'trial', stop: TR.i, to: [TR.c.P[TR.i].x, TR.c.P[TR.i].z] } : null;
+  const J = TW.job, p = TW.target; if (!J || THF.meOn) return null;
+  if (J.kind === 'race' && J.ph !== 'line') return { key: 'race', stop: J.i, to: p || TWN.gateAt(J.i).slice(0, 2) };
+  return p && { key: J.kind + J.ph, to: p };
+}
+// Work out the way from here. yaw: which way you're facing, if you're driving.
+function guidePlan(G, me, yaw) {
+  const was = GD.way; Object.assign(GD, { key: G.key, to: G.to, way: null, at: 0, off: 0, back: 0, wait: 1.2, stops: null });
+  if (G.key === 'trial') {                 // straight from one checkpoint to the next, round anything that's between you and the first
+    const P = TR.c.P, left = G.stop ? [...P.slice(G.stop), P[0]] : [P[0]], round = drvLOS(me.x, me.z, ...G.to) ? [] : (drvPath(me.x, me.z, ...G.to) || []).slice(1, -1), W = GD.way = new TWN.Way([[me.x, me.z], ...round, ...left.map(p => [p.x, p.z])]);
+    GD.stops = []; left.forEach((p, i) => { GD.stops[(G.stop + i) % P.length] = W.find(p.x, p.z, i ? GD.stops[G.stop + i - 1] : null).at; });
+  } else if (G.key === 'race') {           // the line round the block, unless you're off it or you've missed a gate
+    if (!GD.race) { let at = 0; GD.race = new TWN.Way(twLine()); GD.gates = TWN.RACE.gates.map((_, i) => { const [x, z] = TWN.gateAt(i); return at = GD.race.find(x, z, at + 60).at; }); }
+    const f = GD.race.find(me.x, me.z, TW.job.m); if (f.gap < 22 && !(GD.gates[G.stop] < f.at - 30)) { GD.way = GD.race; GD.at = f.at; GD.stops = GD.gates; }
+  }
+  if (!GD.way) GD.way = TWN.wayThere(me.x, me.z, ...G.to, yaw); if (GD.way !== was) GD.laid = [];
+}
+function guideStep(dt) {
+  const G = guideGoal(), v = activeVeh(), me = plRealPos(), yaw = v ? S.yaw : null; GD.t += dt; GD.wait -= dt;
+  if (!G || (v && v.kind === 'air')) { GD.way = null; GD.key = ''; if (GD.mesh) GD.mesh.visible = false; return; }
+  const round = G.stop !== undefined; if (G.key !== GD.key || (!round && Math.hypot(G.to[0] - GD.to[0], G.to[1] - GD.to[1]) > 6) || (!GD.way && GD.wait <= 0)) guidePlan(G, me, yaw);
+  if (GD.way) {
+    const f = GD.way.find(me.x, me.z, GD.at), [, , fx, fz] = GD.way.spot(f.at); GD.at = f.at;
+    GD.off = f.gap > 16 || (GD.stops && GD.stops[G.stop] < GD.at - 30) ? GD.off + dt : 0; GD.back = v && S.v > 3 && Math.sin(S.yaw) * fx + Math.cos(S.yaw) * fz < -0.4 ? GD.back + dt : 0;
+    if (GD.wait <= 0 && (GD.off > 0.5 || GD.back > 1.2)) guidePlan(G, me, yaw);
+    else if (GD.wait <= 0 && G.key === 'race' && GD.way !== GD.race) { GD.wait = 0.5; if (GD.race.find(me.x, me.z, TW.job.m).gap < 10) guidePlan(G, me, yaw); }      // back on the line
+  }
+  guideDraw(v);
+}
+// The arrows, all in one draw: nine points each, so they bend with the road, and the shape's drawn by the shader. q: where on the
+// arrow (side to side, tail to tip). a: how solid it is, and how bright.
+function guideMesh() {
+  const N = GD_N + 3, g = new THREE.BufferGeometry(), q = new Float32Array(N * 18), idx = [], at = (n, k) => new THREE.BufferAttribute(new Float32Array(N * n), k).setUsage(THREE.DynamicDrawUsage);
+  for (let c = 0; c < N * 9; c++) { q[c * 2] = c % 3 - 1; q[c * 2 + 1] = Math.floor(c % 9 / 3) - 1; }
+  for (let c = 0; c < N; c++) for (const o of [0, 1, 3, 4]) { const n = c * 9 + o; idx.push(n, n + 1, n + 3, n + 1, n + 4, n + 3); }
+  g.setIndex(idx); g.setAttribute('position', at(27, 3)); g.setAttribute('a', at(18, 2)); g.setAttribute('q', new THREE.BufferAttribute(q, 2));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { blue: { value: new THREE.Color(0x0b74ff) }, lit: { value: new THREE.Color(0x63c0ff) } }]),
+    vertexShader: `
+      attribute vec2 q, a; varying vec2 vQ, vA;
+      #include <fog_pars_vertex>
+      void main(){
+        vQ = q; vA = a; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform vec3 blue, lit; varying vec2 vQ, vA;
+      #include <fog_pars_fragment>
+      void main(){
+        float x = abs(vQ.x) * ${(GD_WIDE / 2).toFixed(3)}, y = vQ.y * ${(GD_LONG / 2).toFixed(3)};
+        float d = max((abs(y - 1.25 + 1.45 * x) - 1.05) * 0.568, x - 1.5), w = max(fwidth(d), 1e-4);       // metres outside its edge
+        float a = vA.x * (1.0 - smoothstep(-w, w, d)); if (a < 0.004) discard;
+        gl_FragColor = vec4(mix(mix(blue, lit, vA.y), vec3(1.0), 0.9 * smoothstep(-0.09 - w, -0.09 + w, d)), a);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }` }));
+  m.frustumCulled = false; m.renderOrder = 2; m.userData.noMap = true; scene.add(m); return m;
+}
+const guideY = (x, z) => { const y = padHeight(x, z) + bridgeRise(x, z); return insideYard(x, z) ? groundAt(x, z, plRealPos().y + 3, y) + 0.05 : y; };
+// one arrow lying on the road, d metres along
+function guideLay(W, d) {
+  const q = new Float32Array(27);
+  for (let i = 0; i < 3; i++) { const [x, z, fx, fz] = W.spot(d + (i - 1) * GD_LONG / 2); for (let j = 0; j < 3; j++) { const o = (i * 3 + j) * 3, s = (j - 1) * GD_WIDE / 2; q[o] = x - fz * s; q[o + 2] = z + fx * s; q[o + 1] = guideY(q[o], q[o + 2]) + 0.07 + GD_TIP * i / 2; } }
+  return q;
+}
+const _gq27 = new Float32Array(27);
+function guideDraw(v) {
+  const W = GD.way, M = GD.mesh ||= guideMesh(); M.visible = !!W; if (!W) return;
+  const g = M.geometry, P = g.attributes.position, A = g.attributes.a; let n = 0; const put = (q, a, lit) => { P.array.set(q, n * 27); for (let i = n * 9; i < n * 9 + 9; i++) { A.array[i * 2] = a; A.array[i * 2 + 1] = lit; } n++; };
+  // along the road: further when you're going faster, with a bright bit running on ahead
+  const far = GD.at + Math.min(GD_N * GD_GAP - 4, 62 + (v ? Math.abs(S.v) : 0) * 1.8), end = Math.min(far, W.road - 3);
+  for (let k = Math.ceil((GD.at + 4) / GD_GAP); k * GD_GAP < end && n < GD_N; k++) { const d = k * GD_GAP, c = d / 56 - GD.t * 0.9, u = c - Math.floor(c); put(GD.laid[k] ||= guideLay(W, d), 0.9 * Math.min(1, (d - GD.at - 4) / 5, (far - d) / 24), Math.max(0, 1 - Math.abs(u - 0.5) * 5)); }
+  // at the next corner: three standing up on the far side of it, one lighting up after the other (the yard's checkpoints are easy to see)
+  const t = GD.key !== 'trial' && W.turns.find(t => t.at > GD.at), d = t ? t.at - GD.at : 1e9, a = Math.min(1, (135 - d) / 25, (d - 3) / 9);
+  if (a > 0) {
+    const k = THREE.MathUtils.clamp(d / 60, 0.72, 1.3), x = t.x + t.fx * 6.5, z = t.z + t.fz * 6.5, y = guideY(x, z) + 1.1 + GD_WIDE / 2 * k, rx = -t.fz * t.side, rz = t.fx * t.side;
+    for (let m = 0; m < 3; m++) { const q = _gq27, on = (GD.t * 1.6) % 1 * 4 - m; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const o = (i * 3 + j) * 3, s = ((m - 1) * 2.7 + (i - 1) * GD_LONG / 2) * k; q[o] = x + rx * s; q[o + 1] = y + (j - 1) * GD_WIDE / 2 * k; q[o + 2] = z + rz * s; } put(q, 0.95 * a, on > 0 && on < 1.4 ? 1 - on / 1.4 : 0); }
+  }
+  g.setDrawRange(0, n * 24); P.needsUpdate = A.needsUpdate = true;
+}
+// The line, on both maps, from you to there. The map's already turned and centred on you. Flying, it's as the crow flies.
+function guideOnMap(ctx, me, ppm, dpr) {
+  const W = GD.way, p = TW.target; if (!W && !(p && activeVeh()?.kind === 'air')) return;
+  ctx.save(); ctx.scale(ppm, ppm); ctx.translate(-me.x, -me.z); ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(me.x, me.z);
+  if (W) { ctx.lineTo(...W.spot(GD.at).slice(0, 2)); for (let i = Math.floor(GD.at / TWN.STEP) + 1; i < W.pts.length; i++) ctx.lineTo(W.pts[i][0], W.pts[i][1]); } else { ctx.lineTo(p[0], p[1]); ctx.setLineDash([9 * dpr / ppm, 9 * dpr / ppm]); }
+  for (const [c, w] of [['#0a2a5c', 6.6], ['#36a0ff', 3.8]]) { ctx.strokeStyle = c; ctx.lineWidth = w * dpr / ppm; ctx.stroke(); } ctx.restore();
+}
 
 /* ---------- the thieves' camp: a caravan on the empty block off Thornton Avenue, with the couch out the front ---------- */
 function twCamp(wall) {
