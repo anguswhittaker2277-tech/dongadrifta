@@ -34,7 +34,7 @@ Forty-four outlines that sat on a road or its verge stand a few metres further b
 | `tiles.mjs`, `kit.mjs` | Wall, roof and ground textures, building parts and lettering |
 | `ground.mjs` | Roads, kerbs, footpaths, paint and the bridge approaches |
 | `main-street.mjs`, `houses.mjs`, `landmarks.mjs` | Shops, homes and sheds, churches, parks and town entries |
-| `verges.mjs`, `scenery.mjs`, `signs.mjs` | Trees, poles and wires, plants, road signs |
+| `verges.mjs`, `scenery.mjs`, `signs.mjs` | Trees, poles and wires, plants, road signs, the yards behind the shops |
 
 Every random choice comes from one seeded generator, so all players see the same houses, fences and parked cars. Don't use `Math.random` in these files.
 

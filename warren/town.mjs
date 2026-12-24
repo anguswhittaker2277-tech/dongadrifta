@@ -80,7 +80,7 @@ export function makeTown({sector,solid,random}) {
   for (const [p,,tile,colour] of floors) paint.flat(p.map(([u,v])=>xy(u,v)),tile,colour,{street:true});
   places.decks(); places.servo();
   makeSigns({cellOf,street,board:scenery.board,solid,nodes,clear:houses.clear});
-  verges.planting(); verges.power(); verges.river(); verges.paddocks();
+  verges.planting(); verges.power(); verges.river(); verges.paddocks(); verges.yards();
 
   const shadow=new THREE.MeshBasicMaterial({color:0x160e09,vertexColors:true,transparent:true,depthWrite:false,opacity:.6,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
   // The ground is painted in order without depth, then the bridge approaches over

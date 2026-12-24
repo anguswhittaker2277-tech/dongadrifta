@@ -334,5 +334,5 @@ export function makeHouses({cellOf,paint,solid,scenery,skip,claimed,rise,extra=[
     }
     return all.length;
   }
-  return {build,clear,all,kept,block,inside};
+  return {build,clear,fits,beside,all,kept,block,inside};
 }

@@ -4,7 +4,7 @@ import { ribbon, runs } from './ground.mjs?v=2';
 import { frame } from './kit.mjs?v=2';
 import { areas, streams, rails } from './streets.mjs';
 
-const xy=(u,v)=>[.6*u-.8*v,.8*u+.6*v];
+const PI=Math.PI, xy=(u,v)=>[.6*u-.8*v,.8*u+.6*v];
 // Trees read off the shire plan, in street metres: [v or u, side, positions].
 const PLANTED=[
   ['v',94,[-201,-177,-151,-124,-100,-81,-59.5,-46,-33,-20.7,23,37.5,58.8,72.4,88,123.7,157,180.6,206.8]],
@@ -18,7 +18,7 @@ const inTown=([x,z])=>{ const u=.6*x+.8*z,v=-.8*x+.6*z; return u>-262 && u<341 &
 
 // Everything between the kerb and the fence, and the country beyond it.
 export function makeVerges({cellOf,paint,solid,scenery,houses,gaps,random,rise}) {
-  const {tree,bush,pools,pick}=scenery, wires=[];
+  const {tree,bush,parked,pools,pick}=scenery, wires=[];
   const free=(x,z,gap=1.2)=>houses.clear(x,z,gap);
   const open=(x,z)=>roadAccess(TOWN.x+x,TOWN.z+z) && !roadSurface(TOWN.x+x,TOWN.z+z) && !onForecourt(x,z) && !approachRise(TOWN.x+x,TOWN.z+z);
   // Walk along one side of a line, `off` metres out from the seal.
@@ -57,6 +57,23 @@ export function makeVerges({cellOf,paint,solid,scenery,houses,gaps,random,rise})
         const kind=pick(kinds), purple=kind==='jacaranda';
         tree(purple?'shade':kind,x,z,kind==='gum'?.5+random()*.25:kind==='round'?.8+random()*.5:.62+random()*.42,{hard:true,tint:purple?pick([0xc6a2ff,0xb794ff,0xd4b4ff]):null});
       });
+    }
+  }
+
+  // Behind the shops: utes and wagons, a few trees, the odd shipping container.
+  function yards() {
+    const taken=[], room=(x,z,r)=>taken.every(([a,b,q])=>Math.hypot(a-x,b-z)>q+r) && taken.push([x,z,r]);
+    // Both sides have to clear the lanes and walls as well as the middle.
+    const fits=(x,z,turn,gap,wide)=>[-wide,0,wide].every(s=>houses.fits(x+s*Math.sin(turn),z+s*Math.cos(turn),turn,gap,houses.beside(x,z)));
+    for (const [u0,u1,v0,v1] of [[-214,-14,-59,-37],[14,216,-59,-37],[-214,-14,37,91],[14,216,37,91]]) for (let i=(u1-u0)*(v1-v0)/130|0;i>0;i--) {
+      const [x,z]=xy(u0+random()*(u1-u0),v0+random()*(v1-v0)), kind=random(), turn=TOWN.yaw+pick([0,PI/2,PI,-PI/2])+(random()-.5)*.12;
+      if (kind<.5) { if (free(x,z,2.2) && fits(x,z,0,.5,1) && room(x,z,3.2)) tree(pick(['bushy','shade','gum','round']),x,z,.5+random()*.45,{hard:true}); }
+      else if (kind<.85) { if (fits(x,z,turn,1.3,1.5) && room(x,z,3.4)) parked(x,z,turn); }
+      else if (fits(x,z,turn,1.8,1.8) && room(x,z,4)) {
+        const f=frame(cellOf(x,z),x,z,turn), colour=pick([0x8a4a36,0x3f5f7a,0x5f7564,0xb9b4a6]);
+        f.box(-3.03,3.03,0,2.6,-1.22,1.22,'ribbed',colour,'flrbt'); for (const t of [-.55,-.2,.2,.55]) f.box(3.03,3.08,.1,2.5,t-.025,t+.025,'plain',0xc9c6bc,'frb');
+        solid(x,1.5,z,6.1,2.6,2.44,turn); cellOf(x,z).shade.skirt([[-3.03,-1.22],[3.03,-1.22],[3.03,1.22],[-3.03,1.22]].map(([a,t])=>{ const [p,,q]=f.at(a,0,t); return [p,q]; }),.24,1.1,.5);
+      }
     }
   }
 
@@ -138,5 +155,5 @@ export function makeVerges({cellOf,paint,solid,scenery,houses,gaps,random,rise})
     const mesh=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x2c2e30,transparent:true,opacity:.62}));
     group.add(mesh); return mesh;
   }
-  return {country,planting,power,river,paddocks,finish};
+  return {country,planting,yards,power,river,paddocks,finish};
 }

@@ -9,15 +9,26 @@ const NAVY=0x26324c, WHITE=0xf2f0ea, INK=0x24282b, STEEL=0x9ea4a5, TEAL=0x4f7f8c
 const serif='Georgia, "Times New Roman", serif';
 
 // Side and rear walls, and a low roof tucked behind the parapet.
-function mass(f,a0,a1,depth,h,{tile='painted',colour=0xd2c8b8,sides='lrb',sheet=0xb4b8b6,lift=.45,fall=.5,roofTile='iron',t=0}={}) {
+function mass(f,a0,a1,depth,h,{tile='painted',colour=0xd2c8b8,sides='lrb',sheet=0xb4b8b6,lift=.45,fall=.5,roofTile='iron',t=0,dock=null}={}) {
   const shade={low:.8};
   if (sides.includes('l')) f.left(t-depth,t,0,h,a0,tile,colour,shade);
   if (sides.includes('r')) f.right(t-depth,t,0,h,a1,tile,colour,shade);
-  if (sides.includes('b')) f.back(a0,a1,0,h-fall,t-depth,tile,colour,shade);
+  if (sides.includes('b')) { f.back(a0,a1,0,h-fall,t-depth,tile,colour,shade); deliveries(f.sub(a1,t-depth,PI),a1-a0,h-fall,dock); }
   const y=h-lift;
   f.wall.quad(f.at(a0+.1,y,t-.2),f.at(a1-.1,y,t-.2),f.at(a1-.1,y-fall,t-depth),f.at(a0+.1,y-fall,t-depth),RT(roofTile),[a0/2.28,0,a1/2.28,depth/3.2],sheet);
 }
 let RT;
+// What faces the back lane: a roller door, the staff door with its step and
+// bins, an air conditioner and downpipes. The mix depends on the building.
+function deliveries(f,w,h,dock) {
+  const k=Math.round(w*13+h*29), flip=k%2, side=x=>flip?w-x:x, r=Math.min(3.6,w*.34), high=Math.min(3.2,h-.5), a=dock??side(w*.7), d=side(w*.26);
+  f.opening('roller',a,.02,r,high,0,{trim:0x6a6f72,colour:[0xc3c6c4,0x9fa8a6,0xb9b4a6][k%3]});
+  f.opening(k%4?'door':'flyscreen',d,.16,.95,2.1,0,{trim:0xb9b6ae,colour:[0x8b9a94,0x9a8672,0xd5d2c8][k%3]}); f.box(d-.7,d+.7,0,.16,0,.9,'concrete',0xaaa59b,'flrt');
+  let c=side(w*.45); if (Math.abs(c-a)<r/2+.6) c=a+(c<a?-1:1)*(r/2+.9);
+  f.box(c-.45,c+.45,h>4?2.6:2.2,h>4?3.3:2.8,.06,.46,'plain',0xd3d3cc,'flrtu');
+  for (const x of [.12,w-.12]) f.box(x-.05,x+.05,0,h,0,.1,'plain',0x9a9d9b,'flr');
+  for (let i=0;i<Math.min(2+k%2,(w*.26-.95)/.72|0);i++) { const b=side(.56+i*.72); f.box(b-.29,b+.29,.06,.96,.12,.84,'plain',0x2f4a38,'flr'); f.box(b-.31,b+.31,.96,1.06,.1,.88,'plain',[0x9c2f2a,0xc7a233,0x2f4a38][(k+i)%3],'flrt'); }
+}
 // Ground floor bays: w(indow), d(ouble door), D(oor), r(oller door), b(lank).
 function shopfront(f,a0,a1,bays,{t=0,sill=.55,head=2.6,trim=0x3a4247,stall=null,glow=.7,door=0xffffff,roller=0xd0d2ce,gap=.16}={}) {
   const w=(a1-a0)/bays.length;
@@ -307,7 +318,7 @@ export function mainStreet({street,block,floor,random,tiles}) {
   // since repainted white with a coloured end wall.
   {
     const f=S(74.6), w=20.1, white=0xf0f1f0, d=45;
-    mass(f,0,w,d,7.4,{tile:'render',colour:0xe6e8e8,sides:'lb'}); f.front(0,w,0,3.35,0,'render',white,{low:.84,high:.78}); f.front(0,w,3.35,7.4,0,'render',white);
+    mass(f,0,w,d,7.4,{tile:'render',colour:0xe6e8e8,sides:'lb',dock:11.5}); f.front(0,w,0,3.35,0,'render',white,{low:.84,high:.78}); f.front(0,w,3.35,7.4,0,'render',white);
     f.box(-.5,w+.5,7.4,7.78,-d,.95,'plain',0x6e757a,'flrtu'); f.top(-.5,w+.5,-d,.95,7.79,'concrete',0xbcc0c0);
     f.front(3.6,w-.6,3.6,4.75,.04,'batten',0xf4f5f4); f.box(3.5,w-.5,4.75,4.85,0,.1,'plain',white,'ftu');
     for (let i=0;i<9;i++) f.opening('blinds',4.55+i*1.68,4.9,1.6,2.2,.03,{glow:i%3===0?.8:0});

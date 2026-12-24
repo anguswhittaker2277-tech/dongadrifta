@@ -15,7 +15,7 @@ function install() {
     camera.position.copy(start); updateFogForHeight();
     // Nothing solid may stand where a car drives. Look at the middle of each
     // lane, every metre, for blocks between the bumper and the roof.
-    const spots=new Map(), blocked=[], allowed=[[-2810,680,50],[66,52,10]]; // the gin's drive-through shed, and a lane that ends at a loading dock
+    const spots=new Map(), blocked=[], allowed=[[-2810,680,50],[66,52,10]]; // a track that runs into the cotton gin, and a lane that ends at a loading dock
     for (const {name,kind,points,half} of lines) if (kind!==2) for (let i=1;i<points.length;i++) {
       const [a,b]=points[i-1], dx=points[i][0]-a,dz=points[i][1]-b, long=Math.hypot(dx,dz), n=Math.ceil(long);
       for (let k=0;k<n;k++) for (const side of [-1,1]) {
