@@ -403,7 +403,8 @@ Everyone's body (`people-v1.bin`) is the **MakeHuman** base mesh, male and femal
 and its skin weights, taken from [MPFB2](https://github.com/makehumancommunity/mpfb2) by the MakeHuman Community
 (makehumancommunity.org), which releases these assets as public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)).
 It was cut down for phones (no textures: clothes, hair, brows, beards, lips and eyes are painted from masks baked into the mesh)
-and skinned to the game's own joints.
+and skinned to the game's own joints. Because clothes are only painted on, the front of the woman's body is reshaped so that shirts
+hang like cloth ([tools/fit-womens-shirts.mjs](tools/fit-womens-shirts.mjs)).
 
 The breaking moves (`moves-v1.bin`: Breakdance, Toprock, Floor work, Windmill) are motion capture from the
 **CMU Graphics Lab Motion Capture Database** (subjects 85 and 90), retargeted to those joints and cut into loops.

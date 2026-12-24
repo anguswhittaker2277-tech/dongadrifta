@@ -4587,7 +4587,7 @@ function pplMovesParse(ab) {
   for (const k in meta.clips) { const c = meta.clips[k]; clips[k] = { n: c.n, d: new Int16Array(ab, base + c.off, c.n * 47) }; }
   PPL.mv = { fps: meta.fps || 30, clips };
 }
-Promise.all([fetchLater('people-v1.bin?v=1').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
+Promise.all([fetchLater('people-v1.bin?v=2').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
   fetchLater('people-far-v1.bin?v=1').then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab && new Uint16Array(ab)).catch(() => null)])
   .then(([ab, far]) => { pplParse(ab, far); for (const P of PPL.list) pplAttach(P); PPL.list.clear(); })
   .catch(e => console.warn('people: staying with the stand-in bodies', e));
@@ -4598,10 +4598,10 @@ const PPL_REG = `
 vec4 pplReg(vec3 p, vec4 A1, vec2 A2, vec4 St, vec4 Fx) {
   float armT = A1.z * 1.3, legT = A1.w * 1.3, arm = step(0.004, armT), leg = step(0.004, legT) * (1.0 - arm);
   float tor = (1.0 - arm) * (1.0 - step(0.004, legT)) * (1.0 - step(0.5, A2.y));
-  // a singlet: scooped at the neck, a strap over each shoulder, cut away round the arms
-  float neck = St.x - (0.025 + 0.03 * Fx.w) * smoothstep(0.02, 0.12, p.z) + Fx.w * 0.2 * smoothstep(0.055, 0.08, abs(p.x));
+  // a round neck; a singlet's scooped, with a strap over each shoulder, and cut away round the arms
+  float neck = St.x - (0.025 + 0.03 * Fx.w) * smoothstep(0.02, 0.12, p.z) + (Fx.w > 0.5 ? 0.2 * smoothstep(0.055, 0.08, abs(p.x)) : 0.075 * smoothstep(0.07, 0.095, length(vec2(p.x, p.z - 0.03))) + 0.035 * (1.0 - smoothstep(-0.04, 0.02, p.z)));
   float sh = tor * step(1.06, p.y) * step(p.y, neck) + arm * step(armT, St.y);
-  sh *= 1.0 - Fx.w * step(mix(0.21, 0.118, smoothstep(1.28, 1.42, p.y)), abs(p.x));
+  sh *= 1.0 - Fx.w * step(mix(0.21, 0.118, smoothstep(1.28 + 0.15 * Fx.y, 1.42 + 0.08 * Fx.y, p.y)), abs(p.x));      // (hers comes up higher under the arm)
   float pa = clamp(tor * step(p.y, 1.06) + leg * step(legT, St.z), 0.0, 1.0);
   float ft = step(0.5, A2.x), so = St.w < 0.5 ? ft : (St.w < 1.5 ? ft * step(p.y, 0.022) : max(ft, leg * step(0.86, legT)));
   float hr = smoothstep(0.35, 0.6, A1.y) * step(0.0005, Fx.z);
