@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TOWN, route, bridges, bridgeRise, worldPoint, roadAccess, roadSurface,
-  sections, LANE, ANGLED, PARALLEL, BAY_ANGLE, servoPoint, streetLabels } from '../warren-road.mjs';
+  sections, covered, LANE, ANGLED, PARALLEL, BAY_ANGLE, servoPoint, streetLabels } from '../warren-road.mjs';
 import { roads, buildings, streams } from '../warren/streets.mjs';
 import { footprints } from '../warren/footprints.mjs';
 
@@ -24,8 +24,10 @@ test('the farm link joins the mapped highway without rescaling the town',()=>{
 test('all mapped motor roads have playable centre lines, including river crossings',()=>{
   const names=new Set();
   let length=0;
+  // Two service lanes run under the shops, so nobody can drive on them.
+  assert.equal(roads.filter(([,,,,path])=>covered(path)).length,2);
   for (const [name,,kind,,path] of roads) {
-    if (kind===2) continue;
+    if (kind===2 || covered(path)) continue;
     if (name) names.add(name);
     for (let i=1;i<path.length;i++) {
       const [x,z]=worldPoint(path[i-1]),[u,v]=worldPoint(path[i]);
@@ -61,11 +63,16 @@ test('parking and moving lanes use the same dimensions as the tyre surface',()=>
   assert.ok(LANE/2-bmwHalfWidth>.5);
   assert.ok(PARALLEL-LANE>2.16);
   assert.ok(ANGLED-LANE>Math.sin(BAY_ANGLE)*5.04+Math.cos(BAY_ANGLE)*1.88);
-  for (const w of [ANGLED,PARALLEL,3.65]) {
-    const [,,,,[a,b]]=sections.find(([,width,,,p])=>width===w &&
-      Math.hypot(p[1][0]-p[0][0],p[1][1]-p[0][1])>60);
+  // Measure on a long, even stretch with no side street beside it.
+  const gap=(x,z,[a,b],[c,d])=>{ const t=Math.max(0,Math.min(1,((x-a)*(c-a)+(z-b)*(d-b))/((c-a)**2+(d-b)**2))); return Math.hypot(x-a-t*(c-a),z-b-t*(d-b)); };
+  const alone=(x,z,w,own)=>sections.every(([,h,kind,,p,end])=>kind===2 || p===own || p.slice(1).every((q,i)=>gap(x,z,p[i],q)>Math.max(h,end)+w+1));
+  for (const w of [ANGLED,PARALLEL,4.3]) {
+    const spans=sections.filter(([,h,kind,,,end])=>kind!==2 && h===w && end===w).flatMap(([,,,,p])=>p.slice(1).map((b,i)=>[p[i],b,p]));
+    const [a,b,k]=spans.filter(([a,b])=>Math.hypot(b[0]-a[0],b[1]-a[1])>60)
+      .flatMap(([a,b,own])=>[.5,.4,.3,.6,.7].map(k=>[a,b,k,own]))
+      .find(([a,b,k,own])=>alone(a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,w,own));
     const yaw=Math.atan2(b[0]-a[0],b[1]-a[1]);
-    const at=d=>roadSurface(TOWN.x+(a[0]+b[0])/2+d*Math.cos(yaw),TOWN.z+(a[1]+b[1])/2-d*Math.sin(yaw));
+    const at=d=>roadSurface(TOWN.x+a[0]+(b[0]-a[0])*k+d*Math.cos(yaw),TOWN.z+a[1]+(b[1]-a[1])*k-d*Math.sin(yaw));
     for (const side of [-1,1]) {
       assert.equal(at(side*(w-.05)),'tarmac');
       assert.ok(!at(side*(w+.05)));

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 function install() {
   window.warrenTest = async () => {
-    const {route,bridges,townPoint,servoPoint,SERVO} = await import('./warren-road.mjs');
+    const {route,bridges,townPoint,servoPoint,SERVO,lines,LANE,APRON} = await import('./warren-road.mjs');
     for (let i=0;i<6;i++) advanceWorld(1/30);
     const start=camera.position.clone();
     for(const [z,h,far] of [[TOWN.z,3,1000],[TOWN.z,80,3400],[0,3,3400]]) {
@@ -13,6 +13,28 @@ function install() {
       if (camera.far!==far || camera.far<=scene.fog.far) throw Error('Wrong view distance');
     }
     camera.position.copy(start); updateFogForHeight();
+    // Nothing solid may stand where a car drives. Look at the middle of each
+    // lane, every metre, for blocks between the bumper and the roof.
+    const spots=new Map(), blocked=[], allowed=[[-2810,680,50],[66,52,10]]; // the gin's drive-through shed, and a lane that ends at a loading dock
+    for (const {name,kind,points,half} of lines) if (kind!==2) for (let i=1;i<points.length;i++) {
+      const [a,b]=points[i-1], dx=points[i][0]-a,dz=points[i][1]-b, long=Math.hypot(dx,dz), n=Math.ceil(long);
+      for (let k=0;k<n;k++) for (const side of [-1,1]) {
+        const off=side*Math.min(LANE,half[i-1]+(half[i]-half[i-1])*k/n)/2, x=a+dx*k/n+off*dz/long, z=b+dz*k/n-off*dx/long;
+        if (Math.hypot(x,z)<APRON+1 || allowed.some(([u,v,r])=>Math.hypot(.6*x+.8*z-u,-.8*x+.6*z-v)<r)) continue;
+        const key=Math.floor(x/8)*4096+Math.floor(z/8);
+        if (!spots.has(key)) spots.set(key,[]);
+        spots.get(key).push([name,x+TOWN.x,z+TOWN.z]);
+      }
+    }
+    const p=new THREE.Vector3(), inside=new Set();
+    for (const part of townCells.flatMap(g=>g.parts)) {
+      p.setFromMatrixPosition(part.m); const x=p.x-TOWN.x,z=p.z-TOWN.z, r=Math.hypot(part.h[0],part.h[2])+1;
+      for (let i=Math.floor((x-r)/8);i<=Math.floor((x+r)/8);i++) for (let j=Math.floor((z-r)/8);j<=Math.floor((z+r)/8);j++) for (const [name,a,b] of spots.get(i*4096+j)||[]) {
+        p.set(a,groundAt(a,b,6,0)+1.1,b).applyMatrix4(part.inv);
+        if (inside.has(part) || Math.abs(p.x)>part.h[0]+.95 || Math.abs(p.y)>part.h[1]+.7 || Math.abs(p.z)>part.h[2]+.95) continue;
+        inside.add(part); blocked.push([name||'lane',Math.round(.6*(a-TOWN.x)+.8*(b-TOWN.z)),Math.round(-.8*(a-TOWN.x)+.6*(b-TOWN.z))].join(' '));
+      }
+    }
     setActive('ute');
     // Use the analogue steering option. Button steering writes its own
     // value over the analogue stick on touchscreens.
@@ -122,7 +144,7 @@ function install() {
     wpnReset();
     wpnBoom(new THREE.Vector3(servoX,1.5,servoZ),5,.65);
     if (!warren.servo.ruined || WPN.fires.length!==2) throw Error('No chain reaction');
-    return {toTown,toFarm,lap,through,collisions,touch:STB_TOUCH};
+    return {toTown,toFarm,lap,through,collisions,blocked,touch:STB_TOUCH};
   };
 }
 
@@ -148,6 +170,7 @@ function install() {
       assert.ok(trip.high>1.48 && trip.high<1.67);
       assert.ok(trip.rise<.15 && trip.drop<.15);
     }
+    assert.deepEqual(result.blocked,[]);
     assert.equal(result.touch,mobile);
     assert.equal(result.lap.i,result.lap.last);
     assert.equal(result.through.i,result.through.last);
