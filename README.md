@@ -63,7 +63,9 @@ Its physics are in [monster.mjs](monster.mjs), the model and paint in [monster-m
 
 ## Performance and multiplayer
 
-If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. If the frame rate stays low at the minimum resolution, the game draws fewer distant details and raindrops. On High, it also updates sun shadows every other frame. Detail and resolution recover as the frame rate stabilises. For a lighter graphics setting, select **Menu → Settings → Graphics → Normal**.
+If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. If the frame rate stays low at the minimum resolution, the game draws fewer distant details and raindrops. On High, it also updates sun shadows every other frame. Detail and resolution recover as the frame rate stabilises.
+
+Choose **Low**, **Normal** or **High** graphics under **Menu → Settings**. The game keeps your choice. If the device runs out of graphics memory while you play, the game restarts one step lower for that visit and says so in the menu. Phones that report 4 GB of memory or less, which includes 6 GB phones, start on Low until you choose.
 
 Choose **Menu → Play with a mate** to host or join a yard. Open that menu again to check your connection and round-trip time. Everyone should refresh the game to the same version before joining.
 
@@ -169,6 +171,7 @@ Run `node --test tools/check-car-physics.mjs` for how the cars drive, `node tool
 ```sh
 node tools/check-startup.cjs
 node tools/check-startup.cjs --mobile
+node tools/check-graphics.cjs
 node tools/check-workshop.cjs
 node tools/check-workshop.cjs --mobile
 node tools/check-cars.cjs
@@ -194,7 +197,7 @@ node tools/check-rec-room.cjs
 node tools/check-rec-room.cjs --mobile
 ```
 
-The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. The online check starts its own yard server and plays the real game in two windows over a line with 40 to 100 ms of lag each way and 220 ms stalls. It checks that no car visibly jumps, that a lap finished during a 10-second dropout still counts, that impossible laps are refused, that cars come apart properly, that 20 cars use under 60 KB a second each, and that the yard survives its host leaving. Run `node tools/check-network.mjs`, `node tools/check-server.mjs` and `node tools/check-yard.mjs` without a browser to exercise motion playback, the server's checks, seat ownership, state recovery and simulated relay disconnections.
+The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The graphics check takes the graphics context away from an emulated phone, both during play and in the background, and makes sure the player’s setting survives. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. The online check starts its own yard server and plays the real game in two windows over a line with 40 to 100 ms of lag each way and 220 ms stalls. It checks that no car visibly jumps, that a lap finished during a 10-second dropout still counts, that impossible laps are refused, that cars come apart properly, that 20 cars use under 60 KB a second each, and that the yard survives its host leaving. Run `node tools/check-network.mjs`, `node tools/check-server.mjs` and `node tools/check-yard.mjs` without a browser to exercise motion playback, the server's checks, seat ownership, state recovery and simulated relay disconnections.
 
 ## Sound credits
 
