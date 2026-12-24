@@ -676,7 +676,7 @@ import { hold, releasePointers, stickControl } from './controls.mjs';
 import { fitWorkshop, workshopSlab, bay as MT_BAY, layout as MT_LAYOUT } from './workshop.mjs';
 import { buildRecRoom } from './rec-room.mjs';
 import { missionHud } from './diesel-hud.mjs';
-import { patrolSiren } from './siren.mjs';
+import { patrolSiren } from './siren.mjs?v=2';
 import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs';
 import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs';
 import { updateCab, renderMirrors } from './interiors.mjs';
@@ -26733,7 +26733,7 @@ function thfStart() {
 // your own side of it (every player): night, the lights, the objective, waking up at the dongas
 function thfMe(on) {
   if (on) {
-    if (THF.meOn) return; THF.meOn = true; thfVoxLoad(); thfNightLocal(true); thfLights(true); thfGateBuild();
+    if (THF.meOn) return; THF.meOn = true; thfVoxLoad(); twSounds(); thfNightLocal(true); thfLights(true); thfGateBuild();
     THF.resEl?.classList.remove('show');
     THF.called = false; THF.tl = null;
     $('say').classList.remove('show'); sayT = 0;
@@ -27204,7 +27204,7 @@ function thfBuzz() {
 }
 function thfSirenStep(on = THF.copPh === 'drive', p = THF.copPos, yaw = THF.copYaw, v = THF.copV) {
   if (!AU.ctx || !AU.on || !on) { thfSirenStop(); return; }
-  if (!THF.siren) THF.siren = patrolSiren(AU.ctx, AU.master);
+  if (!THF.siren) THF.siren = patrolSiren(AU.ctx, AU.master, twSounds());
   const me = plRealPos(), dx = p.x - me.x, dz = p.z - me.z;
   const d = Math.max(1, Math.hypot(dx, dz)), axes = camera.matrixWorld.elements;
   const side = (dx * axes[0] + dz * axes[2]) / d;
@@ -27400,10 +27400,11 @@ function twWalkThink(n, dt) {
   // and one for you as you go by
   if (n.sayT <= 0 && !(n.hiT > NPC.t)) { const p = plNearest(n.pos.x, n.pos.z, true); if (p && !p.veh && Math.hypot(p.pos.x - n.pos.x, p.pos.z - n.pos.z) < 3.2) { n.hiT = NPC.t + 50; twTell(twId(p), n, 'hi'); } }
 }
-function twGoIn(n, secs) { n.st = 'twIn'; n.t = 0; n.inT = secs; n.thru = false; n.way = null; n.root.visible = false; }
+const twBell = (n, d) => twSfx('bell', n.pos, 0.3, 0.9 + TWN.DOORS.indexOf(d) % 5 * 0.05, 4);      // (every shop's door sounds a bit different)
+function twGoIn(n, secs) { twBell(n, n.door); n.st = 'twIn'; n.t = 0; n.inT = secs; n.thru = false; n.way = null; n.root.visible = false; }
 function twComeOut(n) {
   const d = n.door || twDoor(n), [x, z] = townPoint(d.u, d.v); if (plMinD(x, z) < 1.6) { n.t = n.inT - 2; return; }
-  thfPlace(n, x, z, TWN.streetYaw(0, -d.side), 'twWalk'); n.hpWas = n.hp; n.gy = n.pos.y = groundAt(x, z, padHeight(x, z) + 1.9, n.pos.y); n.thru = true; n.jug = false;
+  thfPlace(n, x, z, TWN.streetYaw(0, -d.side), 'twWalk'); n.hpWas = n.hp; n.gy = n.pos.y = groundAt(x, z, padHeight(x, z) + 1.9, n.pos.y); n.thru = true; n.jug = false; twBell(n, d);
   if (n.tw.walk) { n.door = twDoor(n, d); twRoute(n, n.door.u, n.door.v); } else { n.st = 'twBack'; n.way = null; }
 }
 // back to where they belong. A long way off with nobody looking, they're just there
@@ -27555,6 +27556,15 @@ function twRaceSet(id) {
   const [jax, bray] = THF.n; if (THF.on || TW.race || !TW.crew || !twCarOk(VEH.bomb) || !twIdle(jax) || !twIdle(bray) || jax.jug || bray.jug) return false;
   TW.race = { ph: 'grid', id, t: 0, t0: 0, fin: 0, i: 1, at: 0, hold: 0, stuck: 0, rev: 0, them: new Map(), done: new Set() }; twAllIn(VEH.bomb, [[jax, true], [bray, false]]); twTell(id, jax, 'race'); return true;
 }
+// Somebody slower in front: round them, on whichever side there's more road (you're all on the left, so mostly the right), and no shoving
+// them along from behind. How fast they can go, with R.off how far they are to the right of their usual line.
+function twPass(R, st, P, dt, over) {
+  const [ax, az] = P[Math.max(0, R.i - 1)], [bx, bz] = P[R.i], L = Math.hypot(bx - ax, bz - az) || 1, fx = (bx - ax) / L, fz = (bz - az) / L, on = (x, z) => (x - ax) * -fz + (z - az) * fx; let to = 0, max = 99, near = 1e9, turn = 0;
+  for (let k = R.i, d = Math.hypot(bx - st.pos.x, bz - st.pos.z); k < P.length - 1 && d < 22; k++) { const x = P[k + 1][0] - P[k][0], z = P[k + 1][1] - P[k][1], l = Math.hypot(x, z) || 1; turn = Math.max(turn, Math.abs(faAng(Math.atan2(x, z) - Math.atan2(fx, fz)))); d += l; }
+  if (!over) for (const q of plList()) { if (!q.veh || VEH[q.veh].kind !== 'ground') continue; const f = (q.pos.x - st.pos.x) * fx + (q.pos.z - st.pos.z) * fz, v = twSpeedOf(q), r = on(q.pos.x, q.pos.z), side = r - on(st.pos.x, st.pos.z); if (f < -4 || f > 12 + st.v * 1.3 || f > near || Math.abs(r) > 7 || (f > 7 && v > st.v + 1)) continue; near = f;
+    if (turn < 0.35 || v < 3) { if (R.side === undefined) R.side = r < 2.4 ? 1 : -1; to = r + R.side * 2.7; } if (f > 2 && Math.abs(side) < 1.9) max = Math.max(1.5, v + (f - 6.5) * 0.9); }
+  if (near > 1e8) R.side = undefined; R.off = (R.off || 0) + THREE.MathUtils.clamp(THREE.MathUtils.clamp(to, -1.8, 5.2) - (R.off || 0), -3.6 * dt, 3.6 * dt); return max;
+}
 function twRaceStep(dt) {
   const R = TW.race; if (!R) return; const v = VEH.bomb, st = v.state, [jax, bray] = THF.n, P = twLine(); R.t += dt;
   if (!twCarOk(v)) { for (const n of [jax, bray]) if (n.veh) twOut(n); twSay(jax, 'hurt'); v.npc = null; TW.fixT = TW.t + 40; TW.race = null; return; }
@@ -27565,8 +27575,8 @@ function twRaceStep(dt) {
   let lead = -1e9; for (const q of plList()) if (q.veh && R.them.has(twId(q))) { const m = twRound(q.pos.x, q.pos.z, R.them.get(twId(q))); R.them.set(twId(q), m); lead = Math.max(lead, m); }
   if (R.ph === 'go' && R.t < 4) for (const q of plList()) { const [gx, gz] = twSpot(TWN.RACE.grid); if (q.veh && !R.them.has(twId(q)) && Math.hypot(q.pos.x - gx, q.pos.z - gz) < 40) R.them.set(twId(q), 0); }
   while (R.i < P.length - 1) { const [ax, az] = P[R.i], [bx, bz] = P[R.i + 1]; if (Math.hypot(ax - st.pos.x, az - st.pos.z) < 6 || (st.pos.x - ax) * (bx - ax) + (st.pos.z - az) * (bz - az) > 0) R.i++; else break; }
-  R.at = twRound(st.pos.x, st.pos.z, R.at); const over = R.ph === 'cool', gap = R.at - lead, a = aimCar(v, P[R.i][0], P[R.i][1], P, R.i), left = P.at(-1)[2] - R.at;
-  let want = Math.min(a.fast * (gap < -25 ? 0.97 : 0.9), gap > 60 ? 15 : gap > 25 ? 20 : gap > 8 ? 25 : 40); if (over) want = Math.min(want, 14, Math.sqrt(Math.max(0, left - 1) * 6));
+  R.at = twRound(st.pos.x, st.pos.z, R.at); const over = R.ph === 'cool', gap = R.at - lead, room = twPass(R, st, P, dt, over), Q = Math.abs(R.off || 0) < 0.05 ? P : P.map((p, i) => { if (i < R.i || i > R.i + 6) return p; const b = P[Math.max(0, i - 1)], c = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1; return [p[0] - (c[1] - b[1]) / l * R.off, p[1] + (c[0] - b[0]) / l * R.off]; }), a = aimCar(v, Q[R.i][0], Q[R.i][1], Q, R.i), left = P.at(-1)[2] - R.at;
+  let want = Math.min(a.fast * (gap < -25 ? 0.97 : gap > 20 ? 0.78 : 0.9), gap > 45 ? 12 : gap > 20 ? 16 : gap > 8 ? 21 : 40, room); if (over) want = Math.min(want, 14, Math.sqrt(Math.max(0, left - 1) * 6));
   let thr = st.v < want - 0.4 ? 1 : st.v > want + 0.8 ? -0.9 : 0.2, str = a.str; if (over && left < 2.5) { thr = st.v > 0.3 ? -0.8 : 0; }
   if (R.rev > 0) { R.rev -= dt; thr = -0.7; str = -str; } else if (Math.abs(st.v) < 0.6 && !over) { if ((R.stuck += dt) > 1.6) { R.stuck = 0; R.rev = 1.3; } } else R.stuck = 0;
   npcDrive(v, dt, thr, str); if (Math.random() < dt * 0.09) twSay(Math.random() < 0.5 ? jax : bray, 'run');
@@ -27574,7 +27584,7 @@ function twRaceStep(dt) {
   if (over && (Math.abs(st.v) < 0.2 && R.t > 3 || R.t > 25)) twRaceEnd(true);
 }
 function twRaceEnd(there) {
-  const R = TW.race; TW.race = null; if (!R || THF.on || !THF.n.length) return; const v = VEH.bomb; for (const n of THF.n) { if (n.veh) twOut(n); else if (n.st === 'twCar') twCarryOn(n); } v.npc = null;
+  const R = TW.race; TW.race = null; if (R) TW.raced = R; if (!R || THF.on || !THF.n.length) return; const v = VEH.bomb; for (const n of THF.n) { if (n.veh) twOut(n); else if (n.st === 'twCar') twCarryOn(n); } v.npc = null;
   const [x, z] = twSpot(TWN.SEDAN_HOME); if (!there && twFar(v.state.pos.x, v.state.pos.z) < 2000 && Math.hypot(v.state.pos.x - x, v.state.pos.z - z) > 6) TW.fixT = TW.t + 1;
 }
 const twSpeedOf = q => { if (q.local) return Math.hypot(S.vx || 0, S.vz || 0); const st = q.veh && VEH[q.veh]?.state; return st ? Math.hypot(st.vx || 0, st.vz || 0) : 0; };
@@ -27598,7 +27608,7 @@ function twDo(a, id, x) {
   else if (a === 'tw:ram') twCrime('ram', id);
   else if (a === 'tw:race') { if (!twRaceSet(id)) { const q = twPl(id); if (q) plWith(q, () => toast('They’re not up for it just now', 2)); } }
   else if (a === 'tw:norace') { if (TW.race && TW.race.id === id && TW.race.ph === 'grid') twRaceEnd(true); }
-  else if (a === 'tw:done') { const R = TW.race, [jax, bray] = THF.n; if (!R || R.done.has(id)) return; R.done.add(id); const won = !R.fin || x < R.fin; twTell(id, jax, won ? 'lose' : 'win'); setTimeout(() => { if (TW.on) twTell(id, bray, won ? 'lose' : 'win'); }, 3400); }
+  else if (a === 'tw:done') { const R = TW.race || TW.raced, [jax, bray] = THF.n; if (!R || R.done.has(id)) return; R.done.add(id); const won = !R.fin || x < R.fin; twTell(id, jax, won ? 'lose' : 'win'); setTimeout(() => { if (TW.on) twTell(id, bray, won ? 'lose' : 'win'); }, 3400); }
   else if (a === 'tw:skid') { TW.skidT = TW.t + 2.6; if (x > TWN.BURNOUT.cops && TW.t > (TW.skidCop || 0)) { TW.skidCop = TW.t + 60; twCrime('skids', id); if (twCopsReady() && TW.t > TW.cool) twTell(id, twBy('Robbo'), 'cops'); } }
   else if (a === 'tw:cans') { for (const m of THF.n) if (twIdle(m) && !m.jug) { m.angry = true; m.st = 'chase'; m.t = 0; m.hp = m.hpWas = m.max; } twTell(id, THF.n[0], 'cans'); setTimeout(() => { if (TW.on) twTell(id, THF.n[1], 'cans'); }, 3000); }
 }
@@ -27642,7 +27652,7 @@ function twChoose(id) {
   const n = TW.talk; if (!n) return; const who = n.tk ? 'Nugget' : n.name, say = cat => twAsk('tw:say', [who, cat]);
   if (id === 'yarn') { say('hi'); return; } twShut(); if (id === 'x') return;
   if (id === 'pies') { say('job'); twPies(); }
-  else if (id === 'eat') { say('pie'); F.hp = 100; sfx('munch', plRealPos(), 0.8, 1, 6); toast('One meat pie. You’re good as new', 2.2); }
+  else if (id === 'eat') { say('pie'); F.hp = 100; twSfx('bite', null, 0.8); toast('One meat pie. You’re good as new', 2.2); }
   else if (id === 'tip') say('tip');
   else if (id === 'skid') { say('job'); twJobGo({ kind: 'skid', ph: 'go', pts: 0, left: TWN.BURNOUT.time }); toast('Get a car on the roundabout', 2.4); }
   else if (id === 'race') { twAsk('tw:race'); twJobGo({ kind: 'race', ph: 'line', i: 0 }); toast('Pull up beside them, on the yellow spot', 2.8); }
@@ -27662,7 +27672,7 @@ function twCansBack() {
 
 /* ---------- a job: started, stepped, over ---------- */
 function twJobGo(J) { if (TW.job) twJobEnd(); TW.job = Object.assign({ t: 0, tick: 0 }, J); }
-function twJobEnd() { const J = TW.job; TW.job = null; twMark(null); if (J && J.kind === 'race' && J.ph === 'line') twAsk('tw:norace'); }
+function twJobEnd() { const J = TW.job; TW.job = null; twMark(null); if (J && J.loose && DRIFTM) driftModeSet(false, true); if (J && J.kind === 'race' && J.ph === 'line') twAsk('tw:norace'); }
 function twJobStep(dt) {
   const J = TW.job; if (!J) return; J.t += dt; J.tick += dt; const me = plRealPos(), v = twCar();
   if (F.dead > 0 || THF.meOn || twFar(me.x, me.z) > 2600) { twJobEnd(); if (!THF.meOn) toast('Job’s off', 2); return; }
@@ -27681,7 +27691,7 @@ function twPiesStep(J, dt, me, v) {
   const heat = Math.max(0, TWN.pieHeat(J.t, J.warm) - J.knock); twMark([x, z], v ? 5 : 2.2, 3);
   J.hold = d < (v ? 9 : 3.2) && (!v || Math.abs(S.v) < 2.5) ? J.hold + dt : 0;
   twChip('PIE RUN', J.i + '/' + J.to.length, who, Math.round(heat * 100) + '% hot', heat < 0.35);
-  if (J.hold > 0.35) { J.hold = 0; J.heats.push(heat); J.i++; sfx('cp'); twAsk('tw:say', [who, 'pie']); if (J.i < J.to.length) toast(who + ' got theirs. Next: ' + J.to[J.i], 2.4); }
+  if (J.hold > 0.35) { J.hold = 0; J.heats.push(heat); J.i++; sfx('cp'); const eats = twBy(who); twSfx('bite', eats ? eats.pos : null, 0.7, 0.95 + J.i * 0.03, 6); setTimeout(() => twAsk('tw:say', [who, 'pie']), 700); if (J.i < J.to.length) toast(who + ' got theirs. Next: ' + J.to[J.i], 2.4); }
   if (J.i >= J.to.length || heat <= 0) {
     const cold = J.i < J.to.length; while (J.heats.length < J.to.length) J.heats.push(0); const R = TWN.pieScore(J.heats), top = twBest('pies', R.score, R.stars); twJobEnd(); sfx(cold ? 'thud' : 'fin');
     const q = R.stars === 3 ? 'good' : cold || R.stars < 2 ? 'bad' : 'ok'; twPhone('shaz', TWN.LINES.shaz[q][0]);
@@ -27692,12 +27702,15 @@ function twBest(k, score, stars, less) { const B = TW.mem.best[k], better = !B |
 
 function twSkidStep(J, dt, me, v) {
   const B = TWN.BURNOUT, d = twFar(me.x, me.z), inIt = v && d < B.r;
-  if (J.ph === 'go') { twMark([TOWN.x, TOWN.z], 8.4, 4.5); twChip('BURNOUT COMP', '', v ? 'get on the roundabout' : 'grab a car', ''); if (inIt && d < 26) { J.ph = 'on'; J.t = 0; sfx('go'); toast('Go! Get it sideways!', 1.8); } else if (J.t > 240) { twJobEnd(); toast('Burnout comp’s off', 2); } return; }
-  J.left = Math.max(0, B.time - J.t); twMark(null);
+  if (J.ph === 'go') { twMark([TOWN.x, TOWN.z], 8.4, 4.5); twChip('BURNOUT', '', v ? 'get on the roundabout' : 'grab a car', ''); if (inIt && d < 26) { J.ph = 'on'; J.t = 0; sfx('go'); toast('Go! Full lock, and feather the gas', 2.6);
+      if (!DRIFTM) { J.loose = true; driftModeSet(true, true); try { localStorage.setItem('wfy.driftmode', '0'); } catch (_) {} } }      // (there's no doing it in normal mode: drift mode's on for the comp, and off again after)
+    else if (J.t > 240) { twJobEnd(); toast('Burnout comp’s off', 2); } return; }
+  J.left = Math.max(0, B.time - J.t); twMark(null); const crowd = twBy('Robbo')?.pos || null, got = TWN.burnoutStars(J.pts);
   if (inIt && !S.air) { const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), f = (S.vx || 0) * fx + (S.vz || 0) * fz, l = (S.vx || 0) * fz - (S.vz || 0) * fx, was = J.pts; J.pts += TWN.burnoutPoints(Math.atan2(Math.abs(l), Math.max(2, Math.abs(f))), Math.abs(f), Math.max(0, (S.spinRear || 0) - Math.abs(f)), dt); J.gain = (J.gain || 0) + J.pts - was; }
+  if (got > (J.got || 0)) { J.got = got; if (got < 3) twSfx('cheer', crowd, 0.9, 1, 16); }
   if (J.tick > 1) { J.tick = 0; if (J.gain > 40) twAsk('tw:skid', Math.round(J.pts)); J.gain = 0; }
   twChip('BURNOUT', Math.round(J.pts).toLocaleString(), '★'.repeat(TWN.burnoutStars(J.pts)), '0:' + String(Math.ceil(J.left)).padStart(2, '0'), J.left < 10);
-  if (J.left <= 0) { const p = Math.round(J.pts), s = TWN.burnoutStars(p), top = twBest('skid', p, s); twJobEnd(); sfx('fin'); const q = s === 3 ? 'good' : s ? 'ok' : 'bad'; twAsk('tw:say', ['Robbo', q]);
+  if (J.left <= 0) { const p = Math.round(J.pts), s = TWN.burnoutStars(p), top = twBest('skid', p, s); twJobEnd(); sfx('fin'); if (s) twSfx(s === 3 ? 'yay' : 'cheer', crowd, 1, 1, 18); const q = s === 3 ? 'good' : s ? 'ok' : 'bad'; twAsk('tw:say', ['Robbo', q]);
     twCard({ title: s === 3 ? 'That’s art' : s ? 'Not bad' : 'Was that it?', stars: s, rows: [['Points', p.toLocaleString(), 'tot'], ['Best', top.toLocaleString()]], note: 'Robbo: “' + TWN.LINES.robbo[q][0] + '”', again: 'skid' }); }
 }
 
@@ -27708,7 +27721,7 @@ function twLapStep(J, dt, me, v) {
   if (J.ph === 'line') { twMark([gx, gz], 5, 4.5); twChip('RACE', '', v ? 'line up beside the bomb' : 'grab a car', '');
     if (R && (R.ph === 'count' || R.ph === 'go' && twNow() - R.t0 < 2500)) { if (v && Math.hypot(me.x - gx, me.z - gz) < 40) { J.ph = 'count'; J.at = [me.x, me.z]; J.t0 = R.t0; J.i = 0; J.pen = 0; J.last = 9; J.m = 0; } else { twJobEnd(); toast('They’ve gone without ya', 2.2); } }
     else if (J.t > 3 && !R) { twJobEnd(); toast('They’re not up for it just now', 2.2); } return; }
-  const t = (twNow() - J.t0) / 1000;
+  const t = (twNow() - J.t0) / 1000; if (R && R.fin) J.fin = R.fin;      // (they might be parked with a tinnie open by the time you get there)
   if (!v) { twJobEnd(); toast('Race over: you got out', 2.2); return; }
   if (J.ph === 'count') { const n = Math.ceil(-t); twMark(null); twChip('RACE', n > 0 ? String(n) : 'GO!', '', ''); if (n !== J.last) { J.last = n; if (n > 0) sfx('cp'); }
     if (!J.pen && Math.hypot(me.x - J.at[0], me.z - J.at[1]) > 4) { J.pen = 3; toast('Jumped the start: 3 seconds', 2); } if (t >= 0) { J.ph = 'go'; J.t = 0; sfx('go'); toast('GO! Clockwise, round the block', 1.8); } return; }
@@ -27716,8 +27729,8 @@ function twLapStep(J, dt, me, v) {
   J.m = twRound(me.x, me.z, J.m); const st = VEH.bomb.state; if (st) J.tm = twRound(st.pos.x, st.pos.z, J.tm || 0); const gap = Math.round(J.m - J.tm);
   twChip('RACE', fmtT(t + J.pen), gap >= 0 ? '1st' : '2nd', (gap >= 0 ? '+' : '−') + Math.abs(gap) + ' m', gap < 0);
   if (Math.hypot(x - me.x, z - me.z) < r) { J.i++; if (!last) { sfx('cp'); return; }
-    const ms = Math.round((t + J.pen) * 1000), won = !R || !R.fin || ms < R.fin, top = twBest('race', ms, won ? (R && R.fin || J.m - J.tm < 45 ? 2 : 3) : 0, true); if (won) TW.mem.wins = (TW.mem.wins || 0) + 1; twSave(); twJobEnd(); sfx('fin'); twAsk('tw:done', ms);
-    twCard({ title: won ? 'You beat the bomb!' : 'Beaten by the bomb', stars: won ? (J.m - J.tm > 45 ? 3 : 2) : 0, rows: [['Your time', fmtT2(ms / 1000), 'tot'], ...(R && R.fin ? [['Their time', fmtT2(R.fin / 1000)]] : []), ...(J.pen ? [['Jumped the start', '+3 s']] : []), ['Best', fmtT2(top / 1000)], ['Won', String(TW.mem.wins || 0)]], again: 'race' }); return; }
+    const ms = Math.round((t + J.pen) * 1000), won = !J.fin || ms < J.fin, stars = won ? (J.fin || J.m - J.tm < 45 ? 2 : 3) : 0, top = twBest('race', ms, stars, true); if (won) TW.mem.wins = (TW.mem.wins || 0) + 1; twSave(); twJobEnd(); sfx('fin'); twAsk('tw:done', ms);
+    twCard({ title: won ? 'You beat the bomb!' : 'Beaten by the bomb', stars, rows: [['Your time', fmtT2(ms / 1000), 'tot'], ...(J.fin ? [['Their time', fmtT2(J.fin / 1000)]] : []), ...(J.pen ? [['Jumped the start', '+3 s']] : []), ['Best', fmtT2(top / 1000)], ['Won', String(TW.mem.wins || 0)]], again: 'race' }); return; }
   if (t > 200) { twJobEnd(); toast('They’ve gone home', 2); }
 }
 
@@ -27744,7 +27757,8 @@ function twUi() {
   st.textContent = '#twChip{--origin:calc(var(--padL) + var(--map) + 12px);position:fixed;z-index:9;left:calc(var(--origin) + 180px);top:var(--padT);height:44px;box-sizing:border-box;padding:0 14px;display:none;gap:10px;align-items:center;white-space:nowrap;background:var(--panel);color:#fff;border:1px solid var(--rim);box-shadow:var(--float);border-radius:12px;font:700 13px var(--font);font-variant-numeric:tabular-nums;pointer-events:none}#twChip.show{display:flex}#twChip span:first-child{font:var(--rally);text-transform:uppercase}#twChip b{color:var(--gold);font-size:15px}#twChip :empty{display:none}#twChip .lo{color:#ff8a6a}'
     + '@media(pointer:coarse),(hover:none){#twChip{left:var(--origin)}body.gnd #twChip{left:calc(var(--origin) + 143px)}body.gnd #talkBtn{bottom:calc(var(--padB) + var(--thumb) + var(--space))!important}}'
     + '@media(max-width:754px){html.twjob #conditions{display:none}#twChip{gap:7px;padding:0 9px;font-size:12px}#twChip span:first-child{font-size:18px}}'
-    + '@media(max-width:559px){#twChip{--origin:calc(var(--padL) + var(--map) + 6px)}body.gnd #twChip{left:var(--padL);top:calc(var(--padT) + var(--map) + 18px)}html.twjob #toast{top:calc(var(--padT) + 168px);max-width:min(290px,42vw)}}'
+    + '@media(max-width:640px){#twChip{--origin:calc(var(--padL) + var(--map) + 6px)}body.gnd #twChip{left:var(--padL);top:calc(var(--padT) + var(--map) + 18px)}html.twjob #toast{top:calc(var(--padT) + 168px);max-width:min(290px,42vw)}}'
+    + '@media(max-width:380px){#twChip{gap:5px;padding:0 8px;font-size:11px}#twChip span:first-child{font-size:14px}#twChip b{font-size:13px}}'
     + '#twRes .c{text-align:center}#twRes h2{margin:16px 0 4px}#twRes .g{display:grid;grid-template-columns:1fr auto;gap:5px 18px;text-align:left;margin:12px 0;font-size:14px}#twRes .g b{text-align:right}#twRes .stars{font-size:28px;color:#f2c14e;letter-spacing:4px}#twRes .tot{color:#f2c14e;font-size:17px}#twRes .btns{display:flex;gap:8px;justify-content:center;margin-top:12px}#twRes .btns button{flex:1;min-height:44px}';
   document.head.appendChild(st); const c = document.createElement('div'); c.id = 'twChip'; c.className = 'ui'; c.innerHTML = '<span></span><b></b><span></span><span></span>'; document.body.appendChild(c); TW.ui.chip = c;
   const g = TW.ui.mark = new THREE.Group(); const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 40, 1, true), TRM.next), ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48), TRM.next); wall.position.y = 0.5; ring.rotation.x = -Math.PI / 2; ring.position.y = 0.12; g.add(wall, ring); g.visible = false; g.userData = { wall, ring }; scene.add(g);
@@ -27830,7 +27844,21 @@ function twVoxSay(n, text) {
 }
 // somebody ringing you up, wherever they are
 function twPhone(who, text) { if (!twVoxOk()) return; const C = twVoxClip(who, text); if (C) C.p.then(b => { if (!b || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; g.gain.value = 0.9; s.connect(g); g.connect(AU.master); s.start(); }); }
-function twSounds() {}
+// real recordings (CC0 from Freesound: see README), in a small pack of their own: the police siren, a shop's door, the crowd and a mouthful of pie
+function twSounds() {
+  if (!AU.ctx) return Promise.resolve(null);
+  return TW.sndP ||= Promise.all([fetchLater('town-sfx-v1.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
+    const n = new DataView(ab).getUint32(0, true), L = {}; await Promise.all(JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))).map(async ([k, o, l, secs]) => {
+      const b = await new Promise((ok, bad) => { const r = AU.ctx.decodeAudioData(ab.slice(4 + n + o, 4 + n + o + l), ok, bad); if (r && r.catch) r.catch(bad); }); L[k] = secs ? twLoop(b, secs) : realTrim(b); }));
+    AU.real = AU.real || {}; for (const k in L) AU.real['tw_' + k] = L[k]; if (AU.var) realAssign(); return L;
+  }).catch(e => { TW.sndP = null; console.warn('town sounds', e); return null; });
+}
+// one turn of a siren, with what comes after it faded into the start so there's no join
+function twLoop(b, secs) {
+  const d = b.getChannelData(0), sr = b.sampleRate, N = Math.round(secs * sr), O = Math.round(0.05 * sr), i0 = Math.round(0.06 * sr), q = AU.ctx.createBuffer(1, N, sr), y = q.getChannelData(0);
+  for (let i = 0; i < N; i++) y[i] = d[i0 + i] || 0; for (let i = 0; i < O && i0 + N + i < d.length; i++) y[i] = y[i] * i / O + d[i0 + N + i] * (1 - i / O); return q;
+}
+function twSfx(k, pos, vol, rate, ref) { if (!AU.real?.['tw_' + k]) twSounds(); sfx('tw_' + k, pos, vol, rate, ref); }
 
 // a tinnie, to hold
 function twTin() {

@@ -23,8 +23,11 @@ function install() {
     },
     async audioCheck() {
       // Render a pass across the listener at two distances, then park.
-      const sr=44100, ctx=new OfflineAudioContext(2,sr*4,sr);
-      const s=patrolSiren(ctx,ctx.destination);
+      // The siren is a recording, so load it the way the game does.
+      const sr=44100, ctx=new OfflineAudioContext(2,sr*4,sr), was=AU.ctx;
+      AU.ctx=ctx;
+      const s=patrolSiren(ctx,ctx.destination,await twSounds());
+      AU.ctx=was;
       s.update(200,0,15,0);
       s.update(10,-1,0,1);
       s.update(10,1,-15,2);

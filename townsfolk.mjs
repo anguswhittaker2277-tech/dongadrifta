@@ -276,7 +276,7 @@ export const pieHeat = (t, warm) => clamp(1.15 - .85*t/warm, 0, 1);
 export function pieScore(heats) { const score = Math.round(heats.reduce((s, h) => s + (h > 0 ? 40 + 160*h : 0), 0)); return { score, stars: heats.every(h => h > 0) ? score >= 800 ? 3 : score >= 600 ? 2 : 1 : score >= 400 ? 1 : 0 }; }
 
 /* ---------- the burnout comp ---------- */
-export const BURNOUT = { at: [0, 0], r: 48, time: 45, stars: [2500, 6000, 11000], cops: 4500 };
+export const BURNOUT = { at: [0, 0], r: 48, time: 45, stars: [1200, 2800, 4200], cops: 2800 };      // (a donut held the whole way through is worth 5,000 to 7,000)
 // Points for a moment of it. slip: how far the back's hung out (radians), v: metres a second, spin: how fast the back tyres are
 // spinning over the road (metres a second). Donuts and stationary burnouts both count; just driving round doesn't.
 export function burnoutPoints(slip, v, spin, dt) {
