@@ -737,17 +737,28 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 const view = document.getElementById('view');
 const ANDROID = /Android/i.test(navigator.userAgent);
 const AND_STANDALONE = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-// low graphics: chosen in the menu, set automatically after a graphics-memory crash, or on Android phones with 4 GB or less
-const LOWMEM = (() => { let v = null; try { v = localStorage.getItem('wfy.lowmem'); } catch (e) {} if (v === '1') return true; if (v === '0') return false; return ANDROID && !!navigator.deviceMemory && navigator.deviceMemory <= 4; })();
+// Graphics: Low, Normal or High. One setting, picked in the menu and saved (wfy.gfx). High adds real sun shadows, glow (bloom), sky
+// reflections on the machines and a lot more dust. Low halves the bigger textures and draws at a lower resolution, for phones that are
+// short of memory. With no pick it's High on a computer, Normal on phones and tablets, and Low on Android phones that say they have
+// 4 GB or less (a 6 GB one says 4 too). Only the player changes the pick: if the graphics memory runs out, this visit carries on a step
+// lower (wfy.gfxnow), and a tab that's been left open forgets that after three hours.
+const GFX = (() => {
+  const LEVELS = ['low', 'normal', 'high'], touch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints || 0) > 1;
+  let pick = null, now = null;
+  try {
+    pick = localStorage.getItem('wfy.gfx');
+    const [level, at] = (sessionStorage.getItem('wfy.gfxnow') || '').split(' '); if (Date.now() - at < 3 * 36e5) now = level;
+    // Low used to be a second setting that the game could turn on by itself, for good. Nobody should be stuck with that.
+    const was = localStorage.getItem('wfy.lowmem');
+    if (was !== null) { localStorage.removeItem('wfy.lowmem'); if (was === '0' && !pick) localStorage.setItem('wfy.gfx', pick = 'normal'); }
+  } catch (e) {}
+  const want = LEVELS.includes(pick) ? pick : ANDROID && navigator.deviceMemory <= 4 ? 'low' : touch ? 'normal' : 'high';
+  return { LEVELS, NAMES: { low: 'Low', normal: 'Normal', high: 'High' }, touch, want, level: LEVELS.includes(now) && LEVELS.indexOf(now) < LEVELS.indexOf(want) ? now : want };
+})();
+const LOWMEM = GFX.level === 'low', HIGH = GFX.level === 'high';
 // Android screens run 2.6-3.5x on mid-range GPUs: start lower there (the adaptive resolution below still moves it)
-const DPR = Math.min(window.devicePixelRatio || 1, ANDROID ? (LOWMEM ? 1.25 : 1.6) : 2);
+const DPR = Math.min(window.devicePixelRatio || 1, LOWMEM ? 1.25 : ANDROID ? 1.6 : 2);
 const PR_MIN = LOWMEM ? .6 : matchMedia('(pointer: coarse)').matches ? .75 : 1;
-// Graphics: Normal for everyone; High adds real sun shadows, glow (bloom), sky reflections on the machines and a lot more dust.
-// Picked in the menu and saved (wfy.gfx); with no pick, High on a computer and Normal on phones and tablets. Low graphics rules it out.
-const GFX = (() => { let v = null; try { v = localStorage.getItem('wfy.gfx'); } catch (e) {}
-  const touch = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints || 0) > 1;
-  return { high: !LOWMEM && (v === 'high' || (v !== 'normal' && !touch)), pick: v, touch }; })();
-const HIGH = GFX.high;
 /* Colour grade, in every material at the very end of its fragment shader (after fog, so the haze matches): a little more colour, a
    touch warmer, a touch more contrast, worked in screen (sRGB) values whatever the render target. On Normal it also rolls the
    brightest highlights off instead of clipping them flat; on High that's done after the glow pass instead (see COMP), so the glow
@@ -3458,17 +3469,34 @@ async function load() {
   setProgress(1);
   $('lmsg').textContent = 'Ready';
   setTimeout(() => $('loader').classList.add('done'), 150);
+  if (GFX.level !== GFX.want) toast(`Graphics memory ran out, so it’s on ${GFX.NAMES[GFX.level]} for now`, 5);
 }
 
 // Anything that goes wrong later shows on screen instead of a silent blank page
 function showFatal(msg) { $('loader').classList.remove('done'); fail(msg); }
 addEventListener('error', e => { if (!collider) return; showFatal('Something went wrong: ' + (e.message || 'script error')); });
 addEventListener('unhandledrejection', e => { if (!collider) return; showFatal('Something went wrong: ' + ((e.reason && e.reason.message) || e.reason)); });
-renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault();
-  // first time: switch to low graphics and reload by ourselves; if it happens again in low graphics, say so
-  let n = 0; try { n = +(sessionStorage.getItem('wfy.lost') || 0); sessionStorage.setItem('wfy.lost', String(n + 1)); } catch (_) {}
-  if (!LOWMEM || n < 1) { try { localStorage.setItem('wfy.lowmem', '1'); if (HIGH) localStorage.setItem('wfy.gfx', 'normal'); } catch (_) {} $('loader').classList.remove('done'); $('lmsg').textContent = 'Graphics memory ran out. Restarting in low graphics…'; setTimeout(() => location.reload(), 900); return; }
-  showFatal('The phone ran out of graphics memory. Close other tabs or apps and reload.'); });
+// A phone can take the graphics memory back at any time, and then everything has to load again. If the game's just been in the
+// background that says nothing about the setting, so it comes back the same. If it was being played, the setting's too much for the
+// phone right now: carry on a step lower. The player's own pick is left alone.
+let shownAt = -1e9;
+document.addEventListener('visibilitychange', () => { shownAt = performance.now(); });
+// Where to carry on: a step lower, or once more on Low. Nothing if that's been tried, or there's nowhere to keep note of it.
+function ranOut() {
+  const lower = GFX.LEVELS[GFX.LEVELS.indexOf(GFX.level) - 1];
+  try {
+    if (lower) { sessionStorage.setItem('wfy.gfxnow', lower + ' ' + Date.now()); return `Graphics memory ran out on ${GFX.NAMES[GFX.level]}. Restarting on ${GFX.NAMES[lower]} for now…`; }
+    if (!sessionStorage.getItem('wfy.lost')) { sessionStorage.setItem('wfy.lost', '1'); return 'Graphics memory ran out. Restarting…'; }
+  } catch (_) {}
+  return '';
+}
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  const away = document.hidden || performance.now() - shownAt < 10000, text = away ? 'Getting the graphics back…' : ranOut();
+  if (!text) return showFatal('Graphics memory ran out. Close other tabs or apps and reload.');
+  const restart = () => { $('loader').classList.remove('done'); $('lmsg').textContent = text; setTimeout(() => location.reload(), away ? 300 : 1800); };
+  if (document.hidden) document.addEventListener('visibilitychange', restart, { once: true }); else restart();
+});
 
 /* Detect which source axis is up: area-weighted face normals. Ground and roofs
    dominate a drone scan, so the axis carrying most normal area is vertical;
@@ -11601,6 +11629,9 @@ if (HIGH) import('./vendor/effects.mjs').then(effects => {
   const sz = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio();
   const rt = new THREE.WebGLRenderTarget(sz.x * pr, sz.y * pr, { type: THREE.HalfFloatType, samples: 4 });
   const c = new effects.EffectComposer(renderer, rt);
+  // The scene's drawn into the composer's copy of this. This one only gets the finished picture on its way out, which needs no
+  // smoothing or depth: 48 MB less on a phone.
+  rt.samples = 0; rt.depthBuffer = false;
   c.addPass(new effects.RenderPass(scene, camera));
   c.addPass(new effects.UnrealBloomPass(new THREE.Vector2(sz.x, sz.y), 0.32, 0.55, 0.95));
   c.addPass(new effects.ShaderPass({ uniforms: { tDiffuse: { value: null } },
@@ -17749,8 +17780,8 @@ function dmgHpMsg(D, hp0, burn0) {
      - long-press pops a context menu / text selection, taps flash a blue highlight
      - phones with 2.6-3.5x screens and mid-range GPUs: start at a lower pixel ratio and let the adaptive
        resolution go below 1x when it has to (it also climbs back up when there is headroom)
-     - low-memory phones lose the WebGL context ("ran out of graphics memory"): textures are halved on
-       phones with 4 GB or less, and after a crash the game reloads itself once in low-graphics mode
+     - low-memory phones lose the WebGL context ("ran out of graphics memory"): they start on Low graphics, with the
+       textures halved, and if it runs out while playing the game carries on a step lower until it's next opened
    ================================================================ */
 function andStoreGet(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
 function andStoreSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -17769,6 +17800,7 @@ function andUI() {
     '#andRow button.on{border-color:var(--accent)}' +
     '#gfxRow{display:flex;align-items:center;gap:6px;margin:2px 12px 6px;grid-column:1/-1}#gfxRow span{font:700 12px var(--font);color:var(--ink);opacity:.75;margin-right:2px}' +
     '#gfxRow button{flex:1;padding:8px 6px;border-radius:10px;border:1.5px solid var(--inset);background:var(--card-2);color:var(--ink);font:700 12px var(--font);cursor:pointer}#gfxRow button.on{border-color:var(--accent)}' +
+    '#gfxNote{flex-basis:100%;margin:4px 0 0;font:500 12px/1.4 var(--font);color:var(--ink);opacity:.8}#gfxNote[hidden]{display:none}' +
     '#menuPanel{max-height:calc(100vh - 72px - env(safe-area-inset-top,0px));max-height:calc(100dvh - 72px - env(safe-area-inset-top,0px));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}';
   document.head.appendChild(st);
   // no long-press menus or picture-drag anywhere in the game (text fields still get theirs)
@@ -17778,26 +17810,29 @@ function andUI() {
   const mp = $('menuPanel');
   if (mp) { const fit = () => { if (!mp.classList.contains('show')) return; const top = mp.getBoundingClientRect().top; mp.style.maxHeight = Math.max(160, (window.visualViewport ? visualViewport.height : innerHeight) - top - 22) + 'px'; };
     new MutationObserver(fit).observe(mp, { attributes: true, attributeFilter: ['class'] }); addEventListener('resize', fit); }
-  // Graphics: Normal / High, on every device. Saved, and takes effect on a reload (High builds a different renderer setup).
+  // Graphics, on every device. Saved, and takes effect on a reload (each level sets the renderer up differently).
   if (mp) {
     const row = document.createElement('div'); row.id = 'gfxRow';
-    const lab = document.createElement('span'); lab.textContent = 'Graphics';
-    const mk = (txt, v, hi) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.classList.toggle('on', HIGH === hi);
-      b.addEventListener('click', () => { if (HIGH === hi) return; try { localStorage.setItem('wfy.gfx', v); if (hi) localStorage.setItem('wfy.lowmem', '0'); } catch (_) {}
-        toast(hi ? 'High graphics: reloading…' : 'Normal graphics: reloading…', 2); setTimeout(() => location.reload(), 700); }); return b; };
-    row.append(lab, mk('Normal', 'normal', false), mk('High', 'high', true));
+    const lab = document.createElement('span'), note = document.createElement('p'); lab.textContent = 'Graphics'; note.id = 'gfxNote';
+    const paint = () => { for (const b of row.querySelectorAll('button')) { const on = b.value === GFX.level; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+      note.hidden = GFX.level === GFX.want;
+      note.textContent = `Graphics memory ran out on ${GFX.NAMES[GFX.want]}, so it’s on ${GFX.NAMES[GFX.level]} for now. It’ll be back on ${GFX.NAMES[GFX.want]} next time you play.`; };
+    const mk = v => { const b = document.createElement('button'); b.type = 'button'; b.value = v; b.textContent = GFX.NAMES[v];
+      b.addEventListener('click', () => { if (v === GFX.level && v === GFX.want) return;
+        try { localStorage.setItem('wfy.gfx', v); sessionStorage.removeItem('wfy.gfxnow'); sessionStorage.removeItem('wfy.lost'); } catch (_) {}
+        GFX.want = v; if (v === GFX.level) { paint(); toast(`Graphics will stay on ${GFX.NAMES[v]}`, 2); return; }
+        toast(`${GFX.NAMES[v]} graphics: reloading…`, 2); setTimeout(() => location.reload(), 700); }); return b; };
+    row.append(lab, ...GFX.LEVELS.map(mk), note); paint();
     const help = $('helpbtn'); help ? mp.insertBefore(row, help) : mp.appendChild(row);
   }
   if (!ANDROID) return;
   const panel = $('menuPanel'); if (panel) {
     const row = document.createElement('div'); row.id = 'andRow';
-    const fs = document.createElement('button'), lo = document.createElement('button'); fs.type = lo.type = 'button';
-    const paint = () => { fs.textContent = AND_STANDALONE ? 'Full screen (app)' : 'Full screen: ' + (AND_FS ? 'on' : 'off'); fs.classList.toggle('on', AND_FS || AND_STANDALONE);
-      lo.textContent = 'Graphics: ' + (LOWMEM ? 'low' : 'normal'); lo.classList.toggle('on', LOWMEM); };
+    const fs = document.createElement('button'); fs.type = 'button';
+    const paint = () => { fs.textContent = AND_STANDALONE ? 'Full screen (app)' : 'Full screen: ' + (AND_FS ? 'on' : 'off'); fs.classList.toggle('on', AND_FS || AND_STANDALONE); };
     fs.addEventListener('click', () => { if (AND_STANDALONE) return; AND_FS = !AND_FS; andStoreSet('wfy.fs', AND_FS ? '1' : '0'); paint();
       if (AND_FS) andFullscreen(true); else if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); });
-    lo.addEventListener('click', () => { andStoreSet('wfy.lowmem', LOWMEM ? '0' : '1'); toast(LOWMEM ? 'Normal graphics: reloading…' : 'Low graphics: reloading…', 2); setTimeout(() => location.reload(), 700); });
-    row.append(fs, lo); paint();
+    row.append(fs); paint();
     const help = $('helpbtn'); help ? panel.insertBefore(row, help) : panel.appendChild(row);
   }
   // full screen + landscape on the first touch (browsers only allow it from a tap)
