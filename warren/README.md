@@ -36,6 +36,8 @@ Forty-four outlines that sat on a road or its verge stand a few metres further b
 | `main-street.mjs`, `houses.mjs`, `landmarks.mjs` | Shops, homes and sheds, churches, parks and town entries |
 | `verges.mjs`, `scenery.mjs`, `signs.mjs` | Trees, poles and wires, plants, road signs, the yards behind the shops |
 
+The people who live here are in [townsfolk.mjs](../townsfolk.mjs).
+
 Every random choice comes from one seeded generator, so all players see the same houses, fences and parked cars. Don't use `Math.random` in these files.
 
 Browsers keep the files for up to ten minutes. After changing one, raise the `?v=` number on every Warren import, in `index.html` as well as here, so nobody loads half of an old town. `streets.mjs` and `footprints.mjs` have no number because they haven't changed.
@@ -52,3 +54,5 @@ Browsers keep the files for up to ten minutes. After changing one, raise the `?v
 Run `node tools/check-warren-map.mjs` to sample the road centre lines at two-metre intervals, verify the connection to the farm and check the bridge gradients.
 
 Serve the checkout on port 3000 and run `node tools/check-warren.cjs` and `node tools/check-warren.cjs --mobile`. The tests use Chromium and the game's ute physics. They look along every lane for anything solid standing in it, follow the road from the end of the scan to Burton Street, drive the Dubbo Street, Hale Street, Thornton Avenue and Readford Street circuit, then drive back to Wingfield. The mobile test uses touch emulation with analogue steering. Neither run contacts a public multiplayer room.
+
+`node tools/check-warren-people.cjs` checks the people: that everyone's home and nobody's stuck in a wall, that you can talk to them, all four jobs from start to finish, the police, and that nobody walks on the road.

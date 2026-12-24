@@ -68,3 +68,16 @@ From this folder, with the Kokoro model and the voices next to the scripts as ab
 Jaxon is `bm_fable` and `am_puck` blended 60/40 at 1.08 speed, pitched up a touch and squashed. Brayden is `bm_lewis` and `am_fenrir`
 blended 50/50 at 0.97 speed, pitched down with some gravel. Both get Madman's broad Australian vowels. The sergeant is `bm_george` and
 `bm_daniel` blended 60/40, and the constable is `bf_emma` and `bf_isabella` blended 60/40.
+
+## Warren
+
+What people say in Warren is `LINES` in `townsfolk.mjs`. It goes in its own pack, `voices-town.bin` (about 1.6 MB, fetched when you get near town),
+which also has the thieves', the cops' and the truckie's lines for when they're at home there. From this folder, with the model and voices as above (plus the others named in `WHO` in `render_thf.mjs`):
+
+1. `node town-lines.mjs > town-lines.json`
+2. `node render_thf.mjs town-lines.json out_town all town-soft.json`
+3. `python3 pack_thf.py out_town ../../voices-town.bin`, then change the `?v=` on `TW_VOX.url` in `index.html`.
+
+To redo only some people, give their keys in place of `all`, like `shaz,merv`. `WHO` has each person's two blended voices, their share and speed,
+and `FX` in `pack_thf.py` has the pitch and tone. The broad accent garbles some lines, so everyone in town gets a milder one (`mild`).
+`town-soft.json` lists the lines of the thieves, the cops and the truckie that need the milder one too.
