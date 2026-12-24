@@ -687,8 +687,9 @@ import { LapBook, joinServer } from './server-link.mjs?v=1';
 import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=1';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
-import { TOWN, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=2';
+import { TOWN, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=2';
 import { buildWarren } from './warren.mjs?v=2';
+import * as TWN from './townsfolk.mjs?v=1';
 import { BITE, CARS, GAME_GRIP, MODES, SURFACES, STEP, Ticker, Walls, newCar, stepCar, flyCar, hitWalls, outline } from './car-physics.mjs?v=2';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
 import { buildMonsterTruck } from './monster-model.mjs';
@@ -3814,6 +3815,7 @@ SPECS.ute = Object.assign({}, SPECS.x5, { top: 150 / 3.6, rev: 22 / 3.6, accel: 
 SPECS.bomb = Object.assign({}, SPECS.x5, { top: 165 / 3.6, rev: 20 / 3.6, accel: 4.6, brake: 9.0, wb: 2.82, steer: 0.5, steerFast: 0.14, steerRate: 2.0,      // the diesel thieves' tired old sedan
   front: 3.86, rear: 1.1, halfW: 0.92, rayH: [0.3, 0.7, 1.2], lanes: [-0.8, 0, 0.8], noseLane: 1, rF: 0.34, rR: 0.34, step: 0.25, trackR: 0.76, trackF: 0.76, roll: 0.014, rollMax: 0.07, grip: 6.8, susK: 130, susC: 8,
   camBack: 8.0, camUp: 3.2, camPivot: 1.3, look: 2.4, lookH: 1.0 });
+SPECS.patrol = Object.assign({}, SPECS.bomb, { front: 3.98 }); CARS.patrol = { ...CARS.bomb };      // the police car: the same body with a push bar on the front
 SPECS.buggy = Object.assign({}, SPECS.x5, { top: 235 / 3.6, rev: 24 / 3.6, accel: 5.2, brake: 10, wb: BUGGY_META.wb, steer: 0.6, steerFast: 0.18, steerRate: 2.4,
   front: 2.47, rear: 0.55, halfW: 0.88, rayH: [0.35, 0.85, 1.55], lanes: [-0.75, 0, 0.75], noseLane: 1,
   rF: BUGGY_META.R, rR: BUGGY_META.R, step: 0.35, trackR: 0.725, trackF: 0.725, roll: 0.018, rollMax: 0.08, grip: 8, susK: 120, susC: 8.5,
@@ -4008,8 +4010,11 @@ const WALLS = new Walls({
 });
 function syncWalls() {
   const groups = STRUCTS.groups.concat(CAR_GROUPS);
-  if (S.pos.z>TOWN.z-2850) for (const g of townCells) {
-    if (g.ctr.distanceToSquared(S.pos) < (g.rad+100)**2) groups.push(g);
+  // Two cars in different parts of town (the police and you) share the one list, so keep what either was near in the last second.
+  const now = performance.now(), here = S.pos.z>TOWN.z-2850; if (here) syncWalls.at = now;
+  if (now-(syncWalls.at ?? -1e9) < 1000) for (const g of townCells) {
+    if (here && g.ctr.distanceToSquared(S.pos) < (g.rad+100)**2) g.near = now;
+    if (now-(g.near ?? -1e9) < 1000) groups.push(g);
   }
   WALLS.sync(groups);
 }
@@ -4547,7 +4552,7 @@ function pplAcc(G, fem, acc) {
 }
 function pplGlasses(G, gl) { const h = pplHeadW(G), e = G.eye; gl.position.set(0, e[1] - h[1] - 0.004, e[2] - h[2] + 0.03); gl.scale.setScalar(0.62); }
 
-function pplParse(ab) {
+function pplParse(ab, far) {
   const dv = new DataView(ab); if (dv.getUint32(0, true) !== 0x31504444) throw new Error('people: not a people file');
   const n = dv.getUint32(4, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, n))), T = { i16: Int16Array, i8: Int8Array, u8: Uint8Array, u16: Uint16Array }, A = {};
   let off = 8 + n;
@@ -4555,7 +4560,10 @@ function pplParse(ab) {
   const share = { skinIndex: new THREE.Uint8BufferAttribute(A.skinIndex, 4), skinWeight: new THREE.Uint8BufferAttribute(A.skinWeight, 4, true),
                   a0: new THREE.Uint8BufferAttribute(A.a0, 4, true), a1: new THREE.Uint8BufferAttribute(A.a1, 4, true), a2: new THREE.Uint8BufferAttribute(A.a2, 2, true) };
   const morph = ['wUp', 'wDn', 'mUp'].map(k => { const s = meta.ms[k], src = A['mrp_' + k], d = new Float32Array(src.length); for (let i = 0; i < d.length; i++) d[i] = src[i] * s; const a = new THREE.Float32BufferAttribute(d, 3); a.name = k; return a; });
-  const index = new THREE.Uint16BufferAttribute(A.index, 1);
+  // the lighter triangles for people a fair way off go after the usual ones (see pplPart)
+  const near = A.index.length, all = new Uint16Array(near + (far ? far.length : 0)); all.set(A.index); if (far) all.set(far, near);
+  PPL.near = near; PPL.far = all.length - near;
+  const index = new THREE.Uint16BufferAttribute(all, 1);
   for (const g of ['m', 'f']) {
     const ps = A['pos_' + g], pf = new Float32Array(ps.length); for (let i = 0; i < ps.length; i++) pf[i] = ps[i] * meta.q;
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pf, 3)); geo.setAttribute('normal', new THREE.Int8BufferAttribute(A['nrm_' + g], 3, true));
@@ -4563,17 +4571,25 @@ function pplParse(ab) {
     geo.morphAttributes.position = morph; geo.morphTargetsRelative = true;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.5);       // (generous: a breaker's body travels about the stand spot)
     geo.boundingBox = new THREE.Box3(new THREE.Vector3(-3.5, -2.5, -3.5), new THREE.Vector3(3.5, 4.5, 3.5));
-    PPL.geo[g] = geo; PPL.inv[g] = PPL_BN.map(b => new THREE.Matrix4().fromArray(meta.g[g].inv[b]));
+    geo.setDrawRange(0, near); PPL.geo[g] = geo; PPL.inv[g] = PPL_BN.map(b => new THREE.Matrix4().fromArray(meta.g[g].inv[b]));
   }
   PPL.ready = true;
 }
+// which of the two to draw: past about nine metres nobody can tell (it's never more than 3 mm out). Zooming in counts as getting closer
+function pplPart(r, s, cam) {
+  const a = this.matrixWorld.elements, b = cam.matrixWorld.elements, d = Math.hypot(a[12] - b[12], a[13] + 1 - b[13], a[14] - b[14]) * Math.min(1, Math.tan((cam.fov || 60) * Math.PI / 360) / 0.45);
+  this.geometry.setDrawRange(...(PPL.far && d > 9 ? [PPL.near, PPL.far] : [0, PPL.near]));
+}
+function pplShadow() { this.geometry.setDrawRange(...(PPL.far ? [PPL.near, PPL.far] : [0, PPL.near])); }
 function pplMovesParse(ab) {
   const dv = new DataView(ab); if (dv.getUint32(0, true) !== 0x314d4444) throw new Error('moves: not a moves file');
   const n = dv.getUint32(4, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, n))), base = 8 + n, clips = {};
   for (const k in meta.clips) { const c = meta.clips[k]; clips[k] = { n: c.n, d: new Int16Array(ab, base + c.off, c.n * 47) }; }
   PPL.mv = { fps: meta.fps || 30, clips };
 }
-fetchLater('people-v1.bin?v=1').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(ab => { pplParse(ab); for (const P of PPL.list) pplAttach(P); PPL.list.clear(); })
+Promise.all([fetchLater('people-v1.bin?v=1').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
+  fetchLater('people-far-v1.bin?v=1').then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab && new Uint16Array(ab)).catch(() => null)])
+  .then(([ab, far]) => { pplParse(ab, far); for (const P of PPL.list) pplAttach(P); PPL.list.clear(); })
   .catch(e => console.warn('people: staying with the stand-in bodies', e));
 fetchLater('moves-v1.bin?v=1').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(pplMovesParse).catch(e => console.warn('moves', e));
 
@@ -4582,9 +4598,10 @@ const PPL_REG = `
 vec4 pplReg(vec3 p, vec4 A1, vec2 A2, vec4 St, vec4 Fx) {
   float armT = A1.z * 1.3, legT = A1.w * 1.3, arm = step(0.004, armT), leg = step(0.004, legT) * (1.0 - arm);
   float tor = (1.0 - arm) * (1.0 - step(0.004, legT)) * (1.0 - step(0.5, A2.y));
-  float neck = St.x - (0.025 + 0.03 * Fx.w) * smoothstep(0.02, 0.12, p.z);
+  // a singlet: scooped at the neck, a strap over each shoulder, cut away round the arms
+  float neck = St.x - (0.025 + 0.03 * Fx.w) * smoothstep(0.02, 0.12, p.z) + Fx.w * 0.2 * smoothstep(0.055, 0.08, abs(p.x));
   float sh = tor * step(1.06, p.y) * step(p.y, neck) + arm * step(armT, St.y);
-  sh *= 1.0 - Fx.w * step(0.125, abs(p.x)) * step(1.37, p.y);
+  sh *= 1.0 - Fx.w * step(mix(0.21, 0.118, smoothstep(1.28, 1.42, p.y)), abs(p.x));
   float pa = clamp(tor * step(p.y, 1.06) + leg * step(legT, St.z), 0.0, 1.0);
   float ft = step(0.5, A2.x), so = St.w < 0.5 ? ft : (St.w < 1.5 ? ft * step(p.y, 0.022) : max(ft, leg * step(0.86, legT)));
   float hr = smoothstep(0.35, 0.6, A1.y) * step(0.0005, Fx.z);
@@ -4685,6 +4702,7 @@ function pplAttach(P) {
   mesh.bind(new THREE.Skeleton(bones, PPL.inv[g]), new THREE.Matrix4());
   mesh.boundingSphere = PPL.geo[g].boundingSphere.clone(); mesh.boundingBox = PPL.geo[g].boundingBox.clone();
   mesh.raycast = () => {};            // (nothing picks people by their triangles; skinned picking costs a lot)
+  mesh.onBeforeRender = pplPart; mesh.onBeforeShadow = pplShadow;
   mesh.castShadow = mesh.receiveShadow = HIGH; mesh.userData.ppl = mesh.userData.nodent = mesh.userData.noWreck = true;      // (shared body shapes: never dented with a machine)
   P.root.add(mesh); P.ppl = { mesh, bones, u: mat.userData.u };
   pplPaint(P, L); lookScales(P, L);
@@ -6482,7 +6500,8 @@ function shedParking() {
     HOME.shedStart = { x: D.cx + U[0] * u, z: D.cz + U[1] * u, yaw: Math.atan2(-U[0], -U[1]) }; }   // out the front of the machinery shed, looking in at the machines
   { const [x, z] = dgW(0, 0.12, DN); HOME.farmer = { x, z, yaw: DN.yaw, indoors: true, dunny: true }; }   // you wake up in the dunny south of the water tanks, facing the door (not in the bunks: they might be on fire)
   HOME.para = { ...(PARA_SPOT || PARA_PAD) };
-  HOME.bomb = { x: -1500, z: -1400, yaw: 0 };   // the diesel thieves' car: well out of the way until the mission brings it in
+  HOME.bomb = { x: -1500, z: -1400, yaw: 0 };   // the diesel thieves' car and the police car: well out of the way until somebody's in Warren, where they're kept (see TW)
+  HOME.patrol = { x: -1500, z: -1300, yaw: 0 };
   HOME.ute = { x: 166.3, z: 50.4, yaw: -Math.PI / 2 };   // on the gravel beside the BMW, nose out to the open ground (tailgate to the dongas)   // on the headland at the bottom of Field 6's wheat, facing up into it       // the road train sits out on the open ground where the old row was
 }
 
@@ -6706,6 +6725,9 @@ VEHICLES.bomb = buildBomb(false); VEHICLES.bomb.root.visible = false; scene.add(
 VEH.bomb = { name: 'bomb', kind: 'ground', npcOnly: true, label: 'the thieves\u2019 car', model: VEHICLES.bomb, spec: SPECS.bomb, state: null, pose: 'wheel', coast: false,
   seat: { x: -0.38, hip: 0.48, z: 1.2, k: 0.82 }, exit: [[-1.8, 1.2], [1.8, 1.2], [0, -2.4]], range: 3.0, top: 1.45, icon: ['T', '#b3261e'] };
 GROUND.push('bomb');
+VEHICLES.patrol = buildBomb(true); VEHICLES.patrol.root.visible = false; scene.add(VEHICLES.patrol.root);
+VEH.patrol = Object.assign({}, VEH.bomb, { name: 'patrol', label: 'the police car', model: VEHICLES.patrol, spec: SPECS.patrol, state: null, top: 1.6, icon: ['P', '#1d4fa3'] });
+GROUND.push('patrol');
 
 /* ================================================================
    THE MONSTER TRUCK: parked out the back of Matt's shed. Its physics are its own (monster.mjs: a rigid body on four long-travel
@@ -6730,7 +6752,7 @@ DOORS.monster = { side: 1, max: 0, bail: [2.3, 1.7, 1.8],
   out: v => ({ end: 2.1, ev: [], keys: [seatKey(v, 0), seatKey(v, 0.25), K(0.7, 0.7, 1.32, 1.85, 1.0, { duck: 0.5, sit: 0.3, sc: 0.8 }), K(1.15, 1.22, 1.3, 1.8, HP, { climb: 1 }), K(1.6, 1.4, 0.7, 1.8, HP, { climb: 1 }), K(2.1, 2.4, 0, 1.8, HP)] }) };
 
 // what it can climb on and flatten; anything heavier it bounces off like everything else does
-const MTK_SOFT = new Set(['bmw', 'suv', 'ute', 'buggy', 'trophy', 'bomb', 'dirtbike', 'bike', 'scooter']), MTK_C = 0.16;
+const MTK_SOFT = new Set(['bmw', 'suv', 'ute', 'buggy', 'trophy', 'bomb', 'patrol', 'dirtbike', 'bike', 'scooter']), MTK_C = 0.16;
 const mtkSoft = v => MTK_SOFT.has(v.name);
 /* How high a car stands, square by square, from its own model (its frame: x left, z forward), so the tyres climb the bonnet, the
    windscreen and the roof it really has. Pressing it down lowers the squares, and the bodywork follows them. */
@@ -7168,7 +7190,7 @@ function doorRestoreAll() { for (const v of Object.values(VEH)) if (v.kind === '
 
 /* ---------- easy to spot: a name pin over every vehicle you're not in, and a tall whip flag on the drone ---------- */
 const PINS = {};
-const PIN_NAMES = { bomb: 'Thieves', monster: 'Monster truck', ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Buggy', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: 'Tractor', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
+const PIN_NAMES = { bomb: 'Thieves', patrol: 'Police', monster: 'Monster truck', ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Buggy', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: 'Tractor', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
 function pinTex(letter, color, label) {
   const c = document.createElement('canvas'); c.width = 320; c.height = 88; const x = c.getContext('2d');
   const FONT = '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif'; x.font = '800 34px ' + FONT;
@@ -7213,7 +7235,7 @@ function updatePins() {
   for (const name in PINS) {
     const s=PINS[name], v=VEH[name];
     s.visible=false;
-    if (!show || SEQ.veh===v || v.st?.crashed || (name==='bomb' && !v.model.root.visible)) continue;
+    if (!show || SEQ.veh===v || v.st?.crashed || (v.npcOnly && !(name==='bomb' && THF.on && v.model.root.visible))) continue;
     const p=vehWorldTop(v);
     if (!p) continue;
     const d=camera.position.distanceTo(p);
@@ -8009,6 +8031,7 @@ function groundImpact(contact, other, structure, D, yawRate, moveX, moveZ) {
     return 0;
   }
   const point = new THREE.Vector3(x,y,z), inward = new THREE.Vector3(nx,0,nz);
+  if (other === VEH.patrol && !SIM.npc && -(motion.vx*nx + motion.vz*nz) > 3) twRam();      // (you into them, not the other way round)
   let keep = 0;
   if (structure && hit.speed > .25) {
     // A post that gives way or a container that slides absorbs only part of
@@ -8123,7 +8146,7 @@ function updateActions() {
       items.push({id:'darts', label:'Play darts', cls:'warn'});
       items.push({id:'radio', label:RAD.st ? '♪ '+RADIO_ST[RAD.st-1].short : 'Stereo', cls:'ghost', pressed:!!RAD.st});
     }
-    rideActions(items); ladderActions(items); npcActions(items); mmActions(items); mhActions(items); saActions(items); bbActions(items); bpActions(items); mtActions(items); agActions(items); hpItems(items); thfItems(items);
+    rideActions(items); ladderActions(items); npcActions(items); mmActions(items); mhActions(items); saActions(items); bbActions(items); bpActions(items); mtActions(items); agActions(items); hpItems(items); thfItems(items); twItems(items);
     if ((F.mode === 'walk' || F.mode === 'air') && !seqBusy()) {
       const jk = mpJackable(); if (jk) items.push({ id: 'jack:' + jk.v.name, label: 'Pull ' + jk.p.name + ' out', cls: 'neg' });
       if (wpnLockerNear()) items.push({ id: 'locker', label: wpnMmLockerNear() ? 'Open Madman\u2019s gun locker' : 'Open the gun locker', cls: 'warn' });
@@ -8156,7 +8179,7 @@ function updateActions() {
         }
       }
       if (v.name === 'picker') cpItems(items);
-      gsItems(items); ujItems(items); m8Items(items); exItems(items); mtkItems(items); thfItems(items);
+      gsItems(items); ujItems(items); m8Items(items); exItems(items); mtkItems(items); thfItems(items); twItems(items);
       if (v.name === 'truck' && !TIP.free) { items.push({ id: 'tip', label: TIP.tiltT > 0 ? 'Lower the bin' : TIP.load > 0.5 ? 'Tip it out' : 'Bin empty', cls: 'ghost', pressed: TIP.tiltT > 0 });
         items.push({ id: 'jake', label: AU.eng.truck && AU.eng.truck.jakeOn === false ? 'Jake off' : 'Jake on', cls: 'ghost', pressed: !(AU.eng.truck && AU.eng.truck.jakeOn === false) }); }
       if (v.name === 'tele') { items.push({ id: 'extOut', label: 'Boom out', cls: 'ghost hold' }); items.push({ id: 'extIn', label: 'Boom in', cls: 'ghost hold' }); }
@@ -8184,7 +8207,7 @@ function updateActions() {
   // keep the right-hand column short: the essentials up front, everything else behind a ⋯ button
   if (activeName !== ACT.for) { ACT.for = activeName; ACT.more = false; }
   const fun = activeName === 'dirtbike' || activeName === 'trophy';
-  const pri = it => it.id==='darts' || (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp|thf|fix):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:|^mk:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
+  const pri = it => it.id==='darts' || (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp|thf|tw|fix):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:|^mk:/.test(it.id) || (it.id === 'fold' && it.label === 'Unfold') || (it.id === 'mxgo' && fun);
   if (items.length <= 3) ACT.more = false;
   else {
     const keep = items.filter(pri).slice(0,3), rest = items.filter(it => !keep.includes(it));
@@ -8234,6 +8257,7 @@ function doAction(id) {
   else if (id.startsWith('cp:')) cpAct(id);
   else if (id.startsWith('hp:')) hpAct(id);
   else if (id.startsWith('thf:')) thfAct(id);
+  else if (id.startsWith('tw:')) twAct(id);
   else if (id === 'gs:door') gsToggle();
   else if (id.startsWith('uj:')) ujAct(id);
   else if (id.startsWith('m8:') || id.startsWith('tip:')) m8Act(id);
@@ -8475,7 +8499,7 @@ function drawMinimap(cvArg, rFix) {
   for (const name in VEH) {
     if (name === activeName) continue;
     const veh = VEH[name], p = veh.kind === 'air' ? veh.st.pos : veh.state?.pos;
-    if (!p) continue;
+    if (!p || (veh.npcOnly && !veh.model.root.visible)) continue;
     const marker = mapVehicles[count++] ||= {};
     [marker.x,marker.y] = toScreen(p.x,p.z);
     marker.icon = veh.icon;
@@ -8501,7 +8525,7 @@ function drawMinimap(cvArg, rFix) {
   if (isRemote(activeVeh())) {            // Dazza stays where he's standing while the drone is up
     const [x, y] = toScreen(F.pos.x, F.pos.z); ctx.beginPath(); ctx.arc(x, y, 4 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.strokeStyle = '#161a19'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
   }
-  drawFunOnMap(ctx, toScreen, dpr, me); mpOnMap(ctx, toScreen, dpr); mxOnMap(ctx, toScreen, dpr); mtOnMap(ctx, toScreen, dpr); agOnMap(ctx, toScreen, dpr);
+  drawFunOnMap(ctx, toScreen, dpr, me); mpOnMap(ctx, toScreen, dpr); mxOnMap(ctx, toScreen, dpr); mtOnMap(ctx, toScreen, dpr); agOnMap(ctx, toScreen, dpr); twOnMap(ctx, toScreen, dpr);
   // me: an arrow pointing the way I'm facing
   const a = rot + Math.atan2(Math.cos(heading), Math.sin(heading));
   ctx.save(); ctx.translate(W / 2, W / 2); ctx.rotate(a);
@@ -8532,6 +8556,7 @@ function resetAll() {
   for (const [, d] of allDoors()) { d.a = d.tgt = d.slamT = 0; d.obj.rotation[d.axis] = 0; }
   doorRestoreAll();
   if (typeof thfEnd === 'function') thfEnd(true);
+  twReset();
   clearDirt(); if (typeof tkReset === 'function' && GS.root) tkReset(); resetStructs(); resetImplements(); faunaReset(); wxReset(); wpnReset(); resetHunt(); if (HS.ready) { hsReset(); hsFauna(); } MEL.cur = null; MEL.queued = false; F.sprintT = 0; F.sprinting = false; MX.lap = null; MX.prevRel = undefined; MOTO.crash = null; Object.assign(DZ, { lift: 0.25, load: 0, hyd: 0, told: false, fullTold: false }); dozerApply(); input.rudL = input.rudR = false;
   keys.clear(); readKeys(); // settling also reads keyboard axes, even before the next frame
   for (const k of ['x', 'y', 'rx', 'ry']) input[k] = 0; input.gas = input.brake = input.hb = input.jump = false;
@@ -8630,7 +8655,7 @@ function updateWorld(dt, frameDt = dt) {
   camShake = Math.max(0, camShake - dt * 1.6);
   if (crashBigT > 0) { crashBigT -= dt; if (crashBigT <= 0) $('crashbig').classList.remove('show'); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.remove('show'); }
-  hudStep(dt); npcStep(dt, frameDt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); hpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); thfStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); vfixStep(dt); melStep(dt); hsStep(dt); mxStep(dt); motoUI(dt);
+  hudStep(dt); npcStep(dt, frameDt); ntStep(); fmxStep(dt); harvStep(dt); cpStep(dt); hpStep(dt); ujStep(dt); m8Step(dt); gsStep(dt); mmStep(dt); saStep(dt); bbStep(dt); bpStep(dt); mtStep(dt); agStep(dt); snVisual(dt); dnStep(dt); mhStep(dt); thfStep(dt); twStep(dt); phStep(dt); structStep(dt); implStep(dt); implChip(); faunaStep(dt); wpnStep(dt); vfixStep(dt); melStep(dt); hsStep(dt); mxStep(dt); motoUI(dt);
   // A slow frame can take three physics steps. Draw the rain and update
   // wet materials just once, advancing weather by the whole frame.
   if (frameDt) wxStep(frameDt);
@@ -8897,11 +8922,11 @@ function spatial() {
       ramp(pan.pan, THREE.MathUtils.clamp((dx * rx + dz * rz) / Math.max(3, d), -0.7, 0.7), 0.05); }
   } };
 }
-const CRANK_REAL = { bomb: 'crankCar', tractor: 'crankDiesel', truck: 'crankBig', dozer: 'crankDiesel', tele: 'crankDiesel', picker: 'crankDiesel', rx: 'crankDiesel', mack: 'crankBig', exc: 'crankDiesel', cx: 'crankBig', ute: 'crankDiesel',
+const CRANK_REAL = { bomb: 'crankCar', patrol: 'crankCar', tractor: 'crankDiesel', truck: 'crankBig', dozer: 'crankDiesel', tele: 'crankDiesel', picker: 'crankDiesel', rx: 'crankDiesel', mack: 'crankBig', exc: 'crankDiesel', cx: 'crankBig', ute: 'crankDiesel',
   suv: 'crankCar', trophy: 'crankCar', buggy: 'crankCar', dirtbike: 'crankCar', gyro: 'crankCar' };
 // real engine recordings (idling, so the recording's pitch is the engine's idle): which one each engine uses. The BMW has its own
 const REAL_ENG = { truck: 'e_rt', tractor: 'e_trac', picker: 'e_cp', rx: 'e_doz', mack: 'e_mack', exc: 'e_exc', cx: 'e_doz', dozer: 'e_doz', tele: 'e_tele', ute: 'e_ute', suv: 'e_car',
-  trophy: 'e_big8', dirtbike: 'e_mx', buggy: 'e_big8', gyro: 'e_gyro' };      // the buggy: the deep big-V8 recording
+  trophy: 'e_big8', dirtbike: 'e_mx', buggy: 'e_big8', gyro: 'e_gyro', bomb: 'e_car', patrol: 'e_big8' };      // the buggy: the deep big-V8 recording
 const realEng = (name) => { const k = REAL_ENG[name], A = AU.real; return !!(k && A && A[k] && A[k + 'On']); };
 function realEngApply(V, name) {           // one real loop pair (off and on throttle) pitched by rpm, the way the BMW's recording runs
   if (!realEng(name) || !V.loops[0]) return false; const k = REAL_ENG[name];
@@ -9143,7 +9168,7 @@ function audioInit() {
     () => { AU.buf.noise = AU.buf.noise || toBuf(noiseLoop(4.3, 1)); }, () => { AU.buf.gravel = AU.buf.gravel || toBuf(gravelLoop(5, 900, 1)); }, () => { AU.buf.scrab = AU.buf.scrab || toBuf(gravelLoop(6, 5200, 1.25)); },
     () => { AU.buf.lug = AU.buf.lug || toBuf((() => { const sr = AU.sr, n = Math.round(sr / 40) * 40, d = new Float32Array(n), lp = bq('lp', 160, 0.9, sr), r = rng(8); for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const t = (i % (n / 40)) / sr; const y = lp(Math.exp(-t / 0.004) * (1 + 0.2 * (r() - 0.5)) + (r() - 0.5) * 0.05); if (k) d[i] = y; } return normRms(d, 0.25); })()); }, () => shotBufs(0), () => shotBufs(1), () => shotBufs(4), () => shotBufs(2), () => shotBufs(3), () => shotBufs(5),
     () => { AU.tyre = makeTyreVoice(); AU.wind = makeWindVoice(); },
-    ...['suv', 'bmw', 'buggy', 'tractor', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'gyro', 'ute', 'picker', 'rx', 'mack', 'exc', 'cx', 'bomb'].flatMap(name => {
+    ...['suv', 'bmw', 'buggy', 'tractor', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'gyro', 'ute', 'picker', 'rx', 'mack', 'exc', 'cx', 'bomb', 'patrol'].flatMap(name => {
       const L = ENG[name].rpms.map(r => ({ r, on: null, off: null }));
       return [...L.flatMap(l => [() => { if (!realEng(name)) l.on = toBuf(synthEngineLoop(ENG[name], l.r, true)); }, () => { if (!realEng(name)) l.off = toBuf(synthEngineLoop(ENG[name], l.r, false)); }]),   // (no made-up loops for an engine with a real recording)
               () => { AU.eng[name] = makeEngineVoice(name, L); }];
@@ -9220,16 +9245,17 @@ const carDrive = (c, E) => ({ rpm: Math.min(E.max, c.rpm * (1 + 0.3 * Math.min(1
 function audioUpdate(dt) {
   if (!AU.ctx || AU.busy || AU.ctx.state !== 'running') return;
   const v = activeVeh();
-  for (const name of ['tractor', 'suv', 'bmw', 'buggy', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'ute', 'picker', 'rx', 'mack', 'exc', 'cx', 'bomb']) {
+  for (const name of ['tractor', 'suv', 'bmw', 'buggy', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'ute', 'picker', 'rx', 'mack', 'exc', 'cx', 'bomb', 'patrol']) {
     const veh = VEH[name], V = AU.eng[name]; if (!V) continue;
-    const running = !veh.wrecked && (veh === v || veh.coast || (name === 'bomb' && THF.on && veh.model.root.visible && (THF.ph === 'escape' || THF.ph === 'chase')));
+    if (veh.npcOnly && Math.abs(veh.state?.v || 0) > 0.3) veh.goT = AU.ctx.currentTime;      // (the thieves' car and the police car: running while they're going, and a few seconds after)
+    const running = !veh.wrecked && (veh === v || veh.coast || (veh.npcOnly && veh.model.root.visible && (AU.ctx.currentTime - (veh.goT ?? -99) < 4 || (name === 'bomb' && THF.on && (THF.ph === 'escape' || THF.ph === 'chase')))));
     if (running && !V.on) V.start(); if (!running && V.on) V.stop();
     const st = veh === v ? S : veh.state; if (!st) continue;
     if (!V.on) continue;
     const thr = veh === v ? (S.thr || 0) : 0;
     const spin = veh === v && S.spinRear != null ? (S.spinRear - S.v) * THREE.MathUtils.clamp(((S.slipA || 0) - 1) / 5, 0.15, 1) : 0;   // only real slip spins the revs up
     const vf = name === 'trophy' && veh === v ? Math.hypot(S.vx, S.vz) * Math.sign(S.v || 1) : st.v;
-    const r = st.car && !veh.mp && (veh === v || !mpwCli()) ? carDrive(st.car, ENG[name]) : name === 'suv' ? suvDrive(V, thr, st.v, st.v + spin, dt) : name === 'ute' ? suvDrive(V, thr, st.v, st.v + spin, dt, ENG.ute) : name === 'bomb' ? suvDrive(V, Math.abs(st.v) > 2 ? 0.8 : 0.3, st.v, st.v, dt, ENG.bomb) : name === 'buggy' ? suvDrive(V, thr, st.v, st.v + spin, dt, ENG.buggy) : name === 'bmw' ? suvDrive(V, thr, st.v, st.v + spin, dt, ENG.bmw) : name === 'dozer' ? dozerDrive(thr, st.v, veh === v) : name === 'dirtbike' ? dirtbikeDrive(V, thr, st.v, dt)
+    const r = st.car && !veh.mp && (veh === v || !mpwCli()) ? carDrive(st.car, ENG[name]) : name === 'suv' ? suvDrive(V, thr, st.v, st.v + spin, dt) : name === 'ute' ? suvDrive(V, thr, st.v, st.v + spin, dt, ENG.ute) : veh.npcOnly ? suvDrive(V, Math.abs(st.v) > 2 ? 0.8 : 0.3, st.v, st.v, dt, ENG[name]) : name === 'buggy' ? suvDrive(V, thr, st.v, st.v + spin, dt, ENG.buggy) : name === 'bmw' ? suvDrive(V, thr, st.v, st.v + spin, dt, ENG.bmw) : name === 'dozer' ? dozerDrive(thr, st.v, veh === v) : name === 'dirtbike' ? dirtbikeDrive(V, thr, st.v, dt)
       : name === 'trophy' ? trophyDrive(V, thr, vf + spin, dt) : name === 'truck' ? truckDrive(V, thr, st.v, dt) : tractorDrive(V, thr, st.v, veh.spec.top, ENG[name], name === 'tele' && veh === v ? TB.hyd : name === 'tractor' && veh === v ? (IMPL.working ? 0.95 : (IMPL.hyd || 0) * 0.5) : name === 'picker' && veh === v ? Math.min(1, CP.drum * 0.85 + CP.hyd * 0.3) : 0);
     if (name === 'truck') { if (AU.jakeV) AU.jakeV.update(!!r.jake && running, r.rpm, st.pos);
       // air brakes: a hiss as you pull up, and the big one when the park brake goes on
@@ -9488,7 +9514,7 @@ function renderChallenges() {
     }).join('');
     return `<section><h3>${course.label}</h3><p>${course.key === 'ground' ? 'Drive' : 'Fly'} through the green flag to start.</p>${records}</section>`;
   }).join('');
-  box.innerHTML = `<div id="missions">${thfChalHtml()}
+  box.innerHTML = `<div id="missions">${thfChalHtml()}${twChalHtml()}
     <h3>Weapon pickups</h3><p>${PICKUPS.length} in the yard, including on roofs. They return after a minute.</p>
     </div><div id="trials" hidden>${trials}</div>`;
   showChallenge('missions');
@@ -9752,6 +9778,7 @@ function buildWarrenRoad() {
     return part;
   }
   warren = buildWarren(scene,{ height: padHeight, trees: hsTreeGeos(), random:rng(2824), gate:THF_GATE, ground:groundAt, wall });
+  twCamp(wall);
   updateFogForHeight();
 }
 
@@ -14554,7 +14581,7 @@ const WPN_ORDER = ['pistol', 'shotgun', 'rifle', 'sniper', 'minigun', 'grenade',
 const WPN = { owned: {}, ammo: {}, mag: {}, cur: null, fire: false, firePrev: false, cd: 0, reloadT: 0, spin: 0, scope: false, shots: 0, flameT: 0,
               proj: [], sticks: [], fires: [], booms: [], decals: [], splats: [], hops: [], VD: {}, hitT: 0, hitKind: '', netT: 0, told: {}, locker: null, ready: false };
 const LOCKER = { x: 41.6, z: -6.4, yaw: -Math.PI / 2 };
-const VEH_HP = { bomb: 200, monster: 1500, buggy: 180, ute: 300, picker: 560, rx: 690, mack: 505, exc: 36, cx: 271, bmw: 260, tractor: 420, suv: 230, tele: 360, scooter: 60, bike: 45, dozer: 650, dirtbike: 95, trophy: 280, truck: 520, drone: 12, flyer: 90, spray: 70, duster: 220, gyro: 100, racer: 8, para: 25 };
+const VEH_HP = { bomb: 200, patrol: 320, monster: 1500, buggy: 180, ute: 300, picker: 560, rx: 690, mack: 505, exc: 36, cx: 271, bmw: 260, tractor: 420, suv: 230, tele: 360, scooter: 60, bike: 45, dozer: 650, dirtbike: 95, trophy: 280, truck: 520, drone: 12, flyer: 90, spray: 70, duster: 220, gyro: 100, racer: 8, para: 25 };
 const _w1 = new THREE.Vector3(), _w2 = new THREE.Vector3(), _w3 = new THREE.Vector3(), _w4 = new THREE.Vector3(), _wq = new THREE.Quaternion();
 
 /* ---------- textures and shared materials ---------- */
@@ -14794,7 +14821,7 @@ function vd(name) { return WPN.VD[name] || (WPN.VD[name] = { hp: VEH_HP[name] ||
 function vehPos(v) { return v.kind === 'air' ? v.st.pos : v === activeVeh() ? S.pos : v.state ? v.state.pos : null; }
 function vehCentre(v, out) { const o = vehicleOBB(v); if (o) return out.set(o.cx, (o.bottom + o.top) / 2, o.cz); const p = vehPos(v); return p ? out.copy(p).setY(p.y + 0.5) : null; }
 function wpnVehDamage(v, dmg, dir, how, net) {
-  if (!v || dmg <= 0) return; if (v.name === 'bomb' && how === 'crash' && !net) dmg *= 4; /* (the thieves' old bomb folds up when you ram it) */ const D = vd(v.name); if (D.wrecked) return;
+  if (!v || dmg <= 0) return; if (v.name === 'bomb' && THF.on && how === 'crash' && !net) dmg *= 4; /* (the thieves' old bomb folds up when you ram it) */ const D = vd(v.name); if (D.wrecked) return;
   if (v.kind === 'air' && v.st.crashed) return;
   const hp0 = D.hp, burn0 = D.burn || 0; D.hp -= dmg; if (how === 'fire') D.burn = Math.max(D.burn, 1); if (activeVeh() === v) dmgHpMsg(D, hp0, burn0);
   if (!net && MP.on && how !== 'blast') mpSend({ k: 'vdmg', f: MP.me, veh: v.name, dmg: Math.round(dmg), how });
@@ -16779,6 +16806,7 @@ function voxStop(who) { const c = VOX.cur[who]; if (c) { for (const s of c) try 
 const voxNearDima = () => { const n = typeof DM !== 'undefined' && DM.n; if (!n || !npcAlive(n)) return false; const me = activeName === 'foot' ? F.pos : S.pos; return Math.hypot(n.pos.x - me.x, n.pos.z - me.z) < 7 || (SA.sheet && SA.sheet.classList.contains('show')); };
 const voxNearMadman = () => { const n = MM.n; if (!n || !npcAlive(n)) return false; const me = activeName === 'foot' ? F.pos : S.pos, p = n.veh && n.veh.state ? n.veh.state.pos : n.pos; return Math.hypot(p.x - me.x, p.z - me.z) < 5 || (MM.sheet && MM.sheet.classList.contains('show')); };
 function voxSay(n, text, radio) {      // (radio: Angus on the two-way, heard wherever you are)
+  if (n && (n.tk || twWas(n))) { const t = twVoxSay(n, text); if (t || !n.tk) return t; }      // (the people of Warren: another pack again)
   if (n && (n.thief || n.cop)) return thfVoxSay(n, text);      // (the diesel thieves and the cops have their own little pack)
   if (!VOX.on || !text || typeof AU === 'undefined' || !AU.ctx || AU.on === false || document.hidden) return 0;
   if (!VOX.head) { voxLoad(); return 0; }                     // (the first line kicks off the download; it's said as a bubble)
@@ -16803,11 +16831,11 @@ function voxSay(n, text, radio) {      // (radio: Angus on the two-way, heard wh
 }
 // where a voice comes from: the car only while he's actually driving it (a stale link to a ute parked somewhere else had Madman
 // heard right across the farm)
-function npcSpkPos(n) { return n.veh && n.veh.state && (n.st === 'drive' || n.st === 'thRide' || n.veh.npc === n) ? n.veh.state.pos : n.pos; }
+function npcSpkPos(n) { return n.veh && n.veh.state && (n.st === 'drive' || n.st === 'thRide' || n.st === 'cpSeat' || n.veh.npc === n) ? n.veh.state.pos : n.pos; }
 const voxWho = (n) => n.mm ? 'mm' : n.dima ? 'dm' : n.matt ? 'mt' : n.tk ? 'tk' : n.angus ? 'ag' : VOX_WHO[n.name];
 document.addEventListener('visibilitychange', () => { if (document.hidden) for (const k of Object.keys(VOX.cur)) voxStop(k); });
 function npcSay(n, line, dur = 3.2) {
-  if (!n.bub) return; if (n.thief || n.cop) { thfSayNpc(n, line); return; } if (n.mm) { mmSayNpc(n, line, dur); return; } if (n.dima) { dmSayNpc(n, line); return; } if (n.matt) { mtSayNpc(n, line); return; } if (n.angus) { agSayNpc(n, line); return; }     // Madman never gets the backpackers' French: map to his own lines
+  if (!n.bub) return; if (twWas(n)) { twSayNpc(n, line); return; } if (n.thief || n.cop) { thfSayNpc(n, line); return; } if (n.mm) { mmSayNpc(n, line, dur); return; } if (n.dima) { dmSayNpc(n, line); return; } if (n.matt) { mtSayNpc(n, line); return; } if (n.angus) { agSayNpc(n, line); return; }     // Madman never gets the backpackers' French: map to his own lines
   spkLine(n, 'fr', line, dur);
 }
 // French, with the English under it
@@ -16920,7 +16948,7 @@ function npcEnter(n, v) {
   doorSwing(v,v.door,.84);
   n.veh = v; v.npc = n; v.coast = false; n.st = 'drive'; n.driveT = 28 + Math.random() * 34; n.mode = 'zig'; n.bpts = null; n.backN = 0; n.route = null; n.modeT = 0; n.sp = 0; n.pack.visible = false;
   const s = v.seat; (v.kind === 'ground' ? v.model.body : v.model.tilt).add(n.root); n.root.position.set(s.x, s.hip - HIPK * s.k, s.z); n.root.quaternion.identity(); n.root.scale.setScalar(0.9 * s.k);
-  npcSay(n, npcPick(NPC_L.enter)); sfx && sfx('thud', v.state.pos, 0.25, 1.3, 6);
+  if (!n.thief) npcSay(n, npcPick(NPC_L.enter)); sfx && sfx('thud', v.state.pos, 0.25, 1.3, 6);
 }
 const NPC_MODES = ['zig', 'donut', 'rampage', 'reverse', 'stopgo', 'rampage'];
 // How a computer driver aims one of the six cars at a spot: the steering that curves it there, and the most speed the
@@ -17015,7 +17043,7 @@ function npcEject(n, why) {
 function npcKickTarget() {
   if (!NPC.ready || activeName !== 'foot' || F.mode !== 'walk' || F.dead > 0 || (typeof WPN !== 'undefined' && WPN.cur)) return null;
   let best = null, bd = 2.3;
-  for (const n of NPC.list) { if (n.st !== 'drive' || !n.veh || n.mm) continue; const o = vehicleOBB(n.veh); if (!o) continue;
+  for (const n of NPC.list) { if (n.st !== 'drive' || !n.veh || n.mm || twWas(n)) continue; const o = vehicleOBB(n.veh); if (!o) continue;
     const dx = F.pos.x - o.cx, dz = F.pos.z - o.cz, d = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
     if (d < bd && Math.abs(F.pos.y - o.bottom) < 2.5) { bd = d; best = n; } }
   return best;
@@ -17047,7 +17075,7 @@ function ntStep() {
 }
 // TALK: one button for whoever's nearest and up for a chat (Madman, Dima, Matt, Angus), in place of 'Talk to …' up in the corner
 const TALK = { id: null, btn: null };
-const TALK_WHO = { 'mm:talk': () => MM.n, 'sa:talk': () => DM.n, 'mt:talk': () => MT.n, 'ag:talk': () => AG.n };
+const TALK_WHO = { 'mm:talk': () => MM.n, 'sa:talk': () => DM.n, 'mt:talk': () => MT.n, 'ag:talk': () => AG.n, 'tw:talk': () => TW.near };
 function talkSet(id) {
   if (!TALK.btn) { const st = document.createElement('style');
     st.textContent = '#talkBtn{position:fixed;z-index:8;display:none;right:calc(max(16px,env(safe-area-inset-right,0px)) + 202px);bottom:calc(34px + env(safe-area-inset-bottom,0px));width:76px;height:76px;border-radius:50%;border:0;background:rgba(36,122,92,.92);color:#fff;font:900 13px var(--font);letter-spacing:.08em;box-shadow:var(--shadow);align-items:center;justify-content:center;flex-direction:column;gap:3px;touch-action:none;cursor:pointer}' +
@@ -17070,6 +17098,7 @@ function npcActions(items) {
 }
 // melee hooks: they take a punch like anyone else
 function npcHit(n, kind, M) {
+  if (n.veh && twWas(n)) return;      // (sitting in their car)
   const dx = n.pos.x - F.pos.x, dz = n.pos.z - F.pos.z, d = Math.hypot(dx, dz) || 1, nx = dx / d, nz = dz / d;
   n.hp -= M.dmg; n.angry = true; if (n.mm) mmHurt(n, 'hit'); if (n.st === 'drive') { npcEject(n, 'kick'); return; }
   if (typeof sfx === 'function') sfx('m_punch', _w1.set(n.pos.x, n.pos.y + 1.2, n.pos.z), M.big ? 1 : 0.75, 0.9 + Math.random() * 0.2, 9); camShake = Math.max(camShake, M.big ? 0.35 : 0.16);
@@ -17185,8 +17214,9 @@ function bubPlace(n, B, R) {
 // pose: the same rig as Dazza, driven by simple state rules
 function npcPose(n, dt) {
   const P = n.P, R = n.root; let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.05, shRx = 0.05, shLz = 0.32, shRz = -0.32, elL = -0.25, elR = -0.85, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78, gOn = false, gArms = true;
-  if (n.st === 'drive' || n.st === 'saSit' || n.st === 'saTub') {
-    const v = n.veh, q = seatedPose(v ? v.pose : 'stick'); hipL = q.hipL; hipR = q.hipR; kneeL = q.kneeL; kneeR = q.kneeR; shLx = q.shLx; shRx = q.shRx; shLz = 0.18; shRz = -0.18; elL = q.elL; elR = q.elR; torsoX = q.torso; headX = q.head;
+  const seated = n.st === 'drive' || n.st === 'thRide' || n.st === 'cpSeat';
+  if (seated || n.st === 'saSit' || n.st === 'saTub') {
+    const v = n.veh, q = seatedPose(v && v.npc === n ? v.pose : v && n.st === 'drive' ? v.pose : 'stick'); hipL = q.hipL; hipR = q.hipR; kneeL = q.kneeL; kneeR = q.kneeR; shLx = q.shLx; shRx = q.shRx; shLz = 0.18; shRz = -0.18; elL = q.elL; elR = q.elR; torsoX = q.torso; headX = q.head;
     headY = Math.sin(NPC.t * 0.9 + n.ph) * 0.4; bodyY = 0.78;
   } else {
     const sp = n.sp, run = THREE.MathUtils.clamp((sp - 1.6) / 3, 0, 1);
@@ -17206,22 +17236,23 @@ function npcPose(n, dt) {
       shLx = s * (0.45 + run * 0.6); shRx = -s * (0.45 + run * 0.6); elL = elR = -0.3 - run * 0.9; bodyY += Math.abs(c) * (0.035 + run * 0.06); torsoX = 0.05 + run * 0.2; torsoY = -s * 0.12;
     } else { headY = Math.sin(NPC.t * 0.4 + n.ph) * 0.3; }
   }
-  if (n.thief || n.cop || n.mm || n.dima || n.matt || n.angus || n.sniper || n.st.startsWith('bb')) { const Q = { hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY }; (n.thief || n.cop ? thfPoseHook(n, Q, dt) : n.st === 'bbWatch' || n.st === 'mmWatch' || n.st === 'dmWatch' ? bbWatchPose(n, Q) : n.mm ? mmPoseHook(n, Q, dt) : n.dima ? dmPoseHook(n, Q) : n.matt ? mtPoseHook(n, Q) : n.angus ? agPoseHook(n, Q) : n.sniper ? snPoseHook(n, Q) : bbPoseHook(n, Q));
+  if (n.tw || n.mm || n.dima || n.matt || n.angus || n.sniper || n.st.startsWith('bb')) { const Q = { hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY }; (twWas(n) ? twPoseHook(n, Q) : n.tw ? thfPoseHook(n, Q, dt) : n.st === 'bbWatch' || n.st === 'mmWatch' || n.st === 'dmWatch' ? bbWatchPose(n, Q) : n.mm ? mmPoseHook(n, Q, dt) : n.dima ? dmPoseHook(n, Q) : n.matt ? mtPoseHook(n, Q) : n.angus ? agPoseHook(n, Q) : n.sniper ? snPoseHook(n, Q) : bbPoseHook(n, Q));
     if (gOn && (Q.hipL !== hipL || Q.hipR !== hipR || Q.kneeL !== kneeL || Q.kneeR !== kneeR)) gOn = false;              // (their own leg pose: no walk cycle over it)
     if (Q.shLx !== shLx || Q.shRx !== shRx || Q.elL !== elL || Q.elR !== elR || Q.torsoX !== torsoX || Q.headX !== headX) gArms = false;   // (arms busy: leave them be)
     ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY } = Q); }
   const L = 1 - Math.exp(-14 * dt), lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
   lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.shL, 'x', shLx); lr(P.shR, 'x', shRx); lr(P.shL, 'z', shLz); lr(P.shR, 'z', shRz);
   lr(P.elL, 'x', elL); lr(P.elR, 'x', elR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
+  if (n.tw) { const y = n.armY; lr(P.shL, 'y', y ? y[0] : 0); lr(P.shR, 'y', y ? y[1] : 0); }      // (turned in at the shoulder: arms folded, hands on hips)
   P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L;
   if (P.mc) pplSettle(P, L);
   n.gw = (n.gw || 0) + ((gOn ? 1 : 0) - (n.gw || 0)) * (1 - Math.exp(-(gOn ? 9 : 7) * dt)); n.gArms = gArms;
   if (n.gw > 0.01 && PPL.gt) pplGait(P, n.gph || 0, n.sp, n.gw, gArms);          // walking / running: the motion-captured cycles
-  if (n.st !== 'drive') {
+  if (!seated) {
     R.position.copy(n.pos); _fe.set(n.tilt, n.yaw, 0, 'YXZ'); R.quaternion.setFromEuler(_fe);
     if (n.tilt < -0.2) R.position.y = n.pos.y + Math.min(0.2, -n.tilt * 0.14);
   }
-  R.visible = n.st === 'drive' ? true : faCamD(n.pos) < 180;
+  R.visible = seated ? true : n.st !== 'twIn' && faCamD(n.pos) < 180;
   // speech bubble follows their head and fades
   const B = n.bub; if (B.time > 0) { B.time -= dt; bubPlace(n, B, R); B.sp.material.opacity = Math.min(1, B.time * 2.5); if (B.time <= 0) B.sp.visible = false; }
 }
@@ -17256,17 +17287,18 @@ function npcStep(dt, frameDt = dt) {
   if (mpwCli()) { shedWallabies(); if (frameDt) mpwCliNpc(frameDt); return; }
   spkStep();
   for (const n of NPC.list) { plBegin(MP.on ? plFocus(n) : plList()[0]);
-    try { if (n.thief || n.cop) thfThink(n, dt); else if (n.mm) mmThink(n, dt); else if (n.matt) { mtThink(n, dt); mtSolid(n); } else if (n.angus) agThink(n, dt); else if (n.dima) { if (saNpc(n, dt)) { n.t += dt; n.lineT = (n.lineT || 0) - dt; } else dmThink(n, dt); } else npcThink(n, dt); } finally { plEnd(); }
+    try { if (twWas(n)) twThink(n, dt); else if (n.thief || n.cop) thfThink(n, dt); else if (n.mm) mmThink(n, dt); else if (n.matt) { mtThink(n, dt); mtSolid(n); } else if (n.angus) agThink(n, dt); else if (n.dima) { if (saNpc(n, dt)) { n.t += dt; n.lineT = (n.lineT || 0) - dt; } else dmThink(n, dt); } else npcThink(n, dt); } finally { plEnd(); }
     npcPose(n, dt); }
   shedFauna(dt);
 }
 function npcReset() {
   NPC.shedWait = 0; if (!NPC.ready) return;
-  for (const n of NPC.list) { if (n.mm || n.dima || n.matt || n.angus || n.thief || n.cop) continue; if (n.veh) { n.veh.npc = null; n.veh.coast = false; n.veh = null; } scene.attach(n.root); n.bub.sp.visible = false; n.bub.time = 0; n.angry = false; n.ko = false; n.fleeT = 0; n.atkPh = ''; n.route = null; n.failN = 0; n.bpts = null; }
-  NPC.list.forEach((n, i) => { if (!n.mm && !n.dima && !n.matt && !n.angus && !n.thief && !n.cop) npcPlace(n, i); });
+  for (const n of NPC.list) { if (n.mm || n.dima || n.matt || n.angus || n.tw) continue; if (n.veh) { n.veh.npc = null; n.veh.coast = false; n.veh = null; } scene.attach(n.root); n.bub.sp.visible = false; n.bub.time = 0; n.angry = false; n.ko = false; n.fleeT = 0; n.atkPh = ''; n.route = null; n.failN = 0; n.bpts = null; }
+  NPC.list.forEach((n, i) => { if (!n.mm && !n.dima && !n.matt && !n.angus && !n.tw) npcPlace(n, i); });
 }
 // guns and blasts work on them too
 function npcShot(n, d, dmg, P, head, chem) {
+  if (twWas(n)) { twShot(n, d, dmg); return; }
   if (n.thief || n.cop) { if (n.thief) thfShot(n, d, dmg); else if (!(n.sqT > NPC.t)) { n.sqT = NPC.t + 1.5; thfSay(n, 'copShot', 2.6); } return; }      // (the diesel thieves: nobody dies, and no blood)
   if (!chem) wpnBloodSpray(P, d, Math.min(26, 5 + dmg * 0.5)); n.hp -= dmg * (head ? 2.6 : 1); n.angry = true; if (n.mm) mmHurt(n, 'shot');
   if (n.st === 'drive') { if (n.hp <= 0 || Math.random() < 0.35) { if (n.hp <= 0) n.ko = true; npcEject(n, 'kick'); } return; }
@@ -17284,7 +17316,7 @@ function npcProvoke(n) {
 }
 // caught in a fire (molotov, flamer): it hurts, they jump out of it, and they're coming for you. The host (or you on your own) runs this
 function npcBurn(n, p, dmg) {
-  if (n.st === 'drive' || n.st === 'ko' || (n.mm && MH.pax) || !n.root.visible) return;
+  if (n.st === 'drive' || n.st === 'thRide' || n.st === 'cpSeat' || n.st === 'ko' || (n.mm && MH.pax) || !n.root.visible) return;
   const dx = n.pos.x - p.x, dz = n.pos.z - p.z, l = Math.hypot(dx, dz) || 1;
   n.hp -= dmg; n.angry = true; if (n.mm) mmHurt(n, 'shot');
   for (let k = 0; k < 4; k++) wpnPart(WPN.flame, _w4.set(n.pos.x + (Math.random() - 0.5) * 0.5, n.pos.y + 0.3 + Math.random() * 1.2, n.pos.z + (Math.random() - 0.5) * 0.5), 0.45, _w2.set((Math.random() - 0.5) * 0.4, 1.6 + Math.random(), (Math.random() - 0.5) * 0.4));      // licking up his legs
@@ -17293,7 +17325,7 @@ function npcBurn(n, p, dmg) {
   if (!(n.sqT > NPC.t)) { n.sqT = NPC.t + 1.6; npcSay(n, npcPick(NPC_L.hurt), 2); }
 }
 function npcBlast(P, R) {
-  for (const n of NPC.list) { if (n.st === 'drive') continue; const dd = Math.hypot(n.pos.x - P.x, n.pos.z - P.z, (n.pos.y - P.y) * 0.5), k = 1 - dd / (R * 1.3); if (k <= 0) continue;
+  for (const n of NPC.list) { if (n.st === 'drive' || n.st === 'thRide' || n.st === 'cpSeat') continue; const dd = Math.hypot(n.pos.x - P.x, n.pos.z - P.z, (n.pos.y - P.y) * 0.5), k = 1 - dd / (R * 1.3); if (k <= 0) continue;
     const dx = n.pos.x - P.x, dz = n.pos.z - P.z, l = Math.hypot(dx, dz) || 1; npcLaunch(n, dx / l * 10 * k, dz / l * 10 * k, 90 * k); }
 }
 function npcTrace(o, d, best) {
@@ -18709,7 +18741,7 @@ function ujItems(items) {
     else { items.push({ id: 'uj:order', label: 'Order a load of urea · L' + UJ.lvl, cls: 'warn' }); lv(); }
     return;
   }
-  if (TK.st === 'coming' || TK.st === 'parking' || TK.st === 'out') { if (nearShed) items.push({ id: 'uj:wait', label: 'Urea truck coming…', cls: 'ghost' }); return; }
+  if (TK.st === 'coming' || TK.st === 'parking' || TK.st === 'out' || TK.st === 'road') { if (nearShed) items.push({ id: 'uj:wait', label: 'Urea truck coming…', cls: 'ghost' }); return; }
   if (activeName === 'foot') {
     if ((TK.st === 'wait' || TK.st === 'watch') && UJ.st !== 'on' && !(UJ.st === 'done' && TK.st === 'watch') && !seqBusy() && (F.pos.distanceTo(TK.n.pos) < 12 || F.pos.distanceTo(VEH.mack.state.pos) < 12)) {
       items.push({ id: 'uj:start', label: UJ.st === 'fail' ? 'Try again: L' + TK.lv + ' ' + UJ_LV[TK.lv - 1].n : 'Accept the mission', cls: 'warn' });
@@ -18862,28 +18894,42 @@ function tkBuild() {
 function tkSay(line, dur) { const n = TK.n; if (!n || !n.root.visible || !line) return; n.bx.textContent = line; n.bubT = dur || Math.max(2.8, Math.min(6, line.length * 0.07));
   const t = voxSay(n, line); if (t > 0) n.bubT = Math.max(n.bubT, t + 0.6); }
 function tkVehW(lx, lz) { const st = VEH.mack.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); return [st.pos.x + fz * lx + fx * lz, st.pos.z - fx * lx + fz * lz]; }
+// Home: the servo on the way in to Warren. That's where he is, and his truck, whenever he's not bringing you a load
 function tkHide() {
-  const v = VEH.mack; if (!v || !v.state || activeName === 'mack') return; v.npc = TK; TK.veh = v;
-  v.state.pos.set(-1500, 0, -1500); v.state.v = v.state.vx = v.state.vz = 0; v.model.root.visible = false; v.model.root.position.set(-1500, 0, -1500);
-  if (TK.n) TK.n.root.visible = false; TK.st = 'away';
+  const v = VEH.mack; if (!v || !v.state || activeName === 'mack') return; v.npc = TK; TK.veh = v; TK.st = 'away'; v.model.root.visible = true;
+  const st = v.state, [x, z, yaw] = twSpot(TWN.TRUCK_HOME), n = tkBuild(); if (v.mp !== '#npc') { st.pos.set(x, groundAt(x, z, padHeight(x, z) + 3, padHeight(x, z)) + 0.2, z); st.yaw = yaw; st.v = st.vx = st.vz = 0; if (st.r !== undefined) st.r = 0; for (let k = 0; k < 20; k++) npcDrive(v, 1 / 60, 0, 0); st.v = st.vx = st.vz = 0; }
+  const [a, b, c] = twSpot(TWN.TRUCKIE_AT); n.pos.set(a, standY(a, b), b); n.yaw = n.homeYaw = c; n.sp = 0; n.tgt = n.route = n.face = null; n.root.visible = false;
 }
-function tkReset() { UJ.stackV = 0; ujStackBuild(true); UJ.st = 'idle'; UJ.showT = 0; tkHide(); }
-function tkOrder() {
-  const v = VEH.mack; v.npc = TK; TK.veh = v; TK.lv = UJ.lvl; const L = UJ_LV[TK.lv - 1], [sx, sz, sy] = TK_SPAWN;
-  const st = v.state; st.pos.set(sx, groundAt(sx, sz, 30, 0) + 0.2, sz); st.yaw = sy; st.v = st.vx = st.vz = 0; if (st.r !== undefined) st.r = 0; v.model.root.visible = true;
-  const via = (L.via || []).map(p => p.slice()), first = via[0] || L.at;
-  const P = drvPath(sx, sz, first[0], first[1]); TK.path = (P && P.length > 1 ? P.slice(1) : []).concat(via).concat([[L.at[0], L.at[1]]]); TK.bi = 0; TK.st = 'coming'; TK.t = 0; TK.settle = null;
-  toast('Urea’s on its way. The truck’s coming in from the road.', 3); actKey = '';
+function tkReset() { UJ.stackV = 0; ujStackBuild(true); UJ.st = 'idle'; UJ.showT = 0; tkHide(); TK.veh = null; }      // (a reset goes on to park everything at the yard: he heads home again after that)
+// One load, thanks. servo: you asked him in person, so he sets off once you have
+function tkOrder(servo) {
+  TK.veh = VEH.mack; TK.lv = UJ.lvl; TK.t = 0; TK.settle = null; actKey = '';
+  if (servo) { TK.st = 'road'; return; }
+  tkArrive(); toast('Urea’s on its way. The truck’s coming in from the road.', 3);
+}
+// in off the road, through the front gate and up to the shed
+function tkArrive() {
+  const v = VEH.mack, st = v.state, L = UJ_LV[TK.lv - 1], via = (L.via || []).map(p => p.slice()), first = via[0] || L.at, P = drvPath(TK_SPAWN[0], TK_SPAWN[1], first[0], first[1]);
+  const road = roadIn(90, 1.6), seal = road.length; road.push(...THF_ROUTE.slice(3).reverse()); const [a, b] = road, end = [[L.at[0], L.at[1]]]; v.npc = TK; v.model.root.visible = true; if (TK.n) TK.n.root.visible = false; if (THF.gate.closed && !THF.on) THF.gate.closed = false;
+  st.pos.set(a[0], groundAt(a[0], a[1], 60, 0) + 0.2, a[1]); st.yaw = Math.atan2(b[0] - a[0], b[1] - a[1]); st.v = 9; st.vx = Math.sin(st.yaw) * 9; st.vz = Math.cos(st.yaw) * 9; if (st.r !== undefined) st.r = 0;
+  TK.seal = seal; TK.road = road.length; TK.path = road.concat(P && P.length > 1 ? P.slice(1) : [], via, end); TK.bi = 1; TK.st = 'coming'; TK.t = 0; TK.settle = null;
+}
+// The farm road from this far out, in to where the yard's own track starts, on the left. Further out if somebody's standing there.
+function roadIn(from, left) {
+  const at = d => { let i = farmRoad.findIndex(p => p.distance >= d); return i < 0 ? farmRoad.length - 1 : i; }; let i = at(from);
+  while (from < 1500 && plMinD(farmRoad[i].x, farmRoad[i].z) < 300) i = at(from += 120);
+  const out = []; for (; i >= 0; i -= i < 24 ? 3 : 1) { const p = farmRoad[i], h = p.yaw + Math.PI; out.push([p.x + Math.cos(h) * left, p.z - Math.sin(h) * left]); } return out;
 }
 // follow the waypoints; the last one is the parking spot, which it eases into exactly
 function tkDrive(dt, cap, onEnd) {
   const v = VEH.mack, st = v.state, P = TK.path; if (!P || !P.length) { onEnd(); return; }
   const last = TK.bi >= P.length - 1; while (TK.bi < P.length - 1 && Math.hypot(P[TK.bi][0] - st.pos.x, P[TK.bi][1] - st.pos.z) < (TK.bi < P.length - 3 ? 7 : 4.5)) TK.bi++;
   const [tx, tz] = P[TK.bi], d = Math.hypot(tx - st.pos.x, tz - st.pos.z), e = faAng(Math.atan2(tx - st.pos.x, tz - st.pos.z) - st.yaw);
+  if (TK.road && (TK.st === 'leaving' ? TK.bi > P.length - TK.road : TK.bi < TK.road - 2)) cap = (TK.st === 'leaving' ? TK.bi > P.length - TK.seal : TK.bi < TK.seal - 3) ? 20 : 13;                 // (a bit quicker out on the road)
   const want = last ? Math.min(cap, 0.8 + d * 0.5) : cap * (1 - Math.min(0.6, Math.abs(e) / 1.6));
-  let thr = Math.abs(st.v) < want ? 0.75 : 0, str = THREE.MathUtils.clamp(-e * 1.8, -1, 1);
+  let thr = Math.abs(st.v) < want ? 0.75 : st.v > want + 2 ? -0.5 : 0, str = THREE.MathUtils.clamp(-e * 1.8, -1, 1);
   if (last && (d < 2.2 || (d < 6 && Math.abs(e) > 1.6))) { onEnd(); return; }
-  TK.t += dt; if (TK.t > 90) { onEnd(); return; }                    // (stuck somewhere: give up and carry on from here)
+  TK.t += dt; if (TK.t > 160) { onEnd(); return; }                    // (stuck somewhere: give up and carry on from here)
   npcDrive(v, dt, thr, str);
 }
 function tkParked() {   // ease the last bit into the exact spot, then out he gets
@@ -18910,16 +18956,16 @@ function tkWalk(dt) {   // towards n.tgt; true when there
 }
 function tkPose(dt) {
   const n = TK.n; if (!n || !n.root.visible) return; const P = n.P;
-  let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.05, shRx = 0.05, shLz = 0.25, shRz = -0.25, elL = -0.3, elR = -0.3, torsoX = -0.04, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78;
+  let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.05, shRx = 0.05, shLz = 0.25, shRz = -0.25, elL = -0.3, elR = -0.3, torsoX = -0.04, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78, armY = 0;
   const gOn = !!PPL.gt && n.sp > 0.15; if (gOn) n.gph = (n.gph || 0) + dt * pplGaitRate(P, n.sp);
   if (n.sp > 0.1) { n.ph += dt * (2.6 + n.sp * 1.25); const s = Math.sin(n.ph), c = Math.cos(n.ph);
     hipL = -s * 0.45; hipR = s * 0.45; kneeL = Math.max(0, Math.sin(n.ph - 1.3)) * 0.7; kneeR = Math.max(0, Math.sin(n.ph + Math.PI - 1.3)) * 0.7; shLx = s * 0.4; shRx = -s * 0.4; bodyY += Math.abs(c) * 0.035; torsoY = -s * 0.12; }
   else if (n.bubT > 0) { const w = Math.sin(performance.now() / 160); shRx = -1.2 + w * 0.35; elR = -1.3; shRz = -0.5; headY = Math.sin(performance.now() / 420) * 0.15; }   // waving his arm about while he has a go
-  else { shLx = shRx = -0.55; shLz = 0.55; shRz = -0.55; elL = elR = -1.75; headY = Math.sin(performance.now() / 1300) * 0.35; }            // arms folded, watching
+  else { ({ shLx, shRx, shLz, shRz, elL, elR } = TW_FOLD); armY = 1.2; headY = Math.sin(performance.now() / 1300) * 0.35; }            // arms folded, watching
   if (n.face && n.sp <= 0.1) n.yaw += faAng(Math.atan2(n.face.x - n.pos.x, n.face.z - n.pos.z) - n.yaw) * (1 - Math.exp(-4 * dt));
   const L = 1 - Math.exp(-14 * dt), lr = (o, ax, v) => { if (o) o.rotation[ax] += (v - o.rotation[ax]) * L; };
   lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.shL, 'x', shLx); lr(P.shR, 'x', shRx); lr(P.shL, 'z', shLz); lr(P.shR, 'z', shRz);
-  lr(P.elL, 'x', elL); lr(P.elR, 'x', elR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
+  lr(P.elL, 'x', elL); lr(P.elR, 'x', elR); lr(P.shL, 'y', -armY); lr(P.shR, 'y', armY); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
   P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L;
   if (P.mc) pplSettle(P, L);
   n.gw = (n.gw || 0) + ((gOn ? 1 : 0) - (n.gw || 0)) * (1 - Math.exp(-(gOn ? 9 : 7) * dt));
@@ -18944,8 +18990,14 @@ function tkStep(dt) {
   else if (TK.st === 'watch') { n.face = activeName === 'mack' ? S.pos : tkMe(); tkWalk(dt);
     if (UJ.st === 'done' && activeName !== 'mack' && !seqBusy()) { TK.st = 'board'; tkGo(...tkVehW(-2.15, 4.6)); tkSay(TK_L.bye, 3); } }
   else if (TK.st === 'board') { n.face = null; if (tkWalk(dt)) { n.root.visible = false; n.el.style.display = 'none'; v.npc = TK; doorSwing(v,v.door,.85); if (AU.buf && AU.buf.thud) sfx('thud', n.pos, 0.3, 1.2, 10);
-      const st = v.state, [ox, oz] = tkVehW(0, 14), P = drvPath(ox, oz, TK_SPAWN[0], TK_SPAWN[1]); TK.path = [[ox, oz]].concat(P && P.length > 1 ? P.slice(1) : [[TK_SPAWN[0], TK_SPAWN[1]]]); TK.bi = 0; TK.t = 0; TK.st = 'leaving'; } }
-  else if (TK.st === 'leaving') tkDrive(dt, 7, () => tkHide());
+      const st = v.state, [ox, oz] = tkVehW(0, 14), P = drvPath(ox, oz, TK_SPAWN[0], TK_SPAWN[1]); const road = THF_ROUTE.slice(3).concat(farmRoad.filter((p, i) => p.distance < 700 && (i > 24 || i % 3 === 0)).map(p => [p.x + Math.cos(p.yaw) * 1.6, p.z - Math.sin(p.yaw) * 1.6]));
+      TK.path = [[ox, oz]].concat(P && P.length > 1 ? P.slice(1) : [[TK_SPAWN[0], TK_SPAWN[1]]], road); TK.road = road.length; TK.seal = road.length - THF_ROUTE.length + 3; TK.bi = 0; TK.t = 0; TK.st = 'leaving'; if (THF.gate.closed && !THF.on) THF.gate.closed = false; } }
+  else if (TK.st === 'leaving') { tkDrive(dt, 7, () => tkHide()); if (TK.st === 'leaving' && TK.bi > TK.path.length - TK.seal && plMinD(v.state.pos.x, v.state.pos.z) > 480) tkHide(); }
+  else if (TK.st === 'away') {      // at the servo, arms folded, waiting on his pie
+    const me = plRealPos(), d = Math.hypot(n.pos.x - me.x, n.pos.z - me.z); n.root.visible = d < 170 && Math.hypot(v.state.pos.x - n.pos.x, v.state.pos.z - n.pos.z) < 25; if (d < 9) n.face = me; else { n.face = null; n.yaw += faAng(n.homeYaw - n.yaw) * Math.min(1, dt * 3); } }
+  else if (TK.st === 'road') {      // you've ordered one off him in person: he gets going once you've gone, and turns up once you're home
+    const seen = plMinD(n.pos.x, n.pos.z) < 210; TK.t += dt; if (seen) TK.t = 0; n.face = seen ? plRealPos() : null; if (!seen && n.root.visible) n.root.visible = false;
+    if (TK.t > 3 && plMinD(TK_SPAWN[0], TK_SPAWN[1]) < 1300) { tkArrive(); toast('Here comes your urea, in off the road.', 3); } else if (TK.t > 900) tkHide(); }
   tkPose(dt);
 }
 function tkStartJob() {   // you've said yes: he wanders off to watch from beside the door
@@ -21296,7 +21348,7 @@ function mtChoose(k) {
 }
 function mtCanRepair(v) {
   const st=v?.state;
-  return v?.kind==='ground' && v.name!=='bomb' && !v.npc && !v.mp && v.name!==activeName && st?.pos &&
+  return v?.kind==='ground' && !v.npcOnly && !v.npc && !v.mp && v.name!==activeName && st?.pos &&
     Math.abs(st.v || 0)<=.35 && Math.hypot(st.vx || 0,st.vz || 0)<=.35;
 }
 function mtDamaged(v) {
@@ -23808,6 +23860,7 @@ function mmBarkSfx(i, pos, tier) {
 }
 ENG.ute = Object.assign({}, ENG.suv, { cyl: 4, seed: 93, idle: 760, rough: 0.075, wClat: 0.24 });
 ENG.bomb = Object.assign({}, ENG.suv, { cyl: 6, seed: 61, idle: 640, rough: 0.11 });      // the thieves' sedan: a tired old six with a blown muffler
+ENG.patrol = Object.assign({}, ENG.bomb, { cyl: 8, seed: 62, idle: 700, rough: 0.04 });      // the police car: the same model with the big V8 in it
 // the buggy: a deep, lumpy big V-twin (uneven firing, low idle, heavy low end) and a long crank on start-up
 ENG.buggy = Object.assign({}, ENG.suv, { cyl: 2, idle: 850, rated: 6500, max: 7200, rpms: [850, 1700, 2900, 4100, 5400, 7000], seed: 107,
   res: [[48, 2.2, 1.2], [110, 3, 0.9], [240, 3, 0.4], [520, 2.2, 0.12]], bodyLP: 140, wBody: 1.25, rough: 0.11, wClat: 0.07, clatF: 1500, wTick: 0.008, bright: 1800, gain: 0.85,
@@ -25263,7 +25316,7 @@ function spkOffer(L) {
   if (spkDist(L.n) > SPK.HEAR) { spkShow(L, false); return; }                // out of earshot: just the bubble
   const busy = F0 && F0.until > now && F0.n !== L.n && spkDist(F0.n) < SPK.HEAR + 4;
   if (!busy) { spkShow(L, true); return; }
-  if (L.pri > F0.pri) { voxStop(voxWho(F0.n)); spkShow(L, true); return; }    // a line meant for you goes ahead of chatter
+  if (L.pri > F0.pri) { voxStop(voxWho(F0.n)); if (F0.n.tw && F0.n.vox) { F0.n.vox.stop(); F0.n.vox = null; } spkShow(L, true); return; }    // a line meant for you goes ahead of chatter
   if (L.to && L.to !== MP.me) { spkShow(L, false); return; }                   // a mate's conversation: you see it, you don't hear it over your own
   SPK.q = SPK.q.filter(o => o.n !== L.n); SPK.q.push(L);                      // anything else waits its turn
 }
@@ -25324,6 +25377,7 @@ function plFocus(n) {
   if (!pin && n.mm) pin = L.find(q => q.veh === 'ute') || plById(MH.paxId) || (MM.talkUntil > MM.t ? plById(MM.talkId) : null);
   if (!pin && n.matt) pin = (MT.q ? plById(MT.q.who) : null) || (MT.talkUntil > NPC.t ? plById(MT.talkId) : null);
   if (!pin && n.angus) pin = AG.talkUntil > NPC.t ? plById(AG.talkId) : null;
+  if (!pin && n.st === 'twTalk') pin = plById(n.talkId);
   if (!pin && n.dima) pin = (BP.q ? plById(BP.q.who) : null) || (SA.q ? plById(SA.q.who) : null) || (DM.talkUntil > NPC.t ? plById(DM.talkId) : null);
   if (pin) { n.focusId = pin.id; return pin; }
   let best = L[0], bd = 1e9;
@@ -26040,6 +26094,7 @@ function mpwHostSend(dt) {
     const N = [];
     for (const n of NPC.list) {
       const d = near(n.pos.x, n.pos.z);
+      if (n.tw && d > 400) continue;                        // (Warren: only to whoever's there)
       if (d > 160 && MPW.wN % 5 && MPW.wN !== 1) continue;
       const pose = mpwNpcSnap(n,d<=50);
       if (sendNpcPose(MPW.npcSent,pose,MP.clock)) N.push(pose);
@@ -26057,7 +26112,7 @@ function mpwHostSend(dt) {
     let sq = null; if (SA.q) { const q = SA.q, T = WL.trees[q.tree]; sq = { who: q.who, step: q.step, left: r1(q.left), sweat: r1(q.sweat || 0), plunge: r1(q.plunge || 0), hits: q.hits, asks: q.asks, ask: r1(q.ask || 0),
       tree: q.tree, qid: q.qid, ts: T ? T.st : 'stand', td: T ? r2(T.dir) : 0, th: T ? Math.round(T.hp) : 0, lg: q.log ? q.log.map(r2) : null, dr: q.drag ? 1 : 0, ca: q.carry ? 1 : 0, sp: q.split || 0, rh: q.roundHp }; }
     const sec = { sa: [SA.lit ? 1 : 0, r1(SA.temp), r2(SA.steam)], sq, mh: [MH.mode, MH.ph, MH.kills, MH.goal, r1(MH.left), MH.paxId || '', r1(MH.cdG), r1(MH.cdS)],
-      mm: [r1(MM.anger), r1(MM.refuseT), r1(MM.hostileT), VEH.ute && VEH.ute.wrecked ? 1 : 0, WPN.VD.ute?.disabled ? 1 : 0], bb: bbNetOut(), bp: bpNetOut(), mt: mtNetOut(), th: thfNetOut() };
+      mm: [r1(MM.anger), r1(MM.refuseT), r1(MM.hostileT), VEH.ute && VEH.ute.wrecked ? 1 : 0, WPN.VD.ute?.disabled ? 1 : 0], bb: bbNetOut(), bp: bpNetOut(), mt: mtNetOut(), th: thfNetOut(), tw: twNetOut() };
     const full = MP.clock - (MPW.secT == null ? -9 : MPW.secT) > 1; if (full) MPW.secT = MP.clock; const was = MPW.sec || (MPW.sec = {});
     for (const k in sec) { const v = sec[k] === undefined ? null : sec[k], j = JSON.stringify(v); if (full || j !== was[k]) { o[k] = v; was[k] = j; } }
     // Send changes promptly and refresh once a second for packet loss and late joins.
@@ -26133,7 +26188,7 @@ function mpwRecv(m) {
   if (m.k==='repair') {
     const v=VEH[m.veh];
     if (mpwCli() && m.f===MPW.hostId && v?.kind==='ground' &&
-        v.name!=='ute' && v.name!=='bomb' && !v.npc && !v.mp && activeName!==v.name) mtRestore(v);
+        v.name!=='ute' && !v.npcOnly && !v.npc && !v.mp && activeName!==v.name) mtRestore(v);
     return true;
   }
   if (m.k==='crop') { cfGuestCuts(m); return true; }
@@ -26159,7 +26214,7 @@ function mpwRecv(m) {
     if ('sq' in m) mpwCliQuestIn(m.sq || null);
     const h = m.mh; if (h) Object.assign(MH, { mode: h[0], ph: h[1], kills: h[2], goal: h[3], left: h[4], paxId: h[5] || null, cdG: h[6], cdS: h[7] });
     if (m.mm) { MM.anger = m.mm[0]; MM.refuseT = m.mm[1]; MM.hostileT = m.mm[2]; if (VEH.ute) mpwUteWreckIn(!!m.mm[3], !!m.mm[4]); }
-    if ('bb' in m) bbNetIn(m.bb); if ('bp' in m) bpNetIn(m.bp); if ('mt' in m) mtNetIn(m.mt); if ('th' in m) thfNetIn(m.th);
+    if ('bb' in m) bbNetIn(m.bb); if ('bp' in m) bpNetIn(m.bp); if ('mt' in m) mtNetIn(m.mt); if ('th' in m) thfNetIn(m.th); if ('tw' in m) twNetIn(m.tw);
     if (m.wx) wxNetIn(m.wx);
     return true; }
   if (m.k === 'pg') { mpwPigsIn(m); return true; }
@@ -26230,8 +26285,9 @@ function mpwOnAct(m) {
     else if (a === 'mt:open') { MT.talkId = q.id; MT.talkUntil = NPC.t + 25; }
     else if (a === 'mt:close') { if (MT.talkId === q.id) MT.talkUntil = 0; }
     else if (typeof a === 'string' && a.startsWith('mt:')) mtDo(a, q.id, m.x);
+    else if (typeof a === 'string' && a.startsWith('tw:')) twDo(a, q.id, m.x);
     else if (a === 'mh:dry') { if (MH.mode === 'guided' && MH.paxId === q.id) MH.paxDry = true; }
-    else if (a === 'npc:kick') { const n = npcByName(m.x); if (n && n.veh && n.st === 'drive' && !n.mm) { sfx('m_punch', n.veh.state.pos, 0.9, 0.8, 8); npcEject(n, 'kick'); toast('Kicked out of the ' + (n.look.name || '') + '’s joyride', 1.6); } }
+    else if (a === 'npc:kick') { const n = npcByName(m.x); if (n && n.veh && n.st === 'drive' && !n.mm && !twWas(n)) { sfx('m_punch', n.veh.state.pos, 0.9, 0.8, 8); npcEject(n, 'kick'); toast('Kicked out of the ' + (n.look.name || '') + '’s joyride', 1.6); } }
   }); } finally { MPW.net = false; MPW.sim = simK; }
 }
 // a guest's shot or punch landing on an NPC or a pig
@@ -26356,6 +26412,7 @@ function mpwFrame(dt, frameDt) {
 }
 function mpwCliBegin() {
   thfEnd(true); // A guest always follows the host’s mission, even after playing solo.
+  twReset();
   wxFollowHost(true);
   CF.room={solo:CF.room?.solo || CF.cut?.slice(),epoch:null,pending:new Set(),sendAt:0};
   // the host's world replaces ours: our own pigs go (theirs arrive), the quests and hunts are theirs to run
@@ -26370,7 +26427,7 @@ function mpwCliBegin() {
 }
 // keep: the yard's changing hands, so its weather and crops stay as they are
 function mpwCliEnd(keep) {
-  thfEnd(true);
+  thfEnd(true); twReset();
   wxFollowHost(false,keep);
   if (!keep) {
     for (let k=0;k<CF.total;k++) cfSet(k,CF.room?.solo?.[k] || 0);
@@ -26395,7 +26452,7 @@ function mpwSnd(o, pos) { if (!MPW.sim || !MP.on || !MP.host || !pos) return; fo
   const _bk = mmBarkSfx; mmBarkSfx = function (i, pos, kind) { mpwSnd({ b: i, n: kind }, pos); return _bk.apply(this, arguments); };
   const sim = (fn) => function () { const k = MPW.sim; MPW.sim = true; try { return fn.apply(this, arguments); } finally { MPW.sim = k; } };
   const _mms = mmStep; mmStep = sim(function (dt) { const n = MM.n; if (!MP.on || mpwCli() || !n) return _mms.apply(this, arguments); return plWith(plFocus(n), () => _mms.call(this, dt)); });
-  saStep = sim(saStep); mhStep = sim(mhStep); faunaStep = sim(faunaStep); phStep = sim(phStep);
+  saStep = sim(saStep); mhStep = sim(mhStep); twStep = sim(twStep); faunaStep = sim(faunaStep); phStep = sim(phStep);
   const _ns = npcStep; npcStep = function (dt, frameDt = dt) { const k = MPW.sim; MPW.sim = true; try { mpwFrame(dt, frameDt); return _ns.apply(this, arguments); } finally { MPW.sim = k; } };
 }
 // the guests' own actions on the host's world go to the host
@@ -26595,6 +26652,7 @@ function thfMakeNpc(D, extra) {
 }
 function thfPeople() {
   if (!THF.n.length) { THF.n = THF_LOOKS.map((D, i) => thfMakeNpc(D, { thief: true, ti: i })); THF.cops = THF_COPS.map((D, i) => thfMakeNpc(D, { cop: true, ci: i }));
+    for (const n of [...THF.n, ...THF.cops]) n.tw = { key: n.name, brawl: true, ...TWN.HOMES[n.name] };      // (they live in Warren when they're not on this job)
     // the lookout's torch, in his right hand
     const K = Batch(), tm = new THREE.MeshLambertMaterial({ color: 0x222326 }), torch = new THREE.Group(); K.add(tm, cyl(0.022, 0.03, 0.2, 10), 0, 0, 0); K.build(torch);
     const lens = new THREE.Mesh(cyl(0.031, 0.031, 0.01, 10), new THREE.MeshBasicMaterial({ color: 0xfff6dc })); lens.position.y = -0.105; torch.add(lens);
@@ -26602,26 +26660,7 @@ function thfPeople() {
   for (const n of [...THF.n, ...THF.cops]) if (!NPC.list.includes(n)) NPC.list.push(n);
 }
 function thfPeopleOut() {
-  // Removed NPCs no longer participate in bubDom. Explicitly retire their
-  // subtitles and any dialogue still waiting for a turn on the audio channel.
-  SPK.q = SPK.q.filter(({n}) => !n.thief && !n.cop);
-  if (SPK.floor?.n.thief || SPK.floor?.n.cop) SPK.floor = null;
-  for (const n of [...THF.n, ...THF.cops]) {
-    n.bub.el.style.display = 'none';
-    n.bub.shown = false;
-    n.voiceRequest = null;
-    if (n.vox) { n.vox.stop(); n.vox = null; }
-    n.bub.time = 0;
-    n.bub.sp.visible = false;
-    const i = NPC.list.indexOf(n);
-    if (i >= 0) NPC.list.splice(i, 1);
-    if (n.veh) { if (n.veh.npc === n) n.veh.npc = THF; n.veh = null; }
-    if (n.root.parent !== scene) scene.attach(n.root);
-    n.root.scale.setScalar(n.s);
-    n.root.quaternion.identity();
-    n.root.visible = false;
-    n.st = 'thGone';
-  }
+  const L = [...THF.n, ...THF.cops]; npcRetire(L); for (const n of L) n.st = 'thGone';
 }
 function thfPlace(n, x, z, yaw, st) { if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); n.veh = null; n.pos.set(x, 0, z); n.gy = n.pos.y = standY(x, z); n.yaw = yaw; n.sp = 0; n.vel.set(0, 0, 0); n.tilt = 0; n.st = st; n.t = 0; n.hp = n.max; n.route = null; n.root.visible = true; n.downs = 0; n.ko = false; n.angry = false; n.caught = false; n.hide = null; n.stam = undefined; n.corner = 0; n.leader = null; n.job = null; n.sqT = 0; n.sayT = 2; }
 
@@ -26679,10 +26718,11 @@ function thfStart() {
   if (THF.on) return; if (MP.on && !MP.host) { mpSend({ k: 'thf', f: MP.me, a: 'start' }); toast('Asked the host to start it', 2); return; }
   if (!VEH.bomb || !VEH.bomb.state || !NPC.ready || !STRUCTS.ready) { toast('Give the yard a sec to load', 2); return; }
   $('chalSheet').classList.remove('show');
+  twCrewOff(); THF.leaving = false;
   THF.on = true; THF.tDone = 0; THF.ph = 'intro'; THF.t = 0; THF.clock = 0; THF.tAlert = -1; THF.stolen = 55 + Math.round(Math.random() * 30); THF.inCar = 2; THF.onGround = 0; THF.dropped = 0; THF.lost = 0;
   THF.flat = [0, 0, 0, 0]; THF.rad = 0; THF.radT = -1; THF.flood = false; THF.called = false; THF.spook = ''; THF.res = null; THF.escaped = 0; THF.lineT = 6; THF.gateStop = false; THF.dog = 0;
   Object.assign(THF.drv, { i: 0, stuckT: 0, revT: 0, tries: 0, wob: 0, sayT: 2, dropT: 6, rams: 0, hp0: 0, gateT: 0, slowT: 0, wi: -1, best: 1e9, progT: 0, beatSaid: false });
-  THF.vd0 = {}; THF.used = {}; for (const nm of GROUND) if (nm !== 'bomb') THF.vd0[nm] = vd(nm).hp;
+  THF.vd0 = {}; THF.used = {}; for (const nm of GROUND) if (!VEH[nm].npcOnly) THF.vd0[nm] = vd(nm).hp;
   thfCarHide(); thfCarPlace(); thfBootShow(); thfPeople(); thfCansClear(); thfFlatApply(); THF.copPh = '';
   const [A, B] = THF.n; thfPlace(A, THF_SIPHON[0], THF_SIPHON[1], Math.atan2(THF_TANK[0] - THF_SIPHON[0], THF_TANK[1] - THF_SIPHON[1]), 'thSiphon');
   thfPlace(B, THF_WATCH[0], THF_WATCH[1], 0.9, 'thWatch');
@@ -26726,8 +26766,9 @@ function thfRoles() {
 }
 function thfEnd(quiet) {
   if (!THF.on && !THF.meOn) return; THF.on = false; THF.ph = 'off';
-  thfPeopleOut(); thfCarHide(); thfCansClear(); THF.gate.closed = false; thfGateApply(true); thfCopHide();
-  thfMe(false); if (!quiet && THF.res) thfResults(THF.res);
+  const off = !quiet && thfHost() && THF.copPh === 'leave';                    // (the police car carries on up the road till it's out of sight)
+  thfPeopleOut(); thfCarHide(); thfCansClear(); THF.gate.closed = false; thfGateApply(true); if (off) { thfSirenStop(); THF.leaving = true; } else thfCopHide();
+  thfMe(false); TW.crew = false; twBank(THF.res); if (!quiet && THF.res) thfResults(THF.res);
 }
 function thfAbort() { if (!thfHost()) { mpSend({ k: 'thf', f: MP.me, a: 'abort' }); return; } thfEnd(true); toast('Mission called off', 2); }
 
@@ -26922,26 +26963,31 @@ function thfCopsGo() {
   // park on the road at the point nearest the blokes they're coming for
   let bi = 0, bd = 1e9; const c = tied.reduce((a, n) => [a[0] + n.pos.x / tied.length, a[1] + n.pos.z / tied.length], [0, 0]);
   THF_ROUTE.forEach((p, i) => { const d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < bd) { bd = d; bi = i; } });
-  THF.copPath = THF_ROUTE.slice(bi).reverse().map(p => [p[0] - 2.2, p[1]]); THF.copI = 0; const s = THF.copPath[0]; THF.copPos.set(s[0], groundAt(s[0], s[1], 30, 0), s[1]); THF.copV = 0;
+  const road = roadIn(480, 1.8); THF.copRoad = road.length;                    // (from half a kilometre up the road, or further if anybody's standing there)
+  THF.copPath = road.concat(THF_ROUTE.slice(bi).reverse().map(p => [p[0] - 2.2, p[1]])); THF.copI = 0; const s = THF.copPath[0]; THF.copPos.set(s[0], groundAt(s[0], s[1], 60, 0), s[1]); THF.copV = 26;
   const s2 = THF.copPath[1] || s; THF.copYaw = Math.atan2(s2[0] - s[0], s2[1] - s[1]);
-  thfCopBuild(); THF.cop.root.visible = true;
+  thfCopBuild(); twCarFix(VEH.patrol); THF.cop.root.visible = true;
 }
-function thfCopBuild() { if (THF.cop) return; const M = buildBomb(true); scene.add(M.root); M.root.visible = false; THF.cop = M; }
-function thfCopHide() { thfSirenStop(); if (THF.cop) THF.cop.root.visible = false; THF.copPh = ''; for (const c of THF.cops) { c.st = 'cpOff'; c.root.visible = false; } }
+function thfCopBuild() { THF.cop = VEHICLES.patrol; }
+function thfCopHide() { thfSirenStop(); THF.leaving = false; if (THF.cop) twCarAway(VEH.patrol); THF.copPh = ''; for (const c of THF.cops) { c.st = 'cpOff'; c.root.visible = false; } }
 function thfCopCarStep(dt) {
   const M = THF.cop; if (!M || !THF.copPh) return; const P = THF.copPath;
   // Only the host has a route. Guests render the pose in the world update.
   if (thfHost() && (THF.copPh === 'drive' || THF.copPh === 'leave')) {
     const last = THF.copI >= P.length - 1; const [tx, tz] = P[THF.copI], d = Math.hypot(tx - THF.copPos.x, tz - THF.copPos.z);
     if (d < 6 && !last) THF.copI++;
-    const want = last ? Math.min(16, d * 0.8) : 16; THF.copV += THREE.MathUtils.clamp(want - THF.copV, -6 * dt, 4 * dt);
+    const road = THF.copPh === 'drive' ? THF.copRoad - 3 - THF.copI : THF.copI - (P.length - THF.copRoad), want = last ? Math.min(16, d * 0.8) : road > 0 ? 30 : 16; THF.copV += THREE.MathUtils.clamp(want - THF.copV, -6 * dt, 4 * dt);
     const h = Math.atan2(tx - THF.copPos.x, tz - THF.copPos.z); THF.copYaw += faAng(h - THF.copYaw) * Math.min(1, dt * 2.5);
     THF.copPos.x += Math.sin(THF.copYaw) * THF.copV * dt; THF.copPos.z += Math.cos(THF.copYaw) * THF.copV * dt; THF.copPos.y = groundAt(THF.copPos.x, THF.copPos.z, THF.copPos.y + 2, THF.copPos.y);
     if (last && d < 1.5 && THF.copPh === 'drive') { THF.copPh = 'park'; THF.copV = 0; thfCopsOut(); }
     if (last && d < 6 && THF.copPh === 'leave') { THF.copPh = 'gone'; M.root.visible = false; }
   }
-  M.root.position.copy(THF.copPos); M.root.rotation.set(0, THF.copYaw, 0);
-  M.wheels.forEach(w => { w.spin.rotation.x += THF.copV * dt / 0.34; });
+  const v = VEH.patrol, st = v.state;
+  if (v.mp !== '#npc') {
+    M.root.position.copy(THF.copPos); M.root.rotation.set(0, THF.copYaw, 0);
+    M.wheels.forEach(w => { w.spin.rotation.x += THF.copV * dt / 0.34; });
+    if (st) { st.pos.copy(THF.copPos); st.yaw = THF.copYaw; st.pitch = st.roll = 0; st.v = THF.copV; st.vx = Math.sin(st.yaw) * st.v; st.vz = Math.cos(st.yaw) * st.v; st.car = null; if (thfHost()) v.npc = THF; }
+  }
   if (M.bar) { const k = Math.floor(THF.clock * 6) % 2; M.bar.forEach((b, i) => { b.material.color.setHex(i < 2 ? (k ? 0xff2a2a : 0x4a0808) : (k ? 0x0a1440 : 0x2a5cff)); }); }
   thfSirenStep();
 }
@@ -26973,6 +27019,7 @@ function thfCopsSkip() {
 /* ---------- every frame ---------- */
 function thfStep(dt) {
   if (!THF.gate.ready && STRUCTS.ready) thfGateBuild();
+  if (THF.leaving && !THF.on) { thfCopCarStep(dt); if (THF.copPh !== 'leave' || plMinD(THF.copPos.x, THF.copPos.z) > 480) { THF.leaving = false; if (!TW.crew) thfCopHide(); } }
   if (!THF.on && !THF.meOn) { if (THF.gate.root && THF.gate.a !== (THF.gate.closed ? 0 : 1)) thfGateApply(false); return; }
   thfGateApply(false); thfLightStep(dt); thfCansStep(dt);
   if (THF.meOn) dieselHud.update(dt, plRealPos(), VEH.bomb.state.pos, camera);
@@ -27106,6 +27153,7 @@ function thfResults(r) {
     + '<div class="g"><span>Diesel saved</span><b>' + r.saved + ' of ' + r.stolen + ' L</b><span>Thieves caught</span><b>' + r.caught + ' of ' + r.of + '</b><span>Time</span><b>' + thfMMSS(r.secs) + '</b><span>Damage bill</span><b>$' + r.repairs.toLocaleString() + '</b>'
     + (r.gate ? '<span>Gate shut on them</span><b>+250</b>' : '') + '<span>Score</span><b class="tot">' + r.score.toLocaleString() + '</b></div>'
     + (B.length ? '<div>Best on this phone</div><ol>' + B.map(e => '<li class="' + (e.at === r.at ? 'me' : '') + '"><span>' + esc(e.n) + '</span><span>' + e.s.toLocaleString() + '</span></li>').join('') + '</ol>' : '')
+    + (r.stolen > r.saved ? '<p>They got away with ' + (r.stolen - r.saved) + ' L. It’ll be at their caravan in Warren.</p>' : '')
     + '<div class="btns"><button type="button" data-a="x">Close</button>' + (thfHost() ? '<button type="button" class="p" data-a="again">Go again</button>' : '') + '</div>';
   el.classList.add('show');
 }
@@ -27154,23 +27202,678 @@ function thfBuzz() {
     const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600; o.connect(f); f.connect(g); g.connect(AU.master); o.start(t + k * 0.55); o.stop(t + k * 0.55 + 0.45); }
   try { navigator.vibrate && navigator.vibrate([350, 150, 350]); } catch (_) {}
 }
-function thfSirenStep() {
-  if (!AU.ctx || !AU.on || THF.copPh !== 'drive') { thfSirenStop(); return; }
+function thfSirenStep(on = THF.copPh === 'drive', p = THF.copPos, yaw = THF.copYaw, v = THF.copV) {
+  if (!AU.ctx || !AU.on || !on) { thfSirenStop(); return; }
   if (!THF.siren) THF.siren = patrolSiren(AU.ctx, AU.master);
-  const me = plRealPos(), dx = THF.copPos.x - me.x, dz = THF.copPos.z - me.z;
+  const me = plRealPos(), dx = p.x - me.x, dz = p.z - me.z;
   const d = Math.max(1, Math.hypot(dx, dz)), axes = camera.matrixWorld.elements;
   const side = (dx * axes[0] + dz * axes[2]) / d;
   // Project relative velocity onto the line of sight. Use the transmitted
   // police speed for guests instead of differentiating sparse positions.
   const car = activeVeh()?.kind === 'ground' ? S : null;
-  const vx = (car?.vx || 0) - Math.sin(THF.copYaw) * THF.copV;
-  const vz = (car?.vz || 0) - Math.cos(THF.copYaw) * THF.copV;
+  const vx = (car?.vx || 0) - Math.sin(yaw) * v;
+  const vz = (car?.vz || 0) - Math.cos(yaw) * v;
   THF.siren.update(d, side, (vx * dx + vz * dz) / d);
 }
 function thfSirenStop() {
   THF.siren?.stop();
   THF.siren = null;
 }
+
+/* ================================================================
+   THE PEOPLE OF WARREN. Who they are, where they stand and what they say is all in townsfolk.mjs; this puts them in the town. The
+   diesel thieves live in a caravan off Thornton Avenue, the two cops at the police station and the urea truckie at the servo, and
+   that's where they come from when they turn up at the farm. Nobody's there (and nothing's spent on them) until somebody goes to town.
+   On your own, or as the host, this phone runs everybody. A guest draws what the host sends and asks it for things (twAsk).
+   The jobs are each player's own: your pies, your burnout and your lap of the race are kept on your phone.
+   ================================================================ */
+const TW = { on: false, t: 0, wakeT: 0, n: [], crew: false, grid: null, heat: new Map(), cool: 0, banterT: 20, chase: null, race: null, book: null, job: null, cell: 0, ui: {}, told: {}, skidT: 0 };
+TW.mem = Object.assign({ cans: 0, fines: 0, best: {} }, STORE.get('wfy.town', {}));
+const twSave = () => STORE.set('wfy.town', TW.mem);
+const twWas = (n) => n.tw && !(THF.on && (n.thief || n.cop));                    // living in town just now (not off on the night mission)
+const twMe = () => MP.me || 'me', twId = q => q ? (q.local ? twMe() : q.id) : null, twPl = id => plList().find(q => twId(q) === id) || null;
+const twNow = () => MP.on && MP.now ? MP.now : TW.t * 1000;                    // milliseconds, the same on everyone's phone
+const twFar = (x, z) => Math.hypot(x - TOWN.x, z - TOWN.z);
+const twSpot = ([u, v, du, dv]) => { const [x, z] = townPoint(u, v); return [x, z, TWN.streetYaw(du, dv)]; };
+const twBy = name => name === 'Nugget' ? TK.n : NPC.list.find(n => n.name === name && twWas(n)) || null;
+// what a guest asks for, the host does
+function twAsk(a, x) { if (mpwCli() && !(x && x[0] === 'Nugget')) mpwSendAct(a, x); else twDo(a, twMe(), x); }      // (the truckie's on every phone, so you talk to your own)
+
+/* ---------- talking ---------- */
+// One of their own lines. cat: the sort of thing (see LINES in townsfolk.mjs)
+function twSay(n, cat, dur) {
+  const L = n && thfHost() && TWN.LINES[n.tk ? 'nugget' : n.tw.key]?.[cat]; if (!L) return;
+  let line = TWN.pick(L); if (line === n.last) line = L[(L.indexOf(line) + 1) % L.length]; n.last = line; n.sayT = 6;
+  twSpeak(n, line, dur);
+}
+function twSpeak(n, line, dur) { if (n.tk) tkSay(line); else spkLine(n, 'en', line, dur || Math.max(2.4, Math.min(5, line.length * 0.07))); }
+// said to one of you: it goes ahead of any chatter on their phone
+function twTell(id, n, cat, dur) { const q = twPl(id); if (q) plWith(q, () => twSay(n, cat, dur)); else twSay(n, cat, dur); }
+// the backpackers' lines that npcHit and friends pick: they say their own instead
+function twSayNpc(n, line) { if (NPC_L.enter.includes(line) || NPC_L.drive.includes(line) || n.owT > NPC.t) return; n.owT = NPC.t + 3.5; twSay(n, 'hurt', 2.8); }
+
+/* ---------- who's in town ---------- */
+function twWake() {
+  TW.on = true; if (!TW.n.length) TW.n = TWN.PEOPLE.map(D => thfMakeNpc(D, { tw: D }));
+  if (!TW.grid) twWallGrid(); twVoxLoad(); twSounds();
+  for (const n of TW.n) if (!NPC.list.includes(n)) NPC.list.push(n);
+  if (!thfHost()) return;                                                      // (the host says where they are)
+  for (const n of TW.n) if (n.tw.walk) twStroll(n); else twPut(n);
+  setTimeout(() => { if (TW.on) TWN.driveRoute(TOWN.x + 100, TOWN.z, TOWN.x, TOWN.z + 100); }, 1500);      // (the first one sorts the streets out, which takes a moment: do it now rather than mid-chase)
+}
+function twSleep() {
+  TW.on = false; twChaseEnd(); twRaceEnd(); if (TW.job) twJobEnd();
+  npcRetire(TW.n); if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } TW.crew = false; TW.heat.clear();
+}
+// take people out of the world without leaving their name, their bubble or half a sentence behind
+function npcRetire(L) {
+  SPK.q = SPK.q.filter(({ n }) => !L.includes(n)); if (SPK.floor && L.includes(SPK.floor.n)) SPK.floor = null;
+  for (const n of L) { const i = NPC.list.indexOf(n); if (i >= 0) NPC.list.splice(i, 1);
+    n.bub.el.style.display = 'none'; n.bub.shown = false; n.bub.time = 0; n.bub.sp.visible = false; n.voiceRequest = null; if (n.vox) { n.vox.stop(); n.vox = null; }
+    const tag = NT.list.get(n); if (tag) tag.visible = false; if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); n.root.visible = false; n.veh = null; n.way = null; }
+}
+// the thieves and the cops back where they live, once the night mission isn't using them
+function twCrewHome() {
+  TW.crew = true; thfPeople(); twCarHome(VEH.bomb, TWN.SEDAN_HOME); twCarHome(VEH.patrol, TWN.PATROL_HOME, 1.35);
+  if (!thfHost()) return; const nicked = THF.n.some(n => n.caught); TW.cell = nicked ? TW.t + 200 : 0;
+  for (const n of THF.n) { n.jug = nicked && n.caught; twPut(n); } for (const n of THF.cops) twPut(n);
+}
+// a car as good as new
+function twCarFix(v) { const D = WPN.VD[v.name]; if (D) { if (D.wrecked || D.mats) wpnUnwreck(v.name); D.hp = D.max; D.burn = 0; D.wrecked = D.disabled = false; } v.wrecked = v.coast = false; }
+// a car put where it's kept. mid: how far the spot's middle is ahead of its back axle
+function twCarHome(v, home, mid = 0) {
+  const [x, z, yaw] = twSpot(home), st = v.state; if (!st) return; twCarFix(v); v.npc = null; v.model.root.visible = true;
+  st.pos.set(x - Math.sin(yaw) * mid, groundAt(x, z, padHeight(x, z) + 2.5, 0) + 0.25, z - Math.cos(yaw) * mid); st.yaw = yaw; st.v = st.vx = st.vz = 0; st.r = 0;
+  for (let k = 0; k < 30; k++) npcDrive(v, 1 / 60, 0, 0); st.v = st.vx = st.vz = 0; if (v.model.bar) twBar(v, false);
+}
+function twCarAway(v) { const h = HOME[v.name]; if (!v.state) return; v.npc = null; v.coast = false; v.state.pos.set(h.x, 0, h.z); v.state.v = v.state.vx = v.state.vz = 0; v.model.root.position.set(h.x, 0, h.z); v.model.root.visible = false; }
+// where somebody ought to be: their post, or the station's front step if you've just had them nicked
+function twPostOf(n) { return twSpot(n.jug ? TWN.CELLS[n.ti] : n.tw.at); }
+const twSits = n => n.jug || n.tw.stand === 'bench' || n.tw.stand === 'couch';
+function twPut(n) {
+  const [x, z, yaw] = twPostOf(n); thfPlace(n, x, z, yaw, 'twPost');
+  const k = twSits(n) ? 0.75 : 0; n.gy = n.pos.y = groundAt(x + Math.sin(yaw) * k, z + Math.cos(yaw) * k, padHeight(x, z) + 1.9, n.pos.y); n.way = null; n.hpWas = n.hp;      // (somebody on a seat: the ground at their feet)
+}
+// start somebody off part way through a walk between two doors, so the street's busy as soon as you see it
+function twStroll(n) {
+  const a = twDoor(n), b = twDoor(n, a); n.door = b; const way = TWN.walkRoute([a.u, a.v], [b.u, b.v]); let L = 0; way.forEach((p, i) => { const q = i ? way[i - 1] : [a.u, a.v]; L += Math.hypot(p[0] - q[0], p[1] - q[1]); });
+  let k = L * (0.1 + Math.random() * 0.75), at = [a.u, a.v]; for (const p of way) { const d = Math.hypot(p[0] - at[0], p[1] - at[1]); if (d > k) { at = [at[0] + (p[0] - at[0]) * k / d, at[1] + (p[1] - at[1]) * k / d]; break; } k -= d; at = p; }
+  const [x, z] = townPoint(...at); thfPlace(n, x, z, Math.random() * 6, 'twWalk'); n.hpWas = n.hp; twRoute(n, b.u, b.v);
+}
+const twNight = () => TWN.nightTime(WX.hour);
+// a shop to go to next: open, and not too far for a stroll
+function twDoor(n, from) {
+  const open = TWN.DOORS.filter(d => d !== from && (!twNight() || d.late)), near = from ? open.filter(d => Math.hypot(d.u - from.u, d.v - from.v) < 135) : open;
+  return TWN.pick(near.length ? near : open.length ? open : TWN.DOORS);
+}
+
+/* ---------- walls: what stops people in town, by the 8 m square it stands in ---------- */
+const twKey = (x, z) => (Math.floor(x / 8) + 4096) * 8192 + Math.floor(z / 8) + 4096;
+function twWallGrid() {
+  const G = TW.grid = new Map();
+  for (const g of townCells) for (const q of g.parts) { const e = q.m.elements; if (Math.abs(e[5]) < 0.9) continue;
+    const hx = Math.abs(e[0]) * q.h[0] + Math.abs(e[8]) * q.h[2] + 0.6, hz = Math.abs(e[2]) * q.h[0] + Math.abs(e[10]) * q.h[2] + 0.6;
+    for (let i = Math.floor((e[12] - hx) / 8); i <= Math.floor((e[12] + hx) / 8); i++) for (let j = Math.floor((e[14] - hz) / 8); j <= Math.floor((e[14] + hz) / 8); j++) { const k = twKey(i * 8, j * 8); if (!G.has(k)) G.set(k, []); G.get(k).push(q); } }
+}
+// push somebody out of anything they've walked, or been knocked, into
+function twWalls(n, r = 0.3) {
+  const L = TW.grid && TW.grid.get(twKey(n.pos.x, n.pos.z)); let hit = false; if (!L) return hit;
+  for (const q of L) { if (!q.alive) continue; _w4.set(n.pos.x, n.pos.y + 0.9, n.pos.z).applyMatrix4(q.inv);
+    const px = q.h[0] + r - Math.abs(_w4.x), pz = q.h[2] + r - Math.abs(_w4.z); if (px <= 0 || pz <= 0 || _w4.y - 0.5 > q.h[1] || _w4.y + 0.7 < -q.h[1]) continue;
+    const e = q.m.elements, k = px < pz ? 0 : 8, by = px < pz ? px * (_w4.x < 0 ? -1 : 1) : pz * (_w4.z < 0 ? -1 : 1); n.pos.x += e[k] * by; n.pos.z += e[k + 2] * by; hit = true; }
+  return hit;
+}
+// a clear line between two spots, at about the height of a windscreen
+function twSees(x0, z0, x1, z1) {
+  const d = Math.hypot(x1 - x0, z1 - z0), y = padHeight(x0, z0) + 1.3;
+  for (let k = 2; k < d; k += 2.5) { const x = x0 + (x1 - x0) * k / d, z = z0 + (z1 - z0) * k / d; for (const q of TW.grid.get(twKey(x, z)) || []) { if (!q.alive) continue; _w4.set(x, y, z).applyMatrix4(q.inv); if (Math.abs(_w4.x) < q.h[0] && Math.abs(_w4.y) < q.h[1] && Math.abs(_w4.z) < q.h[2]) return false; } }
+  return true;
+}
+
+// nobody's watching that spot: it's a long way off, or there's something in the way
+function twHidden(x, z, far = 260) { for (const q of plList()) { const d = Math.hypot(q.pos.x - x, q.pos.z - z); if (d < 45 || (d < far && twSees(q.pos.x, q.pos.z, x, z))) return false; } return true; }
+
+/* ---------- getting about on foot ---------- */
+function twRoute(n, u, v) { const at = TWN.toStreet(n.pos.x, n.pos.z), way = TWN.walkRoute(at, [u, v]) || [[u, v]]; n.uv = [at, ...way]; n.way = n.uv.map(p => townPoint(...p)); n.wi = 1; n.stall = n.stuck = 0; n.keep = 1; n.wayD = 1e9; n.kerbT = 0; }
+// a step towards a spot, round the others and not through anything
+function twMove(n, x, z, sp, dt, thru) {
+  npcWalk(n, Math.atan2(x - n.pos.x, z - n.pos.z), sp, dt, 7);
+  for (const m of NPC.list) { if (m === n || !m.tw || !m.root.visible) continue; const dx = n.pos.x - m.pos.x, dz = n.pos.z - m.pos.z, d = Math.hypot(dx, dz); if (d > 0.62 || d < 1e-3) continue;
+    const k = (0.62 - d) / d, s = 0.8 * (0.62 - d); n.pos.x += dx * k + Math.cos(n.yaw) * s; n.pos.z += dz * k - Math.sin(n.yaw) * s; }      // (and a bit to the left, or two of them would stand there nose to nose)
+  if (!thru) twWalls(n);
+}
+// along their way at this speed; true once they're there
+function twFollow(n, sp, dt) {
+  const W = n.way; if (!W || n.wi >= W.length) return true; const q = W[n.wi - 1], p = W[n.wi], last = n.wi === W.length - 1, L = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, fx = (p[0] - q[0]) / L, fz = (p[1] - q[1]) / L;
+  const left = (p[0] - n.pos.x) * fx + (p[1] - n.pos.z) * fz, d = Math.hypot(p[0] - n.pos.x, p[1] - n.pos.z);
+  if (left < 0.3 && d < 1.3 || d < 0.25) { n.wi++; n.wayD = 1e9; n.stall = n.stuck = 0; n.keep = 1; n.kerbT = 0; return n.wi >= W.length; }
+  // at the kerb: let a car that's coming go first (though not all day)
+  if (sp < 3 && L > 8 && left > L - 1.5 && n.kerbT < 9) { const [a, b] = [n.uv[n.wi - 1], n.uv[n.wi]]; if (TWN.onCrossing((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) && twCarComing((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) { n.kerbT += dt; n.sp *= 0.8; npcFace(n, p[0], p[1], 4, dt); return false; } }
+  if (d < n.wayD - 0.2) { n.wayD = d; n.stall = 0; } else if ((n.stall += dt) > 2) { n.stall = 0; n.keep = n.keep === 1 ? -1 : 1; if (++n.stuck > 3) { n.stuck = 0; n.wi++; n.wayD = 1e9; return n.wi >= W.length; } }      // (stuck behind something: try the other side of it, then give up and head for the next corner)
+  const off = last ? 0 : Math.min(0.34, left * 0.07, (L - left) * 0.07 + 0.02) * (n.keep || 1); twMove(n, p[0] + fz * off, p[1] - fx * off, sp, dt, last && n.thru); return false;      // keeping left
+}
+function twCarComing(x, z) { for (const t of FA.threats) { if (t.kind !== 'veh' || t.sp < 3) continue; const dx = x - t.x, dz = z - t.z, on = (dx * t.fx + dz * t.fz) * t.dir; if (on > 0 && on < Math.min(55, 6 + t.sp * 3.2) && Math.abs(dx * t.fz - dz * t.fx) < 9) return true; } return false; }
+
+/* ---------- cars: run over by one, or about to be ---------- */
+function twCars(n) {
+  let soon = null; const moving = [...FA.threats]; for (const v of [VEH.bomb, VEH.patrol]) { const st = v.state; if (v.npc && st && Math.abs(st.v) > 4) moving.push({ kind: 'veh', npc: true, x: st.pos.x, y: st.pos.y, z: st.pos.z, sp: Math.abs(st.v), dir: Math.sign(st.v), fx: Math.sin(st.yaw), fz: Math.cos(st.yaw), f: v.spec.front, r: v.spec.rear, w: v.spec.halfW }); }
+  for (const t of moving) { if (t.kind !== 'veh' || t.sp < 2.5 || Math.abs(n.pos.y - t.y) > 2.2) continue; const dx = n.pos.x - t.x, dz = n.pos.z - t.z, f = dx * t.fx + dz * t.fz, l = dx * t.fz - dz * t.fx;
+    if (!t.npc && f > -t.r - 0.4 && f < t.f + 0.4 && Math.abs(l) < t.w + 0.4) return { t, l, hit: true };
+    const gap = t.dir > 0 ? f - t.f : -f - t.r; if (t.sp > 4 && gap > 0 && gap < t.sp * 0.8 && Math.abs(l) < t.w + 0.85) soon = { t, l, hit: false }; }
+  return soon;
+}
+function twDodge(n, { t, l }) {
+  const s = Math.sign(l) || 1; n.vel.set(t.fz * s * 5, 3.6, -t.fx * s * 5); n.st = 'twDodge'; n.t = 0; n.yaw = Math.atan2(t.x - n.pos.x, t.z - n.pos.z);
+  if (!(n.duckSaid > NPC.t)) { n.duckSaid = NPC.t + 5; twSay(n, 'dodge', 2.6); }
+}
+
+/* ---------- thinking: the host's (or yours, on your own) ---------- */
+const TW_KNOCK = new Set(['tumble', 'down', 'ko', 'getup', 'stag', 'chase', 'fight']);
+const twChaseMove = (n, sp, dt) => { twMove(n, F.pos.x, F.pos.z, sp, dt); return true; };
+function twThink(n, dt) {
+  if (n.hp < n.hpWas - 0.5) twHurt(n); n.hpWas = n.hp;
+  if (TW_KNOCK.has(n.st)) { twKnocked(n, dt); n.hpWas = Math.min(n.hpWas, n.hp); return; }
+  n.t += dt; n.sayT -= dt; n.tilt = 0;
+  if (n.st === 'thGone' || n.st === 'cpOff') { thfPark(n); return; }
+  if (n.st === 'drive' || n.st === 'thRide' || n.st === 'cpSeat') { n.root.visible = true; n.pos.copy(n.veh.state.pos); return; }
+  if (n.st === 'twIn') { thfPark(n); n.pos.x -= TW.n.indexOf(n) * 3; if (n.t > n.inT) twComeOut(n); return; }
+  if (n.st === 'twDodge') { n.vel.y -= 13 * dt; n.pos.addScaledVector(n.vel, dt); n.gT -= dt; if (n.gT <= 0) { n.gT = 0.08; n.gy = groundAt(n.pos.x, n.pos.z, n.pos.y + 1, n.gy); }
+    if (n.pos.y <= n.gy) { n.pos.y = n.gy; n.vel.y = 0; n.vel.multiplyScalar(Math.exp(-9 * dt)); } twWalls(n); if (n.t > 0.85) { n.st = 'twMad'; n.t = n.sp = 0; } return; }
+  const car = twCars(n);
+  if (car && car.hit) { const { t, l } = car, s = Math.sign(l) || 1; npcLaunch(n, t.fx * t.dir * t.sp * 0.9 + t.fz * s * t.sp * 0.2, t.fz * t.dir * t.sp * 0.9 - t.fx * s * t.sp * 0.2, 8 + t.sp * 4); return; }
+  if (car) { if (!(n.duckT > NPC.t)) { n.duckT = NPC.t + 1.5; n.quick = car.t.npc || Math.random() < (car.t.sp > 24 ? 0.6 : 0.88); } if (n.quick) { twDodge(n, car); return; } }
+  if (n.st === 'twMad') { const p = plNearest(n.pos.x, n.pos.z); if (p) npcFace(n, p.pos.x, p.pos.z, 8, dt); n.sp = 0; if (n.t > 1.7) twCarryOn(n); return; }
+  if (n.st === 'twRun') { if (twFollow(n, 4.3, dt)) twGoIn(n, 12 + Math.random() * 12); return; }
+  if (n.st === 'twTalk') { const p = twPl(n.talkId); n.sp = 0; if (p && !twSits(n)) npcFace(n, p.pos.x, p.pos.z, 6, dt); if (n.t > n.talkT || !p) twCarryOn(n); return; }
+  if (n.st === 'twChat') { const m = n.mate; n.sp = 0; if (n.t > 7 || !m || m.st !== 'twChat') { n.mate = null; twCarryOn(n); return; } npcFace(n, m.pos.x, m.pos.z, 5, dt); if (n.line && n.t > n.lineAt) { twSpeak(n, n.line); n.line = null; } return; }
+  if (n.st === 'twCheer') { n.sp = 0; npcFace(n, TOWN.x, TOWN.z, 5, dt); if (n.sayT <= 0 && Math.random() < dt * 0.3) twSay(n, 'cheer'); if (TW.t > TW.skidT) twCarryOn(n); return; }
+  if (n.st === 'twCar') { twBoard(n, dt); return; }
+  if (TW.t < TW.skidT && !n.cop && !n.thief && twFar(n.pos.x, n.pos.z) < 75 && !twSits(n)) { n.st = 'twCheer'; n.t = 0; n.sayT = Math.random() * 3; return; }
+  if (n.st === 'twWalk') twWalkThink(n, dt); else if (n.st === 'twBack') twBackThink(n, dt); else twPostThink(n, dt);
+}
+function twCarryOn(n) { n.t = 0; n.sp = 0; if (n.tw.walk) { n.st = 'twWalk'; if (!n.door) n.door = twDoor(n); twRoute(n, n.door.u, n.door.v); } else { n.st = 'twBack'; n.way = null; } }
+function twWalkThink(n, dt) {
+  n.thru = true; if (twFollow(n, n.tw.walk, dt)) { twGoIn(n, twNight() ? 40 + Math.random() * 60 : 7 + Math.random() * 20); return; }
+  // two who've met: a word about the weather
+  if (!(n.chatT > NPC.t) && n.kerbT <= 0) for (const m of TW.n) { if (m === n || m.st !== 'twWalk' || m.chatT > NPC.t || Math.hypot(m.pos.x - n.pos.x, m.pos.z - n.pos.z) > 1.9) continue; const C = TWN.chatsFor(n.tw.key, m.tw.key); n.chatT = m.chatT = NPC.t + 45; if (!C.length) continue;
+    const [first, a, b] = TWN.pick(C), [x, y] = first === n.tw.key ? [n, m] : [m, n]; if (Math.abs(TWN.toStreet(n.pos.x, n.pos.z)[1]) < 11) break; for (const [p, o, l, at] of [[x, y, a, 0.5], [y, x, b, 3.4]]) { p.st = 'twChat'; p.t = 0; p.mate = o; p.line = l; p.lineAt = at; } return; }
+  // and one for you as you go by
+  if (n.sayT <= 0 && !(n.hiT > NPC.t)) { const p = plNearest(n.pos.x, n.pos.z, true); if (p && !p.veh && Math.hypot(p.pos.x - n.pos.x, p.pos.z - n.pos.z) < 3.2) { n.hiT = NPC.t + 50; twTell(twId(p), n, 'hi'); } }
+}
+function twGoIn(n, secs) { n.st = 'twIn'; n.t = 0; n.inT = secs; n.thru = false; n.way = null; n.root.visible = false; }
+function twComeOut(n) {
+  const d = n.door || twDoor(n), [x, z] = townPoint(d.u, d.v); if (plMinD(x, z) < 1.6) { n.t = n.inT - 2; return; }
+  thfPlace(n, x, z, TWN.streetYaw(0, -d.side), 'twWalk'); n.hpWas = n.hp; n.gy = n.pos.y = groundAt(x, z, padHeight(x, z) + 1.9, n.pos.y); n.thru = true; n.jug = false;
+  if (n.tw.walk) { n.door = twDoor(n, d); twRoute(n, n.door.u, n.door.v); } else { n.st = 'twBack'; n.way = null; }
+}
+// back to where they belong. A long way off with nobody looking, they're just there
+function twBackThink(n, dt) {
+  const [x, z] = twPostOf(n), d = Math.hypot(x - n.pos.x, z - n.pos.z); n.thru = false;
+  if (d < (twSits(n) ? 1.3 : 0.4) || n.t > 90 || (d > 30 && (n.hidT = (n.hidT || 0) - dt) < 0 && (n.hidT = 0.5, twHidden(n.pos.x, n.pos.z, 190) && twHidden(x, z, 190)))) { const yaw = n.yaw; twPut(n); if (!twSits(n)) n.yaw = yaw; return; }
+  if (!n.way) { if (d > 14 && n.tw.at[1] < 20) twRoute(n, n.tw.at[0], n.tw.at[1]); else { n.uv = [[0, 0], [0, 0]]; n.way = [[n.pos.x, n.pos.z], [x, z]]; n.wi = 1; n.stall = 0; n.wayD = 1e9; n.kerbT = 0; } }
+  if (twFollow(n, d > 10 ? 2.6 : 1.4, dt)) { if (d < 2.5) twPut(n); else n.way = null; }
+}
+function twPostThink(n, dt) {
+  const [x, z, yaw] = twPostOf(n), sits = twSits(n); if (Math.hypot(x - n.pos.x, z - n.pos.z) > 0.9) { n.st = 'twBack'; n.t = 0; n.way = null; return; }
+  if (n.jug && TW.t > TW.cell) { n.jug = false; n.st = 'twBack'; n.t = 0; n.way = null; return; }
+  const p = plNearest(n.pos.x, n.pos.z, true), d = p ? Math.hypot(p.pos.x - n.pos.x, p.pos.z - n.pos.z) : 1e9; n.sp = 0;
+  if (!sits) { const near = d < 8; npcFace(n, near ? p.pos.x : x + Math.sin(yaw) * 9, near ? p.pos.z : z + Math.cos(yaw) * 9, 3.5, dt); } else n.yaw = yaw;
+  if (n.sayT <= 0 && !(n.hiT > NPC.t) && d < (p.veh ? 7 : 4.5)) { n.hiT = NPC.t + 35 + Math.random() * 25; twTell(twId(p), n, n.jug ? 'cells' : n.tw.key === 'shaz' && twNight() ? 'night' : 'hi'); }
+}
+// knocked about: the same as anyone in the yard, till they're back on their feet
+function twKnocked(n, dt) {
+  const was = n.st; n.chaseMove = twChaseMove; if (!n.tw.brawl || n.jug) n.angry = false; npcThink(n, dt); twWalls(n);
+  if (n.st === 'wander' || n.st === 'flee' || n.st === 'toVeh') { n.hp = n.hpWas = n.max; n.angry = n.ko = false; n.fleeT = 0; n.atkPh = ''; n.veh = null; const p = plNearest(n.pos.x, n.pos.z, true);
+    if (!n.tw.brawl && p && Math.hypot(p.pos.x - n.pos.x, p.pos.z - n.pos.z) < 30) twRunIn(n); else twCarryOn(n); }
+  else if (!n.tw.brawl && (n.st === 'chase' || n.st === 'fight')) twRunIn(n);
+  else if (was !== 'ko' && n.st === 'ko') n.hp = 0;
+}
+// off through the nearest door that isn't past whoever's after them
+function twRunIn(n) {
+  const [u, v] = TWN.toStreet(n.pos.x, n.pos.z), p = plNearest(n.pos.x, n.pos.z), [pu, pv] = p ? TWN.toStreet(p.pos.x, p.pos.z) : [1e6, 0]; let best = null, bd = 1e9;
+  for (const d of TWN.DOORS) { const c = Math.hypot(d.u - u, d.v - v) + Math.max(0, 14 - Math.hypot(d.u - pu, d.v - pv)) * 3 + (d.side * v < 0 ? 25 : 0); if (c < bd) { bd = c; best = d; } }
+  n.st = 'twRun'; n.t = 0; n.thru = true; n.door = best; twRoute(n, best.u, best.v); if (n.sayT <= 0) twSay(n, 'run', 2.6);
+}
+// Somebody's hurt. Whose doing was it?
+function twHurt(n) {
+  const car = faNearT('veh', n.pos), byCar = car && car.sp > 2 && Math.hypot(car.x - n.pos.x, car.z - n.pos.z) < 9;
+  twCrime(n.cop ? 'cop' : byCar ? 'hit' : 'hurt', byCar ? car.id || twMe() : twId(plNearest(n.pos.x, n.pos.z)));
+  for (const m of TW.n) if (m !== n && m.st === 'twWalk' && !byCar && Math.hypot(m.pos.x - n.pos.x, m.pos.z - n.pos.z) < 9) twRunIn(m);      // the rest of them don't hang about
+}
+// shot: they go over and swear. No blood, and nobody dies
+function twShot(n, d, dmg) {
+  if (n.st === 'drive' || n.st === 'cpSeat' || n.st === 'thRide' || !npcAlive(n)) return; n.hp -= Math.min(35, dmg); n.angry = true;
+  n.vel.set(d.x * 4, 2.6, d.z * 4); n.st = 'tumble'; n.t = 0; n.spinT = 5; twSayNpc(n, ''); twCrime('shots', PX.cur ? PX.cur.id : twMe());
+}
+
+/* ---------- how they hold themselves ---------- */
+const TW_FOLD = { shLx: -1.2, shRx: -1.05, shLz: -0.8, shRz: 0.75, elL: -1.3, elR: -1.15 }, TW_HIPS = { shLx: 1.08, shRx: 1.08, shLz: 1.03, shRz: -1.03, elL: -1.5, elR: -1.5 };
+function twPoseHook(n, Q) {
+  n.armY = null; if (!n.st.startsWith('tw')) return;
+  const talk = n.bub.time > 0 && n.st !== 'twIn', w = Math.sin(NPC.t * 7 + n.ph), stand = n.jug ? 'step' : n.tw.stand, post = n.st === 'twPost' || (n.st === 'twTalk' && twSits(n));
+  if (n.st === 'twDodge') { Object.assign(Q, { shLx: -2.3, shRx: -2.1, shLz: 0.7, shRz: -0.7, elL: -0.3, elR: -0.3, hipL: -0.9, hipR: 0.25, kneeL: 1.1, kneeR: 0.5, torsoX: -0.2 }); return; }
+  if (n.st === 'twMad') { Object.assign(Q, { shRx: -2.5 + Math.sin(NPC.t * 13) * 0.35, shRz: -0.25, elR: -0.9 + Math.sin(NPC.t * 13) * 0.3, shLx: -0.2, torsoX: 0.1, headX: -0.1 }); return; }
+  if (n.st === 'twCheer') { const k = Math.sin(NPC.t * 6 + n.ph); Object.assign(Q, { shLx: -2.7 + k * 0.3, shRx: -2.7 - k * 0.3, shLz: 0.4, shRz: -0.4, elL: -0.5, elR: -0.5, headX: -0.1 }); Q.bodyY += Math.abs(k) * 0.05; return; }
+  if (n.sp > 0.15) return;
+  if (post && (stand === 'bench' || stand === 'couch' || stand === 'step')) { const low = stand === 'step' ? -0.3 : 0; Object.assign(Q, { hipL: -1.5 + low * 0.2, hipR: -1.46 + low * 0.2, kneeL: 1.5 + low, kneeR: 1.42 + low, torsoX: stand === 'couch' ? -0.28 : -0.1, bodyY: stand === 'bench' ? 0.5 : stand === 'couch' ? 0.46 : 0.2, headY: Math.sin(NPC.t * 0.35 + n.ph) * 0.45 });
+    if (stand === 'step') { Object.assign(Q, { shLx: -0.97, shRx: -1.13, shLz: -0.05, shRz: 0.21, elL: -0.64, elR: -0.44, torsoX: 0.22, headX: 0.3 }); n.armY = [-0.95, 0.95]; return; }      // elbows on their knees, feeling sorry for themselves
+    const over = stand === 'couch'; Object.assign(Q, over ? { shLx: -2.1, shLz: 2.26, elL: -0.71 } : { shLx: -0.35, shLz: 0.12, elL: -0.55 }, talk ? { shRx: -0.45 + w * 0.15, shRz: -0.44, elR: -0.95 + w * 0.3 } : { shRx: over ? -0.17 : -0.35, shRz: -0.12, elR: -0.55 }); n.armY = [over ? 0.47 : -0.65, talk ? 0.53 : 0.65]; return; }
+  if (talk) { Object.assign(Q, { shRx: -0.2 + w * 0.14, shRz: -0.28, elR: -1.25 + w * 0.3, shLx: 0, shLz: 0.09, elL: -0.12, headX: Math.sin(NPC.t * 5) * 0.05 }); n.armY = [-0.44, 0.4 + w * 0.12]; return; }
+  if (!post) return;
+  const look = Math.sin(NPC.t * 0.45 + n.ph) * 0.4;
+  if (stand === 'arms') { Object.assign(Q, TW_FOLD, { headY: look }); n.armY = [-1.2, 1.3]; }
+  else if (stand === 'hips') { Object.assign(Q, TW_HIPS, { headY: look }); n.armY = [-0.9, 0.9]; }
+  else if (stand === 'tinnie') { const sip = Math.sin(NPC.t * 0.33 + n.ph) > 0.86; Object.assign(Q, TW_HIPS, sip ? { shRx: -0.15, shRz: -0.7, elR: -2.25, headX: -0.22 } : { shRx: 0.15, shRz: -0.33, elR: -1.63, headY: look }); n.armY = [-0.9, sip ? 0.95 : 0.52]; }
+}
+
+/* ---------- cars they get into ---------- */
+const twDoorOf = (v, side) => { const st = v.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); return [st.pos.x + fz * side * 1.45 + fx * 1.2, st.pos.z - fx * side * 1.45 + fz * 1.2]; };
+// run round to their door and get in. The driver's on the right
+function twBoard(n, dt) {
+  const v = n.ride, side = n.drv ? -1 : 1, [x, z] = twDoorOf(v, side); if (Math.hypot(x - n.pos.x, z - n.pos.z) < 0.9 || n.t > 6) { twSeat(n, v, n.drv); return; }
+  twMove(n, x, z, 4.2, dt, true);
+}
+function twSeat(n, v, drv) {
+  n.veh = v; n.st = v === VEH.bomb ? (drv ? 'drive' : 'thRide') : 'cpSeat'; if (drv) v.npc = n; n.sp = 0; v.model.body.add(n.root); n.root.position.set(drv ? -0.38 : 0.38, 0.48 - HIPK * 0.82, 1.2); n.root.quaternion.identity(); n.root.scale.setScalar(0.9 * 0.82); n.root.visible = true;
+  sfx('carClose', v.state.pos, 0.5, 1, 9);
+}
+function twOut(n) { const v = n.veh; if (!v) return; const drv = v.npc === n, [x, z] = twDoorOf(v, drv || n.drv ? -1 : 1); if (drv) v.npc = null; thfPlace(n, x, z, v.state.yaw, 'twBack'); n.hpWas = n.hp; n.gy = n.pos.y = groundAt(x, z, v.state.pos.y + 1.6, v.state.pos.y); n.way = null; sfx('carClose', v.state.pos, 0.5, 1, 9); }
+function twAllIn(v, L) { for (const [n, drv] of L) { n.ride = v; n.drv = drv; n.st = 'twCar'; n.t = 0; n.jug = false; } }
+
+/* ---------- the police: what sets them off, the chase, the way home ---------- */
+const TW_HEAT = { speed: 2, hit: 2, hurt: 1, cop: 3, ram: 3, skids: 3, dare: 3, shots: 2 };      // two points and they come after you
+const twCarOk = v => { const D = WPN.VD[v.name]; return !!v.state && !v.wrecked && !(D && (D.wrecked || D.disabled)); };
+const twIdle = n => ['twPost', 'twTalk', 'twMad', 'twBack'].includes(n.st);
+const twCopsReady = () => TW.crew && !THF.on && !TW.chase && !(TW.race && TW.race.ph !== 'cool') && twCarOk(VEH.patrol) && THF.cops.every(twIdle);
+function twCrime(kind, id) {
+  if (!TW.on || !thfHost() || THF.on || !id) return; const C = TW.chase;
+  if (C) { if (C.id === id && C.ph !== 'home') C.crimes.add(kind); return; } if (TW.t < TW.cool && kind !== 'dare') return;
+  let h = TW.heat.get(id); if (!h || TW.t - h.t > 45) TW.heat.set(id, h = { n: 0, t: 0, kinds: new Set() }); h.n += TW_HEAT[kind] || 1; h.t = TW.t; h.kinds.add(kind);
+}
+// you've run into the police car
+function twRam() { if (TW.on && !THF.on && !(TW.ramT > TW.t)) { TW.ramT = TW.t + 4; twAsk('tw:ram'); } }
+function twWatch(dt) {      // the sergeant and his radar gun
+  const D = WPN.VD.patrol, hp = D && !D.wrecked ? D.hp : null; if (hp !== null && hp < (TW.patHp || 0) - 2 && !(TW.ramT > TW.t)) { const q = plNearest(VEH.patrol.state.pos.x, VEH.patrol.state.pos.z); if (q && !TW.chase) twCrime('shots', twId(q)); } TW.patHp = hp;
+  if ((TW.radarT = (TW.radarT || 0) - dt) <= 0) { TW.radarT = 0.25; const [x, z] = townPoint(270, 0); for (const t of FA.threats) if (t.kind === 'veh' && t.sp > 27.8 && Math.hypot(t.x - x, t.z - z) < 60) twCrime('speed', t.id || twMe()); }
+  for (const [id, h] of TW.heat) if (h.n >= 2 && TW.t - h.t < 45 && twCopsReady()) { TW.heat.delete(id); if (twPl(id)) { twChaseGo(id, h.kinds); return; } }
+}
+function twChaseGo(id, kinds) {
+  const [sgt, con] = THF.cops; TW.chase = { ph: 'alert', id, crimes: new Set(kinds), t: 0, sayT: 4, who: 0, car: new TWN.Follower(), sp: 0, was: null, air: 0, back: 0, gap: 0 };
+  twAllIn(VEH.patrol, [[con, true], [sgt, false]]); twTell(id, sgt, kinds.has('dare') ? 'dare' : 'start', 3);
+}
+const twSealed = (x, z) => roadSurface(x, z) === 'tarmac';
+function twChaseStep(dt) {
+  const C = TW.chase; if (!C) return; const v = VEH.patrol, st = v.state, c = C.car, [sgt, con] = THF.cops, q = twPl(C.id); C.t += dt;
+  if (q) { if (C.was) C.sp += (Math.min(90, Math.hypot(q.pos.x - C.was[0], q.pos.z - C.was[1]) / dt) - C.sp) * Math.min(1, dt * 8); C.was = [q.pos.x, q.pos.z]; }      // how fast they're really going, from where they've been
+  if (C.ph === 'alert') {
+    if (C.t > 5 && con.st === 'cpSeat' && q) { C.ph = 'go'; C.t = 0; c.place(st.pos.x, st.pos.z, st.yaw); C.run = new TWN.Chase(c, { x: q.pos.x, z: q.pos.z }, twSealed, twSees); }
+    else if (C.t > 14 || !q) twChaseEnd(); return; }
+  if (C.ph === 'go') {
+    const up = q && q.veh && VEH[q.veh].kind === 'air' && !VEH[q.veh].st.landed; C.air = up ? C.air + dt : 0;
+    const why = !twCarOk(v) ? 'dead' : !q || C.air > 5 ? 'lost' : C.run.step(dt, { x: q.pos.x, z: q.pos.z, v: C.sp, foot: !q.veh }); C.gap = C.run.gap; twCarPose(c, dt);
+    if ((C.sayT -= dt) < 0) { C.sayT = 6 + Math.random() * 5; C.who ^= 1; const n = C.who ? sgt : con; if (n.st === 'cpSeat') twTell(C.id, n, 'chase'); }
+    if (why) twChaseOver(why); return; }
+  if (C.ph === 'stop') { c.v = Math.max(0, c.v - 11 * dt); c.r = 0; c.x += Math.sin(c.yaw) * c.v * dt; c.z += Math.cos(c.yaw) * c.v * dt; twCarPose(c, dt); if (C.t > 3.4 && !C.said) { C.said = true; if (con.st === 'cpSeat') twTell(C.id, con, 'bust'); } if (C.t > 6.5) twGoStation(C); return; }
+  // home again: round to the station and back into the bay
+  const [x, z, yaw] = twSpot(TWN.PATROL_HOME), hx = x - Math.sin(yaw) * 1.35, hz = z - Math.cos(yaw) * 1.35;
+  if (!twCarOk(v)) { twChaseOver('dead'); return; }
+  if (C.t > 2 && (C.hidT = (C.hidT || 0) - dt) < 0) { C.hidT = 0.5; if (twHidden(c.x, c.z) && twHidden(x, z)) { twChaseEnd(); return; } }
+  if (C.ph === 'home') { if (c.step(dt, 14) || C.t > 150) { C.ph = 'bay'; C.t = 0; C.from = [c.x, c.z, c.yaw]; } twCarPose(c, dt); return; }
+  const k0 = Math.min(1, C.t / 4), k = k0 * k0 * (3 - 2 * k0), [x0, z0, y0] = C.from; c.v = k0 < 1 ? -2 : 0; c.x = x0 + (hx - x0) * k; c.z = z0 + (hz - z0) * k; c.yaw = y0 + faAng(yaw - y0) * k; c.put = null; twCarPose(c, dt); if (k0 >= 1) twChaseEnd(true);
+}
+function twGoStation(C) { const c = C.car, end = townPoint(277.6, -3.2), way = TWN.driveRoute(c.x, c.z, end[0], end[1], c.yaw); c.go(way && way.length > 1 ? [...way.slice(0, -1), end] : [end]); C.ph = 'home'; C.t = 0; }
+function twChaseOver(why) {
+  const C = TW.chase, [sgt, con] = THF.cops; TW.cool = TW.t + TWN.CHASE.cool; C.t = 0;
+  if (why === 'dead') { for (const n of [sgt, con]) if (n.st === 'cpSeat') twOut(n); twTell(C.id, sgt, 'hurt'); VEH.patrol.npc = null; TW.chase = null; TW.fixT = TW.t + 45; return; }
+  if (sgt.st === 'cpSeat') twTell(C.id, sgt, why === 'bust' ? 'bust' : 'lost');
+  if (why === 'bust') { C.ph = 'stop'; TW.book = { n: (TW.book ? TW.book.n : 0) + 1, id: C.id, c: [...C.crimes] }; twBooked(); } else twGoStation(C);
+}
+// call it off, wherever they've got to, and put them home. parked: the car's already backed in
+function twChaseEnd(parked) {
+  const C = TW.chase; TW.chase = null; if (!C) return; if (THF.on) return;
+  for (const n of THF.cops) if (n.st === 'cpSeat') { if (parked) twOut(n); else twPut(n); } VEH.patrol.npc = null; if (!parked || C.ph === 'alert') twCarHome(VEH.patrol, TWN.PATROL_HOME, 1.35); else { const st = VEH.patrol.state; st.v = st.vx = st.vz = 0; }
+  twBar(VEH.patrol, false);
+}
+function twBar(v, on) { const k = Math.floor(performance.now() / 160) % 2; v.model.bar.forEach((b, i) => b.material.color.setHex(!on ? (i < 2 ? 0x7a1414 : 0x14256e) : i < 2 ? (k ? 0xff2a2a : 0x4a0808) : (k ? 0x0a1440 : 0x2a5cff))); }
+// Stand the police car on the road wherever its driver's taken it. A shove since the last time goes with it.
+function twCarPose(c, dt) {
+  const v = VEH.patrol, st = v.state, M = v.model, WB = 2.82;
+  if (c.put) { c.x += st.pos.x - c.put[0]; c.z += st.pos.z - c.put[1]; const dv = (st.vx - c.put[2]) * Math.sin(c.yaw) + (st.vz - c.put[3]) * Math.cos(c.yaw), dl = (st.vx - c.put[2]) * Math.cos(c.yaw) - (st.vz - c.put[3]) * Math.sin(c.yaw); if (Math.abs(dv) > 0.05) c.v = Math.max(0, c.v + dv); c.slide = (c.slide || 0) * Math.exp(-5 * dt) + dl; const s = c.slide * dt; c.x += Math.cos(c.yaw) * s; c.z -= Math.sin(c.yaw) * s; }
+  const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), far = c.put && Math.abs(st.pos.x - c.x) + Math.abs(st.pos.z - c.z) > 4, up = far || !c.put ? 40 : st.pos.y + 1.6;
+  const y0 = groundAt(c.x, c.z, up, st.pos.y), y1 = groundAt(c.x + fx * WB, c.z + fz * WB, up, y0), k = c.put ? Math.min(1, dt * 16) : 1, acc = THREE.MathUtils.clamp((c.v - (c.v0 ?? c.v)) / dt, -10, 8); c.v0 = c.v;
+  st.pos.set(c.x, st.pos.y + (y0 - st.pos.y) * k, c.z); st.yaw = c.yaw; st.pitch = (st.pitch || 0) + (-Math.atan2(y1 - y0, WB) - (st.pitch || 0)) * k; st.roll = 0; st.v = c.v; st.vx = fx * c.v; st.vz = fz * c.v; st.r = 0; st.car = null;
+  M.root.position.copy(st.pos); M.root.rotation.set(st.pitch, st.yaw, 0, 'YXZ'); const s = Math.min(1, dt * 6), b = M.body.rotation; b.z += (THREE.MathUtils.clamp(c.r * c.v * 0.006, -0.07, 0.07) - b.z) * s; b.x += (-acc * 0.004 - b.x) * s;
+  st.steer = THREE.MathUtils.clamp(Math.atan(WB * c.r / Math.max(2, c.v)), -0.6, 0.6); for (const p of M.steerPivots) p.rotation.y = st.steer; for (const w of M.wheels) w.spin.rotation.x += c.v * dt / w.r;
+  c.put = [st.pos.x, st.pos.z, st.vx, st.vz];
+}
+
+/* ---------- racing the thieves: the host drives their car, everyone counts their own corners ---------- */
+const twLine = () => TW.line || (TW.line = TWN.RACE.line.map((p, i, a) => { const q = i ? a[i - 1] : p; return [p[0], p[1], Math.hypot(p[0] - q[0], p[1] - q[1])]; }).map((p, i, a) => { p[2] += i ? a[i - 1][2] : 0; return p; }));
+// how far round somebody is, in metres, from where they were last time
+function twRound(x, z, at) { const P = twLine(); let best = at, bd = 1e9; for (let i = 1; i < P.length; i++) { if (P[i][2] < at - 40 || P[i - 1][2] > at + 90) continue; const [ax, az, a] = P[i - 1], [bx, bz, b] = P[i], L = b - a || 1, k = THREE.MathUtils.clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (L * L), 0, 1), d = Math.hypot(ax + (bx - ax) * k - x, az + (bz - az) * k - z); if (d < bd) { bd = d; best = a + L * k; } } return bd < 45 ? best : at; }
+function twRaceSet(id) {
+  const [jax, bray] = THF.n; if (THF.on || TW.race || !TW.crew || !twCarOk(VEH.bomb) || !twIdle(jax) || !twIdle(bray) || jax.jug || bray.jug) return false;
+  TW.race = { ph: 'grid', id, t: 0, t0: 0, fin: 0, i: 1, at: 0, hold: 0, stuck: 0, rev: 0, them: new Map(), done: new Set() }; twAllIn(VEH.bomb, [[jax, true], [bray, false]]); twTell(id, jax, 'race'); return true;
+}
+function twRaceStep(dt) {
+  const R = TW.race; if (!R) return; const v = VEH.bomb, st = v.state, [jax, bray] = THF.n, P = twLine(); R.t += dt;
+  if (!twCarOk(v)) { for (const n of [jax, bray]) if (n.veh) twOut(n); twSay(jax, 'hurt'); v.npc = null; TW.fixT = TW.t + 40; TW.race = null; return; }
+  if (R.ph === 'grid') { const [gx, gz] = twSpot(TWN.RACE.grid), here = plList().some(q => q.veh && VEH[q.veh].kind === 'ground' && Math.hypot(q.pos.x - gx, q.pos.z - gz) < 9 && twSpeedOf(q) < 1.5);
+    R.hold = here && jax.st === 'drive' && bray.st === 'thRide' ? R.hold + dt : 0; if (R.hold > 0.7) { R.ph = 'count'; R.t0 = twNow() + 3400; } else if (R.t > 100 || !twPl(R.id)) twRaceEnd(); return; }
+  if (R.ph === 'count') { npcDrive(v, dt, 0, 0); if (twNow() >= R.t0) { R.ph = 'go'; R.t = 0; twSay(bray, 'run'); } return; }
+  // the leader of you lot, so it stays a race
+  let lead = -1e9; for (const q of plList()) if (q.veh && R.them.has(twId(q))) { const m = twRound(q.pos.x, q.pos.z, R.them.get(twId(q))); R.them.set(twId(q), m); lead = Math.max(lead, m); }
+  if (R.ph === 'go' && R.t < 4) for (const q of plList()) { const [gx, gz] = twSpot(TWN.RACE.grid); if (q.veh && !R.them.has(twId(q)) && Math.hypot(q.pos.x - gx, q.pos.z - gz) < 40) R.them.set(twId(q), 0); }
+  while (R.i < P.length - 1) { const [ax, az] = P[R.i], [bx, bz] = P[R.i + 1]; if (Math.hypot(ax - st.pos.x, az - st.pos.z) < 6 || (st.pos.x - ax) * (bx - ax) + (st.pos.z - az) * (bz - az) > 0) R.i++; else break; }
+  R.at = twRound(st.pos.x, st.pos.z, R.at); const over = R.ph === 'cool', gap = R.at - lead, a = aimCar(v, P[R.i][0], P[R.i][1], P, R.i), left = P.at(-1)[2] - R.at;
+  let want = Math.min(a.fast * (gap < -25 ? 0.97 : 0.9), gap > 60 ? 15 : gap > 25 ? 20 : gap > 8 ? 25 : 40); if (over) want = Math.min(want, 14, Math.sqrt(Math.max(0, left - 1) * 6));
+  let thr = st.v < want - 0.4 ? 1 : st.v > want + 0.8 ? -0.9 : 0.2, str = a.str; if (over && left < 2.5) { thr = st.v > 0.3 ? -0.8 : 0; }
+  if (R.rev > 0) { R.rev -= dt; thr = -0.7; str = -str; } else if (Math.abs(st.v) < 0.6 && !over) { if ((R.stuck += dt) > 1.6) { R.stuck = 0; R.rev = 1.3; } } else R.stuck = 0;
+  npcDrive(v, dt, thr, str); if (Math.random() < dt * 0.09) twSay(Math.random() < 0.5 ? jax : bray, 'run');
+  if (R.ph === 'go' && R.at >= P[TWN.RACE.finish][2]) { R.ph = 'cool'; R.t = 0; R.fin = twNow() - R.t0; } else if (R.ph === 'go' && R.t > 180) twRaceEnd();
+  if (over && (Math.abs(st.v) < 0.2 && R.t > 3 || R.t > 25)) twRaceEnd(true);
+}
+function twRaceEnd(there) {
+  const R = TW.race; TW.race = null; if (!R || THF.on || !THF.n.length) return; const v = VEH.bomb; for (const n of THF.n) { if (n.veh) twOut(n); else if (n.st === 'twCar') twCarryOn(n); } v.npc = null;
+  const [x, z] = twSpot(TWN.SEDAN_HOME); if (!there && twFar(v.state.pos.x, v.state.pos.z) < 2000 && Math.hypot(v.state.pos.x - x, v.state.pos.z - z) > 6) TW.fixT = TW.t + 1;
+}
+const twSpeedOf = q => { if (q.local) return Math.hypot(S.vx || 0, S.vz || 0); const st = q.veh && VEH[q.veh]?.state; return st ? Math.hypot(st.vx || 0, st.vz || 0) : 0; };
+
+/* ---------- the host's turn: everything that isn't one person's own thinking ---------- */
+function twHostStep(dt) {
+  twWatch(dt); twChaseStep(dt); twRaceStep(dt);
+  if ((TW.banterT -= dt) <= 0) { TW.banterT = 25 + Math.random() * 25; const [a, b] = THF.n; if (a && a.st === 'twPost' && b.st === 'twPost' && !a.jug && plMinD(a.pos.x, a.pos.z) < 20) { const k = Math.floor(Math.random() * 3); twSpeak(a, TWN.LINES.Jaxon.chat[k]); a.sayT = b.sayT = 9; setTimeout(() => { if (TW.on && b.st === 'twPost' && thfHost()) twSpeak(b, TWN.LINES.Brayden.chat[k]); }, 3300); } }
+  // a car that's been knocked about, or left where it stopped, is back where it's kept once nobody can see either spot
+  if ((TW.tidyT = (TW.tidyT || 0) - dt) <= 0) { TW.tidyT = 1; for (const [v, home, mid, busy] of [[VEH.bomb, TWN.SEDAN_HOME, 0, TW.race], [VEH.patrol, TWN.PATROL_HOME, 1.35, TW.chase]]) { if (busy || v.npc || !v.state) continue; const [x, z, yaw] = twSpot(home), D = WPN.VD[v.name], hx = x - Math.sin(yaw) * mid, hz = z - Math.cos(yaw) * mid, off = Math.hypot(v.state.pos.x - hx, v.state.pos.z - hz);
+    if ((off > 0.5 || !twCarOk(v) || (D && D.hp < D.max * 0.6)) && TW.t > (TW.fixT || 0) && twHidden(x, z) && twHidden(v.state.pos.x, v.state.pos.z)) twCarHome(v, home, mid); } }
+}
+// what you (or a mate) asked for
+function twDo(a, id, x) {
+  if (!TW.on || THF.on) return; const n = a === 'tw:talk' || a === 'tw:say' ? twBy(x && x[0]) : null;
+  if (a === 'tw:talk') { if (!n) return; if (n.tk) { twTell(id, n, 'hi'); return; } if (!twIdle(n) && n.st !== 'twWalk' && n.st !== 'twChat') return; if (!n.jug || !twSits(n)) { n.st = 'twTalk'; n.t = 0; n.talkId = id; n.talkT = 7; } n.hiT = NPC.t + 40; twTell(id, n, n.jug ? 'cells' : n.tw.key === 'shaz' && twNight() ? 'night' : 'hi'); }
+  else if (a === 'tw:say') { if (n && TWN.LINES[n.tk ? 'nugget' : n.tw.key]?.[x[1]]) twTell(id, n, x[1]); }
+  else if (a === 'tw:stay') { const m = twBy(x); if (m && m.st === 'twTalk' && m.talkId === id) m.t = Math.min(m.t, 4); }
+  else if (a === 'tw:bye') { const m = twBy(x); if (m && m.st === 'twTalk' && m.talkId === id) m.t = Math.max(m.t, m.talkT - 1.5); }
+  else if (a === 'tw:dare') twCrime('dare', id);
+  else if (a === 'tw:ram') twCrime('ram', id);
+  else if (a === 'tw:race') { if (!twRaceSet(id)) { const q = twPl(id); if (q) plWith(q, () => toast('They’re not up for it just now', 2)); } }
+  else if (a === 'tw:norace') { if (TW.race && TW.race.id === id && TW.race.ph === 'grid') twRaceEnd(true); }
+  else if (a === 'tw:done') { const R = TW.race, [jax, bray] = THF.n; if (!R || R.done.has(id)) return; R.done.add(id); const won = !R.fin || x < R.fin; twTell(id, jax, won ? 'lose' : 'win'); setTimeout(() => { if (TW.on) twTell(id, bray, won ? 'lose' : 'win'); }, 3400); }
+  else if (a === 'tw:skid') { TW.skidT = TW.t + 2.6; if (x > TWN.BURNOUT.cops && TW.t > (TW.skidCop || 0)) { TW.skidCop = TW.t + 60; twCrime('skids', id); if (twCopsReady() && TW.t > TW.cool) twTell(id, twBy('Robbo'), 'cops'); } }
+  else if (a === 'tw:cans') { for (const m of THF.n) if (twIdle(m) && !m.jug) { m.angry = true; m.st = 'chase'; m.t = 0; m.hp = m.hpWas = m.max; } twTell(id, THF.n[0], 'cans'); setTimeout(() => { if (TW.on) twTell(id, THF.n[1], 'cans'); }, 3000); }
+}
+
+/* ---------- your side of it: who's near you, what they've got going, and the jobs. All of it's kept on your own phone ---------- */
+const TW_TALKY = new Set(['twPost', 'twTalk', 'twWalk', 'twChat', 'twCheer', 'twBack']);
+const twCar = () => { const v = activeVeh(); return v && v.kind === 'ground' ? v : null; };
+const twEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// who's close enough to talk to: on foot, or out the window if you've pulled up beside them
+function twFind() {
+  if (!TW.on || THF.meOn || seqBusy() || F.dead > 0) return null; const foot = activeName === 'foot' && (F.mode === 'walk' || F.mode === 'air'), v = twCar();
+  if (!foot && !(v && Math.hypot(S.vx || 0, S.vz || 0) < 1.2 && !S.air)) return null; const p = plRealPos(); let best = null, bd = foot ? 3 : 7.5;
+  for (const n of [...NPC.list, TK.n]) { if (!n || !n.root.visible || (n.tk ? TK.st !== 'away' : !twWas(n) || !TW_TALKY.has(n.st))) continue; const d = Math.hypot(n.pos.x - p.x, n.pos.z - p.z); if (d < bd) { bd = d; best = n; } }
+  return best;
+}
+// what each of them has for you: [id, title, what it is]
+const TW_ASK = {
+  Shaz: () => [['pies', 'Do a pie run', 'Five hungry customers. Get there while they’re hot'], ['eat', 'Buy a pie', 'Fixes whatever’s wrong with ya']],
+  Merv: () => [['tip', 'Heard anything?', 'He sees everything from that seat']],
+  Robbo: () => [['skid', 'Burnout comp', '45 seconds on the roundabout']],
+  Jaxon: () => [['race', 'Race them round the block', 'Your car against the bomb'], ...(TW.mem.cans > 0 ? [['cans', 'Take ya diesel back', TW.mem.cans + ' L of it, sitting by the van']] : [])],
+  'Sgt Reid': () => [['dare', 'Bet ya can’t catch me', 'He can hear you, you know']],
+  Nugget: () => mpwCli() || !VEHICLES.mack.ready || !GS.ready ? [] : [['urea', 'Order a load of urea', 'He’ll run it out to your grain shed']],
+};
+const TW_MOOD = { Shaz: 'Flour to the elbows, and not in the mood.', Merv: 'On his seat out the front of the Royal.', Robbo: 'Watching the roundabout. Always watching the roundabout.', Jaxon: 'Tinnie in hand, looking at your fuel cap.',
+  'Sgt Reid': 'Arms folded. Radar gun within reach.', Nugget: 'Waiting on his order.' };
+function twOpen(n) {
+  const L = TW_ASK[n.name || 'Nugget']?.() || [], who = n.tk ? 'Nugget' : n.name; twAsk('tw:talk', [who]); if (!L.length || THF.on) return;
+  let sh = TW.ui.sheet;
+  if (!sh) { sh = TW.ui.sheet = document.createElement('div'); sh.id = 'twSheet'; sh.className = 'yardOverlay'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true');
+    sh.innerHTML = '<div class="yardCard" id="twCard"><div class="ch-head"><h2></h2><button id="twX" type="button" aria-label="Close">&times;</button></div><p class="mood"></p><div class="dialogueGrid"></div></div>'; document.body.appendChild(sh);
+    sh.addEventListener('click', e => { if (e.target === sh || e.target.id === 'twX') { twShut(); return; } const b = e.target.closest('[data-tw]'); if (b) twChoose(b.dataset.tw); }); }
+  releaseControls(); TW.talk = n; sh.setAttribute('aria-label', who); sh.querySelector('h2').textContent = who;
+  sh.querySelector('.mood').textContent = TW_MOOD[who] + (who === 'Sgt Reid' && TW.mem.fines ? ' You owe $' + TW.mem.fines.toLocaleString() + ' in fines.' : '');
+  sh.querySelector('.dialogueGrid').innerHTML = [...L, ['yarn', 'Have a yarn', 'Pass the time of day'], ['x', 'Leave', 'See ya later']].map(([id, a, b]) => `<button type="button" class="w-card" data-tw="${id}"><b>${twEsc(a)}</b><span>${twEsc(b)}</span></button>`).join('');
+  sh.classList.add('show');
+}
+function twShut() { if (TW.ui.sheet) TW.ui.sheet.classList.remove('show'); TW.talk = null; }
+function twChoose(id) {
+  const n = TW.talk; if (!n) return; const who = n.tk ? 'Nugget' : n.name, say = cat => twAsk('tw:say', [who, cat]);
+  if (id === 'yarn') { say('hi'); return; } twShut(); if (id === 'x') return;
+  if (id === 'pies') { say('job'); twPies(); }
+  else if (id === 'eat') { say('pie'); F.hp = 100; sfx('munch', plRealPos(), 0.8, 1, 6); toast('One meat pie. You’re good as new', 2.2); }
+  else if (id === 'tip') say('tip');
+  else if (id === 'skid') { say('job'); twJobGo({ kind: 'skid', ph: 'go', pts: 0, left: TWN.BURNOUT.time }); toast('Get a car on the roundabout', 2.4); }
+  else if (id === 'race') { twAsk('tw:race'); twJobGo({ kind: 'race', ph: 'line', i: 0 }); toast('Pull up beside them, on the yellow spot', 2.8); }
+  else if (id === 'cans') twCansBack();
+  else if (id === 'dare') { twAsk('tw:dare'); toast('Drive! Get well away from them to lose them', 3); }
+  else if (id === 'urea') twUrea();
+}
+// Get a load of urea ordered from the servo. (At the shed it's the same truck: see tkOrder.)
+function twUrea() {
+  if (TK.st !== 'away') return; if (ujShedLoose() > UJ_LOADV * 1.4) { toast('Your shed’s full. Push the loose urea up first', 3); return; }
+  tkSay(TWN.pick(TWN.LINES.nugget.order), 4); tkOrder(true);
+}
+function twCansBack() {
+  if (!(TW.mem.cans > 0)) return; const L = TW.mem.cans; TW.mem.cans = 0; TW.mem.got = (TW.mem.got || 0) + L; twSave(); twCampCans(); sfx('tin', plRealPos(), 0.7, 0.8, 10);
+  toast('Got ' + L + ' L of your diesel back. Now run!', 2.6); twAsk('tw:cans');
+}
+
+/* ---------- a job: started, stepped, over ---------- */
+function twJobGo(J) { if (TW.job) twJobEnd(); TW.job = Object.assign({ t: 0, tick: 0 }, J); }
+function twJobEnd() { const J = TW.job; TW.job = null; twMark(null); if (J && J.kind === 'race' && J.ph === 'line') twAsk('tw:norace'); }
+function twJobStep(dt) {
+  const J = TW.job; if (!J) return; J.t += dt; J.tick += dt; const me = plRealPos(), v = twCar();
+  if (F.dead > 0 || THF.meOn || twFar(me.x, me.z) > 2600) { twJobEnd(); if (!THF.meOn) toast('Job’s off', 2); return; }
+  if (J.kind === 'pies') twPiesStep(J, dt, me, v); else if (J.kind === 'skid') twSkidStep(J, dt, me, v); else twLapStep(J, dt, me, v);
+}
+// where somebody is right now, or where they'd be if they weren't off doing something
+function twWhereIs(name) { if (name === 'Nugget') return townPoint(...TWN.TRUCKIE_AT); const n = twBy(name); if (n && n.root.visible && n.st.startsWith('tw')) return [n.pos.x, n.pos.z]; const D = TWN.HOMES[name] || TWN.PEOPLE.find(p => p.name === name); return townPoint(...D.at); }
+
+function twPies() {
+  const to = TWN.pieOrder().filter(k => k !== 'Nugget' || TK.st === 'away'), spots = [townPoint(79.6, 9), ...to.map(twWhereIs)];
+  twJobGo({ kind: 'pies', to, i: 0, heats: [], knock: 0, warm: TWN.pieTime(spots), hold: 0, hp: null }); toast('First pie: ' + to[0] + '. Follow the arrow', 3);
+}
+function twPiesStep(J, dt, me, v) {
+  const D = v && WPN.VD[v.name], who = J.to[J.i], [x, z] = twWhereIs(who), d = Math.hypot(x - me.x, z - me.z), left = J.to.length - J.i;
+  if (D && J.car === v.name && D.hp < J.hp - 3) { J.knock += (J.hp - D.hp) / D.max * 1.6; if (!(J.ow > J.t)) { J.ow = J.t + 5; toast('Watch the pies!', 1.6); } } J.car = v ? v.name : ''; J.hp = D ? D.hp : 0;
+  const heat = Math.max(0, TWN.pieHeat(J.t, J.warm) - J.knock); twMark([x, z], v ? 5 : 2.2, 3);
+  J.hold = d < (v ? 9 : 3.2) && (!v || Math.abs(S.v) < 2.5) ? J.hold + dt : 0;
+  twChip('PIE RUN', J.i + '/' + J.to.length, who, Math.round(heat * 100) + '% hot', heat < 0.35);
+  if (J.hold > 0.35) { J.hold = 0; J.heats.push(heat); J.i++; sfx('cp'); twAsk('tw:say', [who, 'pie']); if (J.i < J.to.length) toast(who + ' got theirs. Next: ' + J.to[J.i], 2.4); }
+  if (J.i >= J.to.length || heat <= 0) {
+    const cold = J.i < J.to.length; while (J.heats.length < J.to.length) J.heats.push(0); const R = TWN.pieScore(J.heats), top = twBest('pies', R.score, R.stars); twJobEnd(); sfx(cold ? 'thud' : 'fin');
+    const q = R.stars === 3 ? 'good' : cold || R.stars < 2 ? 'bad' : 'ok'; twPhone('shaz', TWN.LINES.shaz[q][0]);
+    twCard({ title: cold ? 'Stone cold' : 'All delivered', stars: R.stars, rows: [...J.to.map((n, i) => [n, J.heats[i] > 0 ? Math.round(J.heats[i] * 100) + '% hot' : i < J.i ? 'cold' : 'missed out']), ['Score', R.score.toLocaleString(), 'tot'], ['Best', top.toLocaleString()]], note: 'Shaz: “' + TWN.LINES.shaz[q][0] + '”', again: 'pies' });
+  } else if (left === 1 && !J.lastTold) { J.lastTold = true; }
+}
+function twBest(k, score, stars, less) { const B = TW.mem.best[k], better = !B || (less ? score < B[0] : score > B[0]); if (better) { TW.mem.best[k] = [score, Math.max(stars, B ? B[1] : 0)]; } else B[1] = Math.max(B[1], stars); twSave(); renderChallenges(); return TW.mem.best[k][0]; }
+
+function twSkidStep(J, dt, me, v) {
+  const B = TWN.BURNOUT, d = twFar(me.x, me.z), inIt = v && d < B.r;
+  if (J.ph === 'go') { twMark([TOWN.x, TOWN.z], 8.4, 4.5); twChip('BURNOUT COMP', '', v ? 'get on the roundabout' : 'grab a car', ''); if (inIt && d < 26) { J.ph = 'on'; J.t = 0; sfx('go'); toast('Go! Get it sideways!', 1.8); } else if (J.t > 240) { twJobEnd(); toast('Burnout comp’s off', 2); } return; }
+  J.left = Math.max(0, B.time - J.t); twMark(null);
+  if (inIt && !S.air) { const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), f = (S.vx || 0) * fx + (S.vz || 0) * fz, l = (S.vx || 0) * fz - (S.vz || 0) * fx, was = J.pts; J.pts += TWN.burnoutPoints(Math.atan2(Math.abs(l), Math.max(2, Math.abs(f))), Math.abs(f), Math.max(0, (S.spinRear || 0) - Math.abs(f)), dt); J.gain = (J.gain || 0) + J.pts - was; }
+  if (J.tick > 1) { J.tick = 0; if (J.gain > 40) twAsk('tw:skid', Math.round(J.pts)); J.gain = 0; }
+  twChip('BURNOUT', Math.round(J.pts).toLocaleString(), '★'.repeat(TWN.burnoutStars(J.pts)), '0:' + String(Math.ceil(J.left)).padStart(2, '0'), J.left < 10);
+  if (J.left <= 0) { const p = Math.round(J.pts), s = TWN.burnoutStars(p), top = twBest('skid', p, s); twJobEnd(); sfx('fin'); const q = s === 3 ? 'good' : s ? 'ok' : 'bad'; twAsk('tw:say', ['Robbo', q]);
+    twCard({ title: s === 3 ? 'That’s art' : s ? 'Not bad' : 'Was that it?', stars: s, rows: [['Points', p.toLocaleString(), 'tot'], ['Best', top.toLocaleString()]], note: 'Robbo: “' + TWN.LINES.robbo[q][0] + '”', again: 'skid' }); }
+}
+
+// the race, as the host's running it: how far it's got, when it started, and when they finished
+const twRaceNow = () => { const R = thfHost() ? TW.race : null, h = !thfHost() && TW.host ? TW.host.r : null; return R ? { ph: R.ph, t0: R.t0, fin: R.fin } : h ? { ph: h[0], t0: h[1], fin: h[2] } : null; };
+function twLapStep(J, dt, me, v) {
+  const R = twRaceNow(), [gx, gz] = twSpot(TWN.RACE.grid), P = twLine();
+  if (J.ph === 'line') { twMark([gx, gz], 5, 4.5); twChip('RACE', '', v ? 'line up beside the bomb' : 'grab a car', '');
+    if (R && (R.ph === 'count' || R.ph === 'go' && twNow() - R.t0 < 2500)) { if (v && Math.hypot(me.x - gx, me.z - gz) < 40) { J.ph = 'count'; J.at = [me.x, me.z]; J.t0 = R.t0; J.i = 0; J.pen = 0; J.last = 9; J.m = 0; } else { twJobEnd(); toast('They’ve gone without ya', 2.2); } }
+    else if (J.t > 3 && !R) { twJobEnd(); toast('They’re not up for it just now', 2.2); } return; }
+  const t = (twNow() - J.t0) / 1000;
+  if (!v) { twJobEnd(); toast('Race over: you got out', 2.2); return; }
+  if (J.ph === 'count') { const n = Math.ceil(-t); twMark(null); twChip('RACE', n > 0 ? String(n) : 'GO!', '', ''); if (n !== J.last) { J.last = n; if (n > 0) sfx('cp'); }
+    if (!J.pen && Math.hypot(me.x - J.at[0], me.z - J.at[1]) > 4) { J.pen = 3; toast('Jumped the start: 3 seconds', 2); } if (t >= 0) { J.ph = 'go'; J.t = 0; sfx('go'); toast('GO! Clockwise, round the block', 1.8); } return; }
+  const n = TWN.RACE.gates.length, last = J.i >= n, [x, z, r] = last ? [...TWN.RACE.line[TWN.RACE.finish], 13] : TWN.gateAt(J.i); twMark([x, z], r * 0.8, 4.5);
+  J.m = twRound(me.x, me.z, J.m); const st = VEH.bomb.state; if (st) J.tm = twRound(st.pos.x, st.pos.z, J.tm || 0); const gap = Math.round(J.m - J.tm);
+  twChip('RACE', fmtT(t + J.pen), gap >= 0 ? '1st' : '2nd', (gap >= 0 ? '+' : '−') + Math.abs(gap) + ' m', gap < 0);
+  if (Math.hypot(x - me.x, z - me.z) < r) { J.i++; if (!last) { sfx('cp'); return; }
+    const ms = Math.round((t + J.pen) * 1000), won = !R || !R.fin || ms < R.fin, top = twBest('race', ms, won ? (R && R.fin || J.m - J.tm < 45 ? 2 : 3) : 0, true); if (won) TW.mem.wins = (TW.mem.wins || 0) + 1; twSave(); twJobEnd(); sfx('fin'); twAsk('tw:done', ms);
+    twCard({ title: won ? 'You beat the bomb!' : 'Beaten by the bomb', stars: won ? (J.m - J.tm > 45 ? 3 : 2) : 0, rows: [['Your time', fmtT2(ms / 1000), 'tot'], ...(R && R.fin ? [['Their time', fmtT2(R.fin / 1000)]] : []), ...(J.pen ? [['Jumped the start', '+3 s']] : []), ['Best', fmtT2(top / 1000)], ['Won', String(TW.mem.wins || 0)]], again: 'race' }); return; }
+  if (t > 200) { twJobEnd(); toast('They’ve gone home', 2); }
+}
+
+/* ---------- the police on your phone: the chip, the siren, and the ticket ---------- */
+const twChaseNow = () => { const C = thfHost() ? TW.chase : null, h = !thfHost() && TW.host ? TW.host.c : null; return C ? { ph: C.ph, id: C.id, gap: C.gap } : h ? { ph: h[0], id: h[1], gap: h[2] } : null; };
+function twCopStep(dt) {
+  if (THF.meOn || THF.on) return; const C = twChaseNow(), hot = !!C && C.ph === 'go', v = VEH.patrol, on = v.model.root.visible;
+  if (on && (hot || TW.lit)) { TW.lit = hot; twBar(v, hot); }
+  if (hot && on) thfSirenStep(true, v.state.pos, v.state.yaw, v.state.v); else if (THF.siren) thfSirenStop();
+  const mine = hot && C.id === twMe();
+  if (mine) { TW.runT = (TW.runT || 0) + dt; if (!TW.running) { TW.running = true; TW.runT = 0; twAsk0(); } if (!TW.job || TW.job.kind !== 'race') twChip('COPS ON YA', Math.round(C.gap) + ' m', fmtT(TW.runT), '', C.gap < 40); }
+  else if (TW.running) { TW.running = false; if (!C || C.ph !== 'stop') { const t = Math.round(TW.runT * 10) / 10, B = TW.mem.best.cops; if (!B || t > B[0]) TW.mem.best.cops = [t, 3]; twSave(); renderChallenges(); sfx('fin'); toast('Lost them! ' + fmtT(t) + ' on the run', 3.2); } }
+}
+function twAsk0() { toast('Lose them! Get out of sight and a long way off', 2.8); }
+function twBooked() {
+  const B = TW.book; if (!B || B.n === TW.bookSeen) return; TW.bookSeen = B.n; if (B.id !== twMe()) return;
+  const K = TWN.ticket(B.c); TW.mem.fines += K.total; twSave(); setTimeout(() => twCard({ title: 'You’re nicked', rows: [...K.rows.map(([a, b]) => [a, '$' + b]), ['Total', '$' + K.total.toLocaleString(), 'tot'], ['You owe Warren', '$' + TW.mem.fines.toLocaleString()]], note: 'Sgt Reid: “Sign here, lead foot.”' }), 1800);
+}
+
+/* ---------- the chip up the top, the yellow marker, the arrow, the card at the end ---------- */
+function twUi() {
+  if (TW.ui.chip) return; const st = document.createElement('style');
+  st.textContent = '#twChip{position:fixed;z-index:9;left:50%;top:calc(58px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:none;gap:10px;align-items:center;white-space:nowrap;background:rgba(22,26,25,.82);color:#fff;border-radius:14px;padding:7px 14px;font:700 13px var(--font);font-variant-numeric:tabular-nums;pointer-events:none}#twChip.show{display:flex}#twChip b{color:#f2c14e;font-size:15px}#twChip :empty{display:none}#twChip .lo{color:#ff8a6a}@media (max-height:400px){#twChip{top:calc(52px + env(safe-area-inset-top,0px))}}'
+    + '#twRes .c{text-align:center}#twRes .g{display:grid;grid-template-columns:1fr auto;gap:5px 18px;text-align:left;margin:12px 0;font-size:14px}#twRes .g b{text-align:right}#twRes .stars{font-size:28px;color:#f2c14e;letter-spacing:4px}#twRes .tot{color:#f2c14e;font-size:17px}#twRes .btns{display:flex;gap:8px;justify-content:center;margin-top:12px}#twRes .btns button{flex:1;min-height:44px}';
+  document.head.appendChild(st); const c = document.createElement('div'); c.id = 'twChip'; c.className = 'ui'; c.innerHTML = '<span></span><b></b><span></span><span></span>'; document.body.appendChild(c); TW.ui.chip = c;
+  const g = TW.ui.mark = new THREE.Group(); const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 40, 1, true), TRM.next), ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48), TRM.next); wall.position.y = 0.5; ring.rotation.x = -Math.PI / 2; ring.position.y = 0.12; g.add(wall, ring); g.visible = false; g.userData = { wall, ring }; scene.add(g);
+  const a = TW.ui.arrow = new THREE.Mesh(TR.arrow.geometry, TR.arrow.material); a.visible = false; scene.add(a);
+}
+function twChip(a, b, c, d, lo) { twUi(); const key = [a, b, c, d, lo].join('|'), el = TW.ui.chip; TW.ui.chipT = 0.4; if (key === TW.ui.chipKey) return; TW.ui.chipKey = key; [...el.children].forEach((e, i) => { e.textContent = [a, b, c, d][i] || ''; }); el.lastChild.className = lo ? 'lo' : ''; el.classList.add('show'); }
+// a yellow ring to drive to, r metres across, with an arrow over you that points at it
+function twMark(p, r = 3, h = 3) { if (!p) { TW.target = null; if (TW.ui.mark) TW.ui.mark.visible = TW.ui.arrow.visible = false; return; } twUi(); TW.target = p; const g = TW.ui.mark; if (g.position.x !== p[0] || g.position.z !== p[1]) g.position.set(p[0], groundAt(p[0], p[1], padHeight(p[0], p[1]) + 2.5, padHeight(p[0], p[1])), p[1]); g.visible = true; g.userData.wall.scale.set(r, h, r); g.userData.wall.position.y = h / 2; g.userData.ring.scale.set(r, r, 1); }
+function twUiStep(dt) {
+  if (!TW.ui.chip) return; if ((TW.ui.chipT -= dt) <= 0 && TW.ui.chipKey) { TW.ui.chipKey = ''; TW.ui.chip.classList.remove('show'); }
+  const a = TW.ui.arrow, p = TW.target; a.visible = !!p && !TR.c; if (!a.visible) return; const me = plRealPos(), v = activeVeh(), dx = p[0] - me.x, dz = p[1] - me.z; if (Math.hypot(dx, dz) < 9) { a.visible = false; return; }
+  a.position.set(me.x, me.y + (v ? (v.top || 1.5) + 1.7 : 2.7), me.z); a.rotation.set(0, Math.atan2(-dx, -dz) + Math.PI, 0); a.scale.setScalar(v ? 1 : 0.5);
+}
+function twCard({ title, stars, rows, note, again }) {
+  twUi(); releaseControls(); let el = TW.ui.res;
+  if (!el) { el = TW.ui.res = document.createElement('div'); el.id = 'twRes'; el.className = 'ui yardOverlay'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.innerHTML = '<div class="c yardCard"></div>'; document.body.appendChild(el);
+    el.addEventListener('click', e => { const a = e.target.dataset?.a; if (e.target !== el && !a) return; el.classList.remove('show'); if (a && a !== 'x') twAgain(a); }); }
+  el.setAttribute('aria-label', title);
+  el.firstChild.innerHTML = '<h2>' + twEsc(title) + '</h2>' + (stars === undefined ? '' : '<div class="stars">' + '★'.repeat(stars) + '<span style="opacity:.25">' + '★'.repeat(3 - stars) + '</span></div>') + '<div class="g">' + rows.map(([a, b, c]) => `<span>${twEsc(a)}</span><b class="${c || ''}">${twEsc(b)}</b>`).join('') + '</div>' + (note ? '<p>' + twEsc(note) + '</p>' : '')
+    + '<div class="btns"><button type="button" data-a="x">Close</button>' + (again ? `<button type="button" class="p" data-a="${again}">Go again</button>` : '') + '</div>';
+  el.classList.add('show');
+}
+function twAgain(k) { if (!TW.on || THF.on) return; if (k === 'pies') twGoThere('pies', () => twPies()); else if (k === 'skid') { twJobGo({ kind: 'skid', ph: 'go', pts: 0, left: TWN.BURNOUT.time }); } else twGoThere('race', () => { twAsk('tw:race'); twJobGo({ kind: 'race', ph: 'line', i: 0 }); }); }
+
+/* ---------- the Missions menu: what there is to do in town, and a lift there ---------- */
+const TW_JOBS = [['pies', 'Pie run', 'Shaz, at the bakery', [84.5, 7.4, -1, 0]], ['skid', 'Burnout comp', 'Robbo, by the roundabout', [33, 3.2, -1, 0]], ['race', 'Race the thieves', 'Jaxon and Brayden, at the caravan', [66, 99.4, -1, 0]], ['cops', 'Outrun the police', 'Sgt Reid, at the station', [262, -3.4, 1, 0]]];
+function twChalHtml() {
+  const best = (k, b) => !b ? '' : k === 'race' ? fmtT2(b[0] / 1000) : k === 'cops' ? fmtT(b[0]) : b[0].toLocaleString() + (b[1] ? ' <span style="color:var(--gold)">' + '★'.repeat(b[1]) + '</span>' : '');
+  return `<section class="nightJob"><header><small>Warren</small><h3>Jobs in town</h3></header><p>Pull up beside them and hit Talk, or talk to them on foot.</p>${TW_JOBS.map(([k, name, who]) => `<div class="row"><span><b>${name}</b><br>${who}${TW.mem.best[k] ? '<br>Best <b>' + best(k, TW.mem.best[k]) + '</b>' : ''}</span><button type="button" data-twgo="${k}">Go there</button></div>`).join('')}</section>`;
+}
+document.addEventListener('click', e => { const k = e.target && e.target.dataset && e.target.dataset.twgo; if (k) { $('chalSheet').classList.remove('show'); twGoThere(k); } });
+// Put you there in the car you're in, or one from the yard
+function twGoThere(k, then) {
+  const spot = TW_JOBS.find(j => j[0] === k)[3], v0 = activeVeh(); if (THF.meOn) { toast('Finish the night mission first', 2); return; } if (seqBusy() || F.dead > 0 || RIDE.v || MH.pax) return;
+  if (v0 && v0.kind !== 'ground') { toast('Land and hop out first', 2); return; } if (v0 && ((v0.name === 'tractor' && IMPL.hooked) || v0.name === 'truck' || M8.hitch)) { toast('Unhook, or hop in something smaller', 2.4); return; }
+  if (!v0) { const p = F.pos, name = ['bmw', 'suv', 'buggy', 'trophy'].filter(n => { const v = VEH[n]; return v && v.state && !v.wrecked && !v.mp && !v.npc && !(MP.on && [...MP.peers.values()].some(q => q.veh === n)); }).sort((a, b) => VEH[a].state.pos.distanceTo(p) - VEH[b].state.pos.distanceTo(p) > 400 ? 1 : 0)[0]; if (!name) { toast('No car free. Fix one first', 2.2); return; } enterVehicle(name, true); }
+  let tries = 0; const go = () => { const v = twCar(); if (!v) { if (++tries < 30) setTimeout(go, 100); return; }
+    const [x, z, yaw] = twSpot(spot); S.pos.set(x, groundAt(x, z, padHeight(x, z) + 2.5, padHeight(x, z)) + 0.1, z); S.yaw = yaw; S.v = S.vx = S.vz = S.r = 0; S.steer = 0; S.air = false; S.vy = 0; S.pitchV = 0; S.pitch = S.roll = 0; T.root.position.copy(S.pos); camInit = false; TW.wakeT = 0; if (then) setTimeout(then, 700); };
+  mhChip(false); const f = MH.fade; f.style.transition = 'none'; f.style.opacity = 1; go(); setTimeout(() => { f.style.transition = 'opacity .5s'; f.style.opacity = 0; }, 350);
+}
+
+/* ---------- buttons, the map ---------- */
+function twItems(items) {
+  const n = TW.near = twFind(); if (n) items.push({ id: 'tw:talk', label: 'Talk to ' + (n.tk ? 'Nugget' : n.name), cls: 'warn' });
+  if (TW.on && TW.mem.cans > 0 && activeName === 'foot' && TW.campAt && Math.hypot(F.pos.x - TW.campAt[0], F.pos.z - TW.campAt[1]) < 2.6) items.push({ id: 'tw:cans', label: 'Take ya diesel back', cls: 'warn' });
+  if (TW.job) items.push({ id: 'tw:quit', label: 'Give up', cls: 'ghost' });
+}
+function twAct(id) { if (id === 'tw:talk') { if (TW.near) twOpen(TW.near); } else if (id === 'tw:cans') twCansBack(); else if (id === 'tw:quit') { twJobEnd(); toast('Job’s off', 1.6); } }
+function twOnMap(ctx, toScreen, dpr) {
+  if (!TW.on || THF.meOn) return; const dot = (x, z, c, t, r = 6) => { const [a, b] = toScreen(x, z); ctx.beginPath(); ctx.arc(a, b, r * dpr, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 1.6 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke(); if (t) { ctx.fillStyle = '#fff'; ctx.font = `800 ${8 * dpr}px -apple-system, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, a, b + 0.5 * dpr); } };
+  if (!TW.job) for (const n of NPC.list) if (twWas(n) && TW_ASK[n.name] && n.root.visible && !n.veh && n.st.startsWith('tw')) dot(n.pos.x, n.pos.z, '#247a5c', '?');
+  if (TW.target) dot(TW.target[0], TW.target[1], '#d99a00', '!', 7.5);
+}
+
+/* ---------- online: the host says what the police and the race are up to ---------- */
+function twNetOut() {
+  if (!TW.on) return null; const C = TW.chase, R = TW.race, B = TW.book;
+  return { c: C ? [C.ph, C.id, Math.round(Math.min(995, C.gap || 0) / 5) * 5] : 0, r: R ? [R.ph, Math.round(R.t0), Math.round(R.fin)] : 0, k: B ? [B.n, B.id, B.c] : 0 };
+}
+function twNetIn(o) { TW.host = o || null; if (!o) return; if (o.k) { const [n, id, c] = o.k; if (!TW.book || TW.book.n !== n) { if (!TW.book && TW.bookSeen === undefined && id !== twMe()) TW.bookSeen = n; TW.book = { n, id, c }; twBooked(); } } else TW.book = null; }
+
+/* ---------- their voices: Kokoro-82M (Apache-2.0) like the others, in a pack of their own (voices-town.bin) that's fetched when
+   somebody first goes to town. Only the last few lines are kept decoded. ---------- */
+const TW_VOX = { url: 'voices-town.bin?v=1', map: null, data: null, base: 0, p: null, bufs: new Map() };
+function twVoxLoad() {
+  return TW_VOX.p ||= fetchLater(TW_VOX.url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(ab => {
+    const n = new DataView(ab).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))); TW_VOX.data = ab; TW_VOX.base = 4 + n; const M = {}; for (const w in head) { M[w] = new Map(); for (const t in head[w]) M[w].set(voxNorm(t), head[w][t]); } TW_VOX.map = M;
+  }).catch(() => { TW_VOX.map = null; });
+}
+function twVoxClip(who, text) {
+  const e = TW_VOX.map?.[who]?.get(voxNorm(text)); if (!e || !AU.ctx) return null; const key = who + e[0], L = TW_VOX.bufs; let p = L.get(key); L.delete(key);
+  if (!p) p = new Promise((ok, bad) => { const r = AU.ctx.decodeAudioData(TW_VOX.data.slice(TW_VOX.base + e[0], TW_VOX.base + e[0] + e[1]), ok, bad); if (r && r.catch) r.catch(bad); }).catch(() => null);
+  L.set(key, p); if (L.size > 12) L.delete(L.keys().next().value); return { p, secs: e[2] };
+}
+const twVoxOk = () => VOX.on && AU.ctx && AU.on && !document.hidden;
+function twVoxSay(n, text) {
+  if (!twVoxOk() || !text) return 0; if (!TW_VOX.map) { twVoxLoad(); return 0; } const p = n.tk ? n.pos : npcSpkPos(n), me = plRealPos(), d = Math.hypot(p.x - me.x, p.z - me.z); if (d > 34) return 0;
+  const C = twVoxClip(n.tk ? 'nugget' : n.tw.key, text); if (!C) return 0; if (n.vox) { try { n.vox.stop(); } catch (_) {} n.vox = null; } const req = n.voiceRequest = {};
+  C.p.then(b => { if (!b || n.voiceRequest !== req || !n.root.visible || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; g.gain.value = THREE.MathUtils.clamp(1.25 - d / 26, 0.12, 1) * 0.95; s.connect(g); g.connect(AU.master); s.start(); n.vox = s; s.onended = () => { if (n.vox === s) n.vox = null; }; });
+  return C.secs;
+}
+// somebody ringing you up, wherever they are
+function twPhone(who, text) { if (!twVoxOk()) return; const C = twVoxClip(who, text); if (C) C.p.then(b => { if (!b || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; g.gain.value = 0.9; s.connect(g); g.connect(AU.master); s.start(); }); }
+function twSounds() {}
+
+// a tinnie, to hold
+function twTin() {
+  const g = new THREE.Group(), can = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.033, 0.115, 10), new THREE.MeshLambertMaterial({ color: 0xb8322a })), top = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.033, 0.012, 10), new THREE.MeshLambertMaterial({ color: 0xc9cdd0 }));
+  top.position.y = 0.063; g.add(can, top); g.rotation.x = Math.PI / 2; return g;
+}
+
+/* ---------- every frame ---------- */
+function twStep(dt) {
+  if (!NPC.ready || !STRUCTS.ready || !warren || !VEH.patrol.state) return; TW.t += dt; const me = plRealPos();
+  if ((TW.wakeT -= dt) <= 0) { TW.wakeT = 0.5; const d = thfHost() ? Math.min(...plList().map(q => twFar(q.pos.x, q.pos.z))) : TW.host ? twFar(me.x, me.z) : 1e9, on = d < (TW.on ? 1350 : 1150); if (on !== TW.on) { if (on) twWake(); else twSleep(); } }
+  if (TW.on && !THF.on && !THF.meOn) { if (!TW.crew) twCrewHome(); if (thfHost()) twHostStep(dt); }
+  for (const n of THF.n) { if (!n.tin) { n.tin = twTin(); n.P.can.add(n.tin); n.P.can.visible = true; } n.tin.visible = twWas(n) && !n.jug && (n.st === 'twPost' || n.st === 'twTalk'); }
+  twJobStep(dt); twCopStep(dt); twUiStep(dt);
+  if (TW.talk && (TW.near !== TW.talk || THF.meOn)) { if ((TW.lostT = (TW.lostT || 0) + dt) > 0.4) twShut(); } else TW.lostT = 0;
+}
+// a night mission's about to start, or the yard's being reset: they drop what they're doing
+function twCrewOff() { twChaseEnd(); twRaceEnd(); TW.crew = false; if (TW.job) twJobEnd(); twShut(); }
+function twReset() { if (TW.on) twSleep(); TW.host = TW.book = null; TW.bookSeen = undefined; TW.wakeT = 0; TW.cool = 0; TW.heat.clear(); twShut(); }
+
+/* ---------- the thieves' camp: a caravan on the empty block off Thornton Avenue, with the couch out the front ---------- */
+function twCamp(wall) {
+  const { u, v } = TWN.CAMP, [x, z] = townPoint(u, v), y = padHeight(x, z), G = new THREE.Group(), b = Batch(), mat = c => new THREE.MeshLambertMaterial({ color: c }); G.position.set(x, y, z); G.rotation.y = TOWN.yaw;
+  const cream = mat(0xd9d2bb), band = mat(0x7a9a8c), roof = mat(0xc9c6bc), dark = mat(0x24292a), glass = mat(0x2d3a40), tyre = mat(0x1b1b1c), steel = mat(0x8d9294), rust = mat(0x7d4a2c), brown = mat(0x6a4a34), brown2 = mat(0x7c5940), red = mat(0xa5302a), blue = mat(0x2f5f8f), canvas = mat(0x8a7f5e), ember = new THREE.MeshBasicMaterial({ color: 0xff7a26 }), white = mat(0xe9e7de);
+  // the van: along the block, its door on the street side (-z)
+  const sh = new THREE.Shape(); sh.moveTo(-2.3, 0.55); sh.lineTo(2.25, 0.55); sh.quadraticCurveTo(2.62, 1.2, 2.5, 1.75); sh.quadraticCurveTo(2.38, 2.42, 1.85, 2.5); sh.lineTo(-1.95, 2.5); sh.quadraticCurveTo(-2.5, 2.42, -2.52, 1.8); sh.quadraticCurveTo(-2.55, 1.0, -2.3, 0.55);
+  b.add(cream, extrudeShape(sh, 2.1, 0.06), 0, 0, 0.75, 0, Math.PI / 2, 0); b.add(band, box(4.86, 0.34, 0.03), 0, 1.12, -0.31); b.add(roof, box(3.9, 0.05, 1.9), 0, 2.52, 0.75); b.add(roof, box(0.6, 0.16, 0.6), -0.5, 2.6, 0.75);
+  b.add(dark, box(0.72, 1.72, 0.03), 0.95, 1.48, -0.315); b.add(cream, box(0.62, 1.62, 0.05), 0.95, 1.48, -0.32); b.add(steel, box(0.04, 0.12, 0.05), 0.72, 1.42, -0.36); b.add(glass, box(0.42, 0.5, 0.03), 0.95, 1.86, -0.35);
+  for (const [wx, w] of [[-1.35, 1.2], [1.85, 0.55]]) { b.add(steel, box(w + 0.08, 0.66, 0.03), wx, 1.72, -0.315); b.add(glass, box(w, 0.58, 0.04), wx, 1.72, -0.325); }
+  b.add(rust, box(0.7, 0.05, 0.4), 0.95, 0.42, -0.6); b.add(rust, box(0.6, 0.05, 0.3), 0.95, 0.2, -0.9); b.add(steel, box(4.4, 0.12, 1.7), 0, 0.5, 0.75);
+  for (const s of [-1, 1]) { b.add(tyre, cyl(0.33, 0.33, 0.2, 18), -0.25, 0.33, 0.75 + s * 0.92, Math.PI / 2); b.add(white, cyl(0.17, 0.17, 0.21, 12), -0.25, 0.33, 0.75 + s * 0.92, Math.PI / 2); } b.add(steel, box(1.3, 0.09, 0.09), 3.0, 0.5, 0.75); b.add(steel, cyl(0.03, 0.03, 0.55, 8), 3.4, 0.27, 0.75);
+  for (const s of [-0.17, 0.17]) b.add(steel, cyl(0.15, 0.15, 0.5, 12), 2.85, 0.8, 0.75 + s); for (const [a, c] of [[-2.1, 0], [2.1, 0], [-2.1, 1.5], [2.1, 1.5]]) b.add(brown, box(0.2, 0.5, 0.2), a, 0.25, c);
+  // the awning, sagging
+  b.add(canvas, box(3.3, 0.03, 1.25), -0.95, 2.28, -0.92, 0.13); b.add(canvas, box(3.3, 0.03, 0.95), -0.95, 2.16, -1.98, 0.1); for (const ax of [-2.55, 0.65]) b.add(steel, cyl(0.022, 0.022, 2.12, 8), ax, 1.06, -2.42);
+  // the couch, facing the street
+  const [cu, cv] = TWN.HOMES.Brayden.at, cx = cu - u, cz = cv - v; b.add(brown, box(2.0, 0.3, 0.82), cx, 0.25, cz + 0.12); b.add(brown2, box(0.82, 0.15, 0.72), cx - 0.43, 0.43, cz + 0.06, 0.04); b.add(brown2, box(0.82, 0.15, 0.72), cx + 0.43, 0.42, cz + 0.06, 0.04, 0, 0.02);
+  b.add(brown, box(2.0, 0.62, 0.22), cx, 0.68, cz + 0.52, -0.16); for (const s of [-1, 1]) b.add(brown, box(0.22, 0.36, 0.86), cx + s * 1.02, 0.52, cz + 0.12);
+  // the fire drum, the esky, crates, empties, a tyre, a bucket and the washing
+  b.add(rust, cyl(0.3, 0.3, 0.82, 18), -4.4, 0.41, -4.6); b.add(dark, cyl(0.27, 0.27, 0.03, 18), -4.4, 0.8, -4.6); b.add(ember, cyl(0.2, 0.22, 0.03, 10), -4.4, 0.815, -4.6);
+  b.add(red, box(0.62, 0.36, 0.38), -6.2, 0.18, -2.2, 0, 0.3); b.add(white, box(0.64, 0.08, 0.4), -6.2, 0.4, -2.2, 0, 0.3); b.add(blue, box(0.36, 0.3, 0.36), -3.35, 0.15, -3.0, 0, 0.5); b.add(blue, box(0.36, 0.3, 0.36), -7.0, 0.15, -3.4, 0, 0.1);
+  for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.5 + (i % 4) * 0.28; b.add(i % 3 ? red : white, cyl(0.033, 0.033, 0.12, 8), -5.4 + Math.cos(a) * r, 0.035, -2.6 + Math.sin(a) * r, Math.PI / 2, a, 0); } b.add(white, cyl(0.033, 0.033, 0.12, 8), -3.35, 0.36, -3.0);
+  b.add(tyre, new THREE.TorusGeometry(0.27, 0.1, 8, 18), 3.6, 0.1, -1.6, Math.PI / 2); b.add(steel, cyl(0.02, 0.02, 1.95, 6), 2.7, 0.98, -3.2); b.add(steel, cyl(0.02, 0.02, 1.95, 6), 5.3, 0.98, -3.2); b.add(dark, box(2.6, 0.012, 0.012), 4.0, 1.93, -3.2); [[blue, 3.2, 0.5, 0.62], [red, 3.85, 0.42, 0.5], [white, 4.5, 0.55, 0.7]].forEach(([m, a, w, h]) => b.add(m, box(w, h, 0.02), a, 1.93 - h / 2, -3.2));
+  b.build(G); for (const m of G.children) { m.castShadow = m.receiveShadow = true; } scene.add(G); TW.camp = G;
+  const solid = (a, c, w, h, d) => { const [X, Z] = townPoint(u + a, v + c); wall(X - TOWN.x, y + h / 2, Z - TOWN.z, w, h, d, TOWN.yaw); }; solid(0, 0.75, 5, 2.5, 2.2); solid(cx, cz + 0.2, 2.2, 0.75, 0.95); solid(-4.4, -4.6, 0.6, 0.85, 0.6);
+  // your diesel, if they got away with any
+  TW.cans = [0, 1, 2, 3, 4, 5, 6, 7].map(i => { const c = bombCan(); c.position.set(3.5 + (i % 4) * 0.3, 0, -0.1 + Math.floor(i / 4) * 0.45); c.rotation.y = (i * 0.37) % 0.4 - 0.2; G.add(c); return c; }); TW.campAt = townPoint(u + 3.9, v + 0.1); twCampCans();
+}
+// What they got away with on the night mission ends up at their caravan, till you go and get it
+function twBank(R) { if (!R || R.banked) return; R.banked = true; const L = Math.max(0, R.stolen - R.saved); if (L > 0) { TW.mem.cans = Math.min(400, TW.mem.cans + L); twSave(); twCampCans(); } }
+function twCampCans() { if (TW.cans) TW.cans.forEach((c, i) => { c.visible = i < Math.ceil(TW.mem.cans / 20); }); }
 
 // Input cleanup also covers focus changes that never deliver a matching up event.
 function releaseControls() {
@@ -27205,7 +27908,7 @@ window.__game = { TL, tlCmd, tlThrow, tlReset, TL_SPOTS, tlSeat, tlSpotIdx, buil
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); drawFrame(n / 60); bubDom(); } };
 Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, resumeSession, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, groundVehicleHit, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
 Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, camYawSet: y => { camYawF = y; }, vehicleOBB, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
-Object.assign(window.__game, { world: dt => updateWorld(dt), THF, THF_VOX, THF_ROUTE, THF_GATE, thfStart, thfEnd, thfAlarm, thfBail, thfTie, thfCopsGo, thfHitCar, thfFinish, thfResults, thfBoard, thfGateToggle, thfFlood });
+Object.assign(window.__game, { world: dt => updateWorld(dt), THF, THF_VOX, THF_ROUTE, THF_GATE, thfStart, thfEnd, thfAlarm, thfBail, thfTie, thfCopsGo, thfHitCar, thfFinish, thfResults, thfBoard, thfGateToggle, thfFlood, TW, TWN, twDo, twStep, twChaseGo, twRaceSet, twThink, twOpen, twChoose, twGoThere, twJobGo, twPies, twCrime, twNetOut, twNetIn, twBooked, twReset, tkOrder, tkStep });
 load().catch(e => { if ($('lerr').hidden) showFatal(e.message || 'Could not prepare the yard'); console.error(e); });
 </script>
 </body>
