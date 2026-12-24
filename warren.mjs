@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { TOWN, SEAL, route, townPoint, bridges } from './warren-road.mjs';
-import { cabinGeometry } from './warren/detail.mjs';
-import { makeServo } from './warren/servo.mjs';
-import { makeTown } from './warren/town.mjs';
+import { SEAL, route } from './warren-road.mjs?v=2';
+import { cabinGeometry } from './warren/detail.mjs?v=2';
+import { makeServo } from './warren/servo.mjs?v=2';
+import { makeTown } from './warren/town.mjs?v=2';
 
 // Keep the street layer above the paddock even with a shallow viewing angle
 // or a lower precision depth buffer on mobile.
@@ -64,7 +64,7 @@ function roadMaterial(gravel,random) {
 }
 
 // One instanced draw per primitive in a sector. Only the visible sectors render.
-function batch(parent, shapes, material, shade, solid) {
+function batch(parent, shapes, material, shade) {
   const items = new Map();
   function put(shape,colour,x,y,z,w,h,d,rotation=0) {
     if (!items.has(shape)) items.set(shape,[]);
@@ -96,45 +96,22 @@ function batch(parent, shapes, material, shade, solid) {
       parent.add(mesh);
     }
   }
-  return {put,box,post,shadow,beam,tree,solid,finish};
+  return {put,box,post,shadow,beam,tree,finish};
 }
 
-function label(parent,text,bg,fg,x,y,z,yaw,w,h,type='board') {
-  const ctx = canvas(type==='board'?512:128,128);
-  const size = ctx.canvas.width;
+function label(parent,text,bg,fg,x,y,z,yaw,w,h) {
+  const ctx = canvas(512,128);
   ctx.fillStyle = bg;
+  ctx.fillRect(0,0,512,128);
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(7,7,498,114);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  if (type==='board') {
-    ctx.fillRect(0,0,size,128);
-    ctx.strokeStyle = fg;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(7,7,size-14,114);
-    ctx.fillStyle = fg;
-    ctx.font = 'bold 79px sans-serif';
-    ctx.fillText(text,256,68,467);
-  } else {
-    ctx.beginPath();
-    if (type==='yield') {
-      ctx.moveTo(8,15); ctx.lineTo(120,15); ctx.lineTo(64,114); ctx.closePath();
-    } else ctx.arc(64,64,55,0,2*PI);
-    ctx.fill();
-    ctx.strokeStyle = type==='cross'?'black':'#cc2420';
-    ctx.lineWidth = type==='cross'?4:12;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-    ctx.fillStyle = fg;
-    if (type==='cross') {
-      for (const s of [-1,1]) {
-        ctx.save();ctx.translate(64+s*15,64);ctx.rotate(-s*.52);
-        ctx.fillRect(-8,-23,16,46); ctx.fillRect(-8,17,22,8); ctx.restore();
-      }
-    } else {
-      ctx.font = 'bold 58px sans-serif';
-      ctx.fillText(text,64,type==='yield'?50:67,93);
-    }
-  }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:texture(ctx),alphaTest:.45}));
+  ctx.fillStyle = fg;
+  ctx.font = 'bold 79px sans-serif';
+  ctx.fillText(text,256,68,467);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshLambertMaterial({map:texture(ctx)}));
   m.position.set(x,y,z); m.rotation.y=yaw;
   parent.add(m);
   return m.material;
@@ -219,202 +196,10 @@ function farmSigns(parent,b,height) {
   }
 }
 
-function directions(parent,b) {
-  for (const [u,v,name] of [[-10,-32,'↑  WINGFIELD'],[11.2,-116,'↑  WARREN']]) {
-    b.post(STEEL,u,.2,v,.06,3.1);
-    label(parent,name,'#104f37','white',u,3,v-.09*Math.sign(u),u>0?PI:0,3.9,.95);
-  }
-  for (const x of [-9.7,9.7]) {
-    b.post(STEEL,x,.2,15.8,.055,2.93);
-    label(parent,'DUBBO ST','#124130','white',x,3,15.73,PI,2.68,.61);
-    label(parent,'BURTON ST','#124130','white',x-.07*Math.sign(x),2.34,15.8,-Math.sign(x)*PI/2,2.68,.61);
-  }
-}
-
-// Paint the streets as a single surface so junctions don't flicker where they meet.
-function streets(parent,random) {
-  const c = canvas(1024,1024), half=31;
-  c.scale(512/half,512/half); c.translate(half,half);
-  function rect(x,z,w,d,colour,r=0) {
-    c.fillStyle = colour;
-    c.beginPath(); c.roundRect(x,z,w,d,r); c.fill();
-  }
-  function disc(x,z,r,colour) {
-    c.fillStyle = colour; c.beginPath(); c.arc(x,z,r,0,2*PI); c.fill();
-  }
-  const asphalt = '#575455', paint = '#e4dfcf', kerb = '#b7aaa0', brick = '#a76f53';
-  rect(-half,-half,2*half,2*half,asphalt);
-  for (const x of [-1,1]) for (const z of [-1,1]) {
-    c.save(); c.scale(x,z);
-    rect(6.3,6.3,49,49,kerb,8);
-    rect(6.72,6.72,49,49,brick,7.58);
-    for (let k=0;k<1300;k++) {
-      rect(10+random()*34,10+random()*34,.4,.23,random()<.5?'#d7987355':'#73452855');
-    }
-    c.restore();
-  }
-  for (let k=0;k<4;k++) {
-    c.save(); c.rotate(k*PI/2);
-    rect(-.1,28,.2,3,paint);
-    rect(-.27,30,.54,8,kerb,.25);
-    c.fillStyle = kerb;
-    c.beginPath(); c.moveTo(-2.9,15.2); c.lineTo(2.9,15.2); c.lineTo(.21,31); c.lineTo(-.21,31); c.fill();
-    c.fillStyle = brick;
-    c.beginPath(); c.moveTo(-2.4,15.6); c.lineTo(2.4,15.6); c.lineTo(0,29.5); c.fill();
-    for (const s of [-1,1]) {
-      for (let j=0;j<5;j++) rect(s*(1.38+j*1.02)-.3,25,.6,3.25,paint);
-      for (let j=0;j<4;j++) rect(s*(3.24+j*.88)-.31,14.7,.62,.27,paint);
-    }
-    c.restore();
-  }
-  disc(0,0,7,'#968a80'); disc(0,0,5.9,'#c7b8a0'); disc(0,0,5.6,'#818144');
-  grain(c,random,31);
-  // Bake pools of light for the street lamps, avoiding extra dynamic lights.
-  const spill=canvas(512,384);
-  spill.scale(256/half,192/half); spill.translate(half,half);
-  function light(x,z,radius) {
-    const gradient=spill.createRadialGradient(x,z,0,x,z,radius);
-    gradient.addColorStop(0,'#fff4dd');
-    gradient.addColorStop(1,'#000');
-    spill.fillStyle=gradient; spill.fillRect(x-radius,z-radius,2*radius,2*radius);
-  }
-  spill.globalCompositeOperation='lighter';
-  light(0,0,24);
-  for (let i=0; i<4; i++) {
-    for (const d of [34,71]) light(5,d,17);
-    spill.rotate(PI/2);
-  }
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2*half,2*half),new THREE.MeshLambertMaterial({
-    map:texture(c),emissiveMap:texture(spill),emissive:0x574129,...overlay,polygonOffsetUnits:-4
-  }));
-  mesh.rotation.x = -PI/2; mesh.position.y=.265; mesh.receiveShadow=true;
-  parent.add(mesh);
-  return mesh.material;
-}
-
-function centre(parent,b,random) {
-  const paving=0xa88b73, grass=0x788048;
-  b.post(paving,0,.21,0,5.85,.19);
-  b.post(grass,0,.38,0,5.54,.09);
-  // Overlapping boxes approximate the raised island in the existing collision system.
-  for (let i=0;i<4;i++) b.solid(0,.59,0,10.4,1,4.2,i*PI/4);
-  b.post(IRON,0,.38,0,.18,1.55);
-  b.post(0x656767,0,1,0,.095,11.6);
-  for (let i=0;i<3;i++) {
-    const a = 2*PI*i/3+.5, x = 3.65*Math.sin(a), z = 3.65*Math.cos(a);
-    b.beam(IRON,new THREE.Vector3(0,11.7,0),new THREE.Vector3(x,12.65,z),.095);
-    b.box(IRON,x,12.68,z,.43,.23,.98,a);
-    b.put('glow',WHITE,x,12.56,z,.35,.08,.85,a);
-  }
-  for (let i=0;i<27;i++) {
-    const a = random()*PI*2, d=.75+random()*3.6;
-    b.put('leaf',i%2?0x5d6634:0x7b4938,Math.sin(a)*d,.66,Math.cos(a)*d,.48,.46*random()+.24,.57);
-  }
-  for (let k=0;k<4;k++) {
-    const a=k*PI/2, sin=Math.sin(a),cos=Math.cos(a);
-    b.post(STEEL,sin*17,.2,cos*17,.046,2.37);
-    label(parent,'⟳','white','black',sin*17.08,2.5,cos*17.08,a,1.16,1.16,'yield');
-    const x=sin*25.3-cos*8.42, z=cos*25.3+sin*8.42;
-    b.post(STEEL,x,.2,z,.044,2.32);
-    label(parent,'','#dafa30','black',x+sin*.07,2.46,z+cos*.07,a,.97,.97,'cross');
-    let last;
-    for (let j=0;j<9;j++) {
-      const u=8.08+j*1.86, v=7.03+Math.max(0,4-j)**2*.29;
-      const px=u*cos+v*sin, pz=v*cos-u*sin;
-      b.post(IRON,px,.23,pz,.075,.92);
-      b.post(IRON,px,1.08,pz,.11,.085);
-      const head=new THREE.Vector3(px,1,pz);
-      if (last) {
-        const low=last.clone().lerp(head,.5); low.y-=.29;
-        b.beam(IRON,last,low,.029); b.beam(IRON,low,head,.029);
-      }
-      last=head;
-    }
-    for (const d of [34,71]) {
-      const x=sin*d+cos*8.94, z=cos*d-sin*8.94;
-      b.post(0x686665,x,.2,z,.09,7.52);
-      b.box(IRON,x-cos*1.45,7.67,z+sin*1.45,3,.08,.09,a);
-      b.box(IRON,x-cos*3,7.64,z+sin*3,.83,.18,.34,a);
-      b.put('glow',WHITE,x-cos*3,7.55,z+sin*3,.62,.07,.3,a);
-    }
-  }
-}
-
-function shop(parent,b,x,z,yaw,width,name,trim,upstairs=false) {
-  const height = upstairs?7.25:4.65;
-  const at = (u,v) => [x + Math.cos(yaw)*u+Math.sin(yaw)*v,z-Math.sin(yaw)*u+Math.cos(yaw)*v];
-  function panel(col,u,y,v,w,h,d) {
-    const [px,pz] = at(u,v);
-    b.box(col,px,y,pz,w,h,d,yaw);
-  }
-  // The footprint mesh supplies the walls and roof.
-  panel(0xbfb39c,0,height/2+.2,-.08,width,height,.22);
-  panel(WHITE,0,height+.2,.07,width,.17,.32);
-  panel(0x56483b,0,.43,.06,width,.44,.13);
-  const n=Math.round(width/3.6), bay=(width-.44)/n;
-  for (let i=0;i<n;i++) {
-    const u=bay*(i-(n-1)/2);
-    const door=i===Math.floor(n/2);
-    panel(0x423931,u,1.72,.08,bay-.27,door?2.92:2.25,.19);
-    panel(door?0x283034:0x374049,u,1.75,.2,bay-.5,door?2.72:2.02,.08);
-    panel(0x655c51,u,1.79,.25,.075,2.12,.05);
-    panel(0x7c807e,u,2.5,.25,bay-.49,.09,.06);
-    // Glazing picks up a strip of sky above the shaded entrance.
-    panel(0x677273,u,2.68,.249,bay-.57,.19,.045);
-    if (!door && i%2===0) {
-      panel(0xdacfa9,u+.38,1.55,.255,.63,.82,.05);
-      panel(trim,u+.38,1.73,.287,.53,.18,.036);
-    }
-    if (upstairs) panel(0x344048,u,5.65,.14,bay-.72,1.9,.25);
-    if (i%2===0 || i===n-1) panel(trim,u,1.8,3.17,.11,3.2,.11);
-  }
-  panel(0x58514a,0,3.31,1.58,width+.08,.17,3.47);
-  panel(trim,0,3.79,3.21,width+.1,.88,.2);
-  const [sx,sz]=at(0,3.327);
-  label(parent,name,'#'+trim.toString(16).padStart(6,'0'),'#fff3d7',sx,3.79,sz,yaw,Math.min(width-.5,6.5),.87);
-  if (upstairs) {
-    for (let i=0;i<4;i++) panel(trim,0,4.13+i*.31,3.17,width,.21,.14);
-    for (let i=-1;i<=1;i++) panel(WHITE,i*(width/2-.15),5.45,3.16,.16,3.52,.16);
-    panel(trim,0,7.29,1.65,width+.5,.18,3.93);
-  }
-  const [sx2,sz2]=at(0,1.18);
-  b.shadow(sx2,.282,sz2,Math.abs(Math.cos(yaw))>.5?width*1.43:10,Math.abs(Math.cos(yaw))>.5?10:width*1.43);
-}
-
-function district(parent,b) {
-  const red=0xa33625, blue=0x284a58, green=0x235644;
-  // The raised red balcony faces Burton. The commercial strip runs along
-  // Dubbo. Facades are estimates against mapped corners, not new buildings.
-  shop(parent,b,13.2,-33,-PI/2+.04,35,'NEWSAGENCY',red,true);
-  shop(parent,b,26,-14.7,.03,22,'NEWSAGENCY',red,true);
-  shop(parent,b,55,-15.6,.03,35,'CLUBHOUSE HOTEL',green,true);
-  shop(parent,b,-33,-32,PI/2,28,'GROCER',red);
-  shop(parent,b,-44,-16.4,0,20,'PHARMACY',green);
-  shop(parent,b,-87,-16,0,27,'SUPERMARKET',blue);
-  shop(parent,b,25,15.6,PI,17,'ELLERSLIE',IRON);
-  shop(parent,b,-24,13.2,PI-.09,17,'FINDEX',IRON);
-  shop(parent,b,-64,10.9,PI+.03,29,'LOVETT & GREEN',blue);
-  // The signed school zone starts by the newsagency.
-  b.post(STEEL,-7.85,.23,-33,.054,3.48);
-  label(parent,'SCHOOL ZONE','#ede879','black',-7.85,3.58,-32.93,0,1.88,.5);
-  label(parent,'40','white','black',-7.85,2.76,-32.93,0,1.18,1.18,'speed');
-  // Spire on the mapped church next to Lawson Street.
-  b.box(0x974936,-24,8,-167,5.8,15.6,5.8,PI/4);
-  b.box(0xe1d1b3,-24,15.7,-167,6.3,.48,6.3,PI/4);
-  b.put('spire',0x536660,-24,21.8,-167,4.4,12,4.4);
-  b.post(IRON,-24,27.3,-167,.08,2.4);
-  b.box(IRON,-24,29,-167,1.6,.12,.12);
-  for (const [x,z] of [[-12,-15],[-16,-21],[-23,-21],[-11,-43],[-19,-53],[11,-68],[-60,10],[44,11]]) {
-    b.tree(x,.26,z,.83,false,x);
-    for(let i=0;i<6;i++) b.put('leaf',0x536335,x+i*.52-1.4,.63,z+1.9,.47,.46,.52);
-  }
-}
-
 export function buildWarren(scene,{height,trees,random,wall,gate,ground}) {
   const shapes = {
-    trunk:new THREE.CylinderGeometry(.67,1,1,6), box:new THREE.BoxGeometry(), glow:new THREE.BoxGeometry(), cylinder:new THREE.CylinderGeometry(1,1,1,12),
-    leaf:new THREE.IcosahedronGeometry(1), spire:new THREE.ConeGeometry(1,1,4),
-    cabin:cabinGeometry(), gum:trees[4], boxTree:trees[0], shade:new THREE.PlaneGeometry().rotateX(-PI/2)
+    box:new THREE.BoxGeometry(), glow:new THREE.BoxGeometry(), cylinder:new THREE.CylinderGeometry(1,1,1,12),
+    leaf:new THREE.IcosahedronGeometry(1), cabin:cabinGeometry(), gum:trees[4], boxTree:trees[0], shade:new THREE.PlaneGeometry().rotateX(-PI/2)
   };
   const c=canvas(64,64), grad=c.createRadialGradient(32,32,1,32,32,32);
   grad.addColorStop(0,'#170f0ae0'); grad.addColorStop(1,'#170f0a00');
@@ -459,42 +244,13 @@ export function buildWarren(scene,{height,trees,random,wall,gate,ground}) {
   const grit=canvas(256,256);
   grit.fillStyle='#efefef'; grit.fillRect(0,0,256,256); grain(grit,random,34);
   const grainMap=texture(grit); grainMap.wrapS=grainMap.wrapT=THREE.RepeatWrapping;
-  const surfaces=makeTown({sector,batch:g=>batch(g,shapes,material,shade),solid:wall,random,grainMap});
-  const parent=sector(TOWN.x,TOWN.z,205);
-  parent.position.set(TOWN.x,0,TOWN.z);
-  parent.rotation.y=TOWN.yaw;
-  const b=batch(parent,shapes,material,shade,(u,y,v,w,h,d,a)=>{
-    const [x,z]=townPoint(u,v);
-    wall(x-TOWN.x,y,z-TOWN.z,w,h,d,TOWN.yaw+a);
-  });
-  const pavement=streets(parent,random);
-  centre(parent,b,random); district(parent,b); directions(parent,b); b.finish();
-  // Guide the driver through the sharp turn off Coonamble Road.
-  const turn=sector(TOWN.x+373,TOWN.z-287,220);
-  turn.position.set(TOWN.x,0,TOWN.z);
-  const posts=batch(turn,shapes,material,shade);
-  for (const [x,z,a,name] of [[389,-330,PI-.12,'WARREN  →'],[343,-257,1.9+PI,'←  WINGFIELD'],[471,-517,2.47,'50']]) {
-    posts.post(STEEL,x,.2,z,.06,2.6);
-    label(turn,name,name==='50'?'white':'#174f39',name==='50'?'black':'white',x+.09*Math.sin(a),2.52,z+.09*Math.cos(a),a,
-      name==='50'?1.03:3.94,1.03,name==='50'?'speed':'board');
-  }
-  posts.finish();
-  const bridge=bridges.find(b=>b.name==='Burton Street');
-  const river=sector(bridge.x,bridge.z,140);
-  river.position.set(bridge.x,0,bridge.z);
-  river.rotation.y=bridge.yaw;
-  const signsOnBridge=batch(river,shapes,material,shade);
-  for (const side of [-1,1]) {
-    signsOnBridge.post(STEEL,side*9,.2,-side*74,.064,2.7);
-    label(river,'Macquarie River','#245278','white',side*9,2.58,-side*74.1,side>0?PI:0,4,1);
-  }
-  signsOnBridge.finish();
+  const town=makeTown({sector,solid:wall,random});
   const servo=makeServo({sector,label,wall,grainMap,batch:g=>batch(g,shapes,material,shade)});
   function update(position,far,day,wet) {
     for (const {g,cx,cz,r} of sectors) g.visible=(position.x-cx)**2+(position.z-cz)**2 < (far+r)**2;
-    for (const m of [gravel,seal,pavement,surfaces]) m.color.setScalar(1-wet*.34);
+    for (const m of [gravel,seal]) m.color.setScalar(1-wet*.34);
+    town.light(day,wet); town.seen(position);
     servo.light(day,wet);
-    pavement.emissiveIntensity=.87*(1-day);
     glow.color.setHex(0xffebba).multiplyScalar(1.9-day*1.4);
     shade.opacity=.14+.42*day;
   }

@@ -35,6 +35,7 @@ function take(a, now, n = 1) {
 
 export function createRoom({ now = Date.now, later = setTimeout, best = {}, save = () => {} } = {}) {
   const born = now(), players = new Map();        // by id, in the order they came
+  const lines = new Set();                        // every open connection, whether or not it's said who it is
   let host = null, flushing = false, checked = 0;
   const clock = () => Math.round(now()-born);     // ms since the yard opened: the time everyone shares
   const live = p => !!p.socket;
@@ -208,7 +209,7 @@ export function createRoom({ now = Date.now, later = setTimeout, best = {}, save
   return {
     // A new connection. socket has send(text) and close(code, why).
     open(socket) {
-      let p = null;
+      let p = null; lines.add(socket);
       later(() => { if (!p) socket.close(4000, 'join first'); }, HELLO)?.unref?.();      // (unref: Node needn't stay up for it)
       return {
         message(text) {
@@ -222,11 +223,12 @@ export function createRoom({ now = Date.now, later = setTimeout, best = {}, save
           p.heard = now(); check();
           if (text[0] === '[') carUpdate(p, text); else other(p, text);
         },
-        closed() { if (p) gone(p, socket); },
+        closed() { lines.delete(socket); if (p) gone(p, socket); },
       };
     },
     check: () => check(true),
-    get empty() { return !players.size; },
+    // Somebody still on their way in counts, or the yard could be cleared away just as they join it.
+    get empty() { return !players.size && !lines.size; },
     get host() { return host; },
     get players() { return [...players.values()].map(p => ({ id: p.id, name: p.name, n: p.n, live: live(p), misses: p.misses })); },
     best,

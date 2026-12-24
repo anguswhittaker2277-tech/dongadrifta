@@ -1,240 +1,128 @@
+import { TOWN, approachRise } from '../warren-road.mjs?v=2';
+import { paintTiles, townMaterials, T, SIZE } from './tiles.mjs?v=2';
+import { mesher, frame, signSheet } from './kit.mjs?v=2';
+import { painter, streets, centre, CELL } from './ground.mjs?v=2';
+import { makeScenery, shades } from './scenery.mjs?v=2';
+import { mainStreet } from './main-street.mjs?v=2';
+import { makeHouses } from './houses.mjs?v=2';
+import { makeLandmarks, KEPT } from './landmarks.mjs?v=2';
+import { makeVerges } from './verges.mjs?v=2';
+import { makeSigns } from './signs.mjs?v=2';
 import * as THREE from 'three';
-import { bridges, bridgeRise, TOWN, roadSurface, roadAccess, sections, onForecourt, LANE, PARALLEL } from '../warren-road.mjs';
-import { streetside } from './detail.mjs';
-import { rails, streams, areas, buildings } from './streets.mjs';
-import { footprints } from './footprints.mjs';
 
-// Group fixed geometry by location, not by property. A view across a block
-// costs one draw for the buildings and one for the street surfaces in each cell.
-function meshData() {
-  const position=[],colour=[],uv=[];
-  const rgb=new THREE.Color();
-  function face(points,tint) {
-    rgb.setHex(tint);
-    for (let i=2;i<points.length;i++) {
-      for (const [x,y,z] of [points[0],points[i-1],points[i]]) {
-        position.push(x,y,z);
-        colour.push(rgb.r,rgb.g,rgb.b);
-        uv.push((x+y)/16,(z-y)/16);
-      }
-    }
-  }
-  function finish(group,mat) {
-    if (!position.length) return;
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(colour,3));
-    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    geo.computeVertexNormals();
-    const mesh=new THREE.Mesh(geo,mat);
-    mesh.receiveShadow=true;
-    group.add(mesh);
-  }
-  return {face,finish};
-}
-function fill(face,points,h,c) {
-  const contour=points.map(([x,z])=>new THREE.Vector2(x,z));
-  for (const ids of THREE.ShapeUtils.triangulateShape(contour,[])) {
-    face(ids.map(i=>[points[i][0],h,points[i][1]]),c);
-  }
-}
-function between(a,b,t) {
-  return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-}
+const rise=(x,z)=>approachRise(TOWN.x+x,TOWN.z+z);
+const xy=(u,v)=>[.6*u-.8*v,.8*u+.6*v], uv=(x,z)=>[.6*x+.8*z,-.8*x+.6*z];
+// Mapped outlines that the hand-built main street replaces, as [u0, u1, v0, v1].
+const BUILT=[[-275,340,-75,90],[13,33,-131,-73],[-28,-12,-95,-71]];
+// Buildings on the shire plan inside that area which aren't shopfronts.
+const PLOTS=[['shed',195.4,204.6,-59,-54],['shed',-144.3,-134.5,-56.3,-41.4],['shed',259.4,267,-58,-47],
+  ...[[200.5,212.4,71,88.5],[252,269,67,82],[286.6,298.4,23.8,43.3],[286.6,298.9,54.3,64.5],[306.9,321.6,26.4,46.2],[304.8,325.3,67,83],[330,338.5,27.4,40.9],[327.7,338.6,69,82.5],
+    [-257.9,-246.7,-38.3,-22],[-271.4,-262.3,-39.9,-21.6],[-267,-246,68,85]].map(p=>['detached',...p])];
 
-export function makeTown({sector,batch,solid,random,grainMap}) {
-  const cells=new Map(), landscape=meshData();
-  function cell(x,z) {
-    const i=Math.floor(x/240),j=Math.floor(z/240),id=i+64*j;
+// Ground that gardens and street trees stay off: the bowling greens and the park gate.
+const OPEN=[[-112,-26,-265,-221],[-68,-18,-300,-262],[-132,-46,-341,-318],[300,309,11,16],[40,54,-88,-74]];
+// Outlines traced from the air that took in more than a building: the servo's
+// canopy, and St Mary's classrooms together with the bowling green behind them.
+const MISREAD=[[419.8,-384.2],[155.9,-167.9]];
+const SCHOOL=[[155.9,-167.9],[120.9,-172.3],[121.7,-179],[117.9,-182.2],[122.2,-183],[123.6,-193.8],[104.1,-196.2],[101,-192.6],[100,-198.4],[81.9,-200.7],[69.7,-186.6],[81.1,-176.8],[107.3,-181.3],[104.4,-159.2],[152,-153.2]];
+
+// Fixed geometry is grouped by location, not by property, so a view across a
+// block costs a handful of draws per 240 m cell however much stands there.
+export function makeTown({sector,solid,random}) {
+  const materials=townMaterials(paintTiles(random)), signs=signSheet(), cells=new Map();
+  // Cells out in the paddocks hold little, so nine of them share one.
+  function cellAt(i,j) {
+    const n=i<-6 || i>5 || j<-6 || j>5?3:1, a=Math.floor(i/n),b=Math.floor(j/n), id=(a+64*b)*4+n;
     if (!cells.has(id)) {
-      const group=sector(TOWN.x+240*i+120,TOWN.z+240*j+120,278);
+      const x=TOWN.x+n*CELL*(a+.5),z=TOWN.z+n*CELL*(b+.5),r=n*CELL*.75, group=sector(x,z,r);
       group.position.set(TOWN.x,0,TOWN.z);
-      cells.set(id,{group,streets:meshData(),walls:meshData(),props:batch(group)});
+      cells.set(id,{group,x,z,r,far:false,crowns:[],signs,wall:mesher(),leaf:mesher(),ground:mesher(),raised:mesher(),shade:shades(),trees:new Map()});
     }
     return cells.get(id);
   }
-  const ground=(x,z)=>.2+bridgeRise(TOWN.x+x,TOWN.z+z);
-  function strip(points,half,tint,y,lines=false,parking=false) {
-    for (let i=1;i<points.length;i++) {
-      const [x,z]=points[i-1], [x1,z1]=points[i];
-      const length=Math.hypot(x1-x,z1-z);
-      if (length<.01) continue;
-      const dx=(x1-x)/length, dz=(z1-z)/length;
-      function at(d,s,h) {
-        const u=x+d*dx+s*dz,v=z+d*dz-s*dx;
-        return [u,h+(y<.02?.2:ground(u,v)),v];
-      }
-      // Small chords keep the carriageway on the same grade as the wheels.
-      const step=lines?6:32;
-      for (let d=0;d<length;d+=step) {
-        const end=Math.min(length,d+step);
-        const {face}=cell(x+dx*d,z+dz*d).streets;
-        const a=d===0?-Math.min(half*.26,1.6):d;
-        const b=end===length?end+Math.min(half*.26,1.6):end;
-        face([at(a,-half,y),at(b,-half,y),at(b,half,y),at(a,half,y)],tint);
-        if (parking) {
-          for (const side of [-1,1]) {
-            const k=LANE*side;
-            face([at(d,k-.06,y+.01),at(end,k-.06,y+.01),at(end,k+.06,y+.01),at(d,k+.06,y+.01)],0xdcd7c8);
-          }
-        }
-        if (parking && half>7) {
-          for (const k of [-.13,.13]) {
-            face([at(d,k-.056,y+.01),at(end,k-.056,y+.01),at(end,k+.056,y+.01),at(d,k+.056,y+.01)],0xe1deca);
-          }
-        } else if (lines && length>13 && end-d>3 && d%12===0) {
-          face([at(d,-.069,y+.017),at(d+3,-.069,y+.017),at(d+3,.069,y+.017),at(d,.069,y+.017)],0xe2dfcb);
-        }
-      }
-    }
+  const cellOf=(x,z)=>cellAt(Math.floor(x/CELL),Math.floor(z/CELL));
+
+  // Street metres: u along Dubbo Street, v along Burton Street.
+  const street=(u,v,phi)=>{ const [x,z]=xy(u,v); return frame(cellOf(x,z),x,z,TOWN.yaw+phi); };
+  street.along=(p,q)=>({f:street(p[0],p[1],Math.atan2(p[1]-q[1],q[0]-p[0])),len:Math.hypot(q[0]-p[0],q[1]-p[1])});
+  // Flat roofs and awnings that turn a corner.
+  function deck(points,y,tile,colour,down) {
+    let s=0; points.forEach(([a,b],i)=>{ const [c,d]=points[(i+1)%points.length]; s+=a*d-c*b; });
+    const p=(s>0)!==down?[...points].reverse():points, [w,h]=SIZE[T[tile]], [x,z]=xy(...p[0]);
+    cellOf(x,z).wall.poly(p.map(([u,v])=>{ const [x,z]=xy(u,v); return [x,y,z]; }),T[tile],([x,,z])=>[(.6*x+.8*z)/w,(-.8*x+.6*z)/h],colour);
   }
-  // Streams, railway alignments and public open spaces use the same projected
-  // points as the minimap. The large rural parcels stay in the terrain shader.
-  for (const [type,,points] of areas) {
-    const c={residential:0xaba373,industrial:0xa99780,park:0x708348,pitch:0x859d59,swimming_pool:0x69b5c6,water:0x556c64,
-      wetland:0x627855,recreation_ground:0x889553,golf_course:0x7d9054,cemetery:0x898764}[type];
-    if (c) fill(landscape.face,points,type==='residential'?.204:.207,c);
-  }
-  for (const [w,p] of streams) {
-    strip(p,w/2+3,0x58694f,.011);
-    strip(p,w/2,0x526f68,.014);
-    if (w<20) continue;
-    for (let i=1;i<p.length;i++) {
-      const a=p[i-1], b=p[i], n=Math.hypot(b[0]-a[0],b[1]-a[1])/16;
-      for (let k=0;k<n;k++) {
-        const [u,v]=between(a,b,k/n), offset=(random()<.5?1:-1)*(w/2+4+random()*14);
-        const x=u+(b[1]-a[1])*offset/(16*n), z=v-(b[0]-a[0])*offset/(16*n);
-        if (roadAccess(TOWN.x+x,TOWN.z+z) && !roadSurface(TOWN.x+x,TOWN.z+z)) cell(x,z).props.tree(x,.2,z,.7+random()*.7,true,random()*6);
-      }
-    }
-  }
-  for (const line of rails) strip(line,1.35,0x786653,.018);
-  for (const [name,w,kind,bridge,points] of sections) {
-    const main=kind===0 && (w>4 || w===3.65) && !bridge;
-    // Grass verges and street trees along built-up blocks, kept clear of
-    // junctions and the river. Thin LOD geometry keeps long views cheap.
-    if (kind===0 && w>=3.5 && !bridge && name) {
-      for (let i=1;i<points.length;i++) {
-        const a=points[i-1],b=points[i], dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
-        if (len<1) continue;
-        streetside({cell,solid,random},name,w,a,b);
-        if (Math.hypot(...a)>875) continue;
-        const cbd=w>=PARALLEL;
-        strip([a,b],w+(cbd?4:5.5),cbd?0xb57e62:0x87884e,.017);
-        strip([a,b],w+1.65,0xc7ae94,.02);
-        for (let d=11;d<len-6;d+=16+random()*21) {
-          const side=random()<.5?-1:1, k=side*(w+2.4+random()*1.6);
-          const x=a[0]+(dx*d+dz*k)/len,z=a[1]+(dz*d-dx*k)/len;
-          const wx=x+TOWN.x,wz=z+TOWN.z;
-          if (onForecourt(x,z) || Math.hypot(x,z)<55 || !roadAccess(wx,wz) || roadSurface(wx,wz) || bridgeRise(wx,wz)>0) continue;
-          const p=cell(x,z).props, scale=.64+random()*.6;
-          p.put('trunk',0x756856,x,2.7*scale,z,.24*scale,5.3*scale,.24*scale);
-          for (let j=0;j<4;j++) {
-            const h=scale*(2+random()*1.4);
-            p.put('leaf',j%2?0x58633a:0x71784b,x+(random()-.5)*4,scale*(4.8+j*.9),z+(random()-.5)*4,h,h*.8,h,random()*6);
-          }
-          p.shadow(x,.25,z,10*scale,9*scale);
-        }
-      }
-    }
-    const width=bridge && w>2?5:w;
-    if (kind===0 && !bridge) strip(points,width+(width>=PARALLEL?.28:.7),width>=PARALLEL?0xbfb6a5:0xae9676,.021);
-    strip(points,width,[0x565554,0xaf9073,0xc1b69f][kind],kind===2?.023:.035,main,w>=PARALLEL);
+  street.deck=(ring,top,low,colour,soffit)=>{ deck(ring,.2+top,'iron',colour,false); if (low!=null) deck(ring,.2+low,'batten',soffit??colour,true); };
+
+  // Shops first, because everything else has to keep clear of them.
+  const blocks=[], floors=[];
+  mainStreet({street,random,tiles:T,floor:(...a)=>floors.push(a),block:(u0,u1,v0,v1,h)=>{
+    const [x,z]=xy((u0+u1)/2,(v0+v1)/2); solid(x,.2+h/2,z,u1-u0,h,v1-v0,TOWN.yaw); blocks.push([u0,u1,v0,v1]);
+    cellOf(x,z).shade.skirt([[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(p=>xy(...p)),.24,1.6,.55);
+  }});
+
+  blocks.push(...OPEN);
+  const paint=painter(cellAt), scenery=makeScenery({cellOf,street,solid,random,rise});
+  const within=(list,x,z,gap)=>{ const [u,v]=uv(x,z); return list.some(([a,b,c,d])=>u>a-gap && u<b+gap && v>c-gap && v<d+gap); };
+  const houses=makeHouses({cellOf,paint,solid,scenery,rise,keep:KEPT,
+    skip:(x,z,p)=>within(BUILT,x,z,0) || MISREAD.some(([a,b])=>p[0][0]===a && p[0][1]===b),
+    claimed:(x,z,gap)=>within(blocks,x,z,gap),
+    extra:[...PLOTS.map(([t,a,b,c,d])=>[t,[[a,c],[b,c],[b,d],[a,d]].map(p=>xy(...p))]),['school',SCHOOL]]});
+  let gaps=new Map(), places;
+  const verges=makeVerges({cellOf,paint,solid,scenery,houses,random,rise,gaps:{get:l=>gaps.get(l)}});
+  const k={paint,cellOf,street,signs,solid,random,rise,xy,...scenery,
+    tree:(kind,u,v,size,o)=>scenery.tree(kind==='street'?'round':kind,...xy(u,v),size,{hard:true,...o}),
+    car:(u,v,a)=>scenery.parked(...xy(u,v),TOWN.yaw-a),
+    country:verges.country,
+    lots:joined=>{ gaps=joined.gaps; houses.build(); places=makeLandmarks({houses,cellOf,paint,solid,scenery}); }
+  };
+  const {nodes}=streets(k);
+  centre(k);
+  for (const [p,,tile,colour] of floors) paint.flat(p.map(([u,v])=>xy(u,v)),tile,colour,{street:true});
+  places.decks(); places.servo();
+  makeSigns({cellOf,street,board:scenery.board,solid,nodes,clear:houses.clear});
+  verges.planting(); verges.power(); verges.river(); verges.paddocks(); verges.yards();
+
+  const shadow=new THREE.MeshBasicMaterial({color:0x160e09,vertexColors:true,transparent:true,depthWrite:false,opacity:.6,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
+  // The ground is painted in order without depth, then the bridge approaches over
+  // it. A last pass gives those their depth, for the shadows that come later.
+  const variant=o=>{ const m=materials.ground.clone(), {onBeforeCompile,customProgramCacheKey}=materials.ground; return Object.assign(m,{onBeforeCompile,customProgramCacheKey,...o}); };
+  const paintwork=variant({depthWrite:false,polygonOffsetUnits:-4}), depth=new THREE.MeshBasicMaterial({colorWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
+  for (const cell of cells.values()) {
+    const {group,wall,leaf,ground,raised,shade}=cell;
+    const base=ground.finish(group,paintwork); if (base) base.renderOrder=1;
+    const slope=raised.finish(group,paintwork); if (slope) { slope.renderOrder=2; const mesh=new THREE.Mesh(slope.geometry,depth); mesh.renderOrder=3; group.add(mesh); }
+    wall.finish(group,materials.wall); cell.fine=leaf.finish(group,materials.leaf); shade.finish(group,shadow);
+    scenery.finish(cell,materials);
   }
 
-  for (const bridge of bridges) {
-    const {x,z,len,yaw,dx,dz}=bridge;
-    for (const s of [-1,1]) {
-      const u=x-TOWN.x+dz*s*4.95,v=z-TOWN.z-dx*s*4.95;
-      const b=cell(u,v).props;
-      b.box(0x99958b,u,1.37,v,.6,.96,len,yaw);
-      b.box(0xbfc4be,u,2.05,v,.24,.22,len,yaw);
-      b.box(0xd0d3cd,u,2.51,v,.12,.13,len,yaw);
-      for(let i=1;i<len;i+=3) b.box(0xbfc4be,u+i*dx-len*dx/2,2.12,v+i*dz-len*dz/2,.13,.93,.15,yaw);
-      solid(u,2.06,v,.34,1.13,len,yaw);
-    }
+  // Lettering, wires and lamp light for the lot, out to the furthest entry sign.
+  const whole=sector(TOWN.x,TOWN.z,2000); whole.position.set(TOWN.x,0,TOWN.z);
+  const letters=signs.mesh.finish(null), sheet=signs.material();
+  if (letters) {
+    const t=letters.attributes.tile, uv=new Float32Array(t.count*2);
+    for (let i=0;i<t.count;i++) { uv[i*2]=t.getX(i); uv[i*2+1]=t.getY(i); }
+    letters.setAttribute('uv',new THREE.BufferAttribute(uv,2)); letters.deleteAttribute('tile'); letters.deleteAttribute('color');
+    whole.add(new THREE.Mesh(letters,sheet));
   }
-
-  // Extrude the actual outline. A pitched roof follows the longest edge of a
-  // four-sided house. Complex commercial roofs retain all the mapped corners.
-  function building(points,estimate,type) {
-    const [x,z]=points[0], u=.6*x+.8*z,v=-.8*x+.6*z;
-    // The servo has a custom exterior on this mapped building.
-    if (x===419.8 && z===-384.2) return;
-    const highStreet=Math.abs(u)<205 && Math.abs(v)<65;
-    const club=u>11 && u<20 && v<0 && v>-24;
-    const church=type==='church';
-    const height=church?9:club?7.2:highStreet?4.8:Math.max(2.9,Math.min(16,estimate>0?estimate:3.15+random()*1.1));
-    const y=.2+height;
-    const {walls:{face},streets,props}=cell(x,z);
-    const centre=points.reduce((p,q)=>[p[0]+q[0]/points.length,p[1]+q[1]/points.length],[0,0]);
-    // Ambient shade and a small lawn around each dwelling.
-    const expand=(scale,ox,oz)=>points.map(([x,z])=>[centre[0]+(x-centre[0])*scale+ox,centre[1]+(z-centre[1])*scale+oz]);
-    if (!highStreet && !church) fill(streets.face,expand(1.38,0,0),.211,random()<.6?0x94945f:0xa29a70);
-    fill(streets.face,expand(1.06,-1.7,1.6),.216,0x686042);
-    const choose=a=>a[Math.floor(random()*a.length)];
-    const colour=church?0x99513c:club?0xe2cfad:choose([0xc79573,0xddcbb2,0xe0dbca,0xa56047,0xb4a08c,0xa49d87]);
-    const roof=church?0x58675f:choose([0xa2a5a1,0xb5afa5,0x7a8980,0xb8b6ac,0x8d5342,0x777e79]);
-    let longest=0,index=0;
-    for (let i=0;i<points.length;i++) {
-      const a=points[i],b=points[(i+1)%points.length];
-      const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
-      if (len<.04) continue;
-      if (len>longest) {longest=len; index=i;}
-      const yaw=Math.atan2(a[1]-b[1],b[0]-a[0]);
-      if (points.length!==4) solid((a[0]+b[0])/2,.2+height/2,(a[1]+b[1])/2,len,height,.23,yaw);
-      const side=(t,h)=>[a[0]+t*(b[0]-a[0]),h,a[1]+t*(b[1]-a[1])];
-      face([side(0,.15),side(1,.15),side(1,y),side(0,y)],colour);
-      face([side(0,y),side(1,y),side(1,y+.18),side(0,y+.18)],roof);
-      // Window panes sit just clear of either winding of the outline.
-      if (len>3 && len<55) {
-        const n=Math.min(6,Math.floor(len/3));
-        for (let j=0;j<n;j++) {
-          const t=(j+.5)/n, r=(highStreet?1.23:.72)/len;
-          for (const d of [-.025,.025]) {
-            const pane=(k,h)=>{const p=side(k,h);p[0]+=d*Math.sin(yaw);p[2]+=d*Math.cos(yaw);return p;};
-            const sill=church?2.2:highStreet?.62:1.32,top=church?6.85:highStreet?3.1:2.55;
-            face([pane(t-r,sill),pane(t+r,sill),pane(t+r,top),pane(t-r,top)],0x434c4d);
-            if (church) face([pane(t-r,top),pane(t,top+.94),pane(t+r,top)],0x434c4d);
-          }
-        }
+  const wires=verges.finish(whole), glow=scenery.glow(whole);
+  return {
+    cells,signs,
+    light(day,wet) {
+      materials.light(day,wet);
+      sheet.emissive.setScalar(.5*(1-day));
+      shadow.opacity=.16+.44*day;
+      glow.visible=day<.96; glow.material.opacity=1-day;
+    },
+    // From a plane, far trees get simpler, fences and garden bushes drop out,
+    // and the wires go before they turn into a grey haze.
+    seen({x,y,z}) {
+      wires.visible=y<60;
+      for (const cell of cells.values()) {
+        const far=Math.hypot(x-cell.x,y,z-cell.z)>cell.r+320;
+        if (far===cell.far) continue;
+        cell.far=far; if (cell.fine) cell.fine.visible=!far;
+        for (const mesh of cell.crowns) mesh.geometry=mesh.userData.shapes[+far];
       }
     }
-    if (points.length===4) {
-      const [a,b,c,d]=[0,1,2,3].map(i=>points[(index+i)%4]);
-      const mid=between(a,c,.5),depth=Math.hypot(a[0]-d[0],a[1]-d[1]);
-      const yaw=Math.atan2(a[1]-b[1],b[0]-a[0]);
-      solid(mid[0],.2+height/2,mid[1],longest,height,depth,yaw);
-      if (!highStreet && depth<20) {
-        if (longest>7 && depth>4) {
-          // Low eaves on the long sides, and a recessed entry.
-          for (const s of [-1,1]) {
-            const dist=s*(depth/2+.22), x=mid[0]+dist*Math.sin(yaw), z=mid[1]+dist*Math.cos(yaw);
-            props.box(roof,x,y+.065,z,longest+.45,.17,.62,yaw);
-            props.box(0x625043,x,1.39,z,1.05,2.39,.08,yaw);
-          }
-        }
-        const top=p=>[p[0],y+.17,p[1]], ridge=p=>[p[0],y+.17+depth*.175,p[1]];
-        const left=ridge(between(a,d,.5)),right=ridge(between(b,c,.5));
-        face([top(a),top(b),right,left],roof);
-        face([top(c),top(d),left,right],roof);
-        face([top(a),left,top(d)],colour);
-        face([top(b),right,top(c)],colour);
-        return;
-      }
-    }
-    fill(face,points,y+.17,roof);
-  }
-  for (const [type,p] of buildings) building(p,0,type);
-  for (const [h,p] of footprints) building(p,h,'');
-  const surfaces=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,map:grainMap,
-    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
-  const masonry=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
-  const land=sector(TOWN.x,TOWN.z,4600);
-  land.position.set(TOWN.x,0,TOWN.z);
-  landscape.finish(land,surfaces);
-  for (const {group,streets,walls,props} of cells.values()) {
-    streets.finish(group,surfaces); walls.finish(group,masonry); props.finish();
-  }
-  return surfaces;
+  };
 }

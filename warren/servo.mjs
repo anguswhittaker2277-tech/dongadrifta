@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { SERVO, servoPoint, TOWN } from '../warren-road.mjs';
-import { parked } from './detail.mjs';
+import { SERVO, servoPoint, TOWN } from '../warren-road.mjs?v=2';
+import { parked } from './detail.mjs?v=2';
 
 const PI=Math.PI, white=0xece9df, teal=0x237884, grey=0x656963, iron=0x252727;
 const roof=(pitch,roll=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch,0,roll));
@@ -33,7 +33,9 @@ export function makeServo({sector,batch,label,wall,grainMap}) {
   const concrete=new THREE.MeshLambertMaterial({map:grainMap,color:0xb9b4aa,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-5});
   function slab(x,z,w,d) {
-    const apron=new THREE.Mesh(new THREE.PlaneGeometry(w,d),concrete);
+    const face=new THREE.PlaneGeometry(w,d), uv=face.attributes.uv;
+    for (let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*w/6,uv.getY(i)*d/6);
+    const apron=new THREE.Mesh(face,concrete);
     apron.rotation.x=-PI/2; apron.position.set(x,.26,z); apron.receiveShadow=true;
     parent.add(apron);
   }

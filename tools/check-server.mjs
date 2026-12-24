@@ -50,6 +50,15 @@ test('only our own game gets in, and only so many', () => {
   assert.equal(y.join('player3', { key: 'somebody-else' }).take('no')[0].why, 'id', 'nobody can take over another player');
 });
 
+test('a yard stays open while somebody is still on their way in', () => {
+  const y = yard(); assert.equal(y.room.empty, true);
+  const line = y.room.open({ send() {}, close() {} }); assert.equal(y.room.empty, false, 'connected, and about to say who they are');
+  line.message(JSON.stringify({ k: 'join', v: VERSION, id: 'anna', key: 'secret-anna', run: 1, name: 'Anna', want: 'new' })); assert.equal(y.room.empty, false);
+  assert.equal(y.join('bert', { want: 'old' }).take('room').length, 1, 'their mate can find it');
+  line.message('{"k":"bye"}'); line.closed(); assert.equal(y.room.empty, false, 'the mate is still here');
+  const gone = yard(), caller = gone.room.open({ send() {}, close() {} }); caller.closed(); assert.equal(gone.room.empty, true, 'they hung up without joining');
+});
+
 test('names are cleaned up, short, and never the same twice', () => {
   assert.equal(cleanName('  Angus\n '), 'Angus');
   assert.equal(cleanName('<img src=x>'), 'img srcx');

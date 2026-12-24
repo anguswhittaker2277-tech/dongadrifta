@@ -1,4 +1,4 @@
-import { roads, streams } from './warren/streets.mjs';
+import { roads, streams, areas } from './warren/streets.mjs';
 
 // The link is shortened. The town uses projected MGA55 metres east and south
 // of the roundabout. Only the shopfront details are in a rotated street frame.
@@ -7,6 +7,8 @@ export const townPoint = (u,v) => [TOWN.x + .6*u - .8*v,TOWN.z + .8*u + .6*v];
 export const worldPoint = ([x,z]) => [TOWN.x+x,TOWN.z+z];
 export const streamsWorld = streams.map(([w,p])=>[w,5,p.map(worldPoint)]);
 export const SEAL = 1620;
+// Grass on the roundabout, and the outer edge of its sloping concrete apron.
+export const ISLAND = 7.15, APRON = 8.7;
 const entry = roads.find(([name,,,,p])=>name==='Oxley Highway' && p[0][1]===-2620)[4];
 const [ex,ez] = worldPoint(entry[0]);
 const [dx,dz] = worldPoint(entry[1]);
@@ -34,21 +36,46 @@ for (const [i, [a,b,c,d]] of bends.entries()) {
 }
 
 
-// The original 8 m half-width included space for parked cars even beyond
-// the shops. Use the same carriageway and bay edges for paint, tyres and map.
-export const LANE=3.35, PARALLEL=5.85, ANGLED=8.45, BAY_ANGLE=.87;
-export const sections=roads.flatMap(road=>{
-  const [name,w,kind,bridge,path]=road;
-  if (bridge && w>2) return [[name,4.7,kind,bridge,path]];
-  if (w!==8) return [road];
-  return path.slice(1).map((b,i)=>{
-    const a=path[i], x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
-    const along=name==='Burton Street'?-.8*x+.6*z:.6*x+.8*z;
-    let half=Math.abs(along)<(name==='Burton Street'?142:229)?PARALLEL:3.65;
-    if (name==='Burton Street' && along < -31 && along > -136) half=ANGLED;
-    return [name,half,kind,bridge,[a,b]];
-  });
-});
+// Kerb to kerb widths. The town centre follows the shire's 2023 streetscape
+// plan. Other residential streets are kerbed with room to park on both sides.
+export const LANE=3.35, PARALLEL=5.85, ANGLED=10.15, BAY_ANGLE=Math.PI/3;
+const WIDE={'Lawson Street':9.7,'Thornton Avenue':4.4,'Cobb Street':4.5};
+// The plan's streets are straight, while the mapped centre lines wander by a
+// metre or two. Stations are [u, v, half width] in the street frame.
+const PLAN={
+  'Dubbo Street':[[-458.9,-1.1,PARALLEL],[-310,-.6,PARALLEL],[-285,-.35,ANGLED],[340,-.35,ANGLED],[365,1.7,PARALLEL],
+    [466.8,2.4,PARALLEL],[696.8,3.8,PARALLEL],[841.6,4.6,PARALLEL],[922.4,5.1,PARALLEL],[1020.3,5.6,PARALLEL]],
+  'Burton Street':[[-6.2,-323.7,4.7],[-8.9,-299.6,4.7],[-7.7,-277.3,4.7],[-3.8,-234.2,PARALLEL],[-2.6,-206,9.4],[-2.5,-147,9.5],[-.75,-126,10.35],[-.75,-73,10.35],[.35,-60,9.25],[.35,-46,9.25],[.35,0,9.7],
+    [.45,46,10.25],[.45,108,10.25],[1.4,128,PARALLEL],[.9,183.6,PARALLEL],[.7,196.6,PARALLEL],[.6,214.4,PARALLEL],[.1,266.3,PARALLEL],[-.3,317.9,PARALLEL],[.7,328.5,PARALLEL],[1.7,339.5,PARALLEL]],
+  'Hale Street':[[232.6,-72,9],[232,100.7,9],[232,112,9],[232.3,132,PARALLEL],[232.5,197.7,PARALLEL],[231.6,268.6,PARALLEL],[230.8,330.1,PARALLEL],[230.7,340.6,PARALLEL]],
+  'Readford Street':[[-225.5,-136,9.7],[-230,-124,9.8],[-231.8,-108,9.9],[-231.8,97.1,9.9],[-231.8,108,9.9],[-231.9,128,PARALLEL],[-231.9,195.6,PARALLEL],[-232.1,207.9,PARALLEL]]
+};
+const square=([u,v])=>[.6*u-.8*v,.8*u+.6*v];
+const kerbed=(name,w,kind,path)=>w===3.6 && !kind && name && !/Road|Lane|Kater/.test(name) && path.some(p=>Math.hypot(...p)<880);
+// The plan only stands in for the stretches it runs along. Beyond it the mapped
+// streets carry on, and Readford Street splits in two round its median.
+const planned=(name,path)=>PLAN[name] && path.every(([x,z])=>PLAN[name].some(([c,d],i,p)=>{
+  if (!i) return false;
+  const [a,b]=p[i-1], u=.6*x+.8*z-a,v=-.8*x+.6*z-b, k=Math.max(0,Math.min(1,(u*(c-a)+v*(d-b))/((c-a)**2+(d-b)**2)));
+  return Math.hypot(u-k*(c-a),v-k*(d-b))<9;
+}));
+// Two mapped service lanes run under the shops, and the driveway beside the
+// rural store sits a little to one side of the one on the plan.
+const starts=(path,u,v)=>Math.hypot(path[0][0]-.6*u+.8*v,path[0][1]-.8*u-.6*v)<1;
+export const covered=path=>starts(path,85.8,.2) || starts(path,1.3,-51.2);
+const DRIVE=[[178.6,-.35],[178.6,57.7],[190.2,75.3],[190.1,95.3],[190,100.4]].map(square);
+// Streets that part round a median are two narrow carriageways.
+const divided=(name,path)=>name==='Readford Street' || (name==='River Avenue' && path.every(([x,z])=>Math.hypot(x-363,z+232)<32));
+// Each line carries a half width at every point, so tapers and corners can be
+// drawn in one piece. Bridge decks are straight from end to end.
+export const lines=roads.flatMap(([name,w,kind,bridge,mapped])=>{
+  if (!kind && !bridge && planned(name,mapped) || covered(mapped)) return [];
+  const points=bridge && w>2?[mapped[0],mapped.at(-1)]:starts(mapped,180.9,.8)?DRIVE:mapped;
+  const street=kerbed(name,w,kind,points) || name==='Cobb Street', half=bridge && w>2?4.7:WIDE[name]||(street && !divided(name,points)?PARALLEL:w);
+  return [{name,kind,bridge,points,kerb:street,half:points.map(()=>half)}];
+}).concat(Object.entries(PLAN).map(([name,p])=>({name,kind:0,bridge:0,kerb:true,plan:true,points:p.map(square),half:p.map(q=>q[2])})));
+export const sections=lines.flatMap(({name,kind,bridge,points,half})=>half.every(h=>h===half[0])?[[name,half[0],kind,bridge,points,half[0]]]:
+  points.slice(1).map((b,i)=>[name,half[i],kind,bridge,[points[i],b],half[i+1]]));
 
 // Local +z follows the shop wall towards Johns Avenue. x=0 at the front.
 export const SERVO={x:417.8,z:-371.65,yaw:-Math.atan2(4,25.1)};
@@ -64,13 +91,14 @@ export function onForecourt(x,z) {
 // Bucket segments in 64 m cells. Wheel contact and the car collision grid both
 // query this frequently, including for positions far away from the road.
 const buckets = new Map();
-function indexLine(points,width,kind) {
+function indexLine(points,width,kind,end=width) {
+  const reach=Math.max(width,end);
   for (let i=1;i<points.length;i++) {
     const [x,z] = points[i-1], [x1,z1] = points[i], dx=x1-x, dz=z1-z;
     if (!dx && !dz) continue;
-    const seg = {x,z,dx,dz,inv:1/(dx*dx+dz*dz),width,kind};
-    for (let j=(Math.min(z,z1)-width)>>6;j<=(Math.max(z,z1)+width)>>6;j++) {
-      for (let k=(Math.min(x,x1)-width)>>6;k<=(Math.max(x,x1)+width)>>6;k++) {
+    const seg = {x,z,dx,dz,inv:1/(dx*dx+dz*dz),width,grow:end-width,kind};
+    for (let j=(Math.min(z,z1)-reach)>>6;j<=(Math.max(z,z1)+reach)>>6;j++) {
+      for (let k=(Math.min(x,x1)-reach)>>6;k<=(Math.max(x,x1)+reach)>>6;k++) {
         const key = j*256+k;
         if (!buckets.has(key)) buckets.set(key,[]);
         buckets.get(key).push(seg);
@@ -79,8 +107,8 @@ function indexLine(points,width,kind) {
   }
 }
 indexLine(route.map(p=>[p.x,p.z]),22,'link');
-for (const [,width,type,bridge,path] of sections) {
-  if (type!==2) indexLine(path.map(worldPoint),width,type?'gravel':'tarmac');
+for (const [,width,type,,path,end] of sections) {
+  if (type!==2) indexLine(path.map(worldPoint),width,type?'gravel':'tarmac',end);
 }
 for (const [w,,points] of streamsWorld) indexLine(points,w/2,'water');
 
@@ -88,7 +116,7 @@ function sample(x,z,access) {
   if (z<415 || z>TOWN.z+2580) return;
   const u=x-TOWN.x, v=z-TOWN.z;
   const town = u>=-3850 && u<=2480 && v>=-2620 && v<=2580;
-  if (town && u*u+v*v<15.8**2) return access || (u*u+v*v<5.6**2?'grass':'tarmac');
+  if (town && u*u+v*v<17**2) return access || (u*u+v*v<ISLAND**2?'grass':'tarmac');
   if (town && onForecourt(u,v)) return access || 'tarmac';
   const near=buckets.get((z>>6)*256+(x>>6));
   let wet=false;
@@ -96,7 +124,7 @@ function sample(x,z,access) {
     const a=x-s.x, b=z-s.z;
     const t=Math.max(0,Math.min(1,(a*s.dx+b*s.dz)*s.inv));
     const gap=(a-t*s.dx)**2+(b-t*s.dz)**2;
-    if (gap>s.width*s.width) continue;
+    if (gap>(s.width+t*s.grow)**2) continue;
     if (s.kind==='water') { wet=true; continue; }
     if (access) return true;
     if (s.kind!=='link') return s.kind;
@@ -114,7 +142,7 @@ export const bridges = roads.filter(([,w,,bridge])=>bridge && w>2).map(([name,,,
   const len=Math.hypot(x1-x,z1-z);
   return {name,x:(x+x1)/2,z:(z+z1)/2,yaw:Math.atan2(x1-x,z1-z),len,dx:(x1-x)/len,dz:(z1-z)/len};
 });
-export function bridgeRise(x,z) {
+export function approachRise(x,z) {
   if (z<TOWN.z-1950 || z>TOWN.z+850) return 0;
   for (const b of bridges) {
     const u=x-b.x, v=z-b.z;
@@ -125,13 +153,33 @@ export function bridgeRise(x,z) {
   }
   return 0;
 }
+// The roundabout is a low mound that you can drive over.
+export function bridgeRise(x,z) {
+  const r=Math.hypot(x-TOWN.x,z-TOWN.z);
+  if (r>=APRON) return approachRise(x,z);
+  const t=Math.min(1,(APRON-r)/3.1);
+  return .24*t*t*(3-2*t);
+}
 
 // The scan already shows the driveway at close zoom. Follow the gate route
 // to the spray pad when showing a wider view.
-const mapRoads=sections.filter(([,w,t])=>t!==2).map(([name,half,kind,,points])=>{
-  const xs=points.map(p=>p[0]), zs=points.map(p=>p[1]);
-  return {name,half,kind,points,minX:Math.min(...xs),maxX:Math.max(...xs),
-    minZ:Math.min(...zs),maxZ:Math.max(...zs)};
+const through=new Set(['Dubbo Street','Burton Street','Lawson Street']);
+const extent=points=>{ const xs=points.map(p=>p[0]),zs=points.map(p=>p[1]); return {points,minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)}; };
+const mapParks=areas.filter(([type])=>/^(park|pitch|recreation_ground|golf_course)$/.test(type)).map(([,,points])=>extent(points));
+const mapWater=streams.map(([width,points])=>({width,...extent(points)}));
+// Streets are drawn to their real width, tapers and all.
+function outline(points,half) {
+  const sides=[[],[]], n=points.length;
+  points.forEach(([x,z],i)=>{
+    const [a,b]=points[Math.max(0,i-1)],[c,d]=points[Math.min(n-1,i+1)], e=Math.hypot(x-a,z-b)||1,f=Math.hypot(c-x,d-z)||1;
+    const u=(i?(z-b)/e:0)+(i<n-1?(d-z)/f:0), v=(i?(a-x)/e:0)+(i<n-1?(x-c)/f:0), k=2*half[i]/Math.max(.5,u*u+v*v)*(i && i<n-1?1:.5);
+    sides[0].push([x+u*k,z+v*k]); sides[1].unshift([x-u*k,z-v*k]);
+  });
+  return sides.flat();
+}
+const mapRoads=lines.filter(({kind})=>kind!==2).map(({name,half,kind,points})=>{
+  const w=Math.max(...half), main=!kind && (through.has(name) || (w>=4 && w<5 && name!=='Thornton Avenue' && name!=='Cobb Street'));
+  return {name,half:w,kind,main,edge:w>5?{points:outline(points,half)}:null,...extent(points)};
 });
 
 export function drawWarrenMap(ctx,x,z,ppm,dpr,driveway,expanded) {
@@ -150,13 +198,17 @@ export function drawWarrenMap(ctx,x,z,ppm,dpr,driveway,expanded) {
   if (z+radius>=ez) {
     ctx.translate(TOWN.x,TOWN.z);
     const u=x-TOWN.x,v=z-TOWN.z;
-    for (const {half,kind,points,minX,maxX,minZ,maxZ} of mapRoads) {
-      if ((radius>1600 && half<3) || maxX<u-radius || minX>u+radius || maxZ<v-radius || minZ>v+radius) continue;
-      ctx.beginPath();
-      for (const [px,pz] of points) ctx.lineTo(px,pz);
-      ctx.lineWidth=Math.max(2*half,(half>=4?1.9:.85)*dpr/ppm);
-      ctx.strokeStyle=kind===1?'#c7af83':half>=4?'#ffdf9b':'#efe8d8';
-      ctx.stroke();
+    const near=({minX,maxX,minZ,maxZ})=>maxX>=u-radius && minX<=u+radius && maxZ>=v-radius && minZ<=v+radius;
+    const trace=({points})=>{ ctx.beginPath(); for (const [px,pz] of points) ctx.lineTo(px,pz); };
+    // The river and the parks are what most people steer by.
+    ctx.fillStyle='#667c46'; for (const park of mapParks) if (near(park)) { trace(park); ctx.fill(); }
+    ctx.strokeStyle='#5f8c98'; for (const water of mapWater) if (near(water)) { trace(water); ctx.lineWidth=Math.max(water.width,(water.width>20?2.6:.7)*dpr/ppm); ctx.stroke(); }
+    for (const road of mapRoads) {
+      const {half,kind,main,edge}=road;
+      if ((radius>1600 && half<3) || !near(road)) continue;
+      ctx.strokeStyle=ctx.fillStyle=kind===1?'#c7af83':main?'#ffdf9b':'#efe8d8';
+      if (edge) { trace(edge); ctx.fill(); }
+      trace(road); ctx.lineWidth=Math.max(2*Math.min(half,4.6),(main?1.9:.85)*dpr/ppm); ctx.stroke();
     }
     if (radius<2200) {
       ctx.beginPath();
@@ -164,7 +216,8 @@ export function drawWarrenMap(ctx,x,z,ppm,dpr,driveway,expanded) {
       ctx.fillStyle='#137ea0'; ctx.fill();
       ctx.strokeStyle='white'; ctx.lineWidth=1.6*dpr/ppm; ctx.stroke();
     }
-    ctx.fillStyle='#507448'; ctx.beginPath(); ctx.arc(0,0,5.6,0,2*Math.PI); ctx.fill();
+    ctx.fillStyle='#ffdf9b'; ctx.beginPath(); ctx.arc(0,0,ISLAND+8,0,2*Math.PI); ctx.fill();
+    ctx.fillStyle='#507448'; ctx.beginPath(); ctx.arc(0,0,ISLAND,0,2*Math.PI); ctx.fill();
   }
   ctx.restore();
 }
