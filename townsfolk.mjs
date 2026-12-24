@@ -270,7 +270,7 @@ export const gateAt = i => { const [u, v, r] = RACE.gates[i]; return [...townPoi
 export const HUNGRY = ['Merv', 'Robbo', 'Nugget', 'Sgt Reid', 'Brayden'];
 export function pieOrder(rnd = Math.random) { const a = HUNGRY.slice(); for (let i = a.length-1; i > 0; i--) { const j = Math.floor(rnd()*(i+1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 // How long the lot stays warm: a fair drive to each stop in turn, and a few seconds at each. spots are in world metres, from the bakery on.
-export const pieTime = spots => { let d = 0; for (let i = 1; i < spots.length; i++) d += Math.hypot(spots[i][0]-spots[i-1][0], spots[i][1]-spots[i-1][1]); return Math.round(d*1.35/12.5 + 6*(spots.length-1)); };
+export const pieTime = spots => { let d = 0; for (let i = 1; i < spots.length; i++) d += Math.hypot(spots[i][0]-spots[i-1][0], spots[i][1]-spots[i-1][1]); return Math.round(d*1.35/10 + 7*(spots.length-1)); };
 export const pieHeat = (t, warm) => clamp(1.15 - .85*t/warm, 0, 1);
 // heats: how hot each one was when it got there (0 for one that never did)
 export function pieScore(heats) { const score = Math.round(heats.reduce((s, h) => s + (h > 0 ? 40 + 160*h : 0), 0)); return { score, stars: heats.every(h => h > 0) ? score >= 800 ? 3 : score >= 600 ? 2 : 1 : score >= 400 ? 1 : 0 }; }
