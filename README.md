@@ -8,6 +8,29 @@ Take the south gate past the spray pad and follow the Warren signs. The 2.38 km 
 
 [Warren screenshots, coverage and data credits](warren/README.md) · [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Microsoft building footprints](https://github.com/microsoft/GlobalMLBuildingFootprints)
 
+## Who lives in Warren
+
+Walk up to somebody, or pull up beside them, and tap **Talk** (or press **E**).
+
+| Who | Where | What they've got for you |
+| --- | --- | --- |
+| **Shaz** | Outside the bakery | **Pie run**: five hot pies, five hungry people. Pies cool with time and with every bump. Or buy one: it fixes whatever's wrong with you |
+| **Robbo** | The corner by the roundabout | **Burnout comp**: 45 seconds of skids round the roundabout. Drift mode comes on for it and goes back how you had it after |
+| **Jaxon and Brayden**, the diesel thieves | Their caravan, at the south end of town | **Race them** round the block. What they've stolen off you is stacked by the van, so you can go and take it back |
+| **Sgt Reid and Const. Nguyen** | The police station, at the east end of Dubbo Street | **Dare them to catch you** |
+| **Merv** | The seat out the front of the Royal | He sees everything. Ask him what he's heard |
+| **Nugget**, the urea truckie | Uncle Clarrie's | **Order a load of urea**. He drives it out to your grain shed, which takes about a minute |
+
+Deb, Col, Thommo, Jodie, Wayne and Ness get about on the footpaths. They use the crossings, duck in and out of the shops, jump clear of cars and go in for the night. Knock somebody over and they get up again. Nobody dies and there's no blood.
+
+**Menu → Missions & time trials → Jobs in town** has your bests and puts you beside whoever you pick.
+
+The police only care about what you do in town. Do a hundred past the station, hit somebody, ram their car, shoot, or do too many skids at the roundabout, and they come after you. Pull up with them behind you and you're booked, with a ticket that lists what you did. Get 230 metres ahead for a few seconds, get out of town, or stay ahead for a minute and 40 seconds, and you've lost them. They're slower on dirt.
+
+With mates, the host runs the people, the race and the police, and everyone sees the same ones. Your jobs, bests, fines and stolen diesel stay on your own device.
+
+[townsfolk.mjs](townsfolk.mjs) has who they are, what they say, where they walk and how the police drive. Far off, people are drawn with fewer triangles from `people-far-v1.bin`, made by [tools/make-people-far.mjs](tools/make-people-far.mjs).
+
 ## Controls
 
 Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help with the vehicle you're using. Tap **More** to see additional actions. Hold the button or its number key for continuous actions like extending a boom.
@@ -125,6 +148,7 @@ Two townies are siphoning the diesel tank by the red container. The Agbot fuel m
 alert you can switch on the yard floodlight or call 000. The buttons tuck away after a few seconds.
 Tap the objective or press **I** to reopen the phone, see the tank level or check on both suspects. The arrow points toward your next target as you turn the camera.
 
+- Jaxon and Brayden drive out from Warren for it, and so do the police. If they get away, your diesel ends up at their caravan.
 - They spot you if you walk close, come in with an engine running, sound the horn, sweep past the lookout's torch, or put the floodlight on. They leave by themselves once the boot's full.
 - They run for their car and head south down the main road, through the **front gate** and off the place. Jerry cans bounce out of the open boot as they go.
 - Stop the car: ram it about four times, shoot out two tyres, or shoot the radiator (it steams and then cooks). You can also **shut the front gate** on the road south of the yard, or park a machine across the road.
@@ -177,6 +201,7 @@ node tools/check-workshop.cjs --mobile
 node tools/check-cars.cjs
 node tools/check-warren.cjs
 node tools/check-warren.cjs --mobile
+node tools/check-warren-people.cjs
 node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
 node tools/check-controls.cjs
@@ -274,6 +299,11 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the whines and whistles (turbo, hydraulics, motors, tyre hum): Wind Turbine Whine 2 (434101) by **DeVern** and
     Toy Drone Engine Different Speeds (188243) by **qubodup**, pitched as needed;
   - fires use the bunks' fire recording above.
+- Warren, also from Freesound, in their own small pack (`town-sfx-v1.bin`, made by [tools/make-town-sounds.py](tools/make-town-sounds.py)):
+  - the police siren: MISC_Police_Siren_Wailer_Static_001 (159753) and MISC_Police_Siren_Various_Stationary_001 (159754) by **conleec**;
+  - eating a pie: Eating a Toastie (235905) by **squashy555**;
+  - the crowd at the burnout comp: Voice_Crowd_Small_Expression_Applause_Cheer_Stereo (752709) by **Nox_Sound** and yay.wav (353923) by **dr_skitz**;
+  - shop doors: Shop_Door_Opens_with_Bell_Rings_SFX (726253) by **bigspamtonfan69**.
 - Music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
   - BMW radio, Techno: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
   - BMW radio, House: ElectroHouse Cheesy (51278) by **RutgerMuller**;
@@ -291,6 +321,7 @@ Madman's, the backpackers', Dima's and the urea truckie's voices were generated 
 (Apache-2.0), using phonemes from espeak-ng. See `tools/voices/README.md` for how the voice pack is made.
 Matt's voice was made in Voicebox from his own voice profile (the recordings are in `tools/voices/rec_mt/`).
 The diesel thieves and the cops were generated with Kokoro-82M too, into their own small pack (`voices-thf.bin`). The game loads it when the mission starts.
+Everybody in Warren was too (`voices-town.bin`, fetched when you get near town), along with what the thieves, the cops and the truckie say while they're there.
 
 ## The BMW
 
