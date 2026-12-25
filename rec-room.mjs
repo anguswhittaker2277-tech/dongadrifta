@@ -79,7 +79,7 @@ function tv(g,score,best) {
   }
 }
 
-export function buildRecRoom({root,box,can,fl,M,store,sound,release}) {
+export function buildRecRoom({root,box,can,fl,M,store,sound,release,done}) {
   const face=dartboard();
   const best=store.get('wfy.darts.timedBest',0);
   const screen=art(512,288,g=>tv(g,null,best||null));
@@ -208,5 +208,6 @@ export function buildRecRoom({root,box,can,fl,M,store,sound,release}) {
     store.set('wfy.darts.timedBest',high);
     tv(screen.getContext('2d'),score,high);
     live.needsUpdate=true;
+    done?.(score);
   }});
 }
