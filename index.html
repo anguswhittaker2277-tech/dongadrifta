@@ -820,6 +820,7 @@ const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.3, 34
 // (The scan was flown under cloud, so there are no baked shadows on it for this to fight with.)
 const SUN_DIR = new THREE.Vector3(-0.5, 0.64, -0.58).normalize();
 const HEMI = new THREE.HemisphereLight(0xdfe8ff, 0x6e5a44, 1.35); scene.add(HEMI);
+const FILL = { k: 1 };                  // a bit more light on everybody's faces while there's a scene on
 const sun = new THREE.DirectionalLight(0xffe2bd, 2.3); sun.position.copy(SUN_DIR).multiplyScalar(100); scene.add(sun); scene.add(sun.target);
 
 /* Atmospheric light is shared by the dome, the reflection in standing water and the
@@ -3720,8 +3721,8 @@ function castHit(origin, dir, far) {
   return structRay(origin, dir, g ? g.distance : h ? h.distance : far) || g || h;
 }
 // out past the yard, in the fields and on the MX lane, the scan's ragged fringe isn't ground or walls: the paddock surface is
-function scanFringe(x, z) { return ((MX.ready && mxIn(x, z)) || hvIn(x, z) || roadAccess(x, z)) && !insideYard(x, z); }
-function insidePoly(x, z) { return insideYard(x, z) || (MX.ready && mxIn(x, z)) || hvIn(x, z) || roadAccess(x, z); }
+function scanFringe(x, z) { return ((MX.ready && mxIn(x, z)) || hvIn(x, z) || roadAccess(x, z) || PL.inside(x, z)) && !insideYard(x, z); }
+function insidePoly(x, z) { return insideYard(x, z) || (MX.ready && mxIn(x, z)) || hvIn(x, z) || roadAccess(x, z) || PL.inside(x, z); }
 function insideYard(x, z) {
   let c = false;
   for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
@@ -9153,6 +9154,7 @@ function makeWindVoice() {
 }
 // horns: the 4WD has the usual pair of electric disc horns (a low and a high note), the tractor a single one
 function hornStart(kind) {
+  SY.hornT = SY.t + .7;                     // (somebody in the story might be listening for it)
   if (!AU.ctx || AU.hornOn) return;
   if (kind === 'bike' || kind === 'scooter') { sfx('bikeBell', activeVeh() ? S.pos : F.pos, 0.9); return; }
   AU.hornOn = true;
@@ -10309,7 +10311,7 @@ function structRay(o, d, far) {
     const ox = G.ctr.x - o.x, oy = G.ctr.y - o.y, oz = G.ctr.z - o.z, tc = ox * d.x + oy * d.y + oz * d.z, d2 = ox * ox + oy * oy + oz * oz - tc * tc;
     if (d2 > G.rad * G.rad || tc + G.rad < 0 || tc - G.rad > bt) continue;
     for (const p of G.parts) {
-      if (!p.alive) continue;
+      if (!p.alive || p.soft && d.y < -0.9) continue;                         // (a garden lamp's no ground to stand on)
       const r = rayBox(o, d, bt, p); if (r && r.t < bt) { bt = r.t; best = { p, n: r.n }; }
     }
   }
@@ -13031,7 +13033,7 @@ function wxLighting() {
   sun.intensity = (.28*(1-day) + 2.55*direct) * (1-.92*cover) * (1-.76*mist);
   HEMI.color.setHex(0x91b4fc).lerp(wxTint.setHex(0xe3edff), day);
   HEMI.groundColor.setHex(0x505573).lerp(wxTint.setHex(0x806853), day);
-  HEMI.intensity = (.38 + 1.05 * day + .26 * dusk) * (1 - .36 * storm) + flash * 1.8;
+  HEMI.intensity = (.38 + 1.05 * day + .26 * dusk) * (1 - .36 * storm) * FILL.k + flash * 1.8;
   GROUND_LIGHT.sunStrength.value = direct * (1 - cover) * (1 - mist);
   const ground = GROUND_LIGHT.terrainLight.value;
   ground.setRGB(.07,.116,.207).lerp(wxTint.setRGB(1,1,1), day)
@@ -23599,7 +23601,7 @@ function mmStep(dt) {
   MM.sayT -= dt; MM.scareT -= dt; MM.parkCD = (MM.parkCD || 0) - dt;
   if (mpwCli()) { if (typeof dgStep === 'function') dgStep(dt); mpwCliDogs(dt); mmMenuStep(); return; }
   if (typeof dgStep === 'function') dgStep(dt);
-  if (n?.sy) { for (const d of MM.dogs) if (d.mode === 'tray') mmDogStep(d, dt); MM.touchT = MM.inUteT = 0; MM.uteHp = undefined; MM.rest = null; MM.grabbed = null; mmMenuStep(); return; }      // (he's in the story: he's got other things on his mind)
+  if (n?.sy) { for (const d of MM.dogs) if (d.mode === 'tray' && !SY.nodogs) mmDogStep(d, dt); MM.touchT = MM.inUteT = 0; MM.uteHp = undefined; MM.rest = null; MM.grabbed = null; mmMenuStep(); return; }      // (he's in the story: he's got other things on his mind)
   if (typeof mmAimCheck === 'function') mmAimCheck(dt);
   if (MM.grabbed) { const g = MM.grabbed; MM.grabbed = null; if (!MH.mode) { MH.grabbed = null; if (n && Math.hypot(F.pos.x - n.pos.x, F.pos.z - n.pos.z) < 60) mmSay(mhPick('grab'), 0, true); } }
   if (MM.subT > 0) { MM.subT -= dt; if (MM.subT <= 0 && MM.sub) MM.sub.classList.remove('show'); }
@@ -24718,7 +24720,7 @@ function tlInit() {
   const b = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10), new THREE.MeshStandardMaterial({ color: 0xc8e033, roughness: 0.85 })); b.castShadow = true; b.visible = false; b.userData.noWreck = true; scene.add(b);
   TL.ball = { m: b, st: 'hand', pos: new THREE.Vector3(), vel: new THREE.Vector3(), t: 0, from: new THREE.Vector3(), veh: false };
   tlReset();
-  try { if (!localStorage.getItem('wfy.tilly')) { localStorage.setItem('wfy.tilly', '1'); setTimeout(function meet() { if (FUN.g) setTimeout(meet, 4000); else if (!THF.meOn) toast('Meet Tilly! Her tricks are behind the paw on the emote wheel', 3.5); }, 25000); } } catch (e) { /* (private browsing) */ }
+  try { if (!localStorage.getItem('wfy.tilly')) { localStorage.setItem('wfy.tilly', '1'); setTimeout(function meet() { if (FUN.g || SY.run || SY.busy) setTimeout(meet, 4000); else if (!THF.meOn) toast('Meet Tilly! Her tricks are behind the paw on the emote wheel', 3.5); }, 25000); } } catch (e) { /* (private browsing) */ }
 }
 function tlReset() {
   if (!TL.M) return; const M = TL.M; if (M.root.parent !== scene) scene.attach(M.root);
@@ -24819,7 +24821,8 @@ function tlFaceTo(x, z, dt) { TL.yaw += faAng(Math.atan2(x - TL.pos.x, z - TL.po
 
 /* ---------- per frame ---------- */
 function tlStep(dt) {
-  if (!TL.on || !collider) return; tlInit(); const M = TL.M, D = TL.D; D.snap = false; TL.yaw = faAng(TL.yaw); D.sn = false;
+  if (!TL.on || !collider) return; tlInit(); if (SY.run) { TL.M.root.visible = TL.ball.m.visible = false; TL.away = true; return; } if (TL.away) { TL.away = false; TL.M.root.visible = true; tlReset(); }      // (she stops home while you're in the story)
+  const M = TL.M, D = TL.D; D.snap = false; TL.yaw = faAng(TL.yaw); D.sn = false;
   tlBallStep(dt);
   const ov = tlOwnVeh(), me = tlMe();
   TL.barkPh = Math.max(0, (TL.barkPh || 0) - dt); TL.wagT = Math.max(0, TL.wagT - dt); TL.pantT = Math.max(0, TL.pantT - dt);
@@ -28078,7 +28081,7 @@ function funRank(quiet) { const r = FN.rankFor(funTally().all); if (r.i <= BOOK.
 function funNote(icon, title, sub) { FUN.notes.push([icon, title, sub]); }
 function funNoteStep(dt) {
   if (FUN.noteT > 0) { if ((FUN.noteT -= dt) < .3) FUN.ui.note.classList.remove('show'); return; }
-  if (!FUN.notes.length || FUN.g || pclMenus()) return;      // (they wait till there's nothing in the way, and nobody's busy with a game)
+  if (!FUN.notes.length || FUN.g || SY.run || pclMenus()) return;      // (they wait till there's nothing in the way, and nobody's busy with a game)
   let [icon, title, sub] = FUN.notes.shift(); const U = funUi(), L = FUN.notes.filter(n => n[0] === 'tick');
   if (icon === 'tick' && L.length) { FUN.notes = FUN.notes.filter(n => n[0] !== 'tick'); title += ' and ' + L.length + ' more'; sub = L.at(-1)[2]; }
   U.note.innerHTML = FU.pic(icon) + `<span><b>${FU.esc(title)}</b><small>${FU.esc(sub)}</small></span>`; U.note.classList.add('show'); FUN.noteT = 3.4; sfx('find', null, .5);
@@ -28611,6 +28614,7 @@ $('chal').addEventListener('click', () => { FUN.tab = ''; renderChallenges(); $(
 $('funBtn').addEventListener('click', () => $('chal').click());
 $('chalX').addEventListener('click', () => $('chalSheet').classList.remove('show'));
 $('chalSheet').addEventListener('click', e => { if (e.target.id === 'chalSheet') $('chalSheet').classList.remove('show'); });
+for (const e of [$('chalSheet'), document.body]) e.addEventListener('click', ev => { const a = ev.target.closest?.('[data-sy]'); if (a && !ev.sy && !a.closest('#sySheet,#syCall')) { ev.sy = true; syPress(a.dataset.sy, a.dataset.id); } });
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-play],[data-go],[data-show]'); if (!b) return; const d = b.dataset; $('chalSheet').classList.remove('show'); if (b.closest('#funHiSheet')) { FUN.ui.hi.classList.remove('show'); BOOK.m.met = true; BOOK.keep(); } if (d.show) funWay(d.show); else funPlay(d.play || d.go, { car: d.car || '' }); });
 
 /* ---------- a lift to whoever's giving out a job ---------- */
@@ -28697,16 +28701,18 @@ function funWayStep() {
 // The way there: straight across the yard, or round whatever's in between. Any further than that and it's out the gate and down the road.
 const funHome = p => Math.abs(p[0]) < 330 && p[1] > -330 && p[1] < 160;
 const FUN_IN = new Map();      // something parked in a shed: which side of it you can get to, once that's been worked out (null: there's no way)
+const FUN_HWY = [[1046, 2466], [1002, 2587], [979, 2667], [910, 2906], [859, 3039]], funInTown = p => p[1] > 3000 && Math.hypot(p[0] - TOWN.x, p[1] - TOWN.z) < 2600;      // (from where the farm road's sealed bit ends to where the streets' own map starts)
 function funRoad(me, to) {
   const from = [me.x, me.z], over = (p, q) => {
     const key = Math.round(q[0]) + ',' + Math.round(q[1]), D = FUN_IN.get(key); if (D === null || drvLOS(...p, ...q)) return [p, q];
     for (const [a, b] of D ? [D] : [[0, 0], [0, 9], [0, -9], [9, 0], [-9, 0]]) { const L = drvPath(...p, q[0] + a, q[1] + b); if (L) { FUN_IN.set(key, [a, b]); return a || b ? [...L, q] : L; } } if (D) FUN_IN.delete(key); else FUN_IN.set(key, null); return [p, q];
   };
   if (funHome(from) && funHome(to)) return new TWN.Way(over(from, to));
-  const R = FUN.road ||= [...THF_ROUTE.slice(3).map(p => [p[0], p[1]]), ...farmRoad.filter((p, i) => i % 3 === 0 && p.distance > 40).map(p => [p.x, p.z])], near = p => { let d = 1e9, at = 0; R.forEach((q, i) => { const e = Math.hypot(q[0] - p[0], q[1] - p[1]); if (e < d) { d = e; at = i; } }); return at; };
+  const R = FUN.road ||= [...THF_ROUTE.slice(3).map(p => [p[0], p[1]]), ...farmRoad.filter((p, i) => i % 3 === 0 && p.distance > 40).map(p => [p.x, p.z]), ...FUN_HWY], near = p => { let d = 1e9, at = 0; R.forEach((q, i) => { const e = Math.hypot(q[0] - p[0], q[1] - p[1]); if (e < d) { d = e; at = i; } }); return at; };
   const join = p => { let best = 0, d = 1e9; for (let k = 0; k < 5; k++) { let e = Math.hypot(p[0] - R[k][0], p[1] - R[k][1]); for (let q = k; q < 4; q++) e += Math.hypot(R[q + 1][0] - R[q][0], R[q + 1][1] - R[q][1]); if (e < d) { d = e; best = k; } } return best; };      // (onto the track out wherever's quickest)
-  const i = funHome(from) ? join(from) : near(from), j = funHome(to) ? join(to) : near(to), mid = i <= j ? R.slice(i, j + 1) : R.slice(j, i + 1).reverse();
-  return new TWN.Way([...(funHome(from) ? over(from, mid[0]).slice(0, -1) : [from]), ...mid, ...(funHome(to) ? over(mid.at(-1), to).slice(1) : [to])]);
+  const end = R.at(-1), A = funInTown(from), B = funInTown(to); if (A && B) { const W = TWN.wayThere(...from, ...to); if (W) return W; } const inn = A && TWN.wayThere(...from, ...end)?.pts, out = B && TWN.wayThere(...end, ...to)?.pts;
+  const i = A ? R.length - 1 : funHome(from) ? join(from) : near(from), j = B ? R.length - 1 : funHome(to) ? join(to) : near(to), mid = i <= j ? R.slice(i, j + 1) : R.slice(j, i + 1).reverse();
+  return new TWN.Way([...(inn ? inn.slice(0, -1) : funHome(from) ? over(from, mid[0]).slice(0, -1) : [from]), ...mid, ...(out ? out.slice(1) : funHome(to) ? over(mid.at(-1), to).slice(1) : [to])]);
 }
 /* ---------- the list ticks itself off ---------- */
 const FUN_T = { t: 0, up: 0, dig: 0, hi: 0, slow: 0 };
@@ -28823,7 +28829,7 @@ const _syA = new THREE.Vector3(), _syB = new THREE.Vector3(), _syC = new THREE.V
 /* ---------- on the screen ---------- */
 function syUi() {
   if (SY.ui) return SY.ui; const mk = (id, tag, html, at = {}) => { const e = document.createElement(tag); e.id = id; e.className = 'ui sy'; e.innerHTML = html; for (const k in at) e.setAttribute(k, at[k]); document.body.appendChild(e); return e; };
-  const U = SY.ui = { bars: mk('syBars', 'div', '<i></i><i></i>', { 'aria-hidden': 'true' }), sub: mk('sySub', 'div', '<b></b> <span></span>', { role: 'status' }), black: mk('syBlack', 'div', '<div><small></small><b></b><span></span></div>'), skip: mk('sySkip', 'button', 'Skip', { type: 'button' }), big: mk('syBig', 'div', ''), sheet: mk('sySheet', 'div', '', { role: 'dialog', 'aria-modal': 'true' }), call: mk('syCall', 'div', '', { role: 'dialog' }), snap: mk('sySnap', 'div', '') };
+  const U = SY.ui = { bars: mk('syBars', 'div', '<i></i><i></i>', { 'aria-hidden': 'true' }), sub: mk('sySub', 'div', '<b></b> <span></span>', { role: 'status' }), black: mk('syBlack', 'div', '<div><small></small><b></b><span></span></div>'), skip: mk('sySkip', 'button', 'Skip', { type: 'button' }), big: mk('syBig', 'div', ''), sheet: mk('sySheet', 'div', '', { role: 'dialog', 'aria-modal': 'true' }), call: mk('syCall', 'div', '', { role: 'dialog' }), snap: mk('sySnap', 'div', ''), bar: mk('syBar', 'div', '<b></b><i><u></u></i>', { 'aria-hidden': 'true' }), flash: mk('syFlash', 'div', '', { 'aria-hidden': 'true' }) };
   U.sheet.className = 'ui sy yardOverlay'; U.skip.addEventListener('click', e => { e.stopPropagation(); syCut(); });
   for (const e of [U.sheet, U.call]) e.addEventListener('click', ev => { const a = ev.target.closest('[data-sy]')?.dataset; if (a) syPress(a.sy, a.id); });
   return U;
@@ -28847,14 +28853,14 @@ function syClip(who, text) {
   const w = { matt: 'mt', angus: 'ag', madman: 'mm', dima: 'dm' }[who], e = w && VOX.head?.[w]?.[voxNorm(text)]; return e ? { p: voxBuf(e), secs: e[2] } : null;
 }
 function syLine(who, text, o = {}) {
-  syHush(); const C = syClip(who, text), L = SY.line = { who, text, o, t: 0, secs: C ? C.secs + .18 : ST.readSecs(text) }; SY.said = who;
+  syHush(); const C = syClip(who, text), L = SY.line = { who, text, o, t: 0, secs: C ? C.secs + .18 : ST.readSecs(text), key: o.as || who }; SY.said = L.key;
   const U = syUi().sub, [name, col] = ST.CAST[who]; U.firstChild.textContent = name + ':'; U.firstChild.style.color = col; U.lastChild.textContent = text; U.classList.add('show');
-  const n = who === 'dazza' ? SY.me : SY.ppl.get(who)?.sy; if (n) { n.talk = L.secs; n.g = [...text].reduce((a, c) => a + c.charCodeAt(0), 0) % 4; }
+  const n = who === 'dazza' ? SY.me : SY.ppl.get(L.key)?.sy; if (n) { n.talk = L.secs; n.g = [...text].reduce((a, c) => a + c.charCodeAt(0), 0) % 4; }
   if (C) C.p.then(b => { if (!b || SY.line !== L || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; g.gain.value = o.vol ?? .95; let q = s;
     if (o.phone) for (const [type, f] of [['highpass', 480], ['lowpass', 3100]]) { const k = AU.ctx.createBiquadFilter(); k.type = type; k.frequency.value = f; q.connect(k); q = k; }      // (down a phone, or over the two-way)
     q.connect(g); g.connect(AU.master); s.start(0, L.t > .25 ? L.t : 0); SY.src = s; s.onended = () => { if (SY.src === s) SY.src = null; }; });
 }
-function syHush() { const L = SY.line; if (SY.src) { try { SY.src.stop(); } catch (_) {} SY.src = null; } if (!L) return; SY.line = null; const n = L.who === 'dazza' ? SY.me : SY.ppl.get(L.who)?.sy; if (n) n.talk = 0; SY.ui?.sub.classList.remove('show'); }
+function syHush() { const L = SY.line; if (SY.src) { try { SY.src.stop(); } catch (_) {} SY.src = null; } if (!L) return; SY.line = null; const n = L.who === 'dazza' ? SY.me : SY.ppl.get(L.key)?.sy; if (n) n.talk = 0; SY.ui?.sub.classList.remove('show'); }
 
 /* ---------- people ---------- */
 // Somebody by name: yours to put wherever you like from now till they're let go of
@@ -28867,7 +28873,7 @@ function syWho(key) {
 }
 // somebody who's only in the story. paint: colours for clothes that don't come in that; size: next to anybody else; extra(P, n): things they wear or carry
 function syNew(D) {
-  const n = thfMakeNpc(D, { story: true }); n.s *= D.size || 1; n.root.scale.setScalar(n.s); const u = n.P.ppl?.u; if (u && D.paint) { if (D.paint.top) { u.uSh.value.setHex(D.paint.top); u.uSh2.value.setHex(D.paint.top).multiplyScalar(.86); } if (D.paint.legs) u.uPa.value.setHex(D.paint.legs); if (D.paint.shoe) u.uShoe.value.setHex(D.paint.shoe); }
+  const n = thfMakeNpc(D, { story: true }); n.s *= D.size || 1; n.root.scale.setScalar(n.s); const u = n.P.ppl?.u; if (u && D.paint) { if (D.paint.top) { u.uSh.value.setHex(D.paint.top); u.uSh2.value.setHex(D.paint.top).multiplyScalar(.86); } if (D.paint.legs) u.uPa.value.setHex(D.paint.legs); if (D.paint.shoe) u.uShoe.value.setHex(D.paint.shoe); if (D.paint.sleeve) u.uSt.value.y = D.paint.sleeve; }
   D.extra?.(THREE, n.P, n); return n;
 }
 function syPut(who, x, z, yaw, pose = '') {
@@ -29010,6 +29016,11 @@ function syGap(a, b) {
   let best = 1e9; if (!a || !b) return best; for (const [p, q] of [[a, b], [b, a]]) for (const f of [-1, 0, 1]) for (const l of [-1, 0, 1]) { const x = p.cx + p.fx * p.hl * f + p.lx * p.hw * l - q.cx, z = p.cz + p.fz * p.hl * f + p.lz * p.hw * l - q.cz; best = Math.min(best, Math.hypot(Math.max(0, Math.abs(x * q.fx + z * q.fz) - q.hl), Math.max(0, Math.abs(x * q.lx + z * q.lz) - q.hw))); } return best;
 }
 const syWrecked = name => { const D = WPN.VD[name]; return !!(VEH[name].wrecked || D?.wrecked || D?.disabled); };
+// (the same for anything that isn't one of the cars: point it at the road a bit ahead, and ease off the more it has to turn)
+function syAim(v, R, i) {
+  const st = v.state; let { x, z } = st.pos, [tx, tz] = R[i]; for (let k = i, left = 7 + Math.abs(st.v) * .9; k < R.length && left > 0; k++) { const [a, b] = R[k], L = Math.hypot(a - x, b - z), u = Math.min(1, left / Math.max(L, .01)); tx = x + (a - x) * u; tz = z + (b - z) * u; left -= L; x = a; z = b; }
+  const e = faAng(Math.atan2(tx - st.pos.x, tz - st.pos.z) - st.yaw); return { fast: 40 * (1 - Math.min(.92, Math.abs(e) * 1.1)), str: THREE.MathUtils.clamp(-e * 1.9, -1, 1) };
+}
 /* Somebody else at the wheel, along a list of places. cap: how fast they'd like to go. rams: how many good hits it's had. It slows for the
    bends, steers round what's parked in the way, wobbles when it's hit and backs off if it's stuck. */
 function syDriver(name, R, o = {}) {
@@ -29017,7 +29028,7 @@ function syDriver(name, R, o = {}) {
   D.left = () => D.L.at(-1) - D.at; D.done = () => D.i >= R.length - 1 && D.left() < (o.near || 8);
   D.step = dt => {
     const st = v.state, B = vd(name), far = k => Math.hypot(R[k][0] - st.pos.x, R[k][1] - st.pos.z); while (D.i < R.length - 1 && far(D.i) < 9) D.i++; for (let k = D.i + 1; k < Math.min(R.length, D.i + 4); k++) if (far(k) < far(D.i) * .8) D.i = k;
-    const [tx, tz] = R[D.i], dW = far(D.i), aim = aimCar(v, tx, tz, R, D.i), fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); D.at = D.L[D.i] - dW; const cap = D.halt || D.done() ? 0 : Math.min(D.cap + (D.boost > 0 ? 7 : 0), aim.fast); let thr = Math.abs(st.v) < cap ? 1 : st.v > cap + 1 ? (cap ? -.5 : -.8) : 0, str = aim.str;
+    const [tx, tz] = R[D.i], dW = far(D.i), aim = CARS[name] ? aimCar(v, tx, tz, R, D.i) : syAim(v, R, D.i), fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); D.at = D.L[D.i] - dW; const cap = D.halt || D.done() ? 0 : Math.min(D.cap + (D.boost > 0 ? 7 : 0), aim.fast); let thr = Math.abs(st.v) < cap ? 1 : st.v > cap + 1 ? (cap ? -.5 : -.8) : 0, str = aim.str;
     for (const q of Object.values(VEH)) { if (q === v || q.kind !== 'ground' || !q.state || !q.model.root.visible) continue; const b = vehicleOBB(q); if (!b) continue; const dx = b.cx - st.pos.x, dz = b.cz - st.pos.z, ahead = dx * fx + dz * fz, lat = dx * fz - dz * fx; if (ahead > 2 && ahead < 16 && Math.abs(lat) < b.hw + 2.2) { str += (lat > 0 ? 1 : -1) * .9 * (1 - ahead / 16); thr = Math.min(thr, .7); } }
     D.wob = Math.max(0, D.wob - dt); str += Math.sin(SY.t * 9) * D.wob * .35; if (D.was !== D.i || dW < D.best - 1) { D.was = D.i; D.best = dW; D.prog = 0; } else D.prog += dt;
     if (D.rev > 0) { D.rev -= dt; thr = -.8; str = -str; } else if (cap > 0 && (Math.abs(st.v) < 1.2 || D.prog > 4)) { D.stuck += dt; if (D.stuck > 1.8 || D.prog > 4) { D.stuck = D.prog = 0; D.best = dW; D.rev = 1.2; } } else D.stuck = Math.max(0, D.stuck - dt);
@@ -29030,7 +29041,7 @@ function syDriver(name, R, o = {}) {
 
 /* ---------- what you're after, and the buttons ---------- */
 // to: where the blue line and the yellow ring go (or something that says). small, right: beside it. r, h: the ring's size. line: false for just the ring
-function syGoal(text, o = {}) { if (text) SY.hold = !!o.hold; SY.goal = text ? { text, key: 'sy' + ++SY.gn, ...o } : null; if (!text || !o.to) twMark(null); }
+function syGoal(text, o = {}) { if (text) SY.hold = !!o.hold; SY.goal = text ? { text, key: 'sy' + ++SY.gn, ...o } : null; if (SY.barOn) syBarStep(null); if (!text || !o.to) twMark(null); }
 /* red arrows over whoever you're after, and red dots for them on the map. Each one's a function that gives back [x, the top of them, z],
    or nothing once they're done for */
 function syTagStep() {
@@ -29038,8 +29049,13 @@ function syTagStep() {
   if (!m) { m = SY.tagM = new THREE.InstancedMesh(new THREE.ConeGeometry(.2, .4, 4), new THREE.MeshBasicMaterial({ color: 0xff3b2f, fog: false }), 12); m.frustumCulled = false; scene.add(m); } m.visible = true; m.count = at.length; _fQ.setFromEuler(_fE.set(Math.PI, SY.t * 2, 0));
   at.forEach(([x, y, z], i) => { const d = Math.max(1, Math.hypot(camera.position.x - x, camera.position.z - z) / 16); m.setMatrixAt(i, _fM.compose(_syA.set(x, y + (.45 + Math.sin(SY.t * 5) * .08) * d, z), _fQ, _fS.setScalar(d))); }); m.instanceMatrix.needsUpdate = true;
 }
+// bar: [what it's a bar of, how full (0 to 1)]. It hangs off the bottom of the goal, wherever that is on this screen
+function syBarStep(b) {
+  const e = SY.ui?.bar; if (!e) return; if (!b) { if (SY.barOn) { SY.barOn = false; e.classList.remove('show'); } return; } const f = THREE.MathUtils.clamp(b[1](), 0, 1); if (!SY.barOn) { SY.barOn = true; SY.barAt = -1; e.classList.add('show'); e.firstChild.textContent = b[0]; }
+  if (SY.t - SY.barAt > .4 || SY.t < SY.barAt || SY.barAt < 0) { const r = TW.ui.chip?.getBoundingClientRect(); if (r?.width) { SY.barAt = SY.t; e.style.left = r.left + 'px'; e.style.top = r.bottom + 5 + 'px'; e.style.width = Math.min(r.width, 260) + 'px'; } } const u = e.lastChild.firstChild; u.style.transform = `scaleX(${f.toFixed(3)})`; e.className = 'ui sy show' + (f > .8 ? ' hot' : f > .55 ? ' warm' : '');
+}
 function syGoalStep() {
-  const g = SY.goal; if (!g || SY.scene || SY.end || SY.want) { if (TW.target && SY.run) twMark(null); return; } const v = q => typeof q === 'function' ? q() : q, to = v(g.to); twChip(SY.M.name, v(g.text), v(g.small) || '', v(g.right) || '', !!v(g.urgent));
+  const g = SY.goal; syBarStep(g && !SY.scene && !SY.end && !SY.want ? g.bar : null); if (!g || SY.scene || SY.end || SY.want) { if (TW.target && SY.run) twMark(null); return; } const v = q => typeof q === 'function' ? q() : q, to = v(g.to); twChip(SY.M.name, v(g.text), v(g.small) || '', v(g.right) || '', !!v(g.urgent));
   if (to) twMark([Math.round(to[0] * 4) / 4, Math.round(to[1] * 4) / 4], g.r || 2.4, g.h || 3); else twMark(null);
 }
 function syBtn(label, when, cls = 'warn') { const b = { id: 'sy:b' + ++SY.bn, label, when, cls, hit: false }; SY.btns.push(b); const got = () => { if (!b.hit) return false; SY.btns = SY.btns.filter(q => q !== b); return true; }; got.off = () => { SY.btns = SY.btns.filter(q => q !== b); }; return got; }
@@ -29074,7 +29090,7 @@ function syBegin(from) {
 function syLet(over) {
   const R = SY.run, G = SY.G; SY.run = null; if (R) try { R.stop(); } catch (e) { console.warn('story', e); } SY.scene = SY.skip = SY.hold = false; SY.cam = SY.goal = SY.view = null; SY.btns = []; SY.tags = []; SY.said = ''; syTagStep(); syHush(); twMark(null); syMeUp(); SY.ui?.snap.classList.remove('show');
   syCarsHome(over); for (const k of [...SY.ppl.keys()]) syFree(k); for (const o of SY.props) { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.keep) m.geometry.dispose(); }); } SY.props = []; if (SY.crew) { SY.crew = false; TW.crew = false; if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } }
-  if (GOLF.place) GOLF.place.hold = false; if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
+  if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); SY.ui?.bar.classList.remove('show'); SY.barOn = false; if (GOLF.place) GOLF.place.hold = false; if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
   if (over) { const w = SY.was; if (w) { WX.hour = w.hour; WX.cycle = w.cycle; WX.mode = w.mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); SY.was = null; } if (SY.pub) { SY.pub = false; PUB.wanted = true; PUB.retryT = 1; } SY.G = null; } syHud(); actKey = '';
 }
 function syCarsHome(over) {
@@ -29096,7 +29112,7 @@ function syEndStep(dt) {
   else if (dark) { const from = E.from; if (E.ph === 'again') { SY.x = [...SY.x0]; SY.bill = new Map(SY.bill0); syBegin(from); } else { syLet(true); SY.end = null; SY.want = 0; if (!E.stay) { const h = startSpot(); if (activeName !== 'foot') funLeave(); standFarmerAt({ x: h.x, y: farmerHomeY(h), z: h.z }, h.yaw); camYawF = h.yaw; camPitchF = .3; camInit = false; } } syHud(); }
 }
 function syCard(html, label) { const s = syUi().sheet; s.innerHTML = html; s.setAttribute('aria-label', label); releaseControls(); s.classList.add('show'); s.firstChild.focus({ preventScroll: true }); }
-function syCardPass(E) { const next = SY.book.next, rank = funRank(true); syCard(FU.storyPass({ M: E.M, x: E.x, stars: SY.book.stars(E.M.id), bill: E.bill, owe: E.owe, all: SY.book.m.owe, next: next && next !== E.M ? next : null, last: E.M === ST.MISSIONS.at(-1), rank, money: ST.money, chapter: ST.CHAPTER }), 'Mission passed'); }
+function syCardPass(E) { const next = SY.book.next, rank = funRank(true); syCard(FU.storyPass({ M: E.M, x: E.x, stars: SY.book.stars(E.M.id), now: 1 + E.x[0] + E.x[1], bill: E.bill, owe: E.owe, all: SY.book.m.owe, next: next && next !== E.M ? next : null, last: E.M === ST.MISSIONS.at(-1), rank, money: ST.money, chapter: ST.CHAPTER }), 'Mission passed'); }
 function syShut() { SY.ui?.sheet.classList.remove('show'); SY.ui?.call.classList.remove('show'); SY.ring = null; }
 // the yard's being reset: that's that
 function syStop() { if (!SY.run && !SY.end) return; syLet(true); SY.end = null; SY.want = SY.black = 0; const U = syUi(); U.black.style.display = 'none'; U.dark = 0; syShut(); syHud(); }
@@ -29133,13 +29149,15 @@ function syHold() { if (!SY.hold && !SY.scene) return; SY.raw.x = THREE.MathUtil
 function syStep(dt) {
   SY.black = SY.want > SY.black ? Math.min(1, SY.black + dt / .28) : Math.max(0, SY.black - dt / .5); const U = SY.ui; if (U && U.dark !== SY.black) { U.dark = SY.black; U.black.style.opacity = SY.black; U.black.style.display = SY.black ? 'grid' : 'none'; if (!SY.black) U.black.classList.remove('title'); }
   syMarkStep(dt); syRingStep(dt); syBuzz(dt); syEndStep(dt); const L = SY.line; if (L && (L.t += dt) >= L.secs) syHush(); if (!SY.run) return;
-  SY.t += dt; if (SY.scene) { F.hp = 100; MM.sayT = Math.max(MM.sayT, .5); syExtras(); }
+  SY.t += dt; const lit = SY.scene ? 1.3 : 1; if (FILL.k !== lit) { FILL.k = lit; WX.dirty = true; } if (SY.scene) { F.hp = 100; MM.sayT = Math.max(MM.sayT, .5); syExtras(); }
   if (SY.me) { const y = SY.me.armY, k = 1 - Math.exp(-14 * dt); SY.me.talk = Math.max(0, SY.me.talk - dt); DAZZA.shL.rotation.y += ((y ? y[0] : 0) - DAZZA.shL.rotation.y) * k; DAZZA.shR.rotation.y += ((y ? y[1] : 0) - DAZZA.shR.rotation.y) * k; syPhone(SY.me.pose === 'phone'); }
   if (SY.end) return;
   try {
     if (F.dead > 0 && !SY.scene) SY.run.fail('You carked it'); const s = SY.run.step(dt); syGoalStep(); syTagStep(); if (s === 'passed') syPassed(); else if (s === 'failed') syFailed(SY.run.why);
   } catch (e) { console.error('story', e); window.__storyErr = e; syLet(true); SY.end = null; SY.want = 0; syHud(); toast('The story tripped over its own feet. Have another go', 4); }
 }
+// Madman's dogs: along for the ride, or stopping home
+function syDogs(on) { SY.nodogs = !on; for (const d of MM.dogs) { mhDogRelease(d); if (d.mode !== 'tray') mmDogTray(d); d.M.root.visible = on; } }
 // anybody who isn't in the scene keeps out of the shot
 function syExtras() { const at = [F.pos, camera.position, ...[...SY.ppl.values()].filter(n => !n.veh).map(n => n.pos)]; for (const n of NPC.list) if (!n.sy && at.some(p => Math.abs(p.x - n.pos.x) < 13 && Math.abs(p.z - n.pos.z) < 13)) n.root.visible = false; }
 // the phone in your hand, while you're on it
@@ -29165,7 +29183,8 @@ function syHost() {
     prop(o) { scene.add(o); SY.props.push(o); return funSeen(o); }, also: g => SY.run.also(g), fail: why => SY.run.fail(why), star(i, on = true) { SY.x[i] = on; }, bill(what, n) { SY.bill.set(what, (SY.bill.get(what) || 0) + n); },
     hold(on) { SY.hold = on; if (!on) releaseControls(); }, time(h, mode = 'clear') { WX.hour = h; WX.cycle = false; WX.mode = mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); }, view(yaw, pitch = .25) { camYawF = yaw; camPitchF = pitch; camInit = false; }, stand(x, z, yaw) { syMeUp(); if (activeName !== 'foot') funLeave(); standFarmerAt({ x, y: funH(x, z), z }, yaw); camYawF = yaw; camPitchF = .25; camInit = false; },
     town: () => { TW.wakeT = 0; return () => TW.on && !!twBy('Shaz'); }, can: () => { const c = bombCan(); c.traverse(m => { m.userData.keep = true; }); return c; }, pop: funSay, home: (name, x, z, yaw) => { const h = HOME[name]; return syCar(name, x ?? h.x, z ?? h.z, yaw ?? h.yaw); }, smoke: (v, dt, load = 2.4, at = 2.9) => { const st = v.state || v.st, q = Math.random() < dt * 13 && puffs.find(p => p.life <= 0); if (!q) return; q.max = q.life = 1.5 + Math.random(); q.load = load; q.s.position.set(st.pos.x + Math.sin(st.yaw) * at, st.pos.y + 1, st.pos.z + Math.cos(st.yaw) * at); q.s.visible = true; q.vel.set((Math.random() - .5) * .8 + (st.vx || 0) * .4, 1.5 + Math.random(), (Math.random() - .5) * .8 + (st.vz || 0) * .4); },
-    road: funRoad, local: PL.local, spot: PL.spot, inside: PL.inside, tin: twTin, own: name => syWho(name).P,
+    road: funRoad, local: PL.local, spot: PL.spot, inside: PL.inside, tin: twTin, own: name => syWho(name).P, tspot: twSpot, dogs: syDogs, sealed: sealedAt, kit: () => new FP.Kit(), horn: () => AU.hornOn || SY.hornT > SY.t,
+    bird: kind => { const b = newBird(kind, null, 0, 0); SY.props.push(b.M.root); b.vel.set(0, 0, 1); return b; }, flap: birdPose, cry: faSay, flash() { const f = syUi().flash; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); },
   };
   return G;
 }
