@@ -2,6 +2,31 @@
 
 Free roam around the Wingfield yard. [Play Donga Drifta on GitHub Pages](https://anguswhittaker2277-tech.github.io/dongadrifta/) or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game serves its graphics libraries alongside the yard. If a map download stalls, the game retries the affected file twice. Choose **Try again** if the connection is still down when the retries finish.
 
+## Things to do
+
+Tap the **star** up the top (or **Menu → Things to do**) and pick a game. You're straight into it, in the right machine and at the right spot. Signs round the yard show where each one's played. Anything empty that's parked in the way goes back to its own spot, on everyone's screen.
+
+| Game | What you do |
+| --- | --- |
+| **Skid attack** | One minute. Slide through the yellow rings. The longer you keep the one skid going, the more each is worth. Straighten up to bank it: spin out or hit something and it's gone |
+| **The big send** | Flat out at the big ramp. Hit the boost right on the yellow strip |
+| **Trick jump** | Dirt bike, big ramp. Get a trick in and be done before you land |
+| **Car crush** | One minute in the monster truck, with old wrecks to flatten |
+| **Tin cans** | Forty-five seconds with the slug gun. Hits in a row are worth more. Leave the brown stubbies alone |
+| **Backyard cricket** | Bat till you're out. The bin's the stumps |
+| **Fishing** | The dam by the dongas. Cast, strike and reel it in without snapping the line |
+| **Spot landing** | The paraglider's motor has cut out. Put it on the X |
+| **Yard loop** and **Shed run** | Time trials on the ground and in the air. Your best lap goes round with you as a ghost, with the gap at every marker |
+| **Darts** | Nine darts in the rec room |
+
+Every game has three stars. The results say what the next one takes, and **Go again** (or **Space**) has you back at the start in a second. **Today's go** is a new target every day, the same one for everybody. Stars add up to a rank, from **Blow-in** to **Local legend**. With mates in the yard, their bests are beside yours and you hear about it when they beat you.
+
+The board also has the **jobs** people have for you, 30 things **to try** that tick themselves off as you do them, and your **lap times** in every machine. **Show me** draws a blue line to where something is.
+
+Somebody new gets a card with a few games to pick from when they first wake up, then the first six things to try, one at a time. All of it can be shut. To see it again, add `?welcome=1` to the address. `?welcome=0` leaves it out.
+
+Scores, stars and what's ticked off stay on your own device. [fun.mjs](fun.mjs) has the list, the stars and the ranks. [fun-games.mjs](fun-games.mjs) has the rules of the cricket, fishing and tin cans, [fun-props.mjs](fun-props.mjs) the signs, wrecks and gear, and [fun-ui.mjs](fun-ui.mjs) with [fun.css](fun.css) what the board and the cards look like.
+
 ## Drive to Warren
 
 Take the south gate past the spray pad and follow the Warren signs. The 2.38 km farm link meets the Oxley Highway. Look for Uncle Clarrie's on the left before Johns Avenue. Turn right onto Burton Street to cross the river and follow it to Dubbo Street. Open the map to see street names or zoom out for the whole route.
@@ -23,9 +48,9 @@ Walk up to somebody, or pull up beside them, and tap **Talk** (or press **E**).
 
 Deb, Col, Thommo, Jodie, Wayne and Ness get about on the footpaths. They use the crossings, duck in and out of the shops, jump clear of cars and go in for the night. Knock somebody over and they get up again. Nobody dies and there's no blood.
 
-**Menu → Missions & time trials → Jobs in town** has your bests and puts you beside whoever you pick.
+**Things to do → Jobs** has your bests and puts you beside whoever you pick.
 
-On a job, follow the **blue line** on the map and the **blue arrows** on the road. They keep left, go the right way round the roundabout and find you a new way if you miss a turn. Three big arrows stand at the next corner. The ground time trial has the same line from checkpoint to checkpoint. In the air an arrow over your head points straight there.
+On a job, follow the **blue line** on the map and the **blue arrows** on the road. They keep left, go the right way round the roundabout and find you a new way if you miss a turn. Three big arrows stand at the next corner. The yard loop has the same line from marker to marker. In the air an arrow over your head points straight there.
 
 The police only care about what you do in town. Do a hundred past the station, hit somebody, ram their car, shoot, or do too many skids at the roundabout, and they come after you. Pull up with them behind you and you're booked, with a ticket that lists what you did. On a job, its panel shows how far back they are, and they don't end it. Get 230 metres ahead for a few seconds, get out of town, or stay ahead for a minute and 40 seconds, and you've lost them. They're slower on dirt.
 
@@ -112,7 +137,7 @@ The game doesn't use a server, but there's a small one in [server](server) if yo
 
 - One yard holds up to 24 players. Each has one WebSocket to the server, which passes messages on and keeps the clock everyone shares.
 - The server checks speeds, message sizes and rates, names, and that each lap passed every checkpoint in a possible time.
-- Laps are sent until the server confirms them, so a lap finished with no signal still counts. **Menu → Missions & time trials → Time trials** shows the yard's record beside your own best.
+- Laps are sent until the server confirms them, so a lap finished with no signal still counts. **Things to do → Lap times** shows the yard's record beside your own best.
 - A dropped player's place is kept for 30 seconds. When the host leaves, or has the game in the background for 15 seconds, whoever's been there longest takes over and the yard carries on as it was.
 
 `SERVER` in [index.html](index.html) has its address. While that's empty, or if the server can't be reached, phones connect to each other directly.
@@ -145,7 +170,7 @@ The cloud texture is generated offline. The build commands are in [tools/clouds.
 
 ## Diesel thieves (night mission)
 
-Open **Menu → Missions & time trials** and tap **Start mission** under **Diesel thieves**. It goes to night and you wake up at the dongas.
+Open **Things to do → Jobs** and tap **Go there** beside **Diesel thieves**. It goes to night and you wake up at the dongas.
 Two townies are siphoning the diesel tank by the red container. The Agbot fuel monitor on the tank pings your phone. From the
 alert you can switch on the yard floodlight or call 000. The buttons tuck away after a few seconds.
 Tap the objective or press **I** to reopen the phone, see the tank level or check on both suspects. The arrow points toward your next target as you turn the camera.
@@ -192,7 +217,7 @@ Matt can repair eligible machines near his shed. **Reset everything** restores a
 
 ### Running the game checks
 
-Run `node --test tools/check-car-physics.mjs` for how the cars drive, `node tools/check-impacts.mjs` for collisions, `node tools/check-field.mjs` for spray coverage and `node tools/check-scan.mjs` for map downloads. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
+Run `node --test tools/check-car-physics.mjs` for how the cars drive, `node tools/check-impacts.mjs` for collisions, `node tools/check-field.mjs` for spray coverage, `node --test tools/check-fun.mjs` for the rules and scores of the games and `node tools/check-scan.mjs` for map downloads. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
 
 ```sh
 node tools/check-startup.cjs
@@ -208,6 +233,8 @@ node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
+node tools/check-games.cjs
+node tools/check-games.cjs --mobile
 node tools/check-weather.cjs
 node tools/check-weather.cjs --mobile
 node tools/check-frame-timing.cjs
@@ -224,7 +251,7 @@ node tools/check-rec-room.cjs
 node tools/check-rec-room.cjs --mobile
 ```
 
-The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The graphics check takes the graphics context away from an emulated phone, both during play and in the background, and makes sure the player’s setting survives. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. The online check starts its own yard server and plays the real game in two windows over a line with 40 to 100 ms of lag each way and 220 ms stalls. It checks that no car visibly jumps, that a lap finished during a 10-second dropout still counts, that impossible laps are refused, that cars come apart properly, that 20 cars use under 60 KB a second each, and that the yard survives its host leaving. Run `node tools/check-network.mjs`, `node tools/check-server.mjs` and `node tools/check-yard.mjs` without a browser to exercise motion playback, the server's checks, seat ownership, state recovery and simulated relay disconnections.
+The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The graphics check takes the graphics context away from an emulated phone, both during play and in the background, and makes sure the player’s setting survives. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. The games check has robots play every game on the board, go again and stop. It drives two laps against the ghost, walks somebody new through the welcome and every **Show me**, starts games from awkward places like up a silo or halfway through a lap, and shares scores between two players. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. The online check starts its own yard server and plays the real game in two windows over a line with 40 to 100 ms of lag each way and 220 ms stalls. It checks that no car visibly jumps, that a lap finished during a 10-second dropout still counts, that impossible laps are refused, that cars come apart properly, that 20 cars use under 60 KB a second each, and that the yard survives its host leaving. Run `node tools/check-network.mjs`, `node tools/check-server.mjs` and `node tools/check-yard.mjs` without a browser to exercise motion playback, the server's checks, seat ownership, state recovery and simulated relay disconnections.
 
 ## Sound credits
 
@@ -309,6 +336,12 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the phone buzzing in the night mission: FX LuMu cellphone vibrating buzzing Huawei Y6 desk 200ms B (459065) by **LudwigMueller**;
   - tyres howling on sealed road: Chrysler LHS tire squeal 04 (71739) by **audible-edge**;
   - the paraglider's motor: Powered paraglider October 2026 (874504) by **kvgarlic**.
+- The games on foot, also from Freesound, in another small pack fetched when it's first wanted (`fun-sfx-v1.bin`, made by [tools/make-fun-sounds.py](tools/make-fun-sounds.py)):
+  - the slug gun: Daisy Powerline 880 fired 5 (750570) by **FOSSarts**;
+  - the tins: Empty Soda Can Onto Concrete 02 (753529) by **HECKFRICKER**;
+  - the bat: Cricket (Sport) (141249) by **OroborosNZ**, and an edge: Cricket ball bouncing on a bat (594342) by **GH0STY_XD**;
+  - the bin getting hit: hitting a plastic bin outdoors (648723) by **itinerantmonk108**;
+  - the fishing reel: Old fishing reel fast rewinding (716635) and slow rewinding fishing line (716634) by **AudioPapkin**.
 - Music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
   - BMW radio, Techno: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
   - BMW radio, House: ElectroHouse Cheesy (51278) by **RutgerMuller**;

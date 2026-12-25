@@ -126,6 +126,11 @@ async function checkMenus(page,click,layouts) {
   await press('Escape');
   assert.equal(await visible('#cpcfg'),false);
   await open('chal');
+  assert.ok(await visible('#games'),'the board opens on the games');
+  assert.ok(!(await page.innerText('#games')).includes('undefined'));
+  await click('#challengeNav [data-section=tryout]');
+  assert.ok(await visible('#tryout')); assert.equal(await visible('#games'),false);
+  assert.match(await page.innerText('#tryout'),/0 of \d+ done/);
   await click('#challengeNav [data-section=trials]');
   assert.ok(await visible('#trials'));
   assert.ok(!(await page.innerText('#trials')).includes('undefined'));
@@ -222,6 +227,7 @@ async function check() {
     const daylight=await page.textContent('#gameTime');
     await click('#menubtn');
     await click('#chal');
+    await click('#challengeNav [data-section=missions]');
     await click('#thfGo');
     assert.ok(await visible('#thfchip'));
     assert.notEqual(await page.textContent('#gameTime'),daylight);
