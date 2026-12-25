@@ -170,7 +170,7 @@ The cloud texture is generated offline. The build commands are in [tools/clouds.
 
 ## Diesel thieves (night mission)
 
-Open **Things to do → Jobs** and tap **Start** beside **Diesel thieves**. It goes to night and you wake up at the dongas.
+Open **Things to do → Jobs** and tap **Go there** beside **Diesel thieves**. It goes to night and you wake up at the dongas.
 Two townies are siphoning the diesel tank by the red container. The Agbot fuel monitor on the tank pings your phone. From the
 alert you can switch on the yard floodlight or call 000. The buttons tuck away after a few seconds.
 Tap the objective or press **I** to reopen the phone, see the tank level or check on both suspects. The arrow points toward your next target as you turn the camera.

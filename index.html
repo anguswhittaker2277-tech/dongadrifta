@@ -15710,7 +15710,7 @@ function wpnNet(m) {
   if (m.k === 'boom') { wpnBoom(new THREE.Vector3(...m.p), m.r, m.pw, true); return; }
   if (m.k === 'fire') { wpnStartFire(new THREE.Vector3(...m.p), m.r, m.life, true); return; }
   if (m.k === 'vdmg') { const v = VEH[m.veh]; if (v) wpnVehDamage(v, m.dmg, _w1.set(0, 1, 0), m.how, true); return; }
-  if (m.k === 'vfix') { const v = VEH[m.veh]; if (v && v.kind === 'ground' && v.name !== activeName && !v.npc) { vehFix(v, m.p[0], m.p[1], m.y, !!m.w); if (p) toast(p.name + ' fixed ' + vfixName(v), 2); } return; }
+  if (m.k === 'vfix') { const v = VEH[m.veh]; if (m.q && v && v.kind === 'air' && v.name !== activeName && !v.mp && v.st.landed) rebuildAircraft(v); if (v && v.kind === 'ground' && v.name !== activeName && !v.npc) { vehFix(v, m.p[0], m.p[1], m.y, !!m.w); if (m.q) funTow(v); else if (p) toast(p.name + ' fixed ' + vfixName(v), 2); } return; }
   if (m.k === 'fl') { const o = new THREE.Vector3(...m.o), d = new THREE.Vector3(...m.d); for (let k = 0; k < 20; k++) wpnPart(WPN.flame, o, 0.4 + Math.random() * 0.2, _w1.copy(d).multiplyScalar(14 + Math.random() * 8).add(_w2.set((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2 + 1, (Math.random() - 0.5) * 3))); return; }
 }
 
@@ -24706,7 +24706,7 @@ function tlInit() {
   const b = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10), new THREE.MeshStandardMaterial({ color: 0xc8e033, roughness: 0.85 })); b.castShadow = true; b.visible = false; b.userData.noWreck = true; scene.add(b);
   TL.ball = { m: b, st: 'hand', pos: new THREE.Vector3(), vel: new THREE.Vector3(), t: 0, from: new THREE.Vector3(), veh: false };
   tlReset();
-  try { if (!localStorage.getItem('wfy.tilly')) { localStorage.setItem('wfy.tilly', '1'); setTimeout(() => { if (!THF.meOn) toast('Meet Tilly! Her tricks are behind the paw on the emote wheel', 3.5); }, 25000); } } catch (e) { /* (private browsing) */ }
+  try { if (!localStorage.getItem('wfy.tilly')) { localStorage.setItem('wfy.tilly', '1'); setTimeout(function meet() { if (FUN.g) setTimeout(meet, 4000); else if (!THF.meOn) toast('Meet Tilly! Her tricks are behind the paw on the emote wheel', 3.5); }, 25000); } } catch (e) { /* (private browsing) */ }
 }
 function tlReset() {
   if (!TL.M) return; const M = TL.M; if (M.root.parent !== scene) scene.attach(M.root);
@@ -24940,7 +24940,7 @@ function tlSeat(v, si) {
   const M = TL.M, s = TL_SPOTS[v.name][si], P = tlParent(v); P.add(M.root); M.root.position.set(s.x, s.y, s.z); M.root.rotation.set(0, s.yaw, 0);
   P.updateMatrixWorld(true); M.root.scale.setScalar((s.s || 1) / (P.getWorldScale(_tlW).x || 1));
   TL.mode = 'veh'; TL.v = v; TL.si = si; TL.jump = null; TL.trick = null; TL.queue = null; TL.D.snap = true; TL.spd = 0;
-  if (!TL.toldVeh && !TL.fetch && !THF.meOn) { TL.toldVeh = true; toast('Tilly\u2019s in! Throw her the ball with the action button or Shift+N', 2.6); }
+  if (!TL.toldVeh && !TL.fetch && !THF.meOn && !FUN.g) { TL.toldVeh = true; toast('Tilly\u2019s in! Throw her the ball with the action button or Shift+N', 2.6); }
 }
 // out she gets: next to you, or (after the ball) straight off
 function tlHopOut(v, toBall) {
@@ -28118,21 +28118,42 @@ function funInto(names) {
   if (!mine) funLeave(); FUN.hurt = v.wrecked || !!WPN.VD[v.name]; if (v.kind === 'air') { if (v.st.crashed || mine) rebuildAircraft(v); } twCarFix(v); if (!mine) enterVehicle(v.name, true);
   if (activeName !== v.name) { toast('Can’t get into that one just now', 2); return ''; } return v.name;
 }
+// Anything empty that's parked where it's about to be played goes back where it lives: the last one you had a go in, usually, sitting on
+// the start line or right where you'd come down.
+function funRoom(inWay) {
+  faBlockers(true); for (const v of Object.values(VEH)) {
+    if (v.name === activeName || funTaken(v)) continue; if (v.kind === 'air') { const A = v.st; if (A.landed && !A.crashed && inWay(A.pos.x, A.pos.z)) { rebuildAircraft(v); if (MP.on) funTellCar(v.name, A.pos.x, A.pos.z, A.yaw); } continue; }
+    const p = v.state?.pos, h = HOME[v.name]; if (!p || !h || !v.model.root.visible || !inWay(p.x, p.z) || inWay(h.x, h.z)) continue;
+    if (v === VEH.bomb || v === VEH.patrol) { twCarAway(v); continue; }
+    // (its own spot, or out in front of it if something else has been left there)
+    const full = FA.blockers.some(b => { const dx = h.x - b.x, dz = h.z - b.z, f = dx * b.fx + dz * b.fz; return f > -b.r - .6 && f < b.f + .6 && Math.abs(dx * b.fz - dz * b.fx) < b.w + .6; });
+    const [x, z] = full && [6, 12, -6].map(d => [h.x + Math.sin(h.yaw) * d, h.z + Math.cos(h.yaw) * d]).find(q => faFree(...q, 1.2)) || [h.x, h.z]; vehFix(v, x, z, h.yaw, true); funTow(v); if (MP.on) funTellCar(v.name, x, z, h.yaw);
+  }
+}
+// Whatever it's towing comes along, straight behind it.
+function funTow(v) {
+  const st = v.state, I = IMPL.hooked, yaw = st.yaw, h = v.name === 'truck' || v.name === 'mack' ? m8TruckHitch(v.name) : null;
+  if (v.name === 'tractor' && I) { I.yaw = yaw; I.lowered = false; I.last = null; I.hitch.copy(drawbarPos(st)); implPlace(I); }
+  if (v.name === 'truck' && TIP.model && !TIP.free) { TIP.yaw = yaw; TIP.tiltT = 0; TIP.hitch.set(h[0], st.pos.y, h[1]); tipperPlace(); }
+  if (h && M8.model && M8.hitch === v.name) { const d = v.name === 'mack' ? M8_LD - .2 : 0; M8.yaw = M8.dYaw = yaw; M8.dEye = [h[0], h[1]]; M8.kp.set(h[0] - Math.sin(yaw) * d, 0, h[1] - Math.cos(yaw) * d); m8Place(); }
+}
+// everybody else's copy of a car that's been put somewhere and mended (q: without telling them who mended it)
+const funTellCar = (veh, x, z, yaw) => mpSend({ k: 'vfix', f: MP.me, veh, p: [mpC(x), mpC(z)], y: mpR(yaw), w: 1, q: 1 });
 function funPut(x, z, yaw) {
   S.pos.set(x, groundAt(x, z, padHeight(x, z) + 2.5, padHeight(x, z)) + .1, z); S.yaw = yaw; S.v = S.vx = S.vz = S.r = 0; S.steer = 0; S.air = false; S.vy = 0; S.pitchV = 0; S.pitch = S.roll = 0; S.car = null; T.root.position.copy(S.pos); camInit = false; prevShake = S.shake = 0;
-  drift.chain = 0; drift.mult = 1; drift.chainTime = 0; clearMarks(); F.hp = 100; if (MP.on && FUN.hurt) { FUN.hurt = false; mpSend({ k: 'vfix', f: MP.me, veh: activeName, p: [mpC(x), mpC(z)], y: mpR(yaw), w: 1 }); }
+  drift.chain = 0; drift.mult = 1; drift.chainTime = 0; clearMarks(); F.hp = 100; if (MP.on && FUN.hurt) { FUN.hurt = false; funTellCar(activeName, x, z, yaw); }
 }
 function funFade(go) { mhChip(false); const f = MH.fade; f.style.transition = 'none'; f.style.opacity = 1; go(); setTimeout(() => { f.style.transition = 'opacity .35s'; f.style.opacity = 0; }, 130); }
 function funPlay(id, opt = {}) {
   if (id === '?') id = FN.suggest(BOOK, funAll(), FUN.last).id;
-  const a = FN.ACT[id], G = a && FUN_G[a.laps ? 'lap' : id]; if (!a) return; $('chalSheet').classList.remove('show'); funShut();
+  const a = FN.ACT[id], G = a && FUN_G[a.laps ? 'lap' : id]; if (!a) return; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); funShut();      // (the board and the big map both stop the clock on your own)
   if (opt.again && G?.held && FUN.g === G && F.mode === 'emote') { Object.assign(FUN, { ph: 'ready', t: 0, wait: 0, res: null }); actKey = ''; G.start(a, true); return; }      // (you're still standing there: straight into it)
   if (FUN.g) funEnd(); const no = funNo(); if (no) { toast(no, 2.2); return; }
   if (a.kind === 'job') { funGo(id); return; } if (id === 'darts') { FUN.last = id; funToDarts(); return; }
   audioInit(); if (TR.c) endTrial(); if (TW.job) twJobEnd(); FUN.last = id;
   funFade(() => {
     const car = G.cars ? funInto(opt.car ? [opt.car] : G.cars(a)) : ''; if (G.cars && !car) return; if (!G.cars) funLeave();
-    funUi(); Object.assign(FUN, { id, g: G, ph: 'ready', t: 0, res: null, car, opt: { car: opt.car || '' } }); G.start(a); showCourseMarks(); actKey = ''; toastT = 0; $('toast').classList.remove('show'); FUN.noteT = Math.min(FUN.noteT, .3);
+    funUi(); Object.assign(FUN, { id, g: G, ph: 'ready', t: 0, res: null, car, opt: { car: opt.car || '' } }); funRoom((x, z) => G.room(x, z, a)); G.start(a); showCourseMarks(); actKey = ''; toastT = 0; $('toast').classList.remove('show'); FUN.noteT = Math.min(FUN.noteT, .3);
     if (FUN.g && (BOOK.m.goes[id] || 0) < 2 && !opt.again) toast(a.how, 5);
   });
 }
@@ -28194,6 +28215,7 @@ function funRing(p, r = 5) { FUN.at = p; twMark(p, r, 3); }      // the yellow r
 const SKID_RINGS = [[-48, 50], [-51, 66], [-39, 45], [-24, 65], [-34, 57], [-13, 54], [-25, 47], [-10, 66]];      // (clear of the grain shed, which goes from x -76 to -59)
 FUN_G.skid = {
   cars: () => ['bmw', 'buggy', 'suv', 'trophy'],
+  room: (x, z) => x > -64 && x < 2 && z > 36 && z < 75,
   start() { funPut(-8, 56, -HP); Object.assign(this, { left: 60, from: drift.total, rings: 0, all: 0, top: 0, topT: 0, i: 4, tick: 0 }); funRing(SKID_RINGS[4]); if (!DRIFTM) { FUN.loose = true; driftModeSet(true, true); try { localStorage.setItem('wfy.driftmode', '0'); } catch (_) {} } },
   next() { const L = SKID_RINGS.map((p, i) => [Math.hypot(p[0] - S.pos.x, p[1] - S.pos.z), i]).filter(([d, i]) => i !== this.i && d > 14 && d < 40); this.i = (L.length ? L[Math.floor(Math.random() * L.length)] : [0, (this.i + 1) % SKID_RINGS.length])[1]; funRing(SKID_RINGS[this.i]); },
   step(dt) {
@@ -28218,6 +28240,7 @@ function funBrake(dt, hard) { const v = Math.hypot(S.vx, S.vz); input.gas = inpu
 const SEND = { x: -53, z: 78, strip: -38, lip: -22.5 };      // (the back of the grain shed's at x -59)
 FUN_G.send = {
   cars: () => ['bmw', 'buggy', 'trophy', 'suv'],
+  room: (x, z) => x > -66 && x < 118 && Math.abs(z - SEND.z) < 7,      // (the run-up, and as far as anything's ever going to fly)
   start() {
     funPut(SEND.x, SEND.z, HP); Object.assign(this, { boost: false, q: 0, bt: 0, add: 0, off: false, slow: 0 }); funHitBtn('Boost', STB_TOUCH ? '' : 'Space');
     if (!FUNP.send) { const g = FUNP.send = new THREE.Group(); g.add(FP.paintStrips([[[[SEND.strip - 7, 75.6], [SEND.strip + 7, 75.6], [SEND.strip + 7, 80.4], [SEND.strip - 7, 80.4]], 0xd9a200, 8], [[[SEND.strip - 1.2, 75.6], [SEND.strip + 1.2, 75.6], [SEND.strip + 1.2, 80.4], [SEND.strip - 1.2, 80.4]], 0xffffff, 4]], funH));
@@ -28242,6 +28265,7 @@ FUN_G.send = {
 /* ---------- trick jump ---------- the freestyle ramps with one jump to a go, and straight back to the top for the next one */
 FUN_G.fmx = {
   cars: () => ['dirtbike'],
+  room: (x, z) => x > -66 && x < 60 && Math.abs(z - SEND.z) < 7,
   start() { funPut(SEND.x, SEND.z, HP); this.done = 0; this.off = 0; FMX.last = 0; },
   step(dt) {
     if (FUN.ph === 'ready') { twChip('Trick jump', 'Hold the gas', '', funBestLine('fmx')); if (!funGas()) return; FUN.ph = 'go'; }
@@ -28255,7 +28279,7 @@ FUN_G.fmx = {
    The paraglider with its motor cut out, somewhere up over the paddocks, and a cross on the ground in the yard. */
 const DROP = [-39, 54];
 FUN_G.land = {
-  cars: () => ['para'],
+  cars: () => ['para'], room: (x, z) => Math.hypot(x - DROP[0], z - DROP[1]) < 17,
   start() {
     const A = VEH.para.st, k = -1.85 - Math.random() * .7, far = 125 + Math.random() * 55, x = DROP[0] + Math.sin(k) * far, z = DROP[1] + Math.cos(k) * far, off = (Math.random() - .5) * 1.3;
     if (!FUNP.cross) { FUNP.cross = new THREE.Group(); const c = DROP, bar = (a, w, l, col) => { const s = Math.sin(a), q = Math.cos(a), at = (u, v) => [c[0] + u * q - v * s, c[1] + u * s + v * q]; return [[at(-l, -w), at(l, -w), at(l, w), at(-l, w)], col, 5]; }; FUNP.cross.add(FP.paintRings(c[0], c[1], [[1.75, 2, 0xffffff], [5.6, 6, 0xffcb48], [14.5, 15, 0xffffff]], funH), FP.paintStrips([bar(Math.PI / 4, .28, 1.7, 0xe23b22), bar(-Math.PI / 4, .28, 1.7, 0xe23b22)], funH)); const pole = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 60, 10, 1, true), TRM.next); pole.position.set(c[0], 30, c[1]); FUNP.pole = pole; FUNP.cross.add(pole); scene.add(FUNP.cross); }
@@ -28275,7 +28299,7 @@ FUN_G.land = {
    follow it. Flat's when enough of one has been pressed down, and a new one comes down in its place. */
 const CRUSH = { slots: [[-38, 36], [-47, 32], [-46, 42], [-55, 37], [-63, 32], [-62, 43], [-71, 37], [-54, 46]], up: 6, flat: 15, two: 2.6 };
 FUN_G.crush = {
-  cars: () => ['monster'],
+  cars: () => ['monster'], room: (x, z) => x > -82 && x < -8 && z > 24 && z < 54,
   start() {
     funPut(-17, 38.5, -HP); Object.assign(this, { left: 60, n: 0, flat: 0, both: 0, last: -9, tick: 0, spare: [] });
     if (!FUNP.wrecks) { FUNP.wrecks = Array.from({ length: CRUSH.up + 1 }, (_, i) => { const w = FP.wreck(i, Math.random, !HIGH), v = { name: '#' + i, scrap: true, wrecked: true, spec: { halfW: w.wide / 2, front: w.len / 2, rear: w.len / 2 }, model: { root: w.root, wheels: [] } }; scene.add(w.root); w.root.updateMatrixWorld(true); mtkProfile(v); return Object.assign(w, { v, st: { vx: 0, vz: 0, v: 0, pos: w.root.position, yaw: 0 }, slot: -1, ph: 'off', t: 0, vy: 0 }); }); }
@@ -28355,7 +28379,7 @@ function funTinsDraw(C) {
 }
 const _fE = new THREE.Euler(), FUN_COL = [...FP.CAN_COL, 0xffc21a, 0xe8452c].map(c => new THREE.Color(c)), funCol = i => i === -1 ? FUN_COL[5] : i === -2 ? FUN_COL[6] : FUN_COL[(i * 7 + 3) % 5];
 FUN_G.cans = {
-  held: true,
+  held: true, room: (x, z) => x > RANGE.x - 7 && x < RANGE.x + 11 && Math.abs(z - RANGE.z) < 7,
   start(a, again) { if (!again) funStand(RANGE.x, RANGE.z, HP); this.C = new Cans(); this.at = -9; this.aim = _fV(0, 1.35, 7.5); this.gunQ = null; this.kick = 0; funTins.fly.length = 0; funTins.shown = this.C.cans.map(() => 0); funTins.gun.visible = true; funPads([], 'aim'); FUN.ph = 'go'; },
   view(dt) {
     const R = funTins.root.position; DAZZA.root.visible = false; _fB.set(R.x, R.y + 1.55, R.z); _fC.set(R.x + 7.5, R.y + 1.55 + (camera.aspect > 1 ? .62 : .35) + this.kick * .1, R.z); funLookAt(_fB, _fC, 27, 45, dt); camera.fov = Math.max(27, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(22.5)) / camera.aspect))); camera.updateProjectionMatrix();
@@ -28396,7 +28420,7 @@ function funCricketBuild() {
   CRIC.ring = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffcb48, transparent: true, opacity: .85, depthTest: false })); CRIC.ring.rotation.y = -HP; CRIC.ring.renderOrder = 5; CRIC.dot = new THREE.Mesh(new THREE.CircleGeometry(.085, 14), new THREE.MeshBasicMaterial({ color: 0x120d08, transparent: true, opacity: .45, depthWrite: false })); CRIC.dot.rotation.x = -HP; R.add(CRIC.ring, CRIC.dot); K.ball.castShadow = true; R.visible = false; scene.add(funSeen(R));
 }
 FUN_G.cricket = {
-  held: true,
+  held: true, room: (x, z) => x > CRIC.x - 9 && x < CRIC.x + 24 && Math.abs(z - CRIC.z) < 8,
   start(a, again) {
     if (!CRIC.root) funCricketBuild(); if (!again) funStand(CRIC.x + .95, CRIC.z - 1.05, 0); this.C = new Cricket(); Object.assign(this, { sw: 9, shot: 0, look: _fV(CRIC.x + 9, CRIC.y + .9, CRIC.z), bin: 0, tilt: 0, spin: 0, help: (BOOK.m.goes.cricket || 0) < 2, big: 0 }); CRIC.root.visible = true; CRIC.men.forEach((m, i) => { m.visible = i < 5; }); CRIC.set.stumps.rotation.x = 0; CRIC.set.ball.visible = false; funPads([['1', 'Leg', '← A'], ['0', 'Straight', '↓ S'], ['-1', 'Off', '→ D']]); FUN.ph = 'go';
   },
@@ -28442,7 +28466,7 @@ function funFishBuild() {
   DAM.rip = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 36), new THREE.MeshBasicMaterial({ color: 0xf2f7f7, transparent: true, opacity: 0, depthWrite: false })); m.rotation.x = -HP; m.visible = false; m.userData.t = 9; R.add(m); return m; }); R.add(K.rod, K.float, DAM.line); R.visible = false; scene.add(funSeen(R));
 }
 FUN_G.fish = {
-  held: true,
+  held: true, room: (x, z) => Math.hypot(x - DAM.x, z - DAM.z) < 7,
   start(a, again) { if (!DAM.root) funFishBuild(); if (!again) funStand(DAM.x, DAM.z, DAM.yaw); EM.yaw0 = DAM.yaw; this.A = new Angler(); Object.assign(this, { ang: .75, side: 0, sideV: 0, sideT: 0, rip: 0, reelT: 0, zoom: 0, wetT: 0 }); this.drop(); DAM.root.visible = true; funPads([], 'one'); FUN.ph = 'go'; this.bar(); },
   drop() { if (this.got) { DAM.root.remove(this.got); this.got.geometry.dispose(); this.got = null; } },
   down() { if (FUN.ph !== 'go') return; if (this.A.st === 'lost') { if (this.A.t < .7) return; this.A.again(); this.drop(); } this.A.press(); if (this.A.st === 'fight' && this.A.t === 0) sfx('m_swish', F.pos, .5, 1.3, 9); },
@@ -28531,6 +28555,7 @@ function funLapped(C, v, t, old) {
 }
 FUN_G.lap = {
   cars: a => a.laps === 'air' ? ['drone', 'racer', 'flyer'] : ['bmw', 'buggy', 'suv', 'trophy', 'dirtbike'],
+  room: (x, z, a) => a.laps === 'ground' && (COURSES.ground.P.some(p => Math.hypot(x - p.x, z - p.z) < 7) || Math.hypot(x - 21.6, z - 28) < 7),      // (each marker, and the start)
   start(a) {
     const C = this.C = COURSES[a.laps], [p, q] = C.P, yaw = Math.atan2(q.x - p.x, q.z - p.z), v = activeVeh(), b = C.key === 'air' ? 11 : 13, x = p.x - Math.sin(yaw) * b, z = p.z - Math.cos(yaw) * b;
     if (v.kind === 'ground') funPut(x, z, yaw); else { const A = v.st; A.pos.set(x, p.y, z); A.yaw = yaw; A.landed = A.autoLand = A.autoTO = false; A.motor = 1; A.vel.set(0, 0, 0); placeAircraft(v); camInit = false; if (isRemote(v)) { const sx = p.x + 5, sz = p.z - 9; F.pos.set(sx, funH(sx, sz), sz); F.yaw = yaw; placeFarmerRoot(); } }
