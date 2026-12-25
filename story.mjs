@@ -9,7 +9,7 @@ export const CHAPTER = { n: 1, name: 'While the Boss Is Away' };
      at       where that is: ['yard', x, z] in the world, or ['town', u, v] along Dubbo Street and Burton Street (see townPoint)
      ring     who lets you know about it, and what they say */
 export const MISSIONS = [
-  { id: 'piece', name: 'In One Piece', letter: 'B', at: ['yard', 184.5, 41], who: 'the Boss', line: 'The Boss has left you in charge, and somebody’s in the diesel.',
+  { id: 'piece', name: 'In One Piece', letter: 'B', at: ['yard', 188.6, 45.4], who: 'the Boss', line: 'The Boss has left you in charge, and somebody’s in the diesel.',
     extra: ['Get four cans of diesel back', 'Stop them before the bitumen'], ring: ['boss', 'Dazza! It’s the Boss. Pick up, I’m paying by the minute out here!'] },
   { id: 'cake', name: 'Piece of Cake', letter: 'S', at: ['town', 80.4, 7.6], who: 'Shaz', line: 'Run a wedding cake out to the bloke in the white suit. Slowly.',
     extra: ['Three storeys or more still standing', 'A minute to spare'], ring: ['shaz', 'Dazza, love? It’s Shaz at the bakery. I know who’s after your farm. Come and see me, and bring a ute.'] },
