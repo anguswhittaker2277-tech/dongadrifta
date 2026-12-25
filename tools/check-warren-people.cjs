@@ -84,11 +84,12 @@ function install() {
       }
       twJobEnd(); this.tick(.1); return {out,gone:!GD.way && !GD.mesh.visible};
     },
-    // The same slide on the road and in a paddock: smoke off one, dust off the other.
+    // The same slide on the road and in a paddock: smoke off one, dust off the other. Only what's near you counts:
+    // somebody may be out driving on dirt back at the farm.
     slide(x,z,yaw) {
       const clear=()=>{for (const p of dust) { p.life=0; p.smoke=0; p.s.visible=false; } for (const p of mud) p.life=0;}; clear(); this.put(x,z,yaw); this.tick(.2); clear(); this.put(x,z,yaw);
-      S.vx=13*Math.sin(yaw-.9); S.vz=13*Math.cos(yaw-.9); let puffs=0, smoke=0, clods=0;
-      for (let i=0;i<20;i++) { advanceWorld(1/30); puffs=Math.max(puffs,dust.filter(p=>p.life>0 && !p.smoke).length); smoke=Math.max(smoke,dust.filter(p=>p.life>0 && p.smoke).length); clods=Math.max(clods,mud.filter(p=>p.life>0).length); }
+      S.vx=13*Math.sin(yaw-.9); S.vz=13*Math.cos(yaw-.9); let puffs=0, smoke=0, clods=0; const near=(x,z)=>Math.hypot(x-S.pos.x,z-S.pos.z)<15, dusty=smoky=>dust.filter(p=>p.life>0 && !!p.smoke===smoky && near(p.s.position.x,p.s.position.z)).length;
+      for (let i=0;i<20;i++) { advanceWorld(1/30); puffs=Math.max(puffs,dusty(false)); smoke=Math.max(smoke,dusty(true)); clods=Math.max(clods,mud.filter((p,i)=>p.life>0 && near(mudPos[i*3],mudPos[i*3+2])).length); }
       S.vx=S.vz=S.v=0; return {puffs,smoke,clods};
     },
     // Pies on board and the police behind you: they stay hot, a shove doesn't cost you, and the sergeant eats if he's next.
@@ -101,6 +102,26 @@ function install() {
     },
     // Off out of town with them, till everybody's packed up, and back again. How long's a pie run last out there?
     away() { const J=TW.job; this.put(...townPoint(0,-1500)); this.tick(2); const out=[TW.on,TW.job===J]; this.put(...townPoint(60,-3)); this.tick(2); return [...out,TW.on,TW.job===J,!!GD.way]; },
+    // The end of you, in among everybody: nobody's left alive for them to look at till you're back on your feet at the farm.
+    wasted() {
+      const n=twBy('Merv'); setActive('foot'); standFarmerAt({x:n.pos.x+1.5,y:n.pos.y,z:n.pos.z+1.5},0); this.tick(.5); const posts=NPC.list.filter(m=>m.tw && m.st==='twPost').length;
+      wpnHurt(999,new THREE.Vector3(1,3,0),'test'); const down=F.dead>0; this.tick(6); return {posts,down,up:F.dead<=0 && F.mode==='walk' && F.hp===100};
+    },
+    // Into the bowsers with a parked car in the way, so it's that one that sets them off. Then again, straight in.
+    servo() {
+      const out=[], [ax,az]=servoPoint(-60,-1.45), [bx,bz]=servoPoint(-15.8,-1.45), yaw=Math.atan2(bx-ax,bz-az), run=speed=>{ this.put(ax,az,yaw); S.v=speed; S.vx=Math.sin(yaw)*speed; S.vz=Math.cos(yaw)*speed; };
+      for (const shunt of [true,false]) {
+        const me=activeName, ute=VEH.ute; wpnReset(); mtRestore(VEH[me]); mtRestore(ute); if (shunt) { const [x,z]=servoPoint(-21,-1.45); ute.npc=null; ute.state.pos.set(x,padHeight(x,z)+.3,z); ute.state.yaw=yaw; ute.state.v=ute.state.vx=ute.state.vz=ute.state.r=0; vd(me).hp=vd('ute').hp=1e5; }
+        run(25); let mixed=false; for (let i=0;i<75;i++) { advanceWorld(1/30); mixed||=activeName!=='foot' && F.mode!=='seated'; }
+        out.push([!!warren.servo.ruined,mixed,activeName===me]); if (shunt) ute.state.pos.set(ax,ute.state.pos.y,az+300);
+      }
+      const down=F.dead>0; this.tick(5); return {out,down,up:F.dead<=0 && F.mode==='walk'};
+    },
+    // Nugget's truck lives next to those bowsers. If it's blown up it's mended by the time he brings your urea, or once nobody can see it.
+    truck() {
+      const v=VEH.mack, wreck=()=>{ wpnVehDamage(v,9999,new THREE.Vector3(0,1,0),'blast',true); return !!v.wrecked; }, out=[wreck()];
+      tkOrder(); out.push(TK.st,!!v.wrecked); tkHide(); out.push(wreck()); this.put(...townPoint(0,9)); this.tick(2.5); return [...out,!!v.wrecked,TK.st,v.npc===TK];
+    },
     reset() { twAsk('tw:dare'); this.tick(6.5); resetAll(); return {on:TW.on,folk:NPC.list.filter(n=>n.tw).length,chase:TW.chase,race:TW.race,job:TW.job,cars:[VEH.bomb,VEH.patrol].map(v=>v.model.root.visible||!!v.npc)}; },
     ask(name) { TW.near=twFind(); twOpen(TW.near); const s=document.getElementById('twSheet'); const r=[TW.near?.name,s.querySelector('h2').textContent===name,s.querySelectorAll('[data-tw]').length>2]; twShut(); return r; }
   };
@@ -171,11 +192,16 @@ const head=file=>{const b=fs.readFileSync(path.join(root,file)), n=b.readUInt32L
     // Dust comes off dirt. Off the road it's smoke.
     const road=await ev(()=>town.slide(...townPoint(130,-3),TWN.streetYaw(1,0))), dirt=await ev(()=>town.slide(500,900,0)); assert.deepEqual([road.puffs,road.clods],[0,0],'dust off the road'); assert.ok(road.smoke>3 && dirt.puffs>3 && dirt.clods>3 && !dirt.smoke,JSON.stringify({road,dirt}));
 
+    // Being killed in town, blowing up the servo, and what's left of the truck.
+    await go('pies'); const end=await ev(()=>town.wasted()); assert.ok(end.posts>3 && end.down && end.up,JSON.stringify(end));
+    await go('pies'); const servo=await ev(()=>town.servo()); assert.deepEqual(servo,{out:[[true,false,true],[true,false,false]],down:true,up:true}); await ev(()=>wpnReset());
+    await go('pies'); assert.deepEqual(await ev(()=>town.truck()),[true,'coming',false,true,false,'away',true]);
+
     // The street, a reset in the middle of a chase, and home.
     await go('skid'); const street=await ev(()=>town.street(45)); assert.deepEqual(street.road,[]); assert.ok(street.worst<9.5,'somebody stood still for '+street.worst); assert.ok(street.shops>0);
     await go('cops'); assert.deepEqual(await ev(()=>{TW.cool=0; return town.reset();}),{on:false,folk:0,chase:null,race:null,job:null,cars:[false,false]});
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({pies:pies.best,skid:Math.round(skid.points),lap:race.lap,fine:cops.fines,street:+street.worst.toFixed(1)}));
-    console.log('Warren people passed: homes, talk, pie run, burnout, race, police, the way there, pies with the police about, dust and smoke, street, reset, voices and six touch layouts.');
+    console.log('Warren people passed: homes, talk, pie run, burnout, race, police, the way there, pies with the police about, dust and smoke, dying, the servo, the truck, street, reset, voices and six touch layouts.');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
