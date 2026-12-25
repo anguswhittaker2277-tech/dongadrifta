@@ -33,6 +33,10 @@ export const POSES = {
   welcome: Q => { Object.assign(Q, { shLx: -.5, shRx: -.5, shLz: 1.05, shRz: -1.05, elL: -.5, elR: -.5, headX: -.08, torsoX: -.06 }); return [.5, -.5]; },
   // a pen, held out for you to take
   pen: (Q, t) => { Object.assign(Q, { shRx: -1.28, shRz: -.08, elR: -.3 + Math.sin(t * 2.2) * .03, shLx: .28, shLz: .1, elL: -1.3 }); return [.9, .12]; },
+  // squaring up to somebody. m.jab: since they threw one, m.rec: since they copped one
+  brawl: (Q, t, k, m) => { const j = m.jab ?? 9, r = m.rec ?? 9; Object.assign(Q, { shLx: -1.15, shRx: -1, shLz: .25, shRz: -.25, elL: -1.8, elR: -1.7, torsoX: .12, torsoY: Math.sin(t * 3) * .1, hipL: -.15, hipR: .15, kneeL: .2, kneeR: .25 }); Q.bodyY += Math.sin(t * 6) * .03; if (j < .2) { Q.shRx = -.6 + j * 4.5; Q.elR = -1.9; Q.torsoY = j * 2.5; } else if (j < .48) { Q.shRx = -1.75; Q.elR = -.15; Q.torsoY = -.6; } if (r < .4) Object.assign(Q, { torsoX: -.35, headX: -.3, shLx: -.8, elL: -1.2 }); return [0, 0]; },
+  // a golf swing. m.sw: how long till they hit it (less than nothing) and since they did
+  golf: (Q, t, k, m) => { const s = m.sw ?? 9, e = u => u * u * (3 - 2 * u), u = s < -.8 || s > 1.5 ? 0 : s < -.2 ? -e((s + .8) / .6) : s < 0 ? -e(-s / .2) : s < .28 ? e(s / .28) : s < .8 ? 1 : e((1.5 - s) / .7), a = Math.abs(u); Object.assign(Q, { torsoX: .32 * (1 - a * .55), torsoY: u * 1.1, shLx: -.62 - a * 1.75, shRx: -.62 - a * 1.75, shLz: -.05, shRz: .05, elL: -.14 - a * .8, elR: -.2 - a * .8, hipL: -.16, hipR: -.16, kneeL: .24, kneeR: .24, headX: .28 * (1 - a) }); return [-.4, .4]; },
   // behind somebody's car, with your back into it
   shove: (Q, t) => { Object.assign(Q, { torsoX: .55, shLx: -1.75, shRx: -1.75, shLz: .1, shRz: -.1, elL: -.25, elR: -.25, headX: -.3 }); return [0, 0]; },
 };
@@ -245,4 +249,150 @@ function* cakeEnd(G, fresh) {
   const lost = 4 - cake.n; if (lost) G.bill(lost === 1 ? 'A storey of cake' : lost + ' storeys of cake', lost * 180);
 }
 
-export const ACTS = { piece: [pieceOpen, pieceChase, pieceEnd], cake: [cakeOpen, cakeDrive, cakeEnd] };
+/* ================================================================
+   3. BIRD'S EYE. Over his fence with Angus's camera drone, to see where everybody's things have been going.
+   ================================================================ */
+const angus = voice('angus'), radio = phone('madman');
+const E_PAD = [196.2, 341.8], E_OUT = [10.5, -229], E_TIME = 120, E_HITS = 3;      // (where Angus is, at the spray pad; where you fly it from: metres off the road, and along it from the gate; how long for the star; how many golf balls it can take)
+const E_ASK = [angus('Hey! Perfect timing. I need someone to fly something, and I need someone to remind me what I was doing.', { gap: .2 }), madman('The drone, Angus.', { gap: .2 }), angus('The drone! Yes. It’s got a camera. It’s also got half my lunch in it, so fly it level.'), madman('Fly it over White Suit’s place. Get photos of anything that’s ours.'), madman('And watch out for the driving range. They’re not good, but there’s a lot of them.'), dazza('Yeah.', { gap: .15 }), angus('Loaded and ready. Go get it.')];
+const E_BEE = [bigsteve('What’s that buzzing?', { gap: .2 }), lilsteve('It’s a big bee.', { gap: .3 }), bigsteve('That’s not a bee, Steve.', { gap: .2 }), lilsteve('…It’s a really big bee.')];
+const E_SHOT = [
+  { what: 'the blue drums', at: [92, -1.2, .7], also: [[92, -1.2, 2]], r: 30, fov: 34, cap: 'Whose drums?', go: radio('Round the back of the big tent. What’s he got stacked up there?'), got: radio('That’s our diesel. That’s our bloody drums.'), then: [crispin('That is not a bee. Steve! My seven iron!'), radio('They’ve seen you. Don’t sit still!')] },
+  { what: 'the pond', at: [85, -41.5, .2], also: [[90, -45, .7]], r: 34, fov: 46, cap: 'Whose creek?', go: radio('Now the water. Follow that pipe. Where’s it come from?'), got: radio('He’s pinched the creek! Who pinches a creek?'), then: [crispin('It’s a drone, Steve, not your mother! Hit it!')] },
+  { what: 'the plans in the tent', at: [78.4, 0, 1.75], also: [[78.4, 0, 2.6]], r: 19, fov: 30, cap: 'Whose FARM?', go: radio('There’s a board in the tent. Get down low and look in the front.'), got: radio('What’s that say on the ninth? …Get it out of there!'), then: [crispin('Not the plans! Close the tent! Somebody close the tent!')] },
+];
+const E_FORE = new Quips([steve('Fore!', { as: 'steve1' }), steve('Fore! Sorry! Fore!', { as: 'steve2' }), crispin('Keep your head down, Steve!'), steve('It’s the wind!', { as: 'steve3' }), crispin('That’s a forty-dollar ball!'), steve('I used to be good at this!', { as: 'steve1' }), lilsteve('Can we keep it?'), crispin('You’re fired! Not you, Steve. The other Steve.')], 6.5), E_OUCH = [radio('It’s all right! It only got the lunch!'), radio('That was the rest of the lunch! One more and it’s gone!')], E_HOME = radio('That’s the lot. Bring it home, and don’t bring any of them with it.');
+const E_TELL = [madman('Drums. Ours. And a big fella waving at us.', { gap: .3 }), madman('Creek. Also ours.', { gap: .3 }), madman('And that’s the yard. That’s our whole yard, with golf all over it.'), madman('First hole, the sheds. Fourth hole, the silos. And the ninth…', { gap: .7 }), madman('The ninth hole’s the dunny.', { gap: .6 }), dazza('Nah.', { gap: .5 }), madman('I’ve never seen him this angry.')], E_BOOK = angus('That’s textbook. I’m writing that down. On paper this time, not my hand.', { gap: .2 });
+const E_BOSS = [boss('Dazza! Quick one. How’s me dunny?', { gap: .3 }), dazza('…Yeah.', { gap: .3 }), boss('Built that meself, you know. Best seat on the farm.', { gap: .6 }), madman('You gonna tell him?', { gap: .3 }), dazza('Nah.')];
+
+// where they all are, on the side of the road
+function* eyeSpot(G) {
+  const at = (a, b) => PL.spot(E_OUT[0] + a, E_OUT[1] + b); G.time(15.4); G.car('suv', ...at(-1.2, -6.5), UP); G.stand(...at(1.6, -1), UP); G.put('madman', ...at(3.1, -1.3), UP - .1, 'hips'); G.put('angus', ...at(.1, -1.6), UP + .1, 'clip').sy.tab = true; G.plane('drone', ...at(1.6, 2.4), UP); yield .2;
+}
+// and where they all are, over the fence. Every one of them's got a club
+function eyeCrew(G) {
+  const clubs = [['steve1', 41], ['steve2', 46], ['steve3', 51], ['crispin', 56]].map(([k, a]) => { const n = G.put(k, ...PL.spot(a, -61.5), UP - HP, 'golf'); if (!n.sy.club) { const c = new FP.Kit().tube(.011, .92, 0xb9c0c4, 0, -.84, .09, .06, 0, 0, 8).tube(.017, .24, 0x1c1d21, 0, -.5, .07, .06, 0, 0, 8).box(.03, .05, .13, 0x9aa1a5, 0, -1.29, .13).mesh(); G.own(k).elR.add(G.prop(c)); n.sy.club = c; } n.sy.sw = 9; return { n, a, sw: 9 }; });
+  G.put('lilsteve', ...PL.spot(90.6, -3.3), DOWN); G.put('bigsteve', ...PL.spot(88.4, -4.4), DOWN); return clubs;
+}
+/* The driving range, once they've noticed. They hit it at where you're going to be, so be somewhere else: hang about and they've got you.
+   Each one's a real ball on a real arc, and anything in the way of it stops it. go: how long between them */
+function* eyeRange(G, v, clubs, go, ouch) {
+  const T = G.T, A = v.st, white = new T.MeshBasicMaterial({ color: 0xffffff }), pale = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false }), geo = new T.SphereGeometry(.12, 12, 8), tail = new T.CylinderGeometry(.075, .01, 3.4, 7, 1, true).rotateX(HP).translate(0, 0, -1.7), balls = [], p = new T.Vector3(), q = new T.Vector3(), from = new T.Vector3(); let next = 2.2, turn = 0, shots = 0;      // (the first few go wide: that's your warning)
+  const strike = g => {
+    from.set(...G3(g.a, -60.6, .25)); let t = 1; for (let i = 0; i < 3; i++) { p.copy(A.pos).addScaledVector(A.vel, t); t = clamp(p.distanceTo(from) / 40, .75, 3.4); } const off = Math.max(1.9 - shots++ * .4, .3 + Math.random() * (1.25 + A.vel.length() * .06)), a = Math.random() * 2 * PI; p.x += Math.cos(a) * off; p.z += Math.sin(a) * off; p.y += (Math.random() - .5) * off;
+    let b = balls.find(b => !b.on); if (!b) { if (balls.length > 11) return; b = { m: G.prop(new T.Mesh(geo, white)), v: new T.Vector3() }; b.m.add(b.tail = new T.Mesh(tail, pale)); b.tail.frustumCulled = false; balls.push(b); } b.on = true; b.t = 0; b.far = 1e9; b.m.visible = b.tail.visible = true; b.m.position.copy(from); b.v.copy(p).sub(from).divideScalar(t); b.v.y += 4.9 * t; G.sySfx('drive', from, 1, .94 + Math.random() * .12, 45); if (!E_FORE.say(G, G.t) && balls.length < 3) G.pop('Fore!', 'up');
+  };
+  for (;;) {
+    const dt = yield* tick(); next -= dt; for (const g of clubs) { const s = g.n.sy; s.face = Math.atan2(A.pos.x - g.n.pos.x, A.pos.z - g.n.pos.z) - HP; const was = g.sw; g.sw = s.sw = was + dt; if (was < 0 && g.sw >= 0) strike(g); }
+    if (next <= 0 && !A.landed) { const g = clubs[turn++ % clubs.length]; if (Math.hypot(A.pos.x - g.n.pos.x, A.pos.z - g.n.pos.z) < 125) { g.sw = -.8; next = go(); } else next = .4; }
+    for (const b of balls) {
+      if (!b.on) continue; b.t += dt; const m = b.m.position; q.copy(m); b.v.y -= 9.8 * dt; m.addScaledVector(b.v, dt); if (b.tail.visible) b.m.lookAt(p.copy(m).add(b.v)); if (b.t > 7) { b.on = b.m.visible = false; continue; }
+      // the closest it got to the drone on the way
+      const L = p.copy(m).sub(q).length() || 1e-6; p.divideScalar(L); const u = clamp((A.pos.x - q.x) * p.x + (A.pos.y - q.y) * p.y + (A.pos.z - q.z) * p.z, 0, L), near = Math.hypot(q.x + p.x * u - A.pos.x, q.y + p.y * u - A.pos.y - .06, q.z + p.z * u - A.pos.z);
+      if (b.tail.visible && near < .62 && !A.crashed && !A.landed) { b.v.multiplyScalar(-.18); b.tail.visible = false; ouch(b.v, m); continue; } if (b.tail.visible && near > b.far && b.far < 3.2) { G.sfx('m_swish', m, .8, 1.5, 6); b.far = -1; } else if (b.far >= 0) b.far = near;
+      const h = b.t > .12 && L > .02 ? G.cast(q, p, L + .1) : null; if (h) { m.copy(q).addScaledVector(p, Math.max(0, h.distance - .12)); b.v.multiplyScalar(-.28); b.v.y = Math.abs(b.v.y) * .5; b.tail.visible = false; if (L / dt > 9) G.sfx('thud', m, .4, 2.1, 12); } const y = G.h(m.x, m.z) + .12; if (m.y < y) { m.y = y; b.v.multiplyScalar(.45); b.v.y = Math.abs(b.v.y); if (b.v.y < .5) b.v.y = 0; b.tail.visible = false; }
+    }
+  }
+}
+function* eyeOpen(G) {
+  G.time(14.8); const [x, z] = E_PAD; G.me0(x, z, 2.45); G.plane('drone', x + 1.15, z - 1.25, .4); G.put('angus', x + 2.1, z - 1.9, 2.45 - PI, '').sy.tab = true; G.put('madman', x + 2.5, z + .5, -2.1, 'hips'); yield .3; const P = (dx, h, dz) => [x + dx, G.h(x + dx, z + dz) + h, z + dz];
+  yield* play(G, [shot('at', P(-8.5, 3.4, 7.5), P(1.4, 1.1, -1), { to: [P(-3.6, 1.9, 3.2), P(1.6, 1.25, -1)], secs: 5.5, fov: 42 }), .7, E_ASK[0], shot('close', 'madman'), E_ASK[1], G => { G.pose('angus', 'shrug'); }, shot('close', 'angus'), E_ASK[2], G => { G.pose('angus', ''); }, shot('at', P(.35, .75, -.1), P(1.15, .12, -1.25), { to: [P(.75, .5, -.55), P(1.15, .1, -1.25)], secs: 3, fov: 40 }), .9, shot('over', 'dazza', 'madman'), E_ASK[3], shot('close', 'madman', { side: -1 }), G => { G.pose('madman', 'point'); }, E_ASK[4], G => { G.pose('madman', ''); }, shot('close', 'dazza'), E_ASK[5], shot('two', 'angus', 'dazza'), E_ASK[6]]);
+}
+function* eyeFly(G, fresh) {
+  const v = G.VEH.drone, A = v.st, at = q => G3(q[0], q[1], q[2]); let clubs, hits = 0, n = 0, t = 0, up = false, range = null; const pics = G.pics = [];
+  yield* G.black(function* () { yield* eyeSpot(G); clubs = eyeCrew(G); G.into('drone'); A.sport = true; yield .3; }); G.locked = true; const home = [A.home.pos.x, A.home.pos.z], far = q => Math.hypot(A.pos.x - q[0], A.pos.y - q[1], A.pos.z - q[2]);
+  const ouch = (d, p) => { hits++; A.vel.addScaledVector(d, -1.1); A.yawRate += hits % 2 ? 6 : -6; A.roll = hits % 2 ? .7 : -.7; G.sfx('crack', A.pos, .9, 1.5, 9); G.shake(.4); if (hits >= E_HITS) { G.ditch('drone'); return; } G.pop(hits === 1 ? 'Hit!' : 'Hit! One more and it’s gone', 'bad'); const l = E_OUCH[hits - 1]; G.line(l.who, l.text, l); };
+  const aim = (S, only) => { const p = at(S.at), d = far(p), a = Math.atan2(p[0] - A.pos.x, p[2] - A.pos.z) - A.yaw, eye = new G.T.Vector3(A.pos.x, A.pos.y + .08, A.pos.z); return { d, near: d < S.r, clear: d < S.r && [S.at, ...S.also].some(q => G.los(eye, new G.T.Vector3(...at(q)))), square: Math.cos(a) > .62 }; };
+  G.also((function* () { yield () => over([A.pos.x, A.pos.z], PL.spot(60, -10)) < 105; yield () => !G.talking(); if (!n) tell(E_BEE); })());
+  G.also((function* () { for (;;) { const dt = yield* tick(); if (!A.landed) up = true; if (up) t += dt; for (const k of ['lilsteve', 'bigsteve']) G.face(k, [A.pos.x, A.pos.z]); if (A.crashed) { yield 1.1; G.fail(hits >= E_HITS ? 'They got it. It’s in the rough' : 'You’ve pranged the drone'); return; } } })());
+  // one thing said after another; whatever's left of it goes when there's something newer to say
+  let words = null; const tell = L => { words?.stop(); G.hush(); words = G.also((function* () { for (const l of L) { yield () => !G.talking(); G.line(l.who, l.text, l); yield () => !G.talking(); yield l.gap ?? .25; } })()); }; tell([E_SHOT[0].go]);
+  G.goal('Take off, and fly over to Dustwater Springs', { to: () => PL.spot(...E_SHOT[0].at), r: 3, h: 9, line: false, right: () => up && t < E_TIME ? clock(E_TIME - t) : '' }); yield () => up;
+  for (const S of E_SHOT) {
+    let q = { d: 1e9 }, look = 0; const p = at(S.at); if (S === E_SHOT[0]) G.also((function* () { yield () => far(p) < 22; G.pose('lilsteve', 'wave'); })());
+    G.tags([() => [p[0], p[1] + 1.2, p[2]]]); G.goal(() => q.near && !q.clear ? `Get a clear view of ${S.what}` : q.near && !q.square ? `Turn to face ${S.what}` : `Get a photo of ${S.what}`, { to: () => q.d > 60 ? [p[0], p[2]] : null, r: 3, h: 9, line: false, small: () => `${n}/${E_SHOT.length}`, right: () => t < E_TIME ? clock(E_TIME - t) : '', urgent: () => hits === E_HITS - 1, bar: ['Damage', () => hits / E_HITS] });
+    const snap = G.btn('Take the photo', () => q.clear && q.square), look_ = G.also((function* () { for (;;) { q = aim(S); yield .1; } })()); yield snap; look_.stop(); const e = [A.pos.x, A.pos.y + .1, A.pos.z], pic = G.photo(e, p, S.fov); pics.push(pic); n++; G.flash(); G.sySfx('snap', null, 1); G.snap(pic, S.cap); G.also((function* () { yield 3.6; if (pics.at(-1) === pic) G.snap(null); })()); G.tags(); const next = E_SHOT[n]; tell([S.got, ...S.then, next ? next.go : E_HOME]); if (S === E_SHOT[0]) G.pose('lilsteve', '');
+    if (!range) range = G.also(eyeRange(G, v, clubs, () => 2.9 - n * .4 + Math.random() * .5, ouch)); yield .5;
+  }
+  G.goal('Bring it back and land it', { to: home, r: 5, h: 6, line: false, right: () => t < E_TIME ? clock(E_TIME - t) : '', urgent: () => hits === E_HITS - 1, bar: ['Damage', () => hits / E_HITS] }); yield () => A.landed && over([A.pos.x, A.pos.z], home) < 26;
+  G.star(0, !hits); G.star(1, t <= E_TIME); G.lunch = hits; G.goal(null); G.hold(true); G.pop('Down safe!', 'good'); yield .8;
+}
+function* eyeEnd(G, fresh) {
+  if (fresh) { yield* eyeSpot(G); eyeCrew(G); G.pose('lilsteve', 'wave'); yield .2; G.pics = E_SHOT.map((S, i) => G.photo(G3(...[[82, -13, 5], [66, -30, 7], [66, 0, 2.3]][i]), G3(...S.at), S.fov)); } const at = (a, b) => PL.spot(E_OUT[0] + a, E_OUT[1] + b), W = (a, b, h) => G3(E_OUT[0] + a, E_OUT[1] + b, h), pics = G.pics;
+  yield* G.black(function* () { G.out(); G.snap(null); G.time(16.4); G.plane('drone', ...at(2.6, -1.1), UP); G.me0(...at(1.5, -1.9), DOWN + .25); G.put('angus', ...at(1.3, -3.3), UP + .15, 'clip').sy.tab = true; G.put('madman', ...at(2.5, -2.9), UP + .7, 'hips'); yield .2; }); const [bx, by, bz] = G3(76.9, -.05, 1.8);
+  yield* play(G, [shot('at', W(6.4, -7.6, 1.9), W(1.7, -2.4, 1.2), { to: [W(5.2, -6.2, 1.75), W(1.7, -2.4, 1.3)], secs: 4, fov: 40 }), .6, E_BOOK, shot('close', 'angus'), G => { G.snap(pics[0], E_SHOT[0].cap, true); G.sfx('m_swish', null, .5, 1.6); }, E_TELL[0], G => { G.snap(pics[1], E_SHOT[1].cap, true); G.sfx('m_swish', null, .5, 1.7); }, E_TELL[1], must(G => { G.snap(null); }), shot('at', [bx, by, bz], G3(78.6, 0, 1.75), { to: [G3(77.2, .12, 1.72), G3(78.6, .12, 1.7)], secs: 7, fov: 48 }), .4, E_TELL[2], shot('close', 'madman'), E_TELL[3], shot('at', G3(77.6, .95, 1.4), G3(78.6, 1.02, 1.36), { to: [G3(77.95, 1.12, 1.33), G3(78.6, 1.14, 1.31)], secs: 3.5, fov: 40 }), E_TELL[4], shot('close', 'dazza'), E_TELL[5], shot('two', 'angus', 'madman'), E_TELL[6],
+    G => { G.twSfx('buzz', null, .8, 1, 20); }, .9, G => { G.pose('dazza', 'phone'); }, shot('close', 'dazza', { side: -1 }), E_BOSS[0], E_BOSS[1], E_BOSS[2], G => { G.pose('dazza', ''); G.face('madman', 'dazza'); }, shot('over', 'dazza', 'madman'), E_BOSS[3], shot('close', 'dazza'), E_BOSS[4]]);
+  if (G.lunch) G.bill('Angus’s lunch', G.lunch * 14);
+}
+
+/* ================================================================
+   4. HAPPY HOUR. Six blokes called Steve have come to turn the Royal into a juice bar.
+   ================================================================ */
+const merv = voice('merv'), dima = voice('dima'), reid = voice('reid'), nguyen = voice('nguyen');
+const R_PIE = [82.4, 11.6], R_NEED = 3, R_FOUR = ['steve1', 'steve2', 'steve3', 'steve4'];      // (where Shaz is with the pies, on the footpath up the street)
+const R_ASK = [merv('They’ve been in there since lunch. Drinking water. In the Royal.', { gap: .35 }), merv('One of them asked me for a coaster.', { gap: .3 })];
+const R_BAR = [bigsteve('Attention, locals! This pub’s been acquired. From Monday, it’s a juice bar.', { gap: .35 }), dima('Juice… bar?', { gap: .35 }), madman('Say that again.', { gap: .3 }), bigsteve('Kale.', { gap: .8 }), madman('Dima. Which ones do you want?', { gap: .3 }), dima('Yes.', { gap: .2 })];
+const R_YELL = new Quips([merv('Lovely left!'), dima('Is like chicken! Small chicken!'), madman('Kale? I’ll give ya kale!'), merv('Behind you, son!'), dima('You lift? You do not lift!'), merv('I’ve seen better at bingo!'), madman('That one’s got a glass jaw! And a glass everything else!'), merv('Mind the hanging baskets!'), bigsteve('That’s going in the report!')], 4.6), R_OW = [steve('I’m only casual!'), steve('Not the face! I’ve got a wedding!'), steve('Me bad knee! That was me good knee!'), steve('I’ll just be down here if anyone needs me.')], R_OI = new Quips([madman('Oi! Other blokes!'), dima('This is friend! You punch friend!')], 1.5);
+const R_BIG = [bigsteve('Steve! Go and be large at them!', { gap: .4 }), lilsteve('I don’t want to hurt you. But I’ve got a payslip.', { gap: .5 })], R_THUD = [lilsteve('That was rude.', { gap: .5 }), madman('…Ow. Me hand.', { gap: .3 }), merv('He’s a sweet tooth, that one! Get him a pie!')], R_TICKLE = new Quips([lilsteve('Please don’t.'), lilsteve('That tickles.'), lilsteve('I bruise easy.'), lilsteve('I had soup for lunch. Just soup.')], 2.2), R_SHAZ = shaz('Steak and mushroom, love. On the house. Go!'), R_COME = new Quips([merv('He’s right behind you, son!'), lilsteve('Can you stop running, please?'), madman('Don’t let him hug ya!'), lilsteve('I’ve got short legs. For me size.')], 5);
+const R_SIT = [lilsteve('Is that… steak and mushroom?', { gap: .6 }), lilsteve('Nobody’s ever bought me a pie before.', { gap: .4 }), bigsteve('Steve! Get up! That’s insubordination!', { gap: .3 }), lilsteve('I’m on me break.', { gap: .5 }), bigsteve('This isn’t over! I know people! They’re also called Steve!', { gap: .3 })];
+const R_COP = [reid('Evening. What’s gone on here?', { gap: .4 }), merv('Bit of a breeze, Sergeant.', { gap: .7 }), reid('…A breeze.', { gap: .3 }), merv('Gusty.', { gap: .5 }), nguyen('Would any of you gentlemen like to make a statement?', { gap: .4 }), steve('I fell over.', { gap: .25, as: 'steve1' }), steve('I also fell over.', { gap: .4, as: 'steve3' }), reid('Dazza. You see anything?', { gap: .4 }), dazza('Nah.', { gap: .4 }), reid('Didn’t think so. Mind how you go. It’s breezy.')];
+
+// two of them having a go at each other, a the one who's going to win it. ow: you've joined in, so he's yours now
+function* brawl(G, a, b, secs, done) {
+  const A = G.who(a), B = G.who(b); let next = .5 + Math.random() * .5, land = null, t = 0, yours = false; for (const [n, o] of [[A, b], [B, a]]) { Object.assign(n.sy, { pose: 'brawl', jab: 9, rec: 9, face: o }); } const ow = B.sy.ow; B.sy.ow = (...q) => { yours = true; ow?.(...q); };
+  for (;;) {
+    const dt = yield* tick(); t += dt; next -= dt; for (const n of [A, B]) { n.sy.jab += dt; n.sy.rec += dt; } if (yours) { B.sy.ow = ow; Object.assign(A.sy, { pose: 'puffed', face: b }); G.fight(b, { pow: .7 }); return; }
+    if (next <= 0) { next = .7 + Math.random() * .8; const p = Math.random() < .62; (p ? A : B).sy.jab = 0; land = [.24, p ? B : A, p]; }
+    if (land && (land[0] -= dt) <= 0) { land[1].sy.rec = 0; G.sfx('m_punch', land[1].pos, .55, land[2] && a === 'dima' ? .7 : .95, 9); land = null; }
+    if (t > secs) { const x = B.pos.x - A.pos.x, z = B.pos.z - A.pos.z, l = Math.hypot(x, z) || 1; A.sy.jab = 0; yield .24; if (yours) continue; B.sy.ow = ow; G.sfx('m_punch', B.pos, 1, .7, 14); G.drop(b, x / l, z / l, 1.5); done?.(); A.sy.pose = 'cheer'; A.sy.face = 'me'; yield 1.8; A.sy.pose = 'arms'; return; }
+  }
+}
+const R_AT = { dazza: [103.6, 8.9], madman: [105.1, 9.1], dima: [106.5, 9.3], merv: [104, 11.6] };
+function* royalSet(G) { G.time(17.55); G.dead = 'Knocked out by a bloke called Steve'; G.stand(...G.townPoint(105, 2), G.tspot([0, 0, 0, 1])[2]); yield G.town(); G.dogs(false); G.put('merv', ...G.tspot([...R_AT.merv, 0, -1]), 'bench'); }
+function* royalOpen(G) {
+  yield* royalSet(G); const PUB = G.tspot([0, 0, 0, 1])[2], ON = G.tspot([0, 0, 1, 0])[2], BACK = ON + PI, P = (u, v) => G.townPoint(u, v); G.me0(...P(...R_AT.dazza), PUB); G.put('madman', ...P(...R_AT.madman), PUB - .15, 'hips'); G.put('dima', ...P(...R_AT.dima), PUB - .3, 'arms');
+  // they come out one after the other, and line up along the front of it
+  const L = [['bigsteve', 109.2, 11.1, 0], ['lilsteve', 110.6, 12.2, .5], ['steve1', 110.2, 10.4, 1.1], ['steve2', 111.7, 11.2, 1.6], ['steve3', 112.4, 12.3, 2.1], ['steve4', 113.1, 10.6, 2.6]]; for (const [k] of L) { G.put(k, ...P(113.2, 13.6), BACK); G.who(k).root.visible = false; }
+  const hide = G.also((function* () { for (;;) { for (const [k] of L) if (!G.who(k).sy.out1) G.who(k).root.visible = false; yield; } })()); const b = new FP.Kit().box(.22, .3, .014, 0xb98a55, 0, 0, 0).box(.19, .26, .006, 0xffffff, 0, -.01, .01).mesh(); G.own('bigsteve').elL.add(G.prop(b)); b.position.set(.02, -.34, .1); b.rotation.set(-.9, 0, .2); yield .3;
+  yield* play(G, [shot('at', T3(G, 99.5, -3.5, 2.4), T3(G, 105, 11, 1.5), { to: [T3(G, 101.5, 3.4, 1.7), T3(G, 104.6, 11, 1.35)], secs: 5.5, fov: 44 }), .8, R_ASK[0], shot('close', 'merv'), R_ASK[1],
+    G => { G.sfx('cabOpen', G.scene.position.clone().set(...T3(G, 112.4, 14.2, 1.2)), 1, .8, 20); for (const w of ['madman', 'dima']) G.face(w, P(110, 11.4)); }, must(G => { for (const [k, u, v, wait] of L) G.also((function* () { yield wait; const n = G.who(k); n.sy.out1 = true; G.walk(k, P(u, v), 1.9); yield () => !n.sy.path; G.face(k, P(104, 9)); })()); }), shot('at', T3(G, 105.3, 7.2, 1.25), T3(G, 111, 12.2, 1.35), { to: [T3(G, 104.6, 7.8, 1.5), T3(G, 110.4, 11.6, 1.4)], secs: 5, fov: 44 }), 3.4,
+    G => { G.pose('bigsteve', 'clip'); }, R_BAR[0], shot('close', 'dima'), R_BAR[1], shot('close', 'madman'), R_BAR[2], shot('close', 'bigsteve'), R_BAR[3], shot('two', 'madman', 'dima'), G => { G.face('madman', 'dima'); }, R_BAR[4], shot('close', 'dima', { side: -1 }), R_BAR[5]]); hide.stop();
+}
+function* royalFight(G, fresh) {
+  if (fresh) yield* royalSet(G); const P = (u, v) => G.townPoint(u, v), PUB = G.tspot([0, 0, 0, 1])[2]; G.fists = true; let fell = false, mine = 0, down = 0; const S = {};
+  yield* G.black(function* () { G.meUp(); G.stand(...P(105, 1), PUB); G.view(PUB, .22); G.put('madman', ...P(98.8, .6), PUB); G.put('dima', ...P(111.8, .2), PUB); for (const [k, u, v] of [['steve1', 103.4, 6.6], ['steve2', 106.6, 6.9], ['steve3', 98.9, 1.85], ['steve4', 111.9, 1.45]]) { G.put(k, ...P(u, v), PUB + PI); S[k] = { mine: false, down: false }; G.who(k).sy.ow = () => { S[k].mine = true; }; } G.put('bigsteve', ...P(109, 11.2), PUB + PI, 'clip'); G.put('lilsteve', ...P(110.3, 11.8), PUB + PI, 'arms'); yield .1; });
+  G.locked = true; for (const w of ['madman', 'dima']) G.who(w).sy.ow = () => R_OI.say(G, G.t); G.who('lilsteve').sy.solid = G.who('bigsteve').sy.solid = G.who('merv').sy.solid = true; G.goal('Sort out the Steves', { small: () => `${down}/4`, right: () => fell ? '' : 'Still standing' }); G.pop('Fists up!', 'up');
+  for (const k of ['steve1', 'steve2']) G.fight(k, { pow: .7 }); G.also(brawl(G, 'madman', 'steve3', 27)); G.also(brawl(G, 'dima', 'steve4', 35)); G.tags(R_FOUR.map(k => () => { const n = G.who(k); return S[k].down ? null : [n.pos.x, n.pos.y + 1.95, n.pos.z]; }));
+  for (;;) {
+    const dt = yield* tick(); if (G.fell && !fell) { fell = true; G.pop('Down you go', 'bad'); } for (const k of R_FOUR) if (!S[k].down && G.down(k)) { S[k].down = true; down++; if (S[k].mine) { mine++; G.pop(['One!', 'Two!', 'Three!', 'All four!'][mine - 1], 'good'); } const l = R_OW[down - 1]; G.hush(); G.line(l.who, l.text, { as: k }); }
+    if (down >= 4) break; R_YELL.say(G, G.t);
+  }
+  G.star(0, !fell); G.star(1, mine >= R_NEED); G.tags(); G.goal(null); yield 1.6;
+}
+function* royalPie(G, fresh) {
+  const P = (u, v) => G.townPoint(u, v), PUB = G.tspot([0, 0, 0, 1])[2], ON = G.tspot([0, 0, 1, 0])[2]; let fell = false; if (fresh) { yield* royalSet(G); G.stand(...P(104.6, -.6), PUB); } G.fists = true; G.dead = 'Flattened by a man with a sweet tooth';
+  yield* G.black(function* () {
+    G.me0(...P(104.2, 1.2), PUB); G.put('madman', ...P(107.4, 2.9), PUB, ''); G.put('dima', ...P(101.8, .4), PUB, 'arms'); G.put('bigsteve', ...P(109, 11.2), PUB + PI, 'clip'); G.put('lilsteve', ...P(106.5, 11), PUB + PI); G.put('shaz', ...P(...R_PIE), PUB + PI, 'offer');
+    [[99, 3.2, 1], [98.6, -1.6, 2.4], [109.2, 3.8, -.6], [112.6, -.6, 2]].forEach(([u, v, q], i) => { G.put('steve' + (i + 1), ...P(u, v), PUB + q).sy.low = 1; }); yield .2;
+  });
+  const big = G.who('lilsteve'); yield* play(G, [shot('close', 'bigsteve'), R_BIG[0], shot('at', T3(G, 103.2, 2.4, .7), T3(G, 106.9, 8, 1.75), { fov: 50 }), must(G => { G.walk('lilsteve', P(107.4, 4.35), 1.5); }), 2.6, shot('close', 'lilsteve'), R_BIG[1], shot('at', T3(G, 103.7, 3.5, 1.5), T3(G, 107.4, 3.7, 1.5), { fov: 40 }), G => { const m = G.who('madman').sy; m.pose = 'brawl'; m.jab = 0; m.rec = 9; }, .1, G => (function* () { const m = G.who('madman').sy; for (let t = 0; t < .5; ) { const dt = yield* tick(); t += dt; m.jab += dt; if (t - dt < .22 && t >= .22) { G.sfx('m_punch', big.pos, 1, .62, 14); G.shake(.12); } } m.pose = ''; })(), .5, R_THUD[0], shot('close', 'madman'), G => { G.pose('madman', 'clip'); }, R_THUD[1], shot('close', 'merv'), R_THUD[2]]);
+  // up the street for a pie, with him coming after you
+  G.meUp(); G.view(PUB + HP, .22); G.pose('madman', 'puffed'); G.locked = true; for (const w of ['madman', 'dima']) G.who(w).sy.ow = () => R_OI.say(G, G.t); const pie = G.prop(new FP.Kit().tube(.062, .035, 0xc9c2b4, 0, 0, 0, 0, 0, 0, 14, .072).tube(.074, .028, 0xc98a45, 0, .028, 0, 0, 0, 0, 14, .06).ball(.05, 0xb87434, 0, .036, 0, 1, .35, 1, 10).mesh()), hand = G.own('shaz').elR; hand.add(pie); pie.position.set(0, -.36, .09); pie.rotation.x = 1.1;
+  G.also((function* () { yield 1.1; G.fight('lilsteve', { hp: 9999, pace: 3, pow: 1.1, solid: true, big: true, ow: () => { if (R_TICKLE.say(G, G.t)) G.sfx('thud', big.pos, .5, .7, 8); } }); for (;;) { yield 1; R_COME.say(G, G.t); } })());
+  G.also((function* () { for (;;) { yield* tick(); if (G.fell && !fell) { fell = true; G.star(0, false); } } })());
+  G.goal('Get a pie from Shaz', { to: P(R_PIE[0], R_PIE[1] - 1.2), r: 1.6, h: 1.6 }); const near = (w, r) => { const n = G.who(w); return G.near(n.pos.x, n.pos.z, r); }; yield G.btn('Take the pie', () => near('shaz', 2.6)); G.DAZZA.elR.add(pie); pie.position.set(.02, -.42, .06); G.hush(); G.line(R_SHAZ.who, R_SHAZ.text); G.pose('shaz', 'point'); G.sfx('find', null, .7, 1);
+  G.tags([() => [big.pos.x, big.pos.y + 2.35, big.pos.z]]); G.goal('Give Little Steve the pie', { right: () => Math.round(Math.hypot(G.me.x - big.pos.x, G.me.z - big.pos.z)) + ' m' }); yield G.btn('Give him the pie', () => near('lilsteve', 3.1) && !G.fell); G.calm('lilsteve'); G.face('lilsteve', 'me'); G.own('lilsteve').elR.add(pie); G.pie = pie; G.tags(); G.goal(null); G.hold(true); G.sfx('find', null, .8, .8); yield .9;
+}
+function* royalEnd(G, fresh) {
+  if (fresh) yield* royalSet(G); const P = (u, v) => G.townPoint(u, v), PUB = G.tspot([0, 0, 0, 1])[2], ON = G.tspot([0, 0, 1, 0])[2], ROAD = PUB + PI; G.fists = true;
+  yield* G.black(function* () {
+    G.time(18.05); G.me0(...P(102.9, 8.7), PUB - .5); G.put('madman', ...P(101.2, 10.1), ON, 'arms'); G.put('dima', ...P(101.7, 12.1), ON + .2, 'arms'); G.put('merv', ...G.tspot([103.55, 11.6, 0, -1]), 'bench'); G.put('lilsteve', ...G.tspot([104.75, 11.6, 0, -1]), 'bench'); G.free('shaz'); G.put('bigsteve', ...P(106.9, 9.9), ON + PI, 'clip');
+    [[106.6, 6.2, .3], [107.6, 3.4, 1.9], [103.6, 4.8, 2.9], [100.6, 3.1, -.8]].forEach(([u, v, q], i) => { G.put('steve' + (i + 1), ...P(u, v), PUB + q).sy.low = 1; }); G.put('reid', ...P(99.2, -1.2), ON); G.put('nguyen', ...P(98.2, -2.6), ON);
+    const pie = G.pie ||= G.prop(new FP.Kit().tube(.062, .035, 0xc9c2b4, 0, 0, 0, 0, 0, 0, 14, .072).tube(.074, .028, 0xc98a45, 0, .028, 0, 0, 0, 0, 14, .06).mesh()); G.own('lilsteve').elR.add(pie); pie.position.set(0, -.4, .09); pie.rotation.set(.9, 0, 0); yield .3;
+  });
+  yield* play(G, [shot('group', ['merv', 'lilsteve'], { tall: 1.5, turn: .3, up: .1, fov: 34 }), .4, R_SIT[0], shot('close', 'lilsteve'), R_SIT[1], shot('over', 'lilsteve', 'bigsteve'), G => { G.pose('bigsteve', 'wild'); }, R_SIT[2], shot('close', 'lilsteve', { side: -1 }), R_SIT[3], shot('at', T3(G, 104.5, 7.4, 1.5), T3(G, 108, 9.8, 1.2), { fov: 46 }), R_SIT[4], must(G => { G.pose('bigsteve', ''); G.walk('bigsteve', [P(108.5, 10.6), P(119, 11.2)], 4.6); }), .9,
+    must(G => { G.walk('reid', P(103.6, 5.9), 1.5); G.walk('nguyen', P(102, 5.2), 1.45); }), shot('at', T3(G, 107.8, 1.2, 1.1), T3(G, 101.5, 1, 1.2), { to: [T3(G, 107.4, 2.6, 1.5), T3(G, 103, 5.6, 1.3)], secs: 4.4, fov: 44 }), 2.6, G => { for (const w of ['reid', 'nguyen']) G.face(w, 'merv'); }, R_COP[0], shot('close', 'merv'), R_COP[1], shot('close', 'reid'), R_COP[2], shot('close', 'merv', { side: -1 }), R_COP[3], G => { G.face('nguyen', P(106, 4.5)); }, shot('two', 'reid', 'nguyen'), R_COP[4], shot('at', T3(G, 105, 4.4, .75), T3(G, 106.7, 6.4, .3), { fov: 46 }), R_COP[5], shot('at', T3(G, 105.2, 3.4, .75), T3(G, 103.5, 5, .3), { fov: 46 }), R_COP[6], G => { G.face('reid', 'dazza'); }, shot('over', 'dazza', 'reid'), R_COP[7], shot('close', 'dazza'), R_COP[8], shot('close', 'reid', { side: -1 }), R_COP[9]]);
+  G.bill('One pie, steak and mushroom', 7); G.bill('Hanging baskets at the Royal', 140);
+}
+
+export const ACTS = { piece: [pieceOpen, pieceChase, pieceEnd], cake: [cakeOpen, cakeDrive, cakeEnd], eye: [eyeOpen, eyeFly, eyeEnd], royal: [royalOpen, royalFight, royalPie, royalEnd] };

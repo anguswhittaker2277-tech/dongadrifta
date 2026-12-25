@@ -7274,7 +7274,7 @@ function updatePins() {
     visiblePins.push(s);
   }
   if (visiblePins.length) placePins(visiblePins,camera.projectionMatrix.elements[5]);
-  if (VEH.drone.flag) VEH.drone.flag.visible = VEH.drone.st.landed && activeName !== 'drone' && !VEH.drone.st.crashed;
+  if (VEH.drone.flag) VEH.drone.flag.visible = VEH.drone.st.landed && activeName !== 'drone' && !VEH.drone.st.crashed && !SY.run;
 }
 
 /* ---------- telehandler: boom up/down, telescope, bucket curl/dump; dig, carry and make piles ---------- */
@@ -15561,6 +15561,7 @@ function wpnJob() {
   try {
     if (activeName !== 'foot' || F.dead > 0) return null;
     if (FUN.g?.held) return { why: 'the game', ok: null };
+    if (SY.run && SY.G?.fists) return { why: 'this', ok: null };
     if (hpPicking()) return { why: 'picking cotton', ok: null };
     if (MT.w) return { why: 'the welding', ok: null };
     if (bpMine() || bpLying() || bpSpotting()) return { why: 'the bench', ok: null };
@@ -17173,7 +17174,7 @@ function npcThink(n, dt) {
     if (n.atkPh === '' ) { n.atk -= dt; if (n.atk <= 0 && dP < 2.2) { n.atkPh = 'wind'; n.t = 0; } else if (dP > 1.5) { n.pos.x += Math.sin(n.yaw) * 1.4 * dt; n.pos.z += Math.cos(n.yaw) * 1.4 * dt; } }
     else if (n.atkPh === 'wind') { if (n.t > 0.4) { n.atkPh = 'hit'; n.t = 0;
       if (dP < 2.3 && (F.mode === 'walk' || F.mode === 'air') && F.dead <= 0 && activeName === 'foot') { n.hitsDone++;
-        const gym = !!n.dima, big = n.hitsDone % (gym ? 3 : 4) === 0, pw = gym ? (big ? 2.2 : 2) : 1, v3 = new THREE.Vector3(Math.sin(n.yaw) * 2, 1, Math.cos(n.yaw) * 2);     // Dima's been on the bench every day for ten years: twice the punch, and the big one comes sooner
+        const gym = !!n.dima || !!n.sy?.big, big = n.hitsDone % (gym ? 3 : 4) === 0, pw = (gym ? (big ? 2.2 : 2) : 1) * (n.sy?.pow ?? 1), v3 = new THREE.Vector3(Math.sin(n.yaw) * 2, 1, Math.cos(n.yaw) * 2);     // Dima's been on the bench every day for ten years: twice the punch, and the big one comes sooner
         wpnHurt(Math.round((big ? 11 : 7) * pw), v3, 'fist'); if (typeof sfx === 'function') sfx('m_punch', F.pos, gym ? 1 : 0.9, gym ? 0.62 : 0.8, gym ? 10 : 8); camShake = Math.max(camShake, (big ? 0.5 : 0.25) * (gym ? 1.5 : 1));
         if (big && F.mode === 'walk' && F.dead <= 0) { const kb = gym ? 2.6 : 1.5; F.vel.set(v3.x * kb, gym ? 3.4 : 2.2, v3.z * kb); startTumble(F.vel.clone()); } else { F.vel.x += v3.x * (gym ? 1.6 : 0.8); F.vel.z += v3.z * (gym ? 1.6 : 0.8); }
         if (!NPC.told.punched) { NPC.told.punched = 1; toast('Punch them back! (PUNCH / KICK / HEADBUTT)', 2.6); } }
@@ -22324,7 +22325,7 @@ function agStep(dt) {
   if (!SPAD.mix) return;
   if (!AG.ready) { if (NPC.ready) agBuild(); else return; }
   agQuestStep(dt); agMixStep(dt); agChip();
-  if (AG.tablet) AG.tablet.visible = AG.spot === 'tablet' && AG.n && AG.n.st === 'home';
+  if (AG.tablet) AG.tablet.visible = AG.n?.sy ? !!AG.n.sy.tab : AG.spot === 'tablet' && AG.n && AG.n.st === 'home';
   if (AG.sheet && AG.sheet.classList.contains('show') && !agTalkable()) AG.sheet.classList.remove('show');
 }
 // WELD is held, not tapped: the PUNCH button (or Q) down
@@ -28821,7 +28822,7 @@ function golfStep(dt) {
    your phone: nothing of it goes out to anybody else.
    ================================================================ */
 const SY = { book: new ST.Book(() => STORE.get('wfy.story', null), m => STORE.set('wfy.story', m)), acts: null, run: null, M: null, G: null, t: 0, busy: false, hold: false, end: null,
-  scene: false, skip: false, cam: null, line: null, said: '', goal: null, gn: 0, btns: [], bn: 0, tags: [], tagAt: [], view: null, raw: { x: 0, y: 0 }, ppl: new Map(), cars: new Set(), props: [], me: null, crew: false, x: [false, false], x0: null, bill: new Map(), bill0: null, was: null, pub: false, ui: null, black: 0, want: 0, src: null, ring: null, ringT: 25 };
+  scene: false, skip: false, cam: null, line: null, said: '', goal: null, gn: 0, btns: [], bn: 0, tags: [], tagAt: [], view: null, raw: { x: 0, y: 0 }, ppl: new Map(), cars: new Set(), homes: new Map(), props: [], me: null, crew: false, x: [false, false], x0: null, bill: new Map(), bill0: null, was: null, pub: false, ui: null, black: 0, want: 0, src: null, ring: null, ringT: 25 };
 const SY_SEATS = { ute: [UTE_RIG.passenger] };
 const SY_EM = { id: 'sy', hide: 1, lock: 1, work: 1 }, SY_CREW = { jaxon: ['n', 0], brayden: ['n', 1], reid: ['cops', 0], nguyen: ['cops', 1] }, SY_YARD = { madman: () => MM.n, matt: () => MT.n, angus: () => AG.n, dima: () => DM.n };
 const _syA = new THREE.Vector3(), _syB = new THREE.Vector3(), _syC = new THREE.Vector3(), _syD = new THREE.Vector3();
@@ -28901,7 +28902,7 @@ function syAt(f) { if (Array.isArray(f)) return _syD.set(f[0], 0, f[1]); if (f =
 // a blue: the backpackers' fighting, except these don't lose interest, and they stay down when they're told to
 function syScrap(n, dt) {
   const s = n.sy; if (s.fight && (n.st === 'sy' || n.st === 'wander')) { n.st = 'chase'; n.t = 0; n.angry = true; n.farT = 0; } if (!s.fight && !SY_DOWN.includes(n.st)) { n.st = 'sy'; return; }
-  if (n.st === 'ko' && s.out !== false) n.t = Math.min(n.t, 4); npcThink(n, dt); n.vehT = 1e9; if (n.st === 'wander' || n.st === 'flee') n.st = s.fight ? 'chase' : 'sy'; if (n.st === 'sy') n.tilt = 0;
+  if (n.st === 'ko' && s.out !== false) n.t = Math.min(n.t, 4); const town = TW.on && !faWalk(n.pos.x, n.pos.z); n.chaseMove = town || s.pace ? (q, sp, t) => { const to = s.pace || sp; if (town) twMove(q, F.pos.x, F.pos.z, to, t); else npcWalk(q, Math.atan2(F.pos.x - q.pos.x, F.pos.z - q.pos.z), to, t, 7); return true; } : null; npcThink(n, dt); if (town) twWalls(n); n.vehT = 1e9; if (n.st === 'wander' || n.st === 'flee') n.st = s.fight ? 'chase' : 'sy'; if (n.st === 'sy') n.tilt = 0;
 }
 // hit, shot, burnt or run over: they go down swearing, but there's no blood and nobody dies
 function syHurt(n, dx, dz, dmg, hard, push = 1) {
@@ -29061,7 +29062,7 @@ function syGoalStep() {
 function syBtn(label, when, cls = 'warn') { const b = { id: 'sy:b' + ++SY.bn, label, when, cls, hit: false }; SY.btns.push(b); const got = () => { if (!b.hit) return false; SY.btns = SY.btns.filter(q => q !== b); return true; }; got.off = () => { SY.btns = SY.btns.filter(q => q !== b); }; return got; }
 const syUp = b => !b.hit && (!b.when || b.when());
 function syButtons(items) {
-  if (SY.scene || SY.end || SY.want) return []; return [...SY.btns.filter(syUp).map(b => ({ id: b.id, label: typeof b.label === 'function' ? b.label() : b.label, cls: b.cls })), ...items.filter(it => /^(in:|out$|land$|to$|horn$|npc:kick$)/.test(it.id) && (!it.id.startsWith('in:') || !SY.G.only || it.id === 'in:' + SY.G.only) && !(SY.G.locked && !/kick|horn/.test(it.id))), { id: 'sy:quit', label: SY.quitT > SY.t ? 'Yep, give up' : 'Give up', cls: SY.quitT > SY.t ? 'neg' : 'ghost' }];
+  if (SY.scene || SY.end || SY.want) return []; return [...SY.btns.filter(syUp).map(b => ({ id: b.id, label: typeof b.label === 'function' ? b.label() : b.label, cls: b.cls })), ...items.filter(it => /^(in:|out$|land$|to$|horn$|npc:kick$)/.test(it.id) && (!it.id.startsWith('in:') || !SY.G.only || it.id === 'in:' + SY.G.only) && !(SY.G.locked && !/kick|horn|^land$|^to$/.test(it.id))), { id: 'sy:quit', label: SY.quitT > SY.t ? 'Yep, give up' : 'Give up', cls: SY.quitT > SY.t ? 'neg' : 'ghost' }];
 }
 function syItems(items) { const M = sySpot(3.4); if (M) items.unshift({ id: 'sy:go', label: 'Start: ' + M.name, cls: 'warn' }); }
 // E, on a keyboard: the first thing there is to do
@@ -29095,7 +29096,7 @@ function syLet(over) {
 }
 function syCarsHome(over) {
   const me = plRealPos(); for (const name of SY.cars) {
-    const v = VEH[name]; if (v.kind === 'air') { if (activeName === name) { setActive('foot'); } rebuildAircraft(v); continue; } if (name === 'bomb' || name === 'patrol' || name === 'ute') { if (activeName === name) funLeave(); }
+    const v = VEH[name]; if (v.kind === 'air') { if (activeName === name) setActive('foot'); const h = SY.homes.get(name); if (h) { v.st.home.pos.copy(h.pos); v.st.home.yaw = h.yaw; SY.homes.delete(name); } rebuildAircraft(v); v.st.sport = false; continue; } if (name === 'bomb' || name === 'patrol' || name === 'ute') { if (activeName === name) funLeave(); }
     if (name === 'bomb' || name === 'patrol') { twCarFix(v); twCarAway(v); } else if (name === 'ute') { v.npc = null; twCarFix(v); mmParkHome(); Object.assign(MM, { inUteT: 0, stolen: false, rest: null, uteHp: undefined, wreckT: 0 }); for (const d of MM.dogs) mmDogTray(d); }
     else if (over && (activeName === name || Math.hypot(v.state.pos.x - me.x, v.state.pos.z - me.z) < 50)) twCarFix(v);      // (left where you can get back in it)
     else { if (activeName === name) funLeave(); v.npc = null; const h = HOME[name]; vehFix(v, h.x, h.z, h.yaw, true); }
@@ -29153,7 +29154,8 @@ function syStep(dt) {
   if (SY.me) { const y = SY.me.armY, k = 1 - Math.exp(-14 * dt); SY.me.talk = Math.max(0, SY.me.talk - dt); DAZZA.shL.rotation.y += ((y ? y[0] : 0) - DAZZA.shL.rotation.y) * k; DAZZA.shR.rotation.y += ((y ? y[1] : 0) - DAZZA.shR.rotation.y) * k; syPhone(SY.me.pose === 'phone'); }
   if (SY.end) return;
   try {
-    if (F.dead > 0 && !SY.scene) SY.run.fail('You carked it'); const s = SY.run.step(dt); syGoalStep(); syTagStep(); if (s === 'passed') syPassed(); else if (s === 'failed') syFailed(SY.run.why);
+    if (F.dead > 0 && !SY.scene) SY.run.fail(SY.G.dead || 'You carked it'); const at = SY.run.i, s = SY.run.step(dt); if (SY.run.i !== at) { SY.x0 = [...SY.x]; SY.bill0 = new Map(SY.bill); }      // (what you've got so far's yours to keep, if you have to do the next bit again)
+    syGoalStep(); syTagStep(); if (s === 'passed') syPassed(); else if (s === 'failed') syFailed(SY.run.why);
   } catch (e) { console.error('story', e); window.__storyErr = e; syLet(true); SY.end = null; SY.want = 0; syHud(); toast('The story tripped over its own feet. Have another go', 4); }
 }
 // Madman's dogs: along for the ride, or stopping home
@@ -29181,9 +29183,16 @@ function syHost() {
     goal: syGoal, btn: syBtn, tags(L = []) { SY.tags = L; }, cam(f) { SY.view = f; if (!f) { camInit = false; DTL.fov = 0; } }, raw: SY.raw, toast, say: sySay, sfx, twSfx, sySfx, bang(x, y, z) { const p = new THREE.Vector3(x, y, z); sfx('boom', p, .9, 1.25, 40); camShake = Math.max(camShake, .55); for (let i = 0; i < 26; i++) wpnPart(WPN.spark, p, .35 + Math.random() * .5, _syB.set((Math.random() - .5) * 9, 2 + Math.random() * 6, (Math.random() - .5) * 9)); for (let i = 0; i < 16; i++) wpnPart(WPN.flame, p, .3 + Math.random() * .3, _syB.set((Math.random() - .5) * 3, 1 + Math.random() * 3, (Math.random() - .5) * 3)); for (let i = 0; i < 9; i++) { const q = puffs.find(p => p.life <= 0); if (!q) break; q.max = q.life = 1.6 + Math.random() * 1.4; q.load = 3; q.s.position.copy(p); q.s.visible = true; q.vel.set((Math.random() - .5) * 3, 1.5 + Math.random() * 2, (Math.random() - .5) * 3); } }, boom: (x, y, z, r = 5) => wpnBoom(new THREE.Vector3(x, y, z), r, .8, false), dust: (x, y, z, n = 6, k = 1) => dustBurst(new THREE.Vector3(x, y, z), n, k), part: (kind, x, y, z, life, vx = 0, vy = 1, vz = 0) => wpnPart(WPN[kind], _syA.set(x, y, z), life, _syB.set(vx, vy, vz)), shake(k) { camShake = Math.max(camShake, k); },
     h: funH, los: (a, b) => !castHit(_syA.copy(a), _syB.copy(b).sub(a).normalize(), a.distanceTo(b)), cast: castHit, near: (x, z, r) => { const p = plRealPos(); return Math.hypot(p.x - x, p.z - z) < r; },
     prop(o) { scene.add(o); SY.props.push(o); return funSeen(o); }, also: g => SY.run.also(g), fail: why => SY.run.fail(why), star(i, on = true) { SY.x[i] = on; }, bill(what, n) { SY.bill.set(what, (SY.bill.get(what) || 0) + n); },
+    // somebody has a go at you: hp how much they can take, pace how fast they come (else as fast as anybody), pow how hard they hit, solid can't be knocked over. calm: that's enough. drop: out cold, thrown that way
+    fight(w, o = {}) { const n = syWho(w), s = n.sy; Object.assign(s, { pace: 0, pow: 1, solid: false, pose: '', path: null, face: null }, o, { fight: true }); n.hp = n.max = o.hp || 60; n.angry = true; n.ko = false; n.st = 'chase'; n.t = 0; n.hitsDone = 0; n.atkPh = ''; return n; }, calm(w) { const n = syWho(w); n.sy.fight = false; n.angry = false; if (!SY_DOWN.includes(n.st)) n.st = 'sy'; n.atkPh = ''; },
+    drop(w, dx, dz, k = 1) { const n = syWho(w); n.hp = 0; n.ko = true; n.sy.fight = false; n.sy.pose = ''; n.sy.path = null; n.vel.set(dx * 2.8 * k, 2.2 + k * .7, dz * 2.8 * k); n.st = 'tumble'; n.spinT = 6; n.t = 0; }, down: w => syWho(w).ko, get fell() { return F.mode === 'tumble' || F.mode === 'down' || F.mode === 'getup'; },
     hold(on) { SY.hold = on; if (!on) releaseControls(); }, time(h, mode = 'clear') { WX.hour = h; WX.cycle = false; WX.mode = mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); }, view(yaw, pitch = .25) { camYawF = yaw; camPitchF = pitch; camInit = false; }, stand(x, z, yaw) { syMeUp(); if (activeName !== 'foot') funLeave(); standFarmerAt({ x, y: funH(x, z), z }, yaw); camYawF = yaw; camPitchF = .25; camInit = false; },
     town: () => { TW.wakeT = 0; return () => TW.on && !!twBy('Shaz'); }, can: () => { const c = bombCan(); c.traverse(m => { m.userData.keep = true; }); return c; }, pop: funSay, home: (name, x, z, yaw) => { const h = HOME[name]; return syCar(name, x ?? h.x, z ?? h.z, yaw ?? h.yaw); }, smoke: (v, dt, load = 2.4, at = 2.9) => { const st = v.state || v.st, q = Math.random() < dt * 13 && puffs.find(p => p.life <= 0); if (!q) return; q.max = q.life = 1.5 + Math.random(); q.load = load; q.s.position.set(st.pos.x + Math.sin(st.yaw) * at, st.pos.y + 1, st.pos.z + Math.cos(st.yaw) * at); q.s.visible = true; q.vel.set((Math.random() - .5) * .8 + (st.vx || 0) * .4, 1.5 + Math.random(), (Math.random() - .5) * .8 + (st.vz || 0) * .4); },
     road: funRoad, local: PL.local, spot: PL.spot, inside: PL.inside, tin: twTin, own: name => syWho(name).P, tspot: twSpot, dogs: syDogs, sealed: sealedAt, kit: () => new FP.Kit(), horn: () => AU.hornOn || SY.hornT > SY.t,
+    // an aircraft, kept somewhere else for now. photo: what you'd see from here looking at that, drawn once more just for this. snap: one of those held up for you to see
+    plane(name, x, z, yaw) { const v = VEH[name], A = v.st; SY.cars.add(name); if (!SY.homes.has(name)) SY.homes.set(name, { pos: A.home.pos.clone(), yaw: A.home.yaw }); if (activeName === name) setActive('foot'); A.home.pos.set(x, funH(x, z), z); A.home.yaw = yaw; rebuildAircraft(v); return v; }, ditch: name => crashAircraft(VEH[name], 'ball'),
+    photo(eye, at, fov = 40) { const c = document.createElement('canvas'), D = renderer.domElement, W = D.width, H = D.height, w = Math.min(W, H * 4 / 3), h = w * .75, cam = SY.pcam ||= new THREE.PerspectiveCamera(40, 1, .1, camera.far), v = activeVeh(), R = v?.kind === 'air' ? v.model.root : null, on = R?.visible; c.width = 480; c.height = 360; cam.far = camera.far; cam.aspect = W / H; cam.fov = Math.atan(Math.tan(fov * Math.PI / 360) * H / h) * 360 / Math.PI; cam.updateProjectionMatrix(); cam.position.set(...eye); cam.lookAt(...at); cam.updateMatrixWorld(); if (R) R.visible = false; for (const o of [SY.tagM, TW.ui.mark, TW.ui.arrow]) if (o) o.visible = false; renderer.render(scene, cam); c.getContext('2d').drawImage(D, (W - w) / 2, (H - h) / 2, w, h, 0, 0, 480, 360); if (R) R.visible = on; return c; },
+    snap(c, text = '', big) { const s = syUi().snap; if (!c) { s.className = 'ui sy'; return; } const b = document.createElement('b'); b.textContent = text; s.replaceChildren(c, b); s.className = 'ui sy'; void s.offsetWidth; s.className = 'ui sy show' + (big ? ' big' : ''); },
     bird: kind => { const b = newBird(kind, null, 0, 0); SY.props.push(b.M.root); b.vel.set(0, 0, 1); return b; }, flap: birdPose, cry: faSay, flash() { const f = syUi().flash; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); },
   };
   return G;
