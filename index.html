@@ -485,7 +485,8 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 <link rel="stylesheet" href="./hud.css">
 <link rel="stylesheet" href="./menus.css">
 <link rel="stylesheet" href="./darts.css">
-<link rel="stylesheet" href="./fun.css?v=1">
+<link rel="stylesheet" href="./fun.css?v=2">
+<link rel="stylesheet" href="./story.css?v=1">
 <div id="view"></div>
 
 <div id="loader" role="status" aria-live="polite">
@@ -690,14 +691,16 @@ import { LapBook, joinServer } from './server-link.mjs?v=1';
 import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=1';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
-import { TOWN, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=2';
-import { buildWarren } from './warren.mjs?v=2';
-import * as TWN from './townsfolk.mjs?v=2';
+import { TOWN, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
+import { buildWarren } from './warren.mjs?v=3';
+import * as TWN from './townsfolk.mjs?v=3';
 import { BITE, CARS, GAME_GRIP, MODES, SURFACES, STEP, Ticker, Walls, newCar, stepCar, flyCar, hitWalls, outline } from './car-physics.mjs?v=2';
-import * as FN from './fun.mjs?v=1';
-import * as FU from './fun-ui.mjs?v=1';
-import * as FP from './fun-props.mjs?v=1';
-import { Angler, CAN, CAST, Cans, Cricket, FIELD, PITCH, RAILS } from './fun-games.mjs?v=1';
+import * as FN from './fun.mjs?v=2';
+import * as FU from './fun-ui.mjs?v=2';
+import * as FP from './fun-props.mjs?v=2';
+import { Angler, CAN, CAST, Cans, Cricket, FIELD, PITCH, RAILS } from './fun-games.mjs?v=2';
+import * as ST from './story.mjs?v=1';
+import * as PL from './story-place.mjs?v=1';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
 import { buildMonsterTruck } from './monster-model.mjs';
 import { GLTFLoader, DRACOLoader, mergeGeometries, toCreasedNormals, RoundedBoxGeometry,
@@ -4016,6 +4019,7 @@ const WALLS = new Walls({
   ground: (x, z, y) => groundAt(x, z, y + 1, y),
   // tall enough to stop a car and low enough to hit it (a silo's roof counts as ground, so there's no asking how high that stands)
   solid(part, lo, hi) {
+    if (part.soft) return false;                                                            // (you go straight through a rail fence: see golfStep)
     if (part.kind === 'silo' || !part.group) return true;
     if (part.kind === 'floor' || part.tree?.falling || part.tree?.down) return false;       // (you drive on through a tree that's on its way over)
     const m = part.m.elements, skip = STRUCTS.skip; STRUCTS.skip = part.group;
@@ -4026,7 +4030,7 @@ const WALLS = new Walls({
 function syncWalls() {
   const groups = STRUCTS.groups.concat(CAR_GROUPS);
   // Two cars in different parts of town (the police and you) share the one list, so keep what either was near in the last second.
-  const now = performance.now(), here = S.pos.z>TOWN.z-2850; if (here) syncWalls.at = now;
+  const now = performance.now(), here = S.pos.z>TOWN.z-2850 || PL.inside(S.pos.x,S.pos.z,100); if (here) syncWalls.at = now;
   if (now-(syncWalls.at ?? -1e9) < 1000) for (const g of townCells) {
     if (here && g.ctr.distanceToSquared(S.pos) < (g.rad+100)**2) g.near = now;
     if (now-(g.near ?? -1e9) < 1000) groups.push(g);
@@ -6806,6 +6810,7 @@ function mtkNear() {
   for (const n of GROUND) { const v = VEH[n]; if (!MTK_SOFT.has(n) || !v.state && v !== activeVeh()) continue; const st = vehSt(v); if (!st || Math.hypot(st.pos.x - p[0], st.pos.z - p[2]) > 9 || Math.abs(st.pos.y - p[1]) > 5 || !v.model.root.visible) continue;
     const P = mtkProfile(v); if (P) L.push({ v, P, x: st.pos.x, y: st.pos.y, z: st.pos.z, fx: Math.sin(st.yaw), fz: Math.cos(st.yaw), st }); }
   if (FUN.g === FUN_G.crush) FUN_G.crush.near(L, p);
+  golfNear(L, p);
 }
 function mtkGround(x, z, y, from) {
   for (const e of MTK.near) { const dx = x - e.x, dz = z - e.z; if (dx * dx + dz * dz > 30) continue; const h = mtkProfAt(e.P, dx * e.fz - dz * e.fx, dx * e.fx + dz * e.fz, true); if (h > 0.12) { const t = Math.min(e.y + h, from); if (t > y) y = t; } }
@@ -6861,7 +6866,7 @@ function mtkCrushStep(dt) {
 }
 // what a crushing does to a car: hit points, flat tyres, doors off, and the word that it's done
 function mtkGive(v, gave, net) {
-  if (v.scrap) { FUN_G.crush.gave(v); return; }      // an old wreck, put there for a game
+  if (v.scrap) { (v.gave || FUN_G.crush.gave).call(FUN_G.crush, v); return; }      // an old wreck, put there for a game
   const C = MTK.crushed[v.name]; if (!C) return; const was = C.hurt || 0; C.hurt = C.sum;
   if (!v.wrecked && !net) wpnVehDamage(v, gave * 5, new THREE.Vector3(0, -1, 0), 'crash');
   if (was < 5 && C.sum >= 5) { const ty = dmgTyres(v.name); for (let i = 0; i < ty.length; i++) dmgPop(v.name, i, 'crush'); }
@@ -8694,7 +8699,7 @@ function updateWorld(dt, frameDt = dt) {
   const seat = RIDE.v ? RIDE.v.state : S;
   updateCab(inside, seat, dt, WX, inside && WPN.VD[inside.name],
     inside && (!inside.mp && seat.car ? seat.car.rpm : AU.eng[inside.name]?.rpm), inside && DMG.v[inside.name]?.screen);
-  trialUpdate(dt); huntUpdate(dt); funStep(dt); updateFogForHeight();
+  trialUpdate(dt); huntUpdate(dt); funStep(dt); golfStep(dt); updateFogForHeight();
   updateFX(dt); updateSay(dt);
   if (!frameDt) return;
   guideStep(frameDt); updatePins(); updateActions(); updateHud(); audioUpdate(frameDt);
@@ -9773,8 +9778,9 @@ function buildWarrenRoad() {
     group.parts.push(part);
     return part;
   }
-  warren = buildWarren(scene,{ height: padHeight, trees: hsTreeGeos(), random:rng(2824), gate:THF_GATE, ground:groundAt, wall });
+  warren = buildWarren(scene,{ height: padHeight, trees: hsTreeGeos(), random:rng(2824), gate:THF_GATE, ground:groundAt, wall, clear:(x,z)=>PL.inside(x,z,5) });
   twCamp(wall);
+  golfBuild((x,y,z,w,h,d,a)=>wall(x-TOWN.x,y,z-TOWN.z,w,h,d,a));
   updateFogForHeight();
 }
 
@@ -10293,7 +10299,7 @@ function rayBox(o, d, far, p) {
 }
 function structRay(o, d, far) {
   let best = null, bt = far;
-  const nearTown = o.z + far > TOWN.z-2750;
+  const nearTown = o.z + far > TOWN.z-2750 || Math.abs(o.z-PL.PLACE.z) < far+110 && Math.abs(o.x-PL.PLACE.x) < far+130;
   const count = STRUCTS.groups.length + (nearTown ? townCells.length : 0);
   for (let i=0;i<count;i++) {
     const G = i<STRUCTS.groups.length ? STRUCTS.groups[i] : townCells[i-STRUCTS.groups.length];
@@ -28205,6 +28211,7 @@ function funTown({ k, score, stars, less, was }) {
 }
 
 /* ---------- the bits and pieces lying about for them ---------- */
+const SCRAP = new Map();      // the soft cars there are to drive over, by name
 const FUNP = { root: null, signs: null, send: null, cross: null, wrecks: null };
 const funH = (x, z) => groundAt(x, z, padHeight(x, z) + 2.5, padHeight(x, z));
 function funRing(p, r = 5) { FUN.at = p; twMark(p, r, 3); }      // the yellow ring to go through next, with the arrow over the car that points at it
@@ -28304,7 +28311,7 @@ FUN_G.crush = {
   cars: () => ['monster'], room: (x, z) => x > -82 && x < -8 && z > 24 && z < 54,
   start() {
     funPut(-17, 38.5, -HP); Object.assign(this, { left: 60, n: 0, flat: 0, both: 0, last: -9, tick: 0, spare: [] });
-    if (!FUNP.wrecks) { FUNP.wrecks = Array.from({ length: CRUSH.up + 1 }, (_, i) => { const w = FP.wreck(i, Math.random, !HIGH), v = { name: '#' + i, scrap: true, wrecked: true, spec: { halfW: w.wide / 2, front: w.len / 2, rear: w.len / 2 }, model: { root: w.root, wheels: [] } }; scene.add(w.root); w.root.updateMatrixWorld(true); mtkProfile(v); return Object.assign(w, { v, st: { vx: 0, vz: 0, v: 0, pos: w.root.position, yaw: 0 }, slot: -1, ph: 'off', t: 0, vy: 0 }); }); }
+    if (!FUNP.wrecks) { FUNP.wrecks = Array.from({ length: CRUSH.up + 1 }, (_, i) => { const w = FP.wreck(i, Math.random, !HIGH), v = { name: '#' + i, scrap: true, wrecked: true, spec: { halfW: w.wide / 2, front: w.len / 2, rear: w.len / 2 }, model: { root: w.root, wheels: [] } }; scene.add(w.root); w.root.updateMatrixWorld(true); mtkProfile(v); SCRAP.set(v.name, w); return Object.assign(w, { v, st: { vx: 0, vz: 0, v: 0, pos: w.root.position, yaw: 0 }, slot: -1, ph: 'off', t: 0, vy: 0 }); }); }
     FUNP.wrecks.forEach((w, i) => { this.put(w, i < CRUSH.up ? i : -1, 0); });
   },
   put(w, slot, high) {
@@ -28327,7 +28334,7 @@ FUN_G.crush = {
   gone(w) { this.put(w, -1); const used = new Set(FUNP.wrecks.map(q => q.slot)), free = CRUSH.slots.map((p, i) => i).filter(i => !used.has(i) && Math.hypot(CRUSH.slots[i][0] - S.pos.x, CRUSH.slots[i][1] - S.pos.z) > 7), n = FUNP.wrecks.find(q => q.ph === 'off' && q !== w) || w; if (free.length) this.put(n, free[Math.floor(Math.random() * free.length)], 7); },
   gave(v) { const w = FUNP.wrecks[+v.name.slice(1)], C = MTK.crushed[v.name]; if (!w || w.ph !== 'sit' || !C || C.sum < CRUSH.flat || FUN.ph !== 'go') return; w.ph = 'flat'; w.t = 0; this.flat++; const two = FUN.t - this.last < CRUSH.two; this.last = FUN.t; this.n += two ? 2 : 1; if (two) this.both++; funTick('flat'); sfx('mk_glass', w.root.position, .7, .9 + Math.random() * .2, 16); sfx('cp', null, .8, 1 + Math.min(10, this.n) * .03); funSay(two ? 'Two at once! +2' : 'Flat!', 'good'); },
   bend(name) {
-    const C = MTK.crushed[name], P = MTK.prof[name], w = FUNP.wrecks?.[+name.slice(1)]; if (!C || !C.dirty || !P || !w) return; C.dirty = false; const g = w.body.geometry, pa = g.attributes.position, a = pa.array, H = w.home, c = g.attributes.color.array;
+    const C = MTK.crushed[name], P = MTK.prof[name], w = SCRAP.get(name); if (!C || !C.dirty || !P || !w) return; C.dirty = false; const g = w.body.geometry, pa = g.attributes.position, a = pa.array, H = w.home, c = g.attributes.color.array;
     for (let i = 0, j = 0; i < pa.count; i++, j += 3) { const x = H[j], y = H[j + 1], z = H[j + 2]; if (x < C.lo[0] || x > C.hi[0] || z < C.lo[1] || z > C.hi[1]) continue; const lim = mtkProfAt(P, THREE.MathUtils.clamp(x, P.x0 + .25, -P.x0 - .25), THREE.MathUtils.clamp(z, P.z0 + .25, P.z0 + (P.nz - 2) * MTK_C - .1)); if (lim < .2 || y <= lim) continue; const r = dmgHash(Math.round(x * 6), Math.round(z * 6), 1.7), over = y - lim, k = Math.min(1, over * 2.2), s = 1 - .45 * k * (.5 + .5 * r); a[j] = x + Math.sign(x) * over * (.1 + .12 * r); a[j + 1] = lim + Math.min(over * .12, .05) + (r - .5) * .08 * k; a[j + 2] = z + (r - .5) * over * .14; for (let q = 0; q < 3; q++) c[j + q] = w.paint[j + q] * s; }
     pa.needsUpdate = g.attributes.color.needsUpdate = true;
   },
@@ -28766,6 +28773,29 @@ function funDarts(score) { const best = BOOK.add('darts', score).best; funTick('
 function funToDarts() {
   funFade(() => { funLeave(); const [x, z] = dgW(-.05, .08, REC_ROOM); standFarmerAt({ x, y: DG.gy + DG.fl, z }, REC_ROOM.yaw - HP); camYawF = REC_ROOM.yaw - HP; camPitchF = .1; camInit = false; });
   if (canPlayDarts()) recGame.open(); else toast('The rec room’s had it. Reset the yard to get it back', 2.6);
+}
+
+/* ================================================================
+   THE STORY: Dustwater Springs first, as that's always there.
+   ================================================================ */
+const GOLF = { place: null, cars: [] };
+function golfBuild(wall) {
+  const P = GOLF.place = PL.buildResort({ scene, low: !HIGH, wall }), rand = rng(431);
+  GOLF.cars = PL.AT.cars.map(([a, b, q], i) => {
+    const w = FP.wreck(i % 2, rand, !HIGH, true), v = { name: '#g' + i, scrap: true, wrecked: true, spec: { halfW: w.wide / 2, front: w.len / 2, rear: w.len / 2 }, model: { root: w.root, wheels: [] }, gave: golfGave }, [x, z] = PL.spot(a, b), yaw = PL.facing(q);
+    scene.add(w.root); w.root.updateMatrixWorld(true); mtkProfile(v); SCRAP.set(v.name, w); const part = wall(x, PL.PLACE.y + .7, z, w.wide, 1.4, w.len, yaw);
+    return Object.assign(w, { v, part, x, z, yaw, flat: false, st: { vx: 0, vz: 0, v: 0, pos: w.root.position, yaw } });
+  });
+  golfCarsHome();
+}
+function golfCarsHome() { for (const w of GOLF.cars) { const g = w.body.geometry; g.attributes.position.array.set(w.home); g.attributes.color.array.set(w.paint); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; mtkUncrush(w.v.name); w.flat = false; w.st.vx = w.st.vz = 0; w.root.position.set(w.x, PL.PLACE.y, w.z); w.root.rotation.set(0, w.yaw, 0); w.part.alive = true; w.messed = false; } GOLF.messed = false; }
+function golfNear(L, p) { if (!GOLF.place?.root.visible) return; for (const w of GOLF.cars) { const q = w.root.position; if (Math.hypot(q.x - p[0], q.z - p[2]) > 9) continue; const P = MTK.prof[w.v.name]; if (P) L.push({ v: w.v, P, x: q.x, y: q.y, z: q.z, fx: Math.sin(w.yaw), fz: Math.cos(w.yaw), st: w.st }); } }
+function golfGave(v) { const w = SCRAP.get(v.name), C = MTK.crushed[v.name]; if (!w || !C) return; GOLF.messed = w.messed = true; if (w.flat || C.sum < 13) return; w.flat = true; funTick('flat'); sfx('mk_glass', w.root.position, .7, .9 + Math.random() * .2, 16); }
+const golfNoise = (kind, x, z, hard) => { const p = new THREE.Vector3(x, .8, z); if (kind === 'metal') sfx('mk_crunch', p, .5 * hard, 1 + Math.random() * .3, 16); else if (kind === 'glass') sfx('mk_glass', p, .5 * hard, 1 + Math.random() * .3, 14); else sfx(kind === 'wood' ? 'crack' : 'thud', p, .8 * hard, .9 + Math.random() * .3, 14); };
+function golfStep(dt) {
+  const P = GOLF.place; if (!P) return; P.step(dt, camera.position, scene.fog.far, SKY.daylight.value); const see = P.root.visible; for (const w of GOLF.cars) w.root.visible = see; if (!see) { if (GOLF.messed && !P.hold) golfCarsHome(); return; }
+  const v = activeVeh(), big = activeName === 'monster'; for (const w of GOLF.cars) { w.part.alive = !big && !w.messed; const s = Math.hypot(w.st.vx, w.st.vz); if (s > .02) { const k = Math.max(0, 1 - 7 * dt / s), p = w.root.position; w.st.vx *= k; w.st.vz *= k; p.x += w.st.vx * dt; p.z += w.st.vz * dt; w.messed = GOLF.messed = true; } }
+  if (v?.kind === 'ground') P.plough(S.pos.x, S.pos.z, S.yaw, S.vx, S.vz, { front: V.front, rear: V.rear, half: V.halfW }, golfNoise);
 }
 
 function releaseControls() {

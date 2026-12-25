@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { SERVO, servoPoint, TOWN } from '../warren-road.mjs?v=2';
-import { parked } from './detail.mjs?v=2';
+import { SERVO, servoPoint, TOWN } from '../warren-road.mjs?v=3';
+import { parked } from './detail.mjs?v=3';
 
 const PI=Math.PI, white=0xece9df, teal=0x237884, grey=0x656963, iron=0x252727;
 const roof=(pitch,roll=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch,0,roll));

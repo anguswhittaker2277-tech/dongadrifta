@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { T, SIZE } from './tiles.mjs?v=2';
+import { T, SIZE } from './tiles.mjs?v=3';
 
 // Fixed scenery is written straight into one indexed mesh per cell and
 // material. Positions are town metres: x east, y up, z south. Vertices collect

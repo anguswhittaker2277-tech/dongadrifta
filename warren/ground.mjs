@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { T, SIZE } from './tiles.mjs?v=2';
-import { TOWN, bridgeRise, approachRise, lines, bridges, ISLAND, APRON } from '../warren-road.mjs?v=2';
+import { T, SIZE } from './tiles.mjs?v=3';
+import { TOWN, bridgeRise, approachRise, lines, bridges, ISLAND, APRON } from '../warren-road.mjs?v=3';
 
 export const CELL=240;
 const PI=Math.PI, PAINT=0xe6e3d8, TAR=0x737376, SEAL=0x85827e, CONCRETE=0xcfc6b4;

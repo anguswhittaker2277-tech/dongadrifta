@@ -1,6 +1,6 @@
 // What the THINGS TO DO board, the results card and the welcome look like. They only draw what they're given: index.html knows
 // the scores, and does the starting and stopping. The styles are in fun.css.
-import { ICONS } from './fun.mjs?v=1';
+import { ICONS } from './fun.mjs?v=2';
 
 export const esc = t => String(t).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 export const pic = (name, cls = '') => `<svg class="fn-i ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
