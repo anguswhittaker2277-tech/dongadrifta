@@ -28216,7 +28216,7 @@ const SKID_RINGS = [[-48, 50], [-51, 66], [-39, 45], [-24, 65], [-34, 57], [-13,
 FUN_G.skid = {
   cars: () => ['bmw', 'buggy', 'suv', 'trophy'],
   room: (x, z) => x > -64 && x < 2 && z > 36 && z < 75,
-  start() { funPut(-8, 56, -HP); Object.assign(this, { left: 60, from: drift.total, rings: 0, all: 0, top: 0, topT: 0, i: 4, tick: 0 }); funRing(SKID_RINGS[4]); if (!DRIFTM) { FUN.loose = true; driftModeSet(true, true); try { localStorage.setItem('wfy.driftmode', '0'); } catch (_) {} } },
+  start() { funPut(-8, 56, -HP); drift.flashT = 0; $('dflash').className = 'ui'; Object.assign(this, { left: 60, from: drift.total, had: drift.total, rings: 0, all: 0, top: 0, live: 0, lost: 0, i: 4, tick: 0 }); funRing(SKID_RINGS[4]); if (!DRIFTM) { FUN.loose = true; driftModeSet(true, true); try { localStorage.setItem('wfy.driftmode', '0'); } catch (_) {} } },
   next() { const L = SKID_RINGS.map((p, i) => [Math.hypot(p[0] - S.pos.x, p[1] - S.pos.z), i]).filter(([d, i]) => i !== this.i && d > 14 && d < 40); this.i = (L.length ? L[Math.floor(Math.random() * L.length)] : [0, (this.i + 1) % SKID_RINGS.length])[1]; funRing(SKID_RINGS[this.i]); },
   step(dt) {
     if (FUN.ph === 'ready') { if (funGas() || Math.abs(S.v) > 2) { FUN.ph = 'go'; sfx('go', null, .8); } else { twChip('Skid attack', '1:00', 'Starts when you do', funBestLine('skid')); return; } }
@@ -28224,9 +28224,11 @@ FUN_G.skid = {
     const p = SKID_RINGS[this.i]; if (drift.angle > 15 && drift.chain > 0 && Math.hypot(S.pos.x - p[0], S.pos.z - p[1]) < 5.4) { this.rings++; this.all++; drift.chain += 250; drift.since = 0; sfx('cp', null, .9, 1 + Math.min(4, this.rings) * .08); funSay(this.rings < 5 ? '×' + Math.min(5, 1 + this.rings) : '+1,250', 'good'); this.next(); }
     else if (Math.hypot(S.pos.x - p[0], S.pos.z - p[1]) < 2.6) { funSay('Sideways!', 'bad'); this.next(); }
     drift.chainTime = Math.min(4, this.rings) * 2; drift.mult = Math.min(5, 1 + this.rings);
-    const live = Math.round(drift.chain * drift.mult), pts = Math.round(drift.total - this.from) + live; this.top = Math.max(this.top, live); const s = Math.max(0, Math.ceil(this.left)); if (s <= 5 && s !== this.tick) { this.tick = s; if (s) sfx('beep', null, .5); }
+    const live = Math.round(drift.chain * drift.mult), pts = Math.round(drift.total - this.from) + live, got = Math.round(drift.total - this.had);
+    if (got > 0) this.top = Math.max(this.top, got); else if (!drift.chain) this.lost = Math.max(this.lost, this.live); this.had = drift.total; this.live = live;      // (banked, or thrown away)
+    const s = Math.max(0, Math.ceil(this.left)); if (s <= 5 && s !== this.tick) { this.tick = s; if (s) sfx('beep', null, .5); }
     twChip('Skid attack', pts.toLocaleString(), '×' + drift.mult, FN.clock(s, 0), s <= 10);
-    if (this.left <= 0) { drift.total += live; drift.chain = 0; drift.mult = 1; drift.chainTime = 0; sfx('fin', null, .8); funSay('Time!'); funOver(pts, { rows: [['Best skid', Math.round(this.top).toLocaleString()], ['Rings', this.all], ['In the', PIN_NAMES[FUN.car]]] }); }
+    if (this.left <= 0) { drift.total += live; this.top = Math.max(this.top, live); drift.chain = 0; drift.mult = 1; drift.chainTime = 0; sfx('fin', null, .8); funSay('Time!'); funOver(pts, { rows: [['Best skid', Math.round(this.top).toLocaleString()], ['Rings', this.all], ['In the', PIN_NAMES[FUN.car]]], notes: this.lost > 1000 && this.lost > this.top ? ['You lost a ' + this.lost.toLocaleString() + ' skid. Straighten up sooner to bank it.'] : [] }); }
   },
   after(dt) { funBrake(dt, 12); }, end() { funRing(null); },
 };

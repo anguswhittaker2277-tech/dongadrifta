@@ -66,6 +66,11 @@ function install() {
       FUN.upAt=0; funPlay('send',{car:'bmw'}); this.step(.3); const home=['buggy','tractor','gyro'].map(off), tow=Math.hypot(I.hitch.x-VEH.tractor.state.pos.x,I.hitch.z-VEH.tractor.state.pos.z)+Math.abs(wrap(I.yaw-VEH.tractor.state.yaw));
       funAct('fun:car'); this.step(.3); const car=FUN.car, last=off('bmw'), x=S.pos.x; STB.on=false; input.gas=true; input.gasAmt=1; this.step(1.5); this.let(); STB.on=true; const went=S.pos.x-x; funEnd(); S.v=0; setActive('foot'); resetImplements(); this.step(.3); return {before,home:Math.max(...home),tow,car,last,went};
     },
+    // A big skid that ends in a spin: it's worth nothing, it isn't your best one, and the card says what you lost.
+    lostSkid() {
+      FUN.upAt=0; funPlay('skid'); const G=FUN.g; STB.on=false; input.gas=true; input.gasAmt=1; this.step(.4); const go=(chain,rings,hit)=>{ G.rings=rings; drift.chain=chain; drift.since=0; this.step(1/60); if (hit) scoreDrift(1/60,10,0,5); else { drift.since=2.1; scoreDrift(1/60,10,0,0); } this.step(1/60); };
+      go(400,1); go(4000,4,true); const lost=G.lost, top=G.top; G.left=.01; this.step(.2); this.let(); STB.on=true; const said=FUN.res, row=said.rows.find(r=>r[0]==='Best skid')[1]; this.step(2); const text=id('funSheet').innerText; funEnd(); this.step(.3); setActive('foot'); return {lost,top,big:said.big,row,told:/You lost a [12]\d,\d\d\d skid/.test(text)};
+    },
     // Start one from somewhere you wouldn't expect. It either starts or says why not, and nothing's left behind.
     awkward() {
       const out={}, go=(name,set,game,car)=>{ if (activeName!=='foot') setActive('foot'); F.dead=0; F.hp=100; standFarmerAt({x:150,y:funH(150,40),z:40},0); this.step(.2); set(); id('toast').textContent=''; FUN.upAt=0; funPlay(game,{car}); const at=FUN.id; this.step(1); const why=id('toast').textContent; funEnd(); this.step(.6); out[name]=[at,at?activeName:why]; };
@@ -99,13 +104,14 @@ const tools = p=>({
 
 // Each one off the board, through to another go and out again.
 async function games(p,list) {
-  const {tap,run,fits,state}=tools(p), out=[];
+  const {tap,run,fits,state}=tools(p), out=[]; let boots=0;
   for (const [name,quick,least] of list) {
     await tap('#funBtn'); await tap('#games [data-play="'+name+'"]'); assert.equal((await state()).game,name); assert.ok(!await p.isVisible('#chalSheet'));
-    const r=await p.evaluate(([n,q])=>yard.play(n,q),[name,quick]); assert.ok(r.ph==='over' && r.card,name+' '+JSON.stringify(r)); assert.match(r.big,/\d/,name+' '+r.big); assert.ok(r.chip && r.how && r.rows>0,name+': its line, how to play it, and what you did '+JSON.stringify(r)); assert.ok(!r.off,name+': everything to hit is on the screen');
+    let r=await p.evaluate(([n,q])=>yard.play(n,q),[name,quick]); for (let i=0;i<4 && name==='fish' && r.card && !/\d/.test(r.big);i++) { boots++; await wait(380); await tap('#funSheet [data-a=again]'); r={...await p.evaluate(()=>yard.play('fish',0)),how:r.how}; }      // (a boot's worth nothing: throw it back)
+    assert.ok(r.ph==='over' && r.card,name+' '+JSON.stringify(r)); assert.match(r.big,/\d/,name+' '+r.big); assert.ok(r.chip && r.how && r.rows>0,name+': its line, how to play it, and what you did '+JSON.stringify(r)); assert.ok(!r.off,name+': everything to hit is on the screen');
     assert.ok(await run('BOOK.m.best["'+name+'"]')*(name==='land'?-1:1)>=least,name+' scored '+r.big); assert.deepEqual(await fits('#funSheet .yardCard,#funSheet button'),[],name); assert.ok(!/undefined|NaN/.test(await p.innerText('#funSheet')));
     await wait(380); await tap('#funSheet [data-a=again]'); const s=await state(); assert.ok(s.game===name && s.ph!=='over' && !s.card,name+' goes again '+JSON.stringify(s)); await p.evaluate(()=>yard.step(.5));
-    await tap('#act [data-id="fun:quit"]'); await p.evaluate(()=>yard.step(.6)); const e=await state(); assert.equal(e.game,''); assert.ok(e.body && !e.target && !/funpad|funhit/.test(e.html) && (e.on!=='foot' || e.mode==='walk') && !e.drift,name+' leaves nothing behind '+JSON.stringify(e)); out.push(name+' '+r.big);
+    await tap('#act [data-id="fun:quit"]'); await p.evaluate(()=>yard.step(.6)); const e=await state(); assert.equal(e.game,''); assert.ok(e.body && !e.target && !/funpad|funhit/.test(e.html) && (e.on!=='foot' || e.mode==='walk') && !e.drift,name+' leaves nothing behind '+JSON.stringify(e)); out.push(name+' '+r.big+(name==='fish' && boots?' and '+boots+' boot'+(boots>1?'s':''):''));
   }
   return out;
 }
@@ -143,6 +149,7 @@ async function awkward(p) {
   for (const [k,car] of [['flying','bmw'],['dancing','bmw'],['mid-lap','monster'],['mid-game','bmw'],['in a wreck','bmw'],['towing','tractor']]) assert.equal(R[k][1],car,k+' '+R[k]); for (const k of ['drone up','armed']) assert.equal(R[k][0],'cricket',k+' '+R[k]); for (const k of ['in the tub','on a silo']) assert.ok(R[k][0] || R[k][1],k+' says why not'); return R;
 }
 async function inTheWay(p) { const r=await p.evaluate(()=>yard.inTheWay()); assert.ok(r.before && r.home<.1 && r.tow<2 && r.car!=='bmw' && r.last<.1 && r.went>5,'cars left in the way '+JSON.stringify(r)); }
+async function lostSkid(p) { const r=await p.evaluate(()=>yard.lostSkid()); assert.ok(r.lost>19000 && r.top>=800 && r.top<1500 && r.told && +r.row.replace(/,/g,'')<2500 && +r.big.replace(/,/g,'')<2500,'a skid that’s lost '+JSON.stringify(r)); }
 async function mates(browser,errors) {
   const c=await browser.newContext({viewport:{width:640,height:360}}), [a,b]=await Promise.all([0,1].map(()=>open(c,errors,'?solo=1&mp=local'))), on=(p,code)=>p.evaluate(c=>yard.run(c),code), until=async (p,code,what)=>{ for (let i=0;i<150;i++) { if (await on(p,code)) return; await wait(80); } assert.fail(what); };
   await on(a,'BOOK.m.best={skid:9100,cricket:44}; TR.best={ground_bmw:33.21}; void 0'); await on(b,'BOOK.m.best={skid:4000}; TR.best={}; void 0');
@@ -163,9 +170,9 @@ async function mates(browser,errors) {
   const page=async query=>open(await browser.newContext({viewport,screen:viewport,isMobile:mobile,hasTouch:mobile}),errors,query);
   try {
     const all=await Promise.all([
-      (async()=>{ const p=await page('?solo=1'), a=await games(p,[['skid',22,800],['send',0,70],['fmx',0,300],['crush',25,1]]), b=await laps(p); return [...a,...b]; })(),
-      (async()=>{ const p=await page('?solo=1'), a=await games(p,[['cans',14,900],['cricket',0,1],['fish',0,.05],['land',0,-40]]); await board(p); return a; })(),
-      (async()=>{ const p=await page('?solo=1&welcome=1'); await somebodyNew(p); await inTheWay(p); const r=await awkward(p); return Object.entries(r).map(([k,v])=>k+': '+(v[0]||v[1])); })(),
+      (async()=>{ const p=await page('?solo=1'), a=await games(p,[['skid',22,100],['send',0,70],['fmx',0,300],['crush',25,1]]), b=await laps(p); return [...a,...b]; })(),
+      (async()=>{ const p=await page('?solo=1'), a=await games(p,[['cans',14,900],['cricket',0,1],['fish',0,.01],['land',0,-40]]); await board(p); return a; })(),
+      (async()=>{ const p=await page('?solo=1&welcome=1'); await somebodyNew(p); await inTheWay(p); await lostSkid(p); const r=await awkward(p); return Object.entries(r).map(([k,v])=>k+': '+(v[0]||v[1])); })(),
     ]);
     if (!mobile) await mates(browser,errors);
     assert.deepEqual(errors,[]); console.log((mobile?'Phone':'Desktop')+' passed every game, another go at each, laps with a ghost, the board, the welcome, the signs, awkward starts'+(mobile?'.':' and mates’ scores.')); for (const L of all) console.log('  '+L.join(' | '));

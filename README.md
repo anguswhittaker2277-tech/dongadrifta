@@ -4,11 +4,11 @@ Free roam around the Wingfield yard. [Play Donga Drifta on GitHub Pages](https:/
 
 ## Things to do
 
-Tap the **star** up the top (or **Menu → Things to do**) and pick a game. You're straight into it, in the right machine and at the right spot. Signs round the yard show where each one's played.
+Tap the **star** up the top (or **Menu → Things to do**) and pick a game. You're straight into it, in the right machine and at the right spot. Signs round the yard show where each one's played. Anything empty that's parked in the way goes back to its own spot, on everyone's screen.
 
 | Game | What you do |
 | --- | --- |
-| **Skid attack** | One minute. Slide through the yellow rings. The longer you keep the one skid going, the more each is worth |
+| **Skid attack** | One minute. Slide through the yellow rings. The longer you keep the one skid going, the more each is worth. Straighten up to bank it: spin out or hit something and it's gone |
 | **The big send** | Flat out at the big ramp. Hit the boost right on the yellow strip |
 | **Trick jump** | Dirt bike, big ramp. Get a trick in and be done before you land |
 | **Car crush** | One minute in the monster truck, with old wrecks to flatten |
