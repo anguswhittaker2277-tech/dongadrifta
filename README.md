@@ -14,7 +14,7 @@ Walk up to somebody, or pull up beside them, and tap **Talk** (or press **E**).
 
 | Who | Where | What they've got for you |
 | --- | --- | --- |
-| **Shaz** | Outside the bakery | **Pie run**: five hot pies, five hungry people. Pies cool with time and with every bump. Or buy one: it fixes whatever's wrong with you |
+| **Shaz** | Outside the bakery | **Pie run**: five hot pies, five hungry people. Pies cool with time and with every bump, but not while the police are after you. Or buy one: it fixes whatever's wrong with you |
 | **Robbo** | The corner by the roundabout | **Burnout comp**: 45 seconds of skids round the roundabout. Drift mode comes on for it and goes back how you had it after |
 | **Jaxon and Brayden**, the diesel thieves | Their caravan, at the south end of town | **Race them** round the block. What they've stolen off you is stacked by the van, so you can go and take it back |
 | **Sgt Reid and Const. Nguyen** | The police station, at the east end of Dubbo Street | **Dare them to catch you** |
@@ -25,7 +25,9 @@ Deb, Col, Thommo, Jodie, Wayne and Ness get about on the footpaths. They use the
 
 **Menu → Missions & time trials → Jobs in town** has your bests and puts you beside whoever you pick.
 
-The police only care about what you do in town. Do a hundred past the station, hit somebody, ram their car, shoot, or do too many skids at the roundabout, and they come after you. Pull up with them behind you and you're booked, with a ticket that lists what you did. Get 230 metres ahead for a few seconds, get out of town, or stay ahead for a minute and 40 seconds, and you've lost them. They're slower on dirt.
+On a job, follow the **blue line** on the map and the **blue arrows** on the road. They keep left, go the right way round the roundabout and find you a new way if you miss a turn. Three big arrows stand at the next corner. The ground time trial has the same line from checkpoint to checkpoint. In the air an arrow over your head points straight there.
+
+The police only care about what you do in town. Do a hundred past the station, hit somebody, ram their car, shoot, or do too many skids at the roundabout, and they come after you. Pull up with them behind you and you're booked, with a ticket that lists what you did. On a job, its panel shows how far back they are, and they don't end it. Get 230 metres ahead for a few seconds, get out of town, or stay ahead for a minute and 40 seconds, and you've lost them. They're slower on dirt.
 
 With mates, the host runs the people, the race and the police, and everyone sees the same ones. Your jobs, bests, fines and stolen diesel stay on your own device.
 
@@ -299,12 +301,14 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the whines and whistles (turbo, hydraulics, motors, tyre hum): Wind Turbine Whine 2 (434101) by **DeVern** and
     Toy Drone Engine Different Speeds (188243) by **qubodup**, pitched as needed;
   - fires use the bunks' fire recording above.
-- Warren and the night mission, also from Freesound, in their own small pack (`town-sfx-v1.bin`, made by [tools/make-town-sounds.py](tools/make-town-sounds.py)):
+- Warren, the night mission, tyres on sealed road and the paraglider, also from Freesound, in a small pack of their own that's fetched when it's first wanted (`town-sfx-v1.bin`, made by [tools/make-town-sounds.py](tools/make-town-sounds.py)):
   - the police siren: MISC_Police_Siren_Wailer_Static_001 (159753) and MISC_Police_Siren_Various_Stationary_001 (159754) by **conleec**;
   - eating a pie: Eating a Toastie (235905) by **squashy555**;
   - the crowd at the burnout comp: Voice_Crowd_Small_Expression_Applause_Cheer_Stereo (752709) by **Nox_Sound** and yay.wav (353923) by **dr_skitz**;
   - shop doors: Shop_Door_Opens_with_Bell_Rings_SFX (726253) by **bigspamtonfan69**;
-  - the phone buzzing in the night mission: FX LuMu cellphone vibrating buzzing Huawei Y6 desk 200ms B (459065) by **LudwigMueller**.
+  - the phone buzzing in the night mission: FX LuMu cellphone vibrating buzzing Huawei Y6 desk 200ms B (459065) by **LudwigMueller**;
+  - tyres howling on sealed road: Chrysler LHS tire squeal 04 (71739) by **audible-edge**;
+  - the paraglider's motor: Powered paraglider October 2026 (874504) by **kvgarlic**.
 - Music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
   - BMW radio, Techno: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
   - BMW radio, House: ElectroHouse Cheesy (51278) by **RutgerMuller**;

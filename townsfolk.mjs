@@ -108,7 +108,7 @@ let grid = null;
 function streets() {
   if (grid) return grid;
   const pts = [], cells = new Map(), key = (x, z) => (x>>4)*100003 + (z>>4);
-  lines.forEach(({ kind, points }, line) => {
+  lines.forEach(({ kind, points, half }, line) => {
     if (kind) return;
     let prev = -1;
     points.forEach(([x, z], i) => {
@@ -116,7 +116,7 @@ function streets() {
       for (let k = i ? 1 : 0; k <= (i ? n : 0); k++) {
         const px = a+(x-a)*k/n, pz = b+(z-b)*k/n;
         if (Math.hypot(px, pz) > 2700) { prev = -1; continue; }
-        const id = pts.push({ x: px, z: pz, line, to: [] })-1, c = key(px, pz);
+        const id = pts.push({ x: px, z: pz, line, half: half[Math.max(0, i-1)]*(1-k/n) + half[i]*k/n, to: [] })-1, c = key(px, pz);
         if (prev >= 0) { const d = Math.hypot(pts[prev].x-px, pts[prev].z-pz); pts[prev].to.push([id, d]); pts[id].to.push([prev, d]); }
         if (!cells.has(c)) cells.set(c, []); cells.get(c).push(id); prev = id;
       }
@@ -126,22 +126,24 @@ function streets() {
   pts.forEach((p, i) => near(p.x, p.z, 11, (j, d) => { if (j > i && pts[j].line !== p.line) { p.to.push([j, d+3]); pts[j].to.push([i, d+3]); } }));
   return grid = { pts, near };
 }
-// Round the roundabout clockwise, the way you drive it. Everything in here is in world metres.
-function around(path) {
+// Round the roundabout clockwise, the way you drive it. Everything in here is in world metres. lead: how far round (radians) you're on it,
+// and off it, from where the streets come in.
+function around(path, lead = .45) {
   const R = 11.6, r = p => Math.hypot(p[0]-TOWN.x, p[1]-TOWN.z), out = [];
   for (let i = 0; i < path.length; i++) {
     if (r(path[i]) > 15) { out.push(path[i]); continue; }
     let j = i; while (j+1 < path.length && r(path[j+1]) <= 15) j++;
     const from = i ? path[i-1] : path[i], to = j+1 < path.length ? path[j+1] : path[j];
-    const a = Math.atan2(from[1]-TOWN.z, from[0]-TOWN.x) + .45, b = Math.atan2(to[1]-TOWN.z, to[0]-TOWN.x) - .45, turn = ((b-a) % (2*Math.PI) + 2*Math.PI) % (2*Math.PI), n = Math.max(1, Math.round(turn/.35));
+    const a = Math.atan2(from[1]-TOWN.z, from[0]-TOWN.x) + lead, b = Math.atan2(to[1]-TOWN.z, to[0]-TOWN.x) - lead, turn = ((b-a) % (2*Math.PI) + 2*Math.PI) % (2*Math.PI), n = Math.max(1, Math.round(turn/.35));
     for (let k = 0; k <= n; k++) out.push([TOWN.x+R*Math.cos(a+turn*k/n), TOWN.z+R*Math.sin(a+turn*k/n)]);
     i = j;
   }
   return out;
 }
-// The way by road between two spots in the world, keeping left. Null if there's no street within 120 m of either end.
+// The way by road between two spots in the world, down the middle of the streets: [x, z, half the street's width]. Null if there's no
+// street within 120 m of either end.
 // yaw: which way you're going already. It won't send you back the way you came unless that saves a good hundred metres.
-export function driveRoute(x0, z0, x1, z1, yaw = null) {
+function streetWay(x0, z0, x1, z1, yaw) {
   const { pts, near } = streets(), close = (x, z) => { let best = -1, bd = Infinity; for (const r of [20, 60, 120]) { near(x-TOWN.x, z-TOWN.z, r, (i, d) => { if (d < bd) { bd = d; best = i; } }); if (best >= 0) return best; } return -1; };
   const from = close(x0, z0), to = close(x1, z1); if (from < 0 || to < 0) return null;
   const far = new Float64Array(pts.length).fill(Infinity), back = new Int32Array(pts.length).fill(-1), done = new Uint8Array(pts.length), heap = [[0, from]]; far[from] = 0;
@@ -151,10 +153,69 @@ export function driveRoute(x0, z0, x1, z1, yaw = null) {
   while (heap.length) { const i = pop(); if (done[i]) continue; done[i] = 1; if (i === to) break;
     for (let [j, d] of pts[i].to) { if (i === from && yaw !== null && (pts[j].x-pts[i].x)*Math.sin(yaw)+(pts[j].z-pts[i].z)*Math.cos(yaw) < 0) d += 110; if (far[i]+d < far[j]) { far[j] = far[i]+d; back[j] = i; push(far[j]+guess(j), j); } } }
   if (!done[to]) return null;
-  const mid = []; for (let i = to; i >= 0; i = back[i]) mid.unshift([pts[i].x+TOWN.x, pts[i].z+TOWN.z]);
-  // three metres to the left of the middle
-  const lane = mid.map((p, i) => { const a = mid[Math.max(0, i-1)], b = mid[Math.min(mid.length-1, i+1)], l = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return [p[0]+3*(b[1]-a[1])/l, p[1]-3*(b[0]-a[0])/l]; });
-  return around(lane.filter((p, i) => !i || Math.hypot(p[0]-lane[i-1][0], p[1]-lane[i-1][1]) > 2.5));
+  const mid = []; for (let i = to; i >= 0; i = back[i]) mid.unshift([pts[i].x+TOWN.x, pts[i].z+TOWN.z, pts[i].half]);
+  return mid;
+}
+// The same line, some way to the left of itself, with nothing bunched up. left: how many metres, for each point of it.
+function keepLeft(mid, left) {
+  const lane = mid.map((p, i) => { const a = mid[Math.max(0, i-1)], b = mid[Math.min(mid.length-1, i+1)], l = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1, off = left(p); return [p[0]+off*(b[1]-a[1])/l, p[1]-off*(b[0]-a[0])/l]; });
+  return lane.filter((p, i) => !i || Math.hypot(p[0]-lane[i-1][0], p[1]-lane[i-1][1]) > 2.5);
+}
+// That, driven the way it should be: three metres to the left of the middle, and clockwise round the roundabout.
+export function driveRoute(x0, z0, x1, z1, yaw = null) { const mid = streetWay(x0, z0, x1, z1, yaw); return mid && around(keepLeft(mid, () => 3)); }
+
+/* ---------- showing you the way ---------- */
+// A line to follow: a point every STEP metres with the corners rounded off, and the turns there are along it. Each of those is how
+// far along, where, which side it goes off to (1 right, -1 left) and the way you're heading before it (fx,fz) and after it (gx,gz).
+export const STEP = 2; const ROUND = 3, RING = 17;
+const evenly = path => {
+  const out = [path[0].slice(0, 2)]; let [x, z] = path[0], need = STEP;
+  for (let i = 1; i < path.length; i++) for (;;) { const [a, b] = path[i], d = Math.hypot(a-x, b-z); if (d < need) { need -= d; [x, z] = [a, b]; break; } x += (a-x)*need/d; z += (b-z)*need/d; out.push([x, z]); need = STEP; }
+  if (need < STEP/2 || out.length < 2) out.push([x, z]); return out;
+};
+export class Way {
+  constructor(path, tail = 0) {      // tail: how much of the end of it is off the road
+    const E = evenly(path), n = E.length;
+    this.pts = evenly(E.map((_, i) => { const r = Math.min(ROUND, i, n-1-i); let x = 0, z = 0; for (let j = i-r; j <= i+r; j++) { x += E[j][0]; z += E[j][1]; } return [x/(2*r+1), z/(2*r+1)]; }));
+    this.len = (this.pts.length-1)*STEP; this.road = this.len-tail; this.turns = [];
+    const N = Math.min(this.pts.length, Math.floor((this.road-9)/STEP)), ring = i => Math.hypot(this.pts[i][0]-TOWN.x, this.pts[i][1]-TOWN.z) < RING, bend = i => { const [,, a, b] = this.spot(i*STEP-10), [,, c, d] = this.spot(i*STEP+10); return Math.atan2(b*c-a*d, a*c+b*d); };
+    const B = this.pts.slice(0, Math.max(0, N)).map((_, i) => bend(i)), add = (i, side) => { const [x, z] = this.pts[i], [,, fx, fz] = this.spot(i*STEP-11), [,, gx, gz] = this.spot(i*STEP+11); this.turns.push({ at: i*STEP, x, z, side, fx, fz, gx, gz }); };
+    for (let i = 1; i < N-1; i++) {
+      if (ring(i)) { if (!ring(i+1) && N-1-i > 5) add(i, -1); continue; }                    // at the roundabout, only the way off it counts
+      if (Math.abs(B[i]) < .7) continue; let top = true; for (let j = Math.max(0, i-10); j <= Math.min(N-1, i+10); j++) if (B[j]*B[i] > 0 && (Math.abs(B[j]) > Math.abs(B[i]) || (B[j] === B[i] && j < i))) top = false;
+      if (top) add(i, B[i] > 0 ? -1 : 1);
+    }
+  }
+  // The spot so many metres along, and which way it's going there: [x, z, fx, fz].
+  spot(d) {
+    const P = this.pts, q = clamp(d/STEP, 0, P.length-1), i = Math.min(P.length-2, Math.floor(q)), k = q-i, a = P[Math.max(0, i-1)], b = P[i], c = P[i+1], e = P[Math.min(P.length-1, i+2)];
+    const fx = e[0]-a[0], fz = e[1]-a[1], l = Math.hypot(fx, fz) || 1; return [b[0]+(c[0]-b[0])*k, b[1]+(c[1]-b[1])*k, fx/l, fz/l];
+  }
+  // How far along somebody is, and how far off to the side. at: where they were last time, so it can't jump to another lap of it.
+  find(x, z, at = null) {
+    const P = this.pts, lo = at === null ? 0 : Math.max(0, Math.floor(at/STEP)-8), hi = at === null ? P.length-2 : Math.min(P.length-2, Math.floor(at/STEP)+25); let gap = Infinity, to = 0;
+    for (let i = lo; i <= hi; i++) { const [a, b] = P[i], u = P[i+1][0]-a, v = P[i+1][1]-b, k = clamp(((x-a)*u+(z-b)*v)/(u*u+v*v || 1), 0, 1), d = Math.hypot(a+u*k-x, b+v*k-z); if (d < gap) { gap = d; to = (i+k)*STEP; } }
+    return { at: to, gap };
+  }
+}
+// The middle of your lane: how far left of the middle of the street. The four main ones open out round a brick island at the roundabout.
+const lane = ([x, z, half]) => { const r = Math.hypot(x-TOWN.x, z-TOWN.z); return half > 8 && r < 37 ? r < 14 ? 0 : 6.8-.2125*(r-14) : Math.min(1.9, .45*half); };
+// The way there by road in your own lane, from where you are to where you're going. yaw: which way you're facing, or null if that doesn't
+// matter. way.road is how far along it leaves the road for the last few steps. Null if there's no street near one end or the other.
+export function wayThere(x0, z0, x1, z1, yaw = null) {
+  const mid = streetWay(x0, z0, x1, z1, yaw); if (!mid) return null;
+  if (Math.hypot(x1-TOWN.x, z1-TOWN.z) < RING) while (mid.length && Math.hypot(mid.at(-1)[0]-TOWN.x, mid.at(-1)[1]-TOWN.z) < RING) mid.pop();      // (the roundabout itself is where you're off to)
+  const fine = mid.slice(0, 1); for (let i = 1; i < mid.length; i++) { const a = mid[i-1], b = mid[i], n = Math.max(1, Math.round(Math.hypot(b[0]-a[0], b[1]-a[1])/3.5)); for (let k = 1; k <= n; k++) fine.push(a.map((v, j) => v+(b[j]-v)*k/n)); }
+  const P = around(keepLeft(fine, lane), .12), foot = (x, z, i0, i1) => { let best = null, bd = Infinity; for (let i = i0; i < i1; i++) { const [a, b] = P[i], u = P[i+1][0]-a, v = P[i+1][1]-b, k = clamp(((x-a)*u+(z-b)*v)/(u*u+v*v || 1), 0, 1), d = Math.hypot(a+u*k-x, b+v*k-z); if (d < bd) { bd = d; best = { i, k, p: [a+u*k, b+v*k], d }; } } return best; };
+  // onto it at the closest bit to you, and off it at the closest bit to where you're going
+  const s = foot(x0, z0, 0, Math.min(12, P.length-1)), e = foot(x1, z1, Math.max(0, P.length-12), P.length-1);
+  if (!s || !e || s.i+s.k >= e.i+e.k) return new Way([[x0, z0], [x1, z1]]);
+  let path = [s.p, ...P.slice(s.i+1, e.i+1), e.p]; const ahead = p => yaw === null ? 1 : (p[0]-x0)*Math.sin(yaw)+(p[1]-z0)*Math.cos(yaw), [ux, uz] = [path[1][0]-path[0][0], path[1][1]-path[0][1]];
+  if (yaw !== null && (ux*Math.sin(yaw)+uz*Math.cos(yaw))/(Math.hypot(ux, uz) || 1) < -.4) {      // it's behind you: round you go
+    const f = [Math.sin(yaw), Math.cos(yaw)], r = [-f[1], f[0]]; let w = (s.p[0]-x0)*r[0]+(s.p[1]-z0)*r[1]; if (Math.abs(w) < 5) w = w < -1 ? -5 : 5;
+    while (path.length > 2 && ahead(path[0]) > -4) path.shift(); path = [[7, 0], [13, .1*w], [15, .5*w], [13, .9*w], [7, w]].map(([a, b]) => [x0+f[0]*a+r[0]*b, z0+f[1]*a+r[1]*b]).concat(path);
+  } else while (path.length > 2 && Math.hypot(path[0][0]-x0, path[0][1]-z0) < clamp(2*s.d, 8, s.d+8)) path.shift();
+  if (e.d > 1) path.push([x1, z1]); return new Way([[x0, z0], ...path], e.d > 1 ? e.d : 0);
 }
 
 // A car that runs along a line of points: it looks ahead, slows for the bends and turns like a car does.
