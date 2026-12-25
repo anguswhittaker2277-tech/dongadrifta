@@ -5060,7 +5060,7 @@ const F = {
   spin: new THREE.Vector3(), q: new THREE.Quaternion(), downT: 0, getupT: 0, squash: 0, seatPose: 'sit',
   sitK: 0, reachK: 0, duckK: 0, climbK: 0, seqSpeed: 0           // getting in / out blend weights
 };
-const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _e = new THREE.Euler(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const _qa = new THREE.Quaternion(), _e = new THREE.Euler(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 
 function setFarmerProps(mode) {
   DAZZA.can.visible = mode === 'walk' || mode === 'air' || mode === 'down' || mode === 'getup';
@@ -5191,10 +5191,16 @@ function placeFarmerRoot() {
 const _flipQ = new THREE.Quaternion(), _flipX = new THREE.Vector3(1, 0, 0), _flipP = new THREE.Vector3();
 
 function startTumble(vel) {
+  if (F.mode === 'seq') letGo();
   F.mode = 'tumble'; F.vel.copy(vel); F.onGround = false; F.downT = 0;   // downT doubles as the tumble timer
   F.spin.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 14);
   F.q.setFromAxisAngle(UPV, F.yaw);
   setFarmerProps('tumble');
+}
+// flat on his back or his face, facing the way he was
+function lieDown() {
+  F.mode = 'down'; F.downT = 0;
+  F._qDown = new THREE.Quaternion().setFromEuler(_e.set(Math.random() < 0.5 ? -Math.PI / 2 : Math.PI / 2, F.yaw, 0, 'YXZ'));
 }
 
 // circle-vs-parked-vehicle push out (vehicles are not part of the scan mesh)
@@ -5270,10 +5276,7 @@ function farmerStep(dt, controlled) {
       if (F.vel.y < -2) sfx('thud', F.pos, Math.min(0.8, -F.vel.y / 10), 1.1, 5);
       F.pos.y = g + 0.15; F.vel.y = -F.vel.y * 0.32; F.vel.x *= 0.55; F.vel.z *= 0.55; F.spin.multiplyScalar(0.55);
       if (F.vel.length() < 1.6 || F.downT > 4) {
-        F.mode = 'down'; F.downT = 0; F.pos.y = g;
-        _e.setFromQuaternion(F.q, 'YXZ'); F.yaw = _e.y;
-        F._qDown = new THREE.Quaternion().setFromEuler(_e.set(Math.random() < 0.5 ? -Math.PI / 2 : Math.PI / 2, F.yaw, 0, 'YXZ'));
-        F._qDown.premultiply(_qb.setFromAxisAngle(UPV, 0));
+        F.pos.y = g; _e.setFromQuaternion(F.q, 'YXZ'); F.yaw = _e.y; lieDown();
         say('splat', true);
       }
     }
@@ -7712,13 +7715,16 @@ function spotClear(fr, lx, lz) {
 const SEQ = { phase: '', veh: null, dir: '', keys: null, ev: null, t: 0, end: 0, wp: null, appT: 0, appMax: 0, last: new THREE.Vector3() };
 function seqBusy() { return SEQ.phase !== ''; }
 function cancelSeq() { SEQ.phase = ''; SEQ.veh = null; SEQ.dir = ''; }
+// Half way in or out he's hanging off the vehicle, and nothing else can be used till he's done. So if anything moves him or
+// knocks him over first, that's the end of that.
+function letGo() { cancelSeq(); scene.attach(DAZZA.root); DAZZA.root.scale.setScalar(FSCALE); }
 
 function seatFarmer(parent, s) {
   parent.add(DAZZA.root);
   DAZZA.root.position.set(s.x, s.hip - HIPK * s.k, s.z); DAZZA.root.quaternion.identity(); DAZZA.root.scale.setScalar(0.9 * s.k);
 }
 function standFarmerAt(spot, yaw, airborne) {
-  scene.attach(DAZZA.root); DAZZA.root.scale.setScalar(FSCALE);
+  letGo();
   F.pos.set(spot.x, spot.y, spot.z); F.yaw = yaw; F.vel.set(0, 0, 0);
   F.onGround = !airborne; F.mode = airborne ? 'air' : 'walk'; F.fallY = spot.y; setFarmerProps(F.mode);
   placeFarmerRoot();
@@ -8231,7 +8237,7 @@ function updateActions() {
   }
 }
 function doAction(id) {
-  if (seqBusy()) return;
+  if (seqBusy() || F.dead > 0) return;
   const v = activeVeh();
   if (id === 'doors') { toggleVehicleDoors(); return; }
   if (id === 'more') { ACT.more = !ACT.more; actKey = ''; updateActions(); $('act').scrollTop = 0; return; }
@@ -8325,7 +8331,7 @@ addEventListener('keyup',e=>{
   endHeld(e.key);
 });
 
-function primaryAction() { if (seqBusy()) return; if (activeName === 'foot') { if (RIDE.v) { rideOut(); return; } if (MH.pax) return; if (canPlayDarts()) { recGame.open(); return; } if (mmTalkable()) { mmMenuOpen(); return; } const v = nearestVehicle(); if (v) enterVehicle(v.name); } else exitVehicle(); }
+function primaryAction() { if (seqBusy() || F.dead > 0) return; if (activeName === 'foot') { if (RIDE.v) { rideOut(); return; } if (MH.pax) return; if (canPlayDarts()) { recGame.open(); return; } if (mmTalkable()) { mmMenuOpen(); return; } const v = nearestVehicle(); if (v) enterVehicle(v.name); } else exitVehicle(); }
 
 /* ---------- touch: right stick (flying), look-drag (on foot), jump ---------- */
 const lookZ = $('lookZone'); let lookId = null, lkx = 0, lky = 0, lookTouch = false;
@@ -10326,7 +10332,7 @@ function structRay(o, d, far) {
 // ---------- damage ----------
 function structImpact(part, point, dir, speed, mass) {
   if (part?.servo && part.alive && speed>=9 && mass>=120) {
-    servoBlast();
+    if (WPN.ready) { warren.servo.setRuined(true); WPN.servoDue=true; }      // (the bang comes in wpnStep)
     return { through:!part.alive, keep:part.alive?0:.35 };
   }
   if (!part || !part.alive || part.fixed) return { through: false, keep: 0 };
@@ -14812,7 +14818,7 @@ function siloStep(dt) {
 /* ---------- state, reset ---------- */
 function wpnBuild() { wpnMats(); WPN.ready = true; WPN.cache = {}; F.hp = 100; F.dead = 0; }
 function wpnReset() {
-  warren?.servo.setRuined(false);
+  warren?.servo.setRuined(false); WPN.servoDue=false;
   if (typeof toxReset === 'function') toxReset(); VFIX.v = null;
   if (!WPN.ready) return;
   for (const d of WPN.decals) d.m.parent && d.m.parent.remove(d.m); WPN.decals = [];
@@ -14836,12 +14842,13 @@ function wpnVehDamage(v, dmg, dir, how, net) {
   if (!net && MP.on && how !== 'blast') mpSend({ k: 'vdmg', f: MP.me, veh: v.name, dmg: Math.round(dmg), how });
   // A mechanical write-off leaves a smoking, repairable vehicle. Fire
   // and explosions still follow the existing fuel and blast damage paths.
-  if (how === 'crash' && v.kind === 'ground' && !D.burn) {
-    if (D.hp <= 0) {
-      D.hp = 0; D.disabled = true; D.wrecked = v.wrecked = true;
-      engineOff(v);
-      if ((v === activeVeh() && !SIM.npc) || SIM.real?.a === v.name) toast('Engine disabled · Get out to arrange repairs',3);
-    }
+  // One that's already burning goes up next time wpnVehStep looks at it. Not here: a crash is half way through somebody's step.
+  if (how === 'crash' && v.kind === 'ground') {
+    if (D.hp > 0) return;
+    D.hp = 0; if (D.burn) return;
+    D.disabled = true; D.wrecked = v.wrecked = true;
+    engineOff(v);
+    if ((v === activeVeh() && !SIM.npc) || SIM.real?.a === v.name) toast('Engine disabled · Get out to arrange repairs',3);
     return;
   }
   if (D.hp > 0) { if (D.hp < D.max * 0.15) D.burn = Math.max(D.burn, 1); return; }
@@ -15471,10 +15478,12 @@ function wpnFlameStep(dt, on) {
 /* ---------- explosions ---------- */
 // One arcade chain reaction per world reset. Only send the initiating event.
 // The existing yard snapshot restores the wreck silently for late arrivals.
+// When it's a vehicle that hits it, the bang waits till that vehicle's step is over (servoDue): it throws whoever's driving out of
+// their seat, and half way through a step the one being worked out may be a car you've shunted, not the one you're in.
 const [servoX,servoZ]=servoPoint(-12,-4);
 function servoBlast(remote=false) {
-  if (!warren || !WPN.ready || warren.servo.ruined) return;
-  warren.servo.setRuined(true);
+  if (!warren || !WPN.ready || warren.servo.ruined && !WPN.servoDue) return;
+  warren.servo.setRuined(true); WPN.servoDue=false;
   const p=new THREE.Vector3(servoX,1.3,servoZ);
   if (!remote && MP.on) mpSend({k:'boom',f:MP.me,p:p.toArray().map(mpR),r:14,pw:1.25,servo:true});
   wpnBoom(p,14,1.25,true);
@@ -15485,7 +15494,7 @@ function servoBlast(remote=false) {
 }
 // Don't carry a live fire back to the solo game or into a different room.
 function servoChangeYard(ruined) {
-  warren?.servo.setRuined(ruined);
+  warren?.servo.setRuined(ruined); WPN.servoDue=false;
   for (let i=WPN.fires.length-1;i>=0;i--) {
     if (WPN.fires[i].servo) wpnFireEnd(WPN.fires.splice(i,1)[0]);
   }
@@ -15658,12 +15667,14 @@ function wpnStep(dt) {
   if (STRUCTS.blown && !WPN.tankDone) { WPN.tankDone = true; WPN.tankBoomT = 0.06; }
   if (WPN.tankBoomT > 0) { WPN.tankBoomT -= dt; if (WPN.tankBoomT <= 0) { const P = BLAST.pos || (STRUCTS.boxes.tank && STRUCTS.boxes.tank.rb.pos); if (P) wpnBoom(P.clone(), 16, 1.6, true, true); } }
   if (!STRUCTS.blown) WPN.tankDone = false;
+  if (WPN.servoDue) servoBlast();
   // me: hurt flash, health, wasted
   WPN.hurtT = Math.max(0, (WPN.hurtT || 0) - dt); $('hurt').style.opacity = String(Math.min(0.7, WPN.hurtT * 1.2 + (F.hp < 35 ? 0.25 + 0.1 * Math.sin(performance.now() / 160) : 0)));
   WPN.calmT = (WPN.calmT || 0) + dt; if (WPN.calmT > 6 && F.hp < 100 && F.dead <= 0) F.hp = Math.min(100, F.hp + dt * 6);
   $('hpFill').style.width = Math.max(0, F.hp) + '%'; document.body.classList.toggle('hurt', F.hp < 99.5);
-  if (F.dead > 0) { F.dead -= dt; if (F.mode === 'getup' || F.mode === 'walk') { F.mode = 'down'; F.downT = 0; }
-    if (F.dead <= 0) { $('wasted').classList.remove('show'); const h = startSpot(); standFarmerAt({ x: h.x, y: farmerHomeY(h), z: h.z }, h.yaw); F.hp = 100; camInit = false; toast('Back on your feet', 1.4); } }
+  if (F.dead > 0) { F.dead -= dt; if (F.mode === 'getup') { F.mode = 'down'; F.downT = 0; } else if (F.mode === 'walk') { F.q.setFromAxisAngle(UPV, F.yaw); lieDown(); }
+    if (F.dead <= 0) { $('wasted').classList.remove('show'); const h = startSpot(), v = activeVeh(); if (v) { if (v.kind === 'ground') v.coast = true; else v.st.autoLand = true; setActive('foot'); }      // (a mate can shoot you at the wheel: it rolls to a stop, or lands, without you)
+      standFarmerAt({ x: h.x, y: farmerHomeY(h), z: h.z }, h.yaw); F.hp = 100; camInit = false; toast('Back on your feet', 1.4); } }
   // firing
   wpnJobStep(); const armed = wpnArmed(); wpnHud(false);
   if (!armed) { WPN.fire = false; WPN.scope = false; WPN.spin = Math.max(0, WPN.spin - dt * 2); WPN.firePrev = false; wpnCam(dt); wpnViewModel(dt); if (WPN.cache && WPN.cache.id && activeName !== 'foot') wpnHold(DAZZA, null, WPN.cache); return; }
@@ -18905,7 +18916,7 @@ function tkSay(line, dur) { const n = TK.n; if (!n || !n.root.visible || !line) 
 function tkVehW(lx, lz) { const st = VEH.mack.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); return [st.pos.x + fz * lx + fx * lz, st.pos.z - fx * lx + fz * lz]; }
 // Home: the servo on the way in to Warren. That's where he is, and his truck, whenever he's not bringing you a load
 function tkHide() {
-  const v = VEH.mack; if (!v || !v.state || activeName === 'mack') return; v.npc = TK; TK.veh = v; TK.st = 'away'; v.model.root.visible = true;
+  const v = VEH.mack; if (!v || !v.state || activeName === 'mack') return; if (thfHost()) twCarFix(v); v.npc = TK; TK.veh = v; TK.st = 'away'; v.model.root.visible = true;
   const st = v.state, [x, z, yaw] = twSpot(TWN.TRUCK_HOME), n = tkBuild(); if (v.mp !== '#npc') { st.pos.set(x, groundAt(x, z, padHeight(x, z) + 3, padHeight(x, z)) + 0.2, z); st.yaw = yaw; st.v = st.vx = st.vz = 0; if (st.r !== undefined) st.r = 0; for (let k = 0; k < 20; k++) npcDrive(v, 1 / 60, 0, 0); st.v = st.vx = st.vz = 0; }
   const [a, b, c] = twSpot(TWN.TRUCKIE_AT); n.pos.set(a, standY(a, b), b); n.yaw = n.homeYaw = c; n.sp = 0; n.tgt = n.route = n.face = null; n.root.visible = false;
 }
@@ -18918,7 +18929,7 @@ function tkOrder(servo) {
 }
 // in off the road, through the front gate and up to the shed
 function tkArrive() {
-  const v = VEH.mack, st = v.state, L = UJ_LV[TK.lv - 1], via = (L.via || []).map(p => p.slice()), first = via[0] || L.at, P = drvPath(TK_SPAWN[0], TK_SPAWN[1], first[0], first[1]);
+  const v = VEH.mack, st = v.state, L = UJ_LV[TK.lv - 1], via = (L.via || []).map(p => p.slice()), first = via[0] || L.at, P = drvPath(TK_SPAWN[0], TK_SPAWN[1], first[0], first[1]); if (thfHost()) twCarFix(v);      // (it lives next to the bowsers: whatever's happened to it, he's had it mended)
   const road = roadIn(90, 1.6), seal = road.length; road.push(...THF_ROUTE.slice(3).reverse()); const [a, b] = road, end = [[L.at[0], L.at[1]]]; v.npc = TK; v.model.root.visible = true; if (TK.n) TK.n.root.visible = false; if (THF.gate.closed && !THF.on) THF.gate.closed = false;
   st.pos.set(a[0], groundAt(a[0], a[1], 60, 0) + 0.2, a[1]); st.yaw = Math.atan2(b[0] - a[0], b[1] - a[1]); st.v = 9; st.vx = Math.sin(st.yaw) * 9; st.vz = Math.cos(st.yaw) * 9; if (st.r !== undefined) st.r = 0;
   TK.seal = seal; TK.road = road.length; TK.path = road.concat(P && P.length > 1 ? P.slice(1) : [], via, end); TK.bi = 1; TK.st = 'coming'; TK.t = 0; TK.settle = null;
@@ -24781,7 +24792,7 @@ function tlBallStep(dt) {
   for (let n = 0, N = Math.ceil(dt / 0.02); n < N; n++) {
     const h = dt / N; B.vel.y -= 9.8 * h; const L = B.vel.length() * h;
     if (L > 1e-4) { _tlV.copy(B.vel).normalize(); const hit = castHit(B.pos, _tlV, L + 0.035);
-      if (hit && hit.distance < L + 0.035 && hit.face) { const nn = _tlW.copy(hit.face.normal).transformDirection(hit.object.matrixWorld); if (nn.dot(_tlV) > 0) nn.negate();
+      if (hit && hit.distance < L + 0.035 && hit.face) { const nn = _tlW.copy(hit.face.normal); if (!hit.struct && !hit.gate) nn.transformDirection(hit.object.matrixWorld); if (nn.dot(_tlV) > 0) nn.negate();      // (buildings and the gate give it the way they really face)
         B.pos.addScaledVector(_tlV, Math.max(0, hit.distance - 0.04)); B.vel.reflect(nn).multiplyScalar(0.55); continue; } }
     B.pos.addScaledVector(B.vel, h);
     const g = groundAt(B.pos.x, B.pos.z, B.pos.y + 0.5, -1e9);
@@ -27287,7 +27298,7 @@ function twCrewHome() {
   for (const n of THF.n) { n.jug = nicked && n.caught; twPut(n); } for (const n of THF.cops) twPut(n);
 }
 // a car as good as new
-function twCarFix(v) { const D = WPN.VD[v.name]; if (D) { if (D.wrecked || D.mats) wpnUnwreck(v.name); D.hp = D.max; D.burn = 0; D.wrecked = D.disabled = false; } v.wrecked = v.coast = false; }
+function twCarFix(v) { mtRestore(v); v.wrecked = v.coast = false; }
 // a car put where it's kept. mid: how far the spot's middle is ahead of its back axle
 function twCarHome(v, home, mid = 0) {
   const [x, z, yaw] = twSpot(home), st = v.state; if (!st) return; twCarFix(v); v.npc = null; v.model.root.visible = true;
@@ -27427,7 +27438,7 @@ function twPostThink(n, dt) {
   if (n.jug && TW.t > TW.cell) { n.jug = false; n.st = 'twBack'; n.t = 0; n.way = null; return; }
   const p = plNearest(n.pos.x, n.pos.z, true), d = p ? Math.hypot(p.pos.x - n.pos.x, p.pos.z - n.pos.z) : 1e9; n.sp = 0;
   if (!sits) { const near = d < 8; npcFace(n, near ? p.pos.x : x + Math.sin(yaw) * 9, near ? p.pos.z : z + Math.cos(yaw) * 9, 3.5, dt); } else n.yaw = yaw;
-  if (n.sayT <= 0 && !(n.hiT > NPC.t) && d < (p.veh ? 7 : 4.5)) { n.hiT = NPC.t + 35 + Math.random() * 25; twTell(twId(p), n, n.jug ? 'cells' : n.tw.key === 'shaz' && twNight() ? 'night' : 'hi'); }
+  if (p && n.sayT <= 0 && !(n.hiT > NPC.t) && d < (p.veh ? 7 : 4.5)) { n.hiT = NPC.t + 35 + Math.random() * 25; twTell(twId(p), n, n.jug ? 'cells' : n.tw.key === 'shaz' && twNight() ? 'night' : 'hi'); }
 }
 // knocked about: the same as anyone in the yard, till they're back on their feet
 function twKnocked(n, dt) {
@@ -27603,7 +27614,8 @@ function twHostStep(dt) {
   if ((TW.banterT -= dt) <= 0) { TW.banterT = 25 + Math.random() * 25; const [a, b] = THF.n; if (a && a.st === 'twPost' && b.st === 'twPost' && !a.jug && plMinD(a.pos.x, a.pos.z) < 20) { const k = Math.floor(Math.random() * 3); twSpeak(a, TWN.LINES.Jaxon.chat[k]); a.sayT = b.sayT = 9; setTimeout(() => { if (TW.on && b.st === 'twPost' && thfHost()) twSpeak(b, TWN.LINES.Brayden.chat[k]); }, 3300); } }
   // a car that's been knocked about, or left where it stopped, is back where it's kept once nobody can see either spot
   if ((TW.tidyT = (TW.tidyT || 0) - dt) <= 0) { TW.tidyT = 1; for (const [v, home, mid, busy] of [[VEH.bomb, TWN.SEDAN_HOME, 0, TW.race], [VEH.patrol, TWN.PATROL_HOME, 1.35, TW.chase]]) { if (busy || v.npc || !v.state) continue; const [x, z, yaw] = twSpot(home), D = WPN.VD[v.name], hx = x - Math.sin(yaw) * mid, hz = z - Math.cos(yaw) * mid, off = Math.hypot(v.state.pos.x - hx, v.state.pos.z - hz);
-    if ((off > 0.5 || !twCarOk(v) || (D && D.hp < D.max * 0.6)) && TW.t > (TW.fixT || 0) && twHidden(x, z) && twHidden(v.state.pos.x, v.state.pos.z)) twCarHome(v, home, mid); } }
+    if ((off > 0.5 || !twCarOk(v) || (D && D.hp < D.max * 0.6)) && TW.t > (TW.fixT || 0) && twHidden(x, z) && twHidden(v.state.pos.x, v.state.pos.z)) twCarHome(v, home, mid); }
+    const D = WPN.VD.mack, at = VEH.mack.state?.pos; if (TK.st === 'away' && D && D.hp < D.max * 0.6 && twHidden(at.x, at.z)) tkHide(); }      // (and Nugget's truck)
 }
 // what you (or a mate) asked for
 function twDo(a, id, x) {

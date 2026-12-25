@@ -83,6 +83,42 @@ async function check() {
           result.wrecked = !!a.wrecked;
           result.burn = vd(name).burn;
           return result;
+        };
+        // One that's already on fire goes up when it hits something, here a pair of posts. If you're in it you're thrown
+        // clear. If it's rolled off with nobody in it, that's nothing to do with you.
+        window.fireball = aboard => {
+          resetAll();
+          __game.enterNow(aboard?'ute':'suv');
+          const x=-130, z=-110, y=padHeight(x,z), ute=VEH.ute;
+          const place=(st,x,v)=>{ st.pos.set(x,y,z); st.yaw=st.vx=st.r=0; st.v=st.vz=v; };
+          if (aboard) place(S,x,20);
+          else { place(S,x+40,0); place(ute.state,x,20); ute.coast=true; }
+          Object.assign(vd('ute'),{hp:5,burn:1});
+          const parts=[-.6,.6].map(side => {
+            const m = new THREE.Matrix4().setPosition(x+side,y+1.5,z+ute.spec.front+1.5);
+            return {alive:true,kind:'wall',fixed:true,m,inv:m.clone().invert(),h:[.1,2,.1]};
+          });
+          STRUCTS.groups.push({ctr:new THREE.Vector3(x,y+1.5,z+ute.spec.front+1.5),rad:3,parts,fixed:true});
+          try { for (let i=0;i<20;i++) advanceWorld(1/30); } finally { STRUCTS.groups.pop(); }
+          return {on:activeName, seated:F.mode==='seated', hp:F.hp, up:ute.wrecked && vd('ute').burn, finite:Number.isFinite(S.v+S.pos.x+F.pos.x+ute.state.pos.x)};
+        };
+        // Killed half way out of the car, or at the wheel and then going for the door, when you've never been knocked over
+        // before. You're drawn where you fell, and once you're up again you can get in something else.
+        window.killed = climbing => {
+          resetAll(); __game.enterNow('ute'); advanceWorld(1/30); delete F._qDown;
+          const at=new THREE.Vector3(); let off=0;
+          if (climbing) { exitVehicle(); for (let i=0;i<8;i++) advanceWorld(1/30); }
+          const mode=F.mode; wpnHurt(999,new THREE.Vector3(1,3,0),'test');
+          for (let i=0;i<180;i++) {
+            if (i===6) doAction('out');
+            advanceWorld(1/30);
+            if (F.mode==='seated') continue;
+            DAZZA.root.updateWorldMatrix(true,false); off=Math.max(off,DAZZA.root.getWorldPosition(at).distanceTo(F.pos));
+          }
+          const result={mode, up:F.mode==='walk' && F.hp===100 && activeName==='foot', off:Math.round(off)}, p=VEH.suv.state.pos;
+          standFarmerAt({x:p.x+2.6,y:groundAt(p.x+2.6,p.z,p.y+2,p.y),z:p.z},0); advanceWorld(1/30);
+          doAction('in:suv'); for (let i=0;i<200;i++) advanceWorld(1/30);
+          return {...result, drives:activeName};
         };`);
       await route.fulfill({response, body});
     });
@@ -149,10 +185,13 @@ async function check() {
     assert.ok(heavy.v>14 && heavy.other>14 && heavy.E<heavy.otherE);
     const hard = await drive('suv','tractor',50,0);
     assert.ok(hard.wrecked && hard.burn===0);
+    assert.deepEqual(await page.evaluate(() => { const {hp,...r}=fireball(true); return {...r,hurt:hp<100}; }),{on:'foot',seated:false,up:2,finite:true,hurt:true});
+    assert.deepEqual(await page.evaluate(() => fireball(false)),{on:'suv',seated:true,hp:100,up:2,finite:true});
+    for (const mode of ['seq','seated']) assert.deepEqual(await page.evaluate(climbing => killed(climbing),mode==='seq'),{mode,up:true,off:0,drives:'suv'});
     const fixed = await page.evaluate(() => { __game.reset(); return __game.VEH.suv.wrecked; });
     assert.ok(!fixed);
     assert.deepEqual(errors,[]);
-    console.log('Cameras, shell restoration, ground collisions and repairs passed on',mobile?'touch':'keyboard');
+    console.log('Cameras, shell restoration, ground collisions, cars on fire, being killed in one and repairs passed on',mobile?'touch':'keyboard');
   } finally { await browser.close(); }
 }
 check().catch(e => { console.error(e); process.exitCode=1; });
