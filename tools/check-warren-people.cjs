@@ -36,7 +36,7 @@ function install() {
       }
       return {road:[...new Set(road)],worst,shops};
     },
-    put(x,z,yaw=S.yaw) { S.pos.set(x,groundAt(x,z,padHeight(x,z)+2.5,padHeight(x,z))+.05,z); S.yaw=yaw; S.v=S.vx=S.vz=S.r=0; S.air=false; },
+    put(x,z,yaw=S.yaw) { S.pos.set(x,groundAt(x,z,padHeight(x,z)+2.5,padHeight(x,z))+.05,z); S.yaw=yaw; S.v=S.vx=S.vz=S.r=S.steer=0; S.car=null; S.air=false; },      // (S.car: or the front wheels are still where the last crash left them)
     card() { const e=document.getElementById('twRes'); if (!e?.classList.contains('show')) return null; const r={title:e.querySelector('h2').textContent,stars:e.querySelector('.stars')?.firstChild?.textContent.length??0,rows:[...e.querySelectorAll('.g span')].map(s=>s.textContent)}; e.querySelector('[data-a=x]').click(); return r; },
     pies() {
       twPies(); this.tick(.1); const order=TW.job.to.slice();
