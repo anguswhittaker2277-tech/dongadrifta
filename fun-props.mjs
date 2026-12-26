@@ -2,7 +2,7 @@
 // wrecks and the painted marks on the ground. Everything's made here from simple shapes, coloured by the corner, so a whole prop is
 // one mesh and one draw. +z is the way each of them faces.
 import * as THREE from 'three';
-import { ICONS } from './fun.mjs?v=1';
+import { ICONS } from './fun.mjs?v=2';
 
 const PAINT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), N3 = new THREE.Matrix3(), V = new THREE.Vector3(), C = new THREE.Color();
@@ -127,18 +127,19 @@ const WRECKS = [
 const COATS = ['#c9c2ae', '#6f8a94', '#a5482f', '#d0a23a', '#5f7a5c', '#8a8f94', '#e6e0d0', '#4f6a86'];
 const PANEL = map => new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, flatShading: true });
 // The paint, unrolled: nose to tail across, and up one side, over the roof and down the other. A number sprayed on like a derby car.
-function coat(D, i, rand, half) {
-  const c = document.createElement('canvas'); c.width = half ? 256 : 512; c.height = c.width / 2; const x = c.getContext('2d'); x.scale(c.width / 512, c.width / 512); const paint = COATS[Math.floor(rand() * COATS.length)], X = t => t * 512, Y = u => (u + 1) * 128;
-  x.fillStyle = paint; x.fillRect(0, 0, 512, 256); for (let k = 0; k < 90; k++) { x.fillStyle = `rgba(${rand() < .5 ? '255,250,235' : '40,34,28'},${.03 + rand() * .06})`; x.fillRect(rand() * 512, rand() * 256, 20 + rand() * 90, 3 + rand() * 22); }
+function coat(D, i, rand, half, clean) {
+  const c = document.createElement('canvas'); c.width = half ? 256 : 512; c.height = c.width / 2; const x = c.getContext('2d'); x.scale(c.width / 512, c.width / 512); const paint = clean ? '#f1f1ec' : COATS[Math.floor(rand() * COATS.length)], X = t => t * 512, Y = u => (u + 1) * 128;
+  x.fillStyle = paint; x.fillRect(0, 0, 512, 256); for (let k = 0; k < (clean ? 0 : 90); k++) { x.fillStyle = `rgba(${rand() < .5 ? '255,250,235' : '40,34,28'},${.03 + rand() * .06})`; x.fillRect(rand() * 512, rand() * 256, 20 + rand() * 90, 3 + rand() * 22); }
   const box = (t0, t1, u0, u1, col) => { x.fillStyle = col; x.fillRect(X(t0), Y(u0), X(t1) - X(t0), Y(u1) - Y(u0)); }, [w0, w1, r0, r1] = D.glass, blob = (px, py, r) => { for (let k = 0; k < 9; k++) { x.fillStyle = ['#7a4327cc', '#8d5431b0', '#5e3320c0', '#a4683cb0'][Math.floor(rand() * 4)]; x.beginPath(); x.ellipse(px + (rand() - .5) * r * 1.7, py + (rand() - .5) * r, r * (.2 + rand() * .5), r * (.15 + rand() * .4), rand() * 3, 0, 7); x.fill(); } };
-  for (let k = 0; k < 7; k++) blob(rand() * 512, rand() * 256, 14 + rand() * 26); for (const s of [-1, 1]) { blob(X(.18 + rand() * .1), Y(s * .93), 20); blob(X(.75 + rand() * .15), Y(s * .9), 22); }
+  if (!clean) for (let k = 0; k < 7; k++) blob(rand() * 512, rand() * 256, 14 + rand() * 26); if (!clean) for (const s of [-1, 1]) { blob(X(.18 + rand() * .1), Y(s * .93), 20); blob(X(.75 + rand() * .15), Y(s * .9), 22); }
   x.strokeStyle = '#2a2420'; x.lineWidth = 2.5; for (const s of [-1, 1]) { const y0 = Y(s * .42), y1 = Y(s * .97); for (const t of D.doors) { x.beginPath(); x.moveTo(X(t), y0); x.lineTo(X(t), y1); x.stroke(); } for (let k = 1; k < D.doors.length; k++) { box(D.doors[k - 1] + .012, D.doors[k] - .012, s > 0 ? .445 : -.6, s > 0 ? .6 : -.445, '#1d2529'); x.fillStyle = '#c9ccca'; x.fillRect(X(D.doors[k]) - 17, Y(s * .7) - 2, 11, 4); } box(0, 1, s > 0 ? .95 : -1, s > 0 ? 1 : -.95, '#2b2622'); }
-  box(w0, w1, -.35, .35, '#1d2529'); if (r1 > r0) box(r0, r1, -.33, .33, '#1d2529'); if (rand() < .6) { x.strokeStyle = '#dfe6e8a0'; x.lineWidth = 1.5; const px = X(w0 + (w1 - w0) * .5), py = Y((rand() - .5) * .4); for (let k = 0; k < 9; k++) { const a = rand() * 6.3; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * 20, py + Math.sin(a) * 26); x.stroke(); } }      // stone chip
+  box(w0, w1, -.35, .35, '#1d2529'); if (r1 > r0) box(r0, r1, -.33, .33, '#1d2529'); if (!clean && rand() < .6) { x.strokeStyle = '#dfe6e8a0'; x.lineWidth = 1.5; const px = X(w0 + (w1 - w0) * .5), py = Y((rand() - .5) * .4); for (let k = 0; k < 9; k++) { const a = rand() * 6.3; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * 20, py + Math.sin(a) * 26); x.stroke(); } }      // stone chip
   x.strokeStyle = '#2a242090'; x.lineWidth = 2; x.strokeRect(X(.045), Y(-.37), X(w0) - X(.06), Y(.37) - Y(-.37)); box(0, .035, -1, 1, '#2e2b29'); box(.965, 1, -1, 1, '#332f2c');
-  const no = String(2 + Math.floor(rand() * 97)); x.fillStyle = rand() < .5 ? '#f4f1e6' : '#17191a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'italic 800 58px Barlow, Impact, sans-serif'; const put = (t, u, a) => { x.save(); x.translate(X(t), Y(u)); x.rotate(a); x.fillText(no, 0, 0); x.restore(); }; put((w1 + r0) / 2 + (r1 > r0 ? 0 : .06), 0, -Math.PI / 2); put((D.doors[0] + D.doors[1]) / 2 + .03, -.8, Math.PI); put((D.doors[0] + D.doors[1]) / 2 + .03, .8, 0);
+  if (clean) { x.fillStyle = '#1d4a38'; for (const s of [-1, 1]) x.fillRect(X(.06), Y(s * .74) - 3, X(.88), 6); } else { const no = String(2 + Math.floor(rand() * 97)); x.fillStyle = rand() < .5 ? '#f4f1e6' : '#17191a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'italic 800 58px Barlow, Impact, sans-serif'; const put = (t, u, a) => { x.save(); x.translate(X(t), Y(u)); x.rotate(a); x.fillText(no, 0, 0); x.restore(); }; put((w1 + r0) / 2 + (r1 > r0 ? 0 : .06), 0, -Math.PI / 2); put((D.doors[0] + D.doors[1]) / 2 + .03, -.8, Math.PI); put((D.doors[0] + D.doors[1]) / 2 + .03, .8, 0); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2; return t;
 }
-export function wreck(i, rand, half) {
+// clean: just out of the showroom
+export function wreck(i, rand, half, clean) {
   const D = WRECKS[i % WRECKS.length], n = 26, pos = [], col = [], uv = [], idx = [], rib = t => { const R = D.ribs; let j = 0; while (j < R.length - 2 && t > R[j + 1][0]) j++; const a = R[j], b = R[j + 1], k = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))); return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; };
   const G = 14; for (let q = 0; q <= n; q++) {
     const t = q / n, [w, h] = rib(t), W = D.wide / 2 * (w / .95), z = D.len * (.5 - t), belt = Math.min(h, .92), cab = h - belt > .1;
@@ -150,8 +151,8 @@ export function wreck(i, rand, half) {
   const row = G + 1; for (let q = 0; q < n; q++) for (let j = 0; j < G; j++) { const a = q * row + j; idx.push(a, a + 1, a + row, a + 1, a + row + 1, a + row); }
   const cap = (q, flip) => { const c = pos.length / 3, b = q * row; pos.push(0, .55, pos[b * 3 + 2]); col.push(.5, .5, .5); uv.push(q ? .99 : .01, .5); for (let j = 0; j < G; j++) flip ? idx.push(c, b + j + 1, b + j) : idx.push(c, b + j, b + j + 1); }; cap(0, false); cap(n, true);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const body = new THREE.Mesh(g, PANEL(coat(D, i, rand, half))); body.castShadow = body.receiveShadow = true;
-  const k = new Kit(), wb = D.len * .29, rib0 = rib(0)[1], rib1 = rib(1)[1]; for (const a of [-1, 1]) for (const b of [-1, 1]) k.tube(.3, .19, 0x1b1b1c, a * (D.wide / 2 - .07), .27, b * wb + .1, 0, 0, Math.PI / 2, 14).tube(.17, .2, rand() < .5 ? 0x8d9294 : 0x7d4a2c, a * (D.wide / 2 - .07), .27, b * wb + .1, 0, 0, Math.PI / 2, 10); k.box(D.wide - .3, .16, D.len - .5, 0x231f1c, 0, .32, 0);
+  const body = new THREE.Mesh(g, PANEL(coat(D, i, rand, half, clean))); body.castShadow = body.receiveShadow = true;
+  const k = new Kit(), wb = D.len * .29, rib0 = rib(0)[1], rib1 = rib(1)[1]; for (const a of [-1, 1]) for (const b of [-1, 1]) k.tube(.3, .19, 0x1b1b1c, a * (D.wide / 2 - .07), .27, b * wb + .1, 0, 0, Math.PI / 2, 14).tube(.17, .2, clean || rand() < .5 ? 0x8d9294 : 0x7d4a2c, a * (D.wide / 2 - .07), .27, b * wb + .1, 0, 0, Math.PI / 2, 10); k.box(D.wide - .3, .16, D.len - .5, 0x231f1c, 0, .32, 0);
   k.box(D.wide * .72, .11, .1, 0x9da2a3, 0, .4, D.len / 2 + .02).box(D.wide * .8, .11, .1, 0x9da2a3, 0, .42, -D.len / 2 - .02); for (const a of [-1, 1]) k.ball(.085, 0xe8e4d2, a * .42, rib0 + .02, D.len / 2 - .01, 1.2, 1, .5).box(.2, .1, .04, 0xa3301f, a * .5, rib1 - .02, -D.len / 2 - .01);
   const under = k.mesh(), root = new THREE.Group(); root.add(body, under); return { root, body, len: D.len, wide: D.wide, tall: D.roof, home: g.attributes.position.array.slice(), paint: g.attributes.color.array.slice() };
 }

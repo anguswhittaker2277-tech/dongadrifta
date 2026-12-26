@@ -27,6 +27,27 @@ Somebody new gets a card with a few games to pick from when they first wake up, 
 
 Scores, stars and what's ticked off stay on your own device. [fun.mjs](fun.mjs) has the list, the stars and the ranks. [fun-games.mjs](fun-games.mjs) has the rules of the cricket, fishing and tin cans, [fun-props.mjs](fun-props.mjs) the signs, wrecks and gear, and [fun-ui.mjs](fun-ui.mjs) with [fun.css](fun.css) what the board and the cards look like.
 
+## The story
+
+Chapter one is **While the Boss Is Away**. You're **Dazza**, and the Boss has left you in charge. All you have to do is keep the place in one piece. Then somebody's in the diesel, the creek goes missing, and a bloke in a white suit turns up with a pen.
+
+Your phone rings when there's a mission on. Head for the yellow letter on the map, or start it from **Things to do → Story**.
+
+| Mission | For | What's going on |
+| --- | --- | --- |
+| **In One Piece** | The Boss | You're in charge, and somebody's in the diesel |
+| **Piece of Cake** | Shaz | Run a wedding cake out to the bloke in the white suit. Slowly |
+| **Bird’s Eye** | Madman and Angus | Three photos over the fence with the camera drone. Mind the driving range |
+| **Happy Hour** | Merv | Six blokes called Steve want to turn the Royal into a juice bar |
+| **Valet Parking** | Madman | They've taken his ute. Take the monster truck |
+| **Launch Day** | Robbo | They've come for the farm, and they're starting with the dunny |
+
+Each one has three stars: one for getting it done and two for doing it well. If you stuff it up you go again from the last checkpoint, not from the start. **Skip** (or **Esc**) skips a scene, and what you wreck goes on the Boss's bill.
+
+It's for one player. If you're in the public yard it takes you out for the mission and puts you back after. If you're in a mate's yard, leave that first. Nothing else in the game waits on the story: it can all still be driven, flown and wrecked whenever you like.
+
+[story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
+
 ## Drive to Warren
 
 Take the south gate past the spray pad and follow the Warren signs. The 2.38 km farm link meets the Oxley Highway. Look for Uncle Clarrie's on the left before Johns Avenue. Turn right onto Burton Street to cross the river and follow it to Dubbo Street. Open the map to see street names or zoom out for the whole route.
@@ -217,7 +238,7 @@ Matt can repair eligible machines near his shed. **Reset everything** restores a
 
 ### Running the game checks
 
-Run `node --test tools/check-car-physics.mjs` for how the cars drive, `node tools/check-impacts.mjs` for collisions, `node tools/check-field.mjs` for spray coverage, `node --test tools/check-fun.mjs` for the rules and scores of the games and `node tools/check-scan.mjs` for map downloads. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
+Run `node --test tools/check-car-physics.mjs` for how the cars drive, `node tools/check-impacts.mjs` for collisions, `node tools/check-field.mjs` for spray coverage, `node --test tools/check-fun.mjs` for the rules and scores of the games, `node --test tools/check-story.mjs` for the story's missions, lines and voices and `node tools/check-scan.mjs` for map downloads. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
 
 ```sh
 node tools/check-startup.cjs
@@ -235,6 +256,8 @@ node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
 node tools/check-games.cjs
 node tools/check-games.cjs --mobile
+node tools/check-story.cjs
+node tools/check-story.cjs --mobile
 node tools/check-weather.cjs
 node tools/check-weather.cjs --mobile
 node tools/check-frame-timing.cjs
@@ -342,6 +365,16 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the bat: Cricket (Sport) (141249) by **OroborosNZ**, and an edge: Cricket ball bouncing on a bat (594342) by **GH0STY_XD**;
   - the bin getting hit: hitting a plastic bin outdoors (648723) by **itinerantmonk108**;
   - the fishing reel: Old fishing reel fast rewinding (716635) and slow rewinding fishing line (716634) by **AudioPapkin**.
+- The story, also from Freesound, in a small pack fetched with the first mission (`story-sfx-v1.bin`, made by [tools/make-story-sounds.py](tools/make-story-sounds.py)):
+  - the slide guitar when you pass: Country Guitar Twang (632723) by **blindhouse99**, and the trombone when you don't: wah wah sad trombone (175409) by **kirbydx**;
+  - the banjo for the chases: Banjo 1 (671464) by **wipeoutpop**;
+  - golf balls being hit: Driver hitting golf ball (593483) by **Scottrex05**;
+  - the drone's camera: 35mm Film Camera #2 - Shutter (745483) by **artem_uanety**;
+  - cake landing: Tomato Squish (684877) by **ominouswhoosh**;
+  - the big golf ball: Balloon Pop (415125) by **Laumark** and balloon deflate (326756) by **hareball101**;
+  - the marquee: Canvas Dropcloth Snap 1 (428337) by **zembacraftworks**;
+  - the wheel nut on the rocket: Clang! (235440) by **TrygveN**;
+  - the magpie's wings: bird_flapping_9 (543117) by **Clusman**.
 - Music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
   - BMW radio, Techno: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
   - BMW radio, House: ElectroHouse Cheesy (51278) by **RutgerMuller**;
@@ -360,6 +393,7 @@ Madman's, the backpackers', Dima's and the urea truckie's voices were generated 
 Matt's voice was made in Voicebox from his own voice profile (the recordings are in `tools/voices/rec_mt/`).
 The diesel thieves and the cops were generated with Kokoro-82M too, into their own small pack (`voices-thf.bin`). The game loads it when the mission starts.
 Everybody in Warren was too (`voices-town.bin`, fetched when you get near town), along with what the thieves, the cops and the truckie say while they're there.
+So was everybody in the story (`voices-story-v1.bin`, fetched when you start a mission), except Matt and Angus, who use their own recordings there as well.
 
 ## The BMW
 

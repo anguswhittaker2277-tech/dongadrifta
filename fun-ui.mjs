@@ -1,6 +1,6 @@
 // What the THINGS TO DO board, the results card and the welcome look like. They only draw what they're given: index.html knows
 // the scores, and does the starting and stopping. The styles are in fun.css.
-import { ICONS } from './fun.mjs?v=1';
+import { ICONS } from './fun.mjs?v=2';
 
 export const esc = t => String(t).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 export const pic = (name, cls = '') => `<svg class="fn-i ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
@@ -14,9 +14,10 @@ const bar = f => `<span class="fn-bar"><i style="width:${Math.round(Math.max(0, 
 const game = g => `<button type="button" class="fn-card${g.fresh ? ' fresh' : ''}" data-play="${g.id}">${pic(g.icon)}<span class="t"><b>${esc(g.name)}</b><span class="l">${esc(g.line)}</span></span><span class="f">${starRow(g.stars)}<span>${g.best ? 'Best <strong>' + esc(g.best) + '</strong>' : 'Not played yet'}</span></span>${g.next ? `<span class="n">${esc(g.next)}</span>` : ''}${g.mate ? `<span class="m">${esc(g.mate)}</span>` : ''}</button>`;
 const job = j => `<div class="fn-job">${pic(j.icon)}<span class="t"><b>${esc(j.name)}</b><small>${esc(j.who)}</small><span class="l">${esc(j.line)}</span><span class="f">${starRow(j.stars)}${j.best ? '<span>Best <strong>' + esc(j.best) + '</strong></span>' : ''}</span></span><button type="button" ${j.town ? `data-twgo="${j.town}"` : `data-go="${j.id}"`}>Go there</button></div>`;
 export function boardHtml(d) {
-  const R = d.rank, up = R.next;
-  return `<div id="games">
+  const R = d.rank, up = R.next, S = d.story;
+  return `${S ? `<div id="story" hidden>${storyPage(S)}</div>` : ''}<div id="games">
     <div class="fn-rank"><span class="hd"><b>${esc(R.name)}</b><span class="s"><i>★</i> ${d.all}</span></span>${up ? bar((d.all - R.at) / (up.at - R.at)) + `<small>${up.at - d.all} more ${up.at - d.all === 1 ? 'star' : 'stars'} and you’re ${/^[aeiou]/i.test(up.name) ? 'an' : 'a'} ${esc(up.name)}</small>` : '<small>That’s as high as it goes. You’ve done the lot.</small>'}</div>
+    ${S?.next ? `<div class="fn-day sy-ban">${pic('phone')}<span class="t"><small>The story · mission ${S.next.n} of ${S.next.of}</small><b>${esc(S.next.name)}</b><span class="l">${esc(S.next.line)}</span></span><button type="button" class="pri" data-sy="go" data-id="${S.next.id}">Play</button></div>` : ''}
     <div class="fn-day${d.today.done ? ' did' : ''}">${pic(d.today.done ? 'tick' : d.today.icon)}<span class="t"><small>Today’s go</small><b>${esc(d.today.text)}</b></span>${d.today.done ? '<span class="ok">Done</span>' : `<button type="button" class="pri" data-play="${d.today.id}" data-car="${d.today.car || ''}">Have a go</button>`}</div>
     <div class="fn-grid">${d.games.map(game).join('')}<button type="button" class="fn-card dice" data-play="?">${pic('dice')}<span class="t"><b>Surprise me</b><span class="l">Can’t decide? This picks one.</span></span></button></div></div>
     <div id="missions" hidden>${d.night}<div class="fn-jobs">${d.jobs.map(job).join('')}</div><p class="fn-foot">${esc(d.pickups)}</p></div>
@@ -35,5 +36,20 @@ export const cardHtml = d => `<div class="yardCard fn-res" tabindex="-1"><div cl
 
 /* ---------- somebody new ---------- */
 export const welcomeHtml = d => `<div class="yardCard fn-wel" tabindex="-1"><div class="ch-head"><h2>Pick something to do</h2><button type="button" data-a="x" aria-label="Close">&times;</button></div>
-  <div class="scroll"><p>${esc(d.line)}</p><div class="fn-grid">${d.tiles.map(t => `<button type="button" class="fn-card" data-play="${t.id}">${pic(t.icon)}<span class="t"><b>${esc(t.name)}</b><span class="l">${esc(t.line)}</span></span></button>`).join('')}</div></div>
+  <div class="scroll"><p>${esc(d.line)}</p>${d.story ? `<button type="button" class="fn-card sy-wel" data-sy="go" data-id="${d.story.id}">${pic('phone')}<span class="t"><b>${d.story.first ? 'Play the story' : 'Carry on with the story'}</b><span class="l">${esc(d.story.line)}</span></span></button>` : ''}<div class="fn-grid">${d.tiles.map(t => `<button type="button" class="fn-card" data-play="${t.id}">${pic(t.icon)}<span class="t"><b>${esc(t.name)}</b><span class="l">${esc(t.line)}</span></span></button>`).join('')}</div></div>
   <div class="btns"><button type="button" data-a="x">Just have a look around</button><button type="button" data-a="board">Show me everything</button></div></div>`;
+
+/* ---------- the story ----------
+   A card for how a mission went, one for when it didn't, somebody ringing you, and the story's own page on the board. The buttons carry
+   data-sy, which index.html (THE STORY) listens for. */
+const got = (on, t) => `<li class="${on ? 'on' : ''}">${pic(on ? 'tick' : 'star')}<span>${esc(t)}</span></li>`;
+export const storyPass = d => `<div class="yardCard fn-res sy-res" tabindex="-1"><div class="top"><span>${d.last ? `End of chapter ${d.chapter.n}` : 'Mission passed'}</span></div>
+  <div class="cols"><div class="big"><strong>${esc(d.M.name)}</strong>${starRow(d.now, d.now)}</div>
+  <div class="more"><ul>${got(true, 'Got it done')}${got(d.x[0], d.M.extra[0])}${got(d.x[1], d.M.extra[1])}</ul>
+  <dl>${d.bill.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b < 0 ? '−' : ''}${d.money(Math.abs(b))}</dd>`).join('')}<dt class="tot">You owe the Boss</dt><dd class="tot">${d.money(d.all)}</dd></dl>${d.last ? '<p class="note">That’s the first chapter. Any of them can be done again from the star up the top.</p>' : d.rank ? `<p class="note">You’re up a rank: ${esc(d.rank)}</p>` : ''}</div></div>
+  <div class="btns"><button type="button" data-sy="x">${d.next ? 'Have a drive first' : 'Done'}</button>${d.next ? `<button type="button" class="p" data-sy="go" data-id="${d.next.id}">Next: ${esc(d.next.name)}</button>` : ''}</div></div>`;
+export const storyFail = (M, why) => `<div class="yardCard fn-res sy-res sy-bad" tabindex="-1"><div class="top"><span>${esc(M.name)}</span></div><div class="big"><strong>Mission failed</strong><em>${esc(why)}</em></div><div class="btns"><button type="button" data-sy="quit">Give up</button><button type="button" class="p" data-sy="again">Try again</button></div></div>`;
+export const storyCall = (who, text, M) => `<span class="ph">${pic('phone')}</span><span class="t"><b>${esc(who)}</b>${text ? `<span>${esc(text)}</span>` : '<small>is ringing you</small>'}</span><span class="b">${text ? `<button type="button" data-sy="x">Later</button><button type="button" class="p" data-sy="go" data-id="${M.id}">Go now</button>` : '<button type="button" data-sy="x">Not now</button><button type="button" class="p" data-sy="answer">Answer</button>'}</span>`;
+// list: [{ id, name, who, line, stars, open, next, extra: [[what, done]] }]
+export const storyPage = d => `<div class="sy-top"><small>Chapter ${d.chapter.n}</small><b>${esc(d.chapter.name)}</b><span>${d.owe ? `You owe the Boss <strong>${d.money(d.owe)}</strong>` : 'Dazza’s in charge. What could go wrong?'}</span></div>
+  ${d.list.map((m, i) => `<div class="fn-job sy-m${m.open ? '' : ' shut'}${m.next ? ' next' : ''}"><i>${m.open ? i + 1 : pic('lock')}</i><span class="t"><b>${m.open ? esc(m.name) : 'Mission ' + (i + 1)}</b>${m.open ? `<small>${esc(m.who[0].toUpperCase() + m.who.slice(1))}</small><span class="l">${esc(m.line)}</span>${m.stars ? `<span class="f">${starRow(m.stars)}</span>${m.extra.filter(e => !e[1]).map(e => `<span class="x">★ ${esc(e[0])}</span>`).join('')}` : ''}` : '<span class="l">Do the one before it first.</span>'}</span>${m.open ? `<button type="button" class="${m.next ? 'pri' : ''}" data-sy="go" data-id="${m.id}">${m.stars ? 'Again' : 'Play'}</button>` : ''}</div>`).join('')}`;

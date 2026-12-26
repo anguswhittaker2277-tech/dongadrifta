@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { SEAL, route } from './warren-road.mjs?v=2';
-import { cabinGeometry } from './warren/detail.mjs?v=2';
-import { makeServo } from './warren/servo.mjs?v=2';
-import { makeTown } from './warren/town.mjs?v=2';
+import { SEAL, route } from './warren-road.mjs?v=3';
+import { cabinGeometry } from './warren/detail.mjs?v=3';
+import { makeServo } from './warren/servo.mjs?v=3';
+import { makeTown } from './warren/town.mjs?v=3';
 
 // Keep the street layer above the paddock even with a shallow viewing angle
 // or a lower precision depth buffer on mobile.
@@ -147,7 +147,8 @@ function carriageway(parent,points,material,height) {
   parent.add(road);
 }
 
-function countryside(b,first,end,height,random,pole) {
+// clear(x, z): somebody's built there, so no trees
+function countryside(b,first,end,height,random,pole,clear) {
   for (let k=first;k<end;k++) {
     const p = route[k];
     if (p.distance<24 || k>route.length-6) continue;
@@ -161,7 +162,10 @@ function countryside(b,first,end,height,random,pole) {
       }
       if (every(22)) {
         const [x,z] = offset(p,side*(24+random()*28));
-        if (random()<.52) b.tree(x,height(x,z),z,.65+random()*.83,random()<.63,random()*6);
+        if (random()<.52) {
+          const size=.65+random()*.83, gum=random()<.63, turn=random()*6;
+          if (!clear?.(x,z)) b.tree(x,height(x,z),z,size,gum,turn);
+        }
         const [a,c] = offset(p,side*(6.7+random()*3)), y=height(a,c);
         for (let i=0; i<6; i++) {
           b.put('leaf',i%2?0x8c824c:0xb19c68,a+random()-.5,y+.14,c+random()-.5,.22,.12+random()*.24,.28);
@@ -196,7 +200,7 @@ function farmSigns(parent,b,height) {
   }
 }
 
-export function buildWarren(scene,{height,trees,random,wall,gate,ground}) {
+export function buildWarren(scene,{height,trees,random,wall,gate,ground,clear}) {
   const shapes = {
     box:new THREE.BoxGeometry(), glow:new THREE.BoxGeometry(), cylinder:new THREE.CylinderGeometry(1,1,1,12),
     leaf:new THREE.IcosahedronGeometry(1), cabin:cabinGeometry(), gum:trees[4], boxTree:trees[0], shade:new THREE.PlaneGeometry().rotateX(-PI/2)
@@ -225,7 +229,7 @@ export function buildWarren(scene,{height,trees,random,wall,gate,ground}) {
     const group=sector(p.x,p.z,Math.max(p.distance-points[0].distance,points.at(-1).distance-p.distance)+66);
     carriageway(group,points,p.z<SEAL?gravel:seal,height);
     const b=batch(group,shapes,material,shade);
-    pole=countryside(b,i,end,height,random,pole);
+    pole=countryside(b,i,end,height,random,pole,clear);
     b.finish();
     i=end;
   }

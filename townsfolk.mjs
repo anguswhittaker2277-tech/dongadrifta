@@ -3,7 +3,7 @@
 // PEOPLE OF WARREN") puts them in the game.
 // Places are in street metres unless they say otherwise: u runs south-east along Dubbo Street from the
 // roundabout, v south-west along Burton Street. The people, their names and what they get up to are made up.
-import { TOWN, townPoint, lines, worldPoint } from './warren-road.mjs?v=2';
+import { TOWN, townPoint, lines, worldPoint } from './warren-road.mjs?v=3';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));

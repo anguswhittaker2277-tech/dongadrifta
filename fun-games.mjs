@@ -1,7 +1,7 @@
 // The rules of the cricket, the fishing and the tin cans, on their own: what a hit's worth, who's out, what's on the line. Nothing
 // in here touches the page or the 3D view, so tools/check-fun.mjs can play thousands of them. The game (THINGS TO DO in index.html)
 // draws what they say. Each step hands back what's just happened, as a list of [what, details].
-import { FISH } from './fun.mjs?v=1';
+import { FISH } from './fun.mjs?v=2';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 

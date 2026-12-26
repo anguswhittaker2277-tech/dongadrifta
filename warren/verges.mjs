@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { TOWN, lines, roadSurface, roadAccess, approachRise, onForecourt } from '../warren-road.mjs?v=2';
-import { ribbon, runs } from './ground.mjs?v=2';
-import { frame } from './kit.mjs?v=2';
+import { TOWN, lines, roadSurface, roadAccess, approachRise, onForecourt } from '../warren-road.mjs?v=3';
+import { ribbon, runs } from './ground.mjs?v=3';
+import { frame } from './kit.mjs?v=3';
 import { areas, streams, rails } from './streets.mjs';
 
 const PI=Math.PI, xy=(u,v)=>[.6*u-.8*v,.8*u+.6*v];

@@ -39,19 +39,19 @@ line. Record each one to a file of that name (WAV or MP3) and they can replace t
 
 ## Matt
 
-Matt's lines (`MATT_L` in `index.html`) are listed in `matt-lines.csv` (`mt_001` ... `mt_111`) with the situation, the mood
+Matt's lines (`MATT_L` in `index.html`) are listed in `matt-lines.csv` (`mt_001` ... `mt_147`) with the situation, the mood
 and the line. They're recorded in Voicebox off Matt's voice profile: save each as a file of that name (WAV or MP3) in
 `rec_mt/`, then `python3 add_rec.py ../../voices-v1.bin` (from this folder) puts them in the pack without touching anyone
 else's clips (a full `python3 pack.py voices-v1.bin` rebuild takes them too). The `game_key` column is the line exactly as the
 game looks it up; until a line has a recording, Matt just says it in his speech bubble.
-`matt-lines-to-record.csv` lists just the lines that don't have a recording yet (none right now), in the same columns.
+`matt-lines-to-record.csv` lists just the lines that don't have a recording yet (none at the moment), in the same columns.
 
 ## Angus
 
 Angus at the spray pad (`AG_L` in `index.html`) is recorded the same way, off his own Voicebox profile: `angus-lines.csv`
-(`ag_001` ... `ag_102`) has the situation, the mood and the line for each. Save each recording as a file of that name (WAV or MP3)
+(`ag_001` ... `ag_121`) has the situation, the mood and the line for each. Save each recording as a file of that name (WAV or MP3)
 in `rec_ag/`, then `python3 add_rec.py ../../voices-v1.bin` (from this folder) puts Matt's and Angus's recordings in the pack and copies
-every other voice across untouched. `angus-lines-to-record.csv` lists the ones still to do (none right now). Some of his early lines (the most scatterbrained ones) are
+every other voice across untouched. `angus-lines-to-record.csv` lists the ones still to do (none at the moment). Some of his early lines (the most scatterbrained ones) are
 no longer in `AG_L`; their recordings stay in the pack unused. Lines over the
 radio (`Over the radio: ...`) are heard wherever you are, so they're worth recording a little drier. Until a line has a recording,
 Angus just says it in his speech bubble (or as a radio message at the top of the screen).
@@ -81,3 +81,18 @@ which also has the thieves', the cops' and the truckie's lines for when they're 
 To redo only some people, give their keys in place of `all`, like `shaz,merv`. `WHO` has each person's two blended voices, their share and speed,
 and `FX` in `pack_thf.py` has the pitch and tone. The broad accent garbles some lines, so everyone in town gets a milder one (`mild`).
 `town-soft.json` lists the lines of the thieves, the cops and the truckie that need the milder one too.
+
+## The story
+
+What people say in the story is written straight into the missions in `story-acts.mjs` (and `ring` in `story.mjs`, for the phone calls). It goes in its own pack,
+`voices-story-v1.bin` (3.3 MB, fetched when you start a mission). From this folder, with the model and voices as above:
+
+1. `node story-lines.mjs > story-lines.json` (it leaves out Matt and Angus, and anything the other packs already have)
+2. `node render_thf.mjs story-lines.json out_story all story-soft.json`
+3. `python3 pack_thf.py out_story ../../voices-story-v1.bin`, then change the `?v=` on `SY_VOX.url` in `index.html`.
+
+Dazza has two voices, one for each look (`dazza` and `dazzaf`). `story-soft.json` lists the lines that were hard to follow in the broad accent. `SAID` in `render_thf.mjs`
+spells out a few one-word lines ("Nah.") by sound, because the model runs them together, and `keep` in `accents.mjs` gives "cake" and "kale" an ordinary vowel: in the broad accent
+"cake" comes out as a slur. Listen to anything new with that vowel in it before it goes in.
+
+Matt's and Angus's lines in the story come out of the main pack, so a new one goes in their CSVs like any other.
