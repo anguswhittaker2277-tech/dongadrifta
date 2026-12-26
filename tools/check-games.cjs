@@ -128,9 +128,9 @@ async function laps(p) {
 async function board(p) {
   const {tap,run}=tools(p), size=p.viewportSize(); await tap('#funBtn');
   for (const [width,height] of mobile?[[844,390],[390,844],[320,568],[568,320]]:[[1280,720],[960,540]]) {
-    await p.setViewportSize({width,height}); for (const [tab,rows] of [['games','.fn-card'],['missions','.fn-job'],['tryout','.fn-try'],['trials','.fn-lap']]) {
+    await p.setViewportSize({width,height}); for (const [tab,rows] of [['story','.fn-job'],['games','.fn-card'],['missions','.fn-job'],['tryout','.fn-try'],['trials','.fn-lap']]) {
       await tap('#challengeNav [data-section='+tab+']'); const r=await p.evaluate(([t,q])=>{ const b=document.getElementById('chalBody'), c=document.getElementById('chalCard').getBoundingClientRect(), L=[...document.querySelectorAll('#'+t+' '+q)]; return {n:L.length,wide:b.scrollWidth>b.clientWidth+1,off:c.left<0||c.right>innerWidth||c.top<0||c.bottom>innerHeight,poke:L.some(e=>[...e.querySelectorAll('*')].some(q=>q.getBoundingClientRect().right>c.right+1)),bad:/undefined|NaN|null/.test(document.getElementById(t).innerText)}; },[tab,rows]);
-      assert.ok(r.n>=(tab==='games'?12:8) && !r.wide && !r.off && !r.poke && !r.bad,tab+' '+width+'x'+height+' '+JSON.stringify(r));
+      assert.ok(r.n>=(tab==='games'?12:tab==='story'?6:8) && !r.wide && !r.off && !r.poke && !r.bad,tab+' '+width+'x'+height+' '+JSON.stringify(r));
     }
   }
   await p.setViewportSize(size); await tap('#challengeNav [data-section=games]'); await tap('#games [data-play=darts]'); assert.ok(await run('recGame.playing')); await run('recGame.close(); funDarts(214); void 0'); assert.equal(await run('funStars("darts")'),2);
@@ -138,7 +138,7 @@ async function board(p) {
 async function somebodyNew(p) {
   const {tap,run,fits,see}=tools(p), step=s=>p.evaluate(s=>yard.step(s),s), size=p.viewportSize(); await step(1.6); assert.ok(await see('#funHiSheet .yardCard'),'the welcome');
   for (const [width,height] of mobile?[[844,390],[390,844],[320,568],[568,320]]:[[1280,720]]) { await p.setViewportSize({width,height}); assert.deepEqual(await fits('#funHiSheet .yardCard,#funHiSheet .btns button'),[],'welcome '+width+'x'+height); } await p.setViewportSize(size);
-  assert.equal(await p.locator('#funHiSheet .fn-card').count(),6); await tap('#funHiSheet .btns [data-a=x]'); await step(.4); assert.match(await p.innerText('#funTip'),/1 of 6[\s\S]*BMW/); for (let i=0;i<9;i++) { await step(.25); assert.ok(await see('#funTip'),'the tip stays put'); } assert.ok(await see('#funBub'),'where it all is');
+  assert.equal(await p.locator('#funHiSheet .fn-card').count(),7); assert.match(await p.innerText('#funHiSheet .fn-card >> nth=0'),/play the story/i,'the story’s first'); await tap('#funHiSheet .btns [data-a=x]'); await step(.4); assert.match(await p.innerText('#funTip'),/1 of 6[\s\S]*BMW/); for (let i=0;i<9;i++) { await step(.25); assert.ok(await see('#funTip'),'the tip stays put'); } assert.ok(await see('#funBub'),'where it all is');
   await tap('#funTip [data-a=wheels]'); await step(.3); const [x,z,n]=await run('[...FUN.go.to,GD.way.pts.length]'); assert.ok(n>1 && Math.hypot(x-166,z-47)<6,'the line goes to the BMW');
   await run('standFarmerAt({x:'+x+'-3,y:1,z:'+z+'},0); void 0'); await step(.6); assert.equal(await run('FUN.go'),null); await run('enterVehicle("bmw",true); STB.on=false; for (let i=0;i<90;i++) { input.gas=true; input.gasAmt=1; yard.step(1/60); } yard.let(); STB.on=true; void 0');
   assert.ok(await run('!!BOOK.m.did.wheels')); await step(5); assert.match(await p.innerText('#funTip'),/2 of 6/); await tap('#funTip .x'); assert.ok(!await see('#funTip')); assert.ok(await run('STORE.get("wfy.fun").met && STORE.get("wfy.fun").hush.tip===1'),'and it stays shut');
