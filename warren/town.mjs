@@ -3,7 +3,8 @@ import { paintTiles, townMaterials, T, SIZE } from './tiles.mjs?v=3';
 import { mesher, frame, signSheet } from './kit.mjs?v=3';
 import { painter, streets, centre, CELL } from './ground.mjs?v=3';
 import { makeScenery, shades } from './scenery.mjs?v=3';
-import { mainStreet } from './main-street.mjs?v=3';
+import { mainStreet } from './main-street.mjs?v=4';
+import { hangDoors } from './doors.mjs?v=1';
 import { makeHouses } from './houses.mjs?v=3';
 import { makeLandmarks, KEPT } from './landmarks.mjs?v=3';
 import { makeVerges } from './verges.mjs?v=3';
@@ -29,7 +30,7 @@ const SCHOOL=[[155.9,-167.9],[120.9,-172.3],[121.7,-179],[117.9,-182.2],[122.2,-
 // Fixed geometry is grouped by location, not by property, so a view across a
 // block costs a handful of draws per 240 m cell however much stands there.
 export function makeTown({sector,solid,random}) {
-  const materials=townMaterials(paintTiles(random)), signs=signSheet(), cells=new Map();
+  const materials=townMaterials(paintTiles(random)), signs=signSheet(), cells=new Map(), doors=hangDoors({xy});
   // Cells out in the paddocks hold little, so nine of them share one.
   function cellAt(i,j) {
     const n=i<-6 || i>5 || j<-6 || j>5?3:1, a=Math.floor(i/n),b=Math.floor(j/n), id=(a+64*b)*4+n;
@@ -37,13 +38,14 @@ export function makeTown({sector,solid,random}) {
       const x=TOWN.x+n*CELL*(a+.5),z=TOWN.z+n*CELL*(b+.5),r=n*CELL*.75, group=sector(x,z,r);
       group.position.set(TOWN.x,0,TOWN.z);
       cells.set(id,{group,x,z,r,far:false,crowns:[],signs,wall:mesher(),leaf:mesher(),ground:mesher(),raised:mesher(),shade:shades(),trees:new Map()});
+      doors.room(cells.get(id));
     }
     return cells.get(id);
   }
   const cellOf=(x,z)=>cellAt(Math.floor(x/CELL),Math.floor(z/CELL));
 
   // Street metres: u along Dubbo Street, v along Burton Street.
-  const street=(u,v,phi)=>{ const [x,z]=xy(u,v); return frame(cellOf(x,z),x,z,TOWN.yaw+phi); };
+  const street=(u,v,phi)=>{ const [x,z]=xy(u,v); return doors.fit(frame(cellOf(x,z),x,z,TOWN.yaw+phi)); };
   street.along=(p,q)=>({f:street(p[0],p[1],Math.atan2(p[1]-q[1],q[0]-p[0])),len:Math.hypot(q[0]-p[0],q[1]-p[1])});
   // Flat roofs and awnings that turn a corner.
   function deck(points,y,tile,colour,down) {
@@ -91,7 +93,7 @@ export function makeTown({sector,solid,random}) {
     const {group,wall,leaf,ground,raised,shade}=cell;
     const base=ground.finish(group,paintwork); if (base) base.renderOrder=1;
     const slope=raised.finish(group,paintwork); if (slope) { slope.renderOrder=2; const mesh=new THREE.Mesh(slope.geometry,depth); mesh.renderOrder=3; group.add(mesh); }
-    wall.finish(group,materials.wall); cell.fine=leaf.finish(group,materials.leaf); shade.finish(group,shadow);
+    cell.cut?.(); wall.finish(group,materials.wall); cell.fine=leaf.finish(group,materials.leaf); shade.finish(group,shadow);
     scenery.finish(cell,materials);
   }
 
@@ -105,8 +107,10 @@ export function makeTown({sector,solid,random}) {
     whole.add(new THREE.Mesh(letters,sheet));
   }
   const wires=verges.finish(whole), glow=scenery.glow(whole);
+  // The doors that open: all of them are along the main street.
+  const [mx,mz]=xy(70,0), indoors=sector(TOWN.x+mx,TOWN.z+mz,170); indoors.position.set(TOWN.x,0,TOWN.z); doors.build(indoors,materials.wall);
   return {
-    cells,signs,
+    cells,signs,doors,
     light(day,wet) {
       materials.light(day,wet);
       sheet.emissive.setScalar(.5*(1-day));

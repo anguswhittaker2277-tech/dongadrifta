@@ -58,7 +58,11 @@ export const DOORS = [
   [94.2, -15.2, 'books'], [101.4, -15.2, 'museum'], [111.4, -15.2, 'op shop'], [120.7, -15.2, 'fashion'], [132.2, -15.2, 'workwear'],
   [83.8, 14.3, 'bakery'], [75.9, 14.3, 'bakery side'], [91.1, 14.3, 'garden'], [101.9, 14.3, 'Royal'], [112.4, 14.3, 'Royal', 'late'], [130, 14.3, 'Royal shop'], [145.6, 14.3, 'takeaway'],
   [201, 14.3, 'mowers'], [212.1, 14.3, 'pumps'], [-43.5, -15.3, 'pharmacy'], [-58.6, 14.3, 'solicitor'], [-70.6, 14.3, 'agent'],
-].map(([u, v, name, late], id) => ({ id, u, v, name, late: !!late, side: Math.sign(v) }));
+].map(([u, v, name, late], id) => ({ id, u, v, name, late: !!late, side: Math.sign(v), w: 1.6 }));      // (w, how wide the doorway is: warren/doors.mjs measures it)
+// Through a door: the middle of the room just inside, and round to one side of it, where nobody in the street can see.
+export const doorWay = d => ({ in: [d.u, d.v+d.side*1.55], aside: [d.u+d.side*(d.id%2 ? 1 : -1)*(d.w/2+.5), d.v+d.side*1.8] });
+// The door whose doorway, or the room behind it, this spot is in.
+export const roomAt = (u, v) => DOORS.find(d => { const k = (v-d.v)*d.side, off = Math.abs(u-d.u); return k > -.5 && k < 2.7 && off < d.w/2+(k > 0 ? .95 : 0); }) || null;
 
 const NODES = [];
 {

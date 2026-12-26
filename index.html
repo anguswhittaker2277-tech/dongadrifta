@@ -27525,7 +27525,7 @@ function twPut(n) {
 function twStroll(n) {
   const a = twDoor(n), b = twDoor(n, a); n.door = b; const way = TWN.walkRoute([a.u, a.v], [b.u, b.v]); let L = 0; way.forEach((p, i) => { const q = i ? way[i - 1] : [a.u, a.v]; L += Math.hypot(p[0] - q[0], p[1] - q[1]); });
   let k = L * (0.1 + Math.random() * 0.75), at = [a.u, a.v]; for (const p of way) { const d = Math.hypot(p[0] - at[0], p[1] - at[1]); if (d > k) { at = [at[0] + (p[0] - at[0]) * k / d, at[1] + (p[1] - at[1]) * k / d]; break; } k -= d; at = p; }
-  const [x, z] = townPoint(...at); thfPlace(n, x, z, Math.random() * 6, 'twWalk'); n.hpWas = n.hp; twRoute(n, b.u, b.v);
+  const [x, z] = townPoint(...at); thfPlace(n, x, z, Math.random() * 6, 'twWalk'); n.hpWas = n.hp; twRoute(n, b.u, b.v, b);
 }
 const twNight = () => TWN.nightTime(WX.hour);
 // a shop to go to next: open, and not too far for a stroll
@@ -27561,7 +27561,12 @@ function twSees(x0, z0, x1, z1) {
 function twHidden(x, z, far = 260) { for (const q of plList()) { const d = Math.hypot(q.pos.x - x, q.pos.z - z); if (d < 45 || (d < far && twSees(q.pos.x, q.pos.z, x, z))) return false; } return true; }
 
 /* ---------- getting about on foot ---------- */
-function twRoute(n, u, v) { const at = TWN.toStreet(n.pos.x, n.pos.z), way = TWN.walkRoute(at, [u, v]) || [[u, v]]; n.uv = [at, ...way]; n.way = n.uv.map(p => townPoint(...p)); n.wi = 1; n.stall = n.stuck = 0; n.keep = 1; n.wayD = 1e9; n.kerbT = 0; }
+// by the footpaths and the crossings. Inside a door, they come out of it first; with a door to go in, that's where they end up, round to one side of the room behind it
+function twRoute(n, u, v, door) {
+  const at = TWN.toStreet(n.pos.x, n.pos.z), out = TWN.roomAt(...at), way = TWN.walkRoute(out ? out.walk : at, door ? door.walk : [u, v]) || [[u, v]]; n.uv = [at, ...out ? [TWN.doorWay(out).in, out.walk] : [], ...way];
+  if (door) { const w = TWN.doorWay(door); n.uv.push(w.in, w.aside); } n.thru = !!(out || door); n.way = n.uv.map(p => townPoint(...p)); n.wi = 1; n.stall = n.stuck = 0; n.keep = 1; n.wayD = 1e9; n.kerbT = 0;
+}
+const twRoom = n => n.thru ? TWN.roomAt(...TWN.toStreet(n.pos.x, n.pos.z)) : null;      // (in a doorway they're using: the walls don't count there)
 // a step towards a spot, round the others and not through anything
 function twMove(n, x, z, sp, dt, thru) {
   npcWalk(n, Math.atan2(x - n.pos.x, z - n.pos.z), sp, dt, 7);
@@ -27577,7 +27582,7 @@ function twFollow(n, sp, dt) {
   // at the kerb: let a car that's coming go first (though not all day)
   if (sp < 3 && L > 8 && left > L - 1.5 && n.kerbT < 9) { const [a, b] = [n.uv[n.wi - 1], n.uv[n.wi]]; if (TWN.onCrossing((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) && twCarComing((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) { n.kerbT += dt; n.sp *= 0.8; npcFace(n, p[0], p[1], 4, dt); return false; } }
   if (d < n.wayD - 0.2) { n.wayD = d; n.stall = 0; } else if ((n.stall += dt) > 2) { n.stall = 0; n.keep = n.keep === 1 ? -1 : 1; if (++n.stuck > 3) { n.stuck = 0; n.wi++; n.wayD = 1e9; return n.wi >= W.length; } }      // (stuck behind something: try the other side of it, then give up and head for the next corner)
-  const off = last ? 0 : Math.min(0.34, left * 0.07, (L - left) * 0.07 + 0.02) * (n.keep || 1); twMove(n, p[0] + fz * off, p[1] - fx * off, sp, dt, last && n.thru); return false;      // keeping left
+  const off = last ? 0 : Math.min(0.34, left * 0.07, (L - left) * 0.07 + 0.02) * (n.keep || 1); twMove(n, p[0] + fz * off, p[1] - fx * off, sp, dt, !!twRoom(n)); return false;      // keeping left
 }
 function twCarComing(x, z) { for (const t of FA.threats) { if (t.kind !== 'veh' || t.sp < 3) continue; const dx = x - t.x, dz = z - t.z, on = (dx * t.fx + dz * t.fz) * t.dir; if (on > 0 && on < Math.min(55, 6 + t.sp * 3.2) && Math.abs(dx * t.fz - dz * t.fx) < 9) return true; } return false; }
 
@@ -27605,12 +27610,12 @@ function twThink(n, dt) {
   if (n.st === 'drive' || n.st === 'thRide' || n.st === 'cpSeat') { n.root.visible = true; n.pos.copy(n.veh.state.pos); return; }
   if (n.st === 'twIn') { thfPark(n); n.pos.x -= TW.n.indexOf(n) * 3; if (n.t > n.inT) twComeOut(n); return; }
   if (n.st === 'twDodge') { n.vel.y -= 13 * dt; n.pos.addScaledVector(n.vel, dt); n.gT -= dt; if (n.gT <= 0) { n.gT = 0.08; n.gy = groundAt(n.pos.x, n.pos.z, n.pos.y + 1, n.gy); }
-    if (n.pos.y <= n.gy) { n.pos.y = n.gy; n.vel.y = 0; n.vel.multiplyScalar(Math.exp(-9 * dt)); } twWalls(n); if (n.t > 0.85) { n.st = 'twMad'; n.t = n.sp = 0; } return; }
+    if (n.pos.y <= n.gy) { n.pos.y = n.gy; n.vel.y = 0; n.vel.multiplyScalar(Math.exp(-9 * dt)); } if (!twRoom(n)) twWalls(n); if (n.t > 0.85) { n.st = 'twMad'; n.t = n.sp = 0; } return; }
   const car = twCars(n);
   if (car && car.hit) { const { t, l } = car, s = Math.sign(l) || 1; npcLaunch(n, t.fx * t.dir * t.sp * 0.9 + t.fz * s * t.sp * 0.2, t.fz * t.dir * t.sp * 0.9 - t.fx * s * t.sp * 0.2, 8 + t.sp * 4); return; }
   if (car) { if (!(n.duckT > NPC.t)) { n.duckT = NPC.t + 1.5; n.quick = car.t.npc || Math.random() < (car.t.sp > 24 ? 0.6 : 0.88); } if (n.quick) { twDodge(n, car); return; } }
   if (n.st === 'twMad') { const p = plNearest(n.pos.x, n.pos.z); if (p) npcFace(n, p.pos.x, p.pos.z, 8, dt); n.sp = 0; if (n.t > 1.7) twCarryOn(n); return; }
-  if (n.st === 'twRun') { if (twFollow(n, 4.3, dt)) twGoIn(n, 12 + Math.random() * 12); return; }
+  if (n.st === 'twRun') { if (twFollow(n, 4.3, dt)) twGoIn(n, 12 + Math.random() * 12, dt); return; }
   if (n.st === 'twTalk') { const p = twPl(n.talkId); n.sp = 0; if (p && !twSits(n)) npcFace(n, p.pos.x, p.pos.z, 6, dt); if (n.t > n.talkT || !p) twCarryOn(n); return; }
   if (n.st === 'twChat') { const m = n.mate; n.sp = 0; if (n.t > 7 || !m || m.st !== 'twChat') { n.mate = null; twCarryOn(n); return; } npcFace(n, m.pos.x, m.pos.z, 5, dt); if (n.line && n.t > n.lineAt) { twSpeak(n, n.line); n.line = null; } return; }
   if (n.st === 'twCheer') { n.sp = 0; npcFace(n, TOWN.x, TOWN.z, 5, dt); if (n.sayT <= 0 && Math.random() < dt * 0.3) twSay(n, 'cheer'); if (TW.t > TW.skidT) twCarryOn(n); return; }
@@ -27618,31 +27623,40 @@ function twThink(n, dt) {
   if (TW.t < TW.skidT && !n.cop && !n.thief && twFar(n.pos.x, n.pos.z) < 75 && !twSits(n)) { n.st = 'twCheer'; n.t = 0; n.sayT = Math.random() * 3; return; }
   if (n.st === 'twWalk') twWalkThink(n, dt); else if (n.st === 'twBack') twBackThink(n, dt); else twPostThink(n, dt);
 }
-function twCarryOn(n) { n.t = 0; n.sp = 0; if (n.tw.walk) { n.st = 'twWalk'; if (!n.door) n.door = twDoor(n); twRoute(n, n.door.u, n.door.v); } else { n.st = 'twBack'; n.way = null; } }
+function twCarryOn(n) { n.t = 0; n.sp = 0; if (n.tw.walk) { n.st = 'twWalk'; if (!n.door) n.door = twDoor(n); twRoute(n, n.door.u, n.door.v, n.door); } else { n.st = 'twBack'; n.way = null; } }
 function twWalkThink(n, dt) {
-  n.thru = true; if (twFollow(n, n.tw.walk, dt)) { twGoIn(n, twNight() ? 40 + Math.random() * 60 : 7 + Math.random() * 20); return; }
+  if (twFollow(n, n.tw.walk, dt)) { twGoIn(n, twNight() ? 40 + Math.random() * 60 : 7 + Math.random() * 20, dt); return; }
   // two who've met: a word about the weather
   if (!(n.chatT > NPC.t) && n.kerbT <= 0) for (const m of TW.n) { if (m === n || m.st !== 'twWalk' || m.chatT > NPC.t || Math.hypot(m.pos.x - n.pos.x, m.pos.z - n.pos.z) > 1.9) continue; const C = TWN.chatsFor(n.tw.key, m.tw.key); n.chatT = m.chatT = NPC.t + 45; if (!C.length) continue;
     const [first, a, b] = TWN.pick(C), [x, y] = first === n.tw.key ? [n, m] : [m, n]; if (Math.abs(TWN.toStreet(n.pos.x, n.pos.z)[1]) < 11) break; for (const [p, o, l, at] of [[x, y, a, 0.5], [y, x, b, 3.4]]) { p.st = 'twChat'; p.t = 0; p.mate = o; p.line = l; p.lineAt = at; } return; }
   // and one for you as you go by
   if (n.sayT <= 0 && !(n.hiT > NPC.t)) { const p = plNearest(n.pos.x, n.pos.z, true); if (p && !p.veh && Math.hypot(p.pos.x - n.pos.x, p.pos.z - n.pos.z) < 3.2) { n.hiT = NPC.t + 50; twTell(twId(p), n, 'hi'); } }
 }
-const twBell = (n, d) => twSfx('bell', n.pos, 0.3, 0.9 + TWN.DOORS.indexOf(d) % 5 * 0.05, 4);      // (every shop's door sounds a bit different)
-function twGoIn(n, secs) { twBell(n, n.door); n.st = 'twIn'; n.t = 0; n.inT = secs; n.thru = false; n.way = null; n.root.visible = false; }
+const twDoorShut = d => !warren?.doors.spots[d.id].k;
+// round to the side of the room, and gone once the door's shut behind them
+function twGoIn(n, secs, dt) { n.sp = 0; if (!twDoorShut(n.door) && (n.lateT = (n.lateT || 0) + dt) < 4) return; n.lateT = 0; n.st = 'twIn'; n.t = 0; n.inT = secs; n.thru = false; n.way = null; n.root.visible = false; }
 function twComeOut(n) {
-  const d = n.door || twDoor(n), [x, z] = townPoint(d.u, d.v); if (plMinD(x, z) < 1.6) { n.t = n.inT - 2; return; }
-  thfPlace(n, x, z, TWN.streetYaw(0, -d.side), 'twWalk'); n.hpWas = n.hp; n.gy = n.pos.y = groundAt(x, z, padHeight(x, z) + 1.9, n.pos.y); n.thru = true; n.jug = false; twBell(n, d);
-  if (n.tw.walk) { n.door = twDoor(n, d); twRoute(n, n.door.u, n.door.v); } else { n.st = 'twBack'; n.way = null; }
+  const d = n.door || twDoor(n), [x, z] = townPoint(...TWN.doorWay(d).aside); if (plMinD(...townPoint(d.u, d.v)) < 1.6 || !twDoorShut(d)) { n.t = n.inT - 1; return; }
+  thfPlace(n, x, z, TWN.streetYaw(0, -d.side), 'twWalk'); n.hpWas = n.hp; n.gy = n.pos.y = groundAt(x, z, padHeight(x, z) + 1.9, n.pos.y); n.jug = false;
+  if (n.tw.walk) { n.door = twDoor(n, d); twRoute(n, n.door.u, n.door.v, n.door); } else { n.st = 'twBack'; n.way = null; }
+}
+// The shop doors: they swing open for anybody going in or out, and shut behind them. Everybody's game does its own, from where the people are
+function twDoorStep(dt) {
+  const D = warren?.doors, who = []; if (!D) return;
+  for (const n of NPC.list) { if (!n.root.visible || n.root.parent !== scene) continue; const [u, v] = TWN.toStreet(n.pos.x, n.pos.z), a = Math.abs(v); if (a > 12.4 && a < 17.2 && u > -90 && u < 230) who.push([u, v, n.sp || 1.4]); }
+  for (const d of D.step(dt, who)) { const [x, z] = townPoint(d.u, d.v); _w4.set(x, padHeight(x, z) + 1.6, z); if (/Royal$|Club/.test(d.name)) sfx('cabOpen', _w4, 0.5, 0.8, 12); else twSfx('bell', _w4, 0.3, 0.9 + d.id % 5 * 0.05, 4); }      // (every shop's bell sounds a bit different, and pubs haven't got one)
 }
 // back to where they belong. A long way off with nobody looking, they're just there
 function twBackThink(n, dt) {
-  const [x, z] = twPostOf(n), d = Math.hypot(x - n.pos.x, z - n.pos.z); n.thru = false;
-  if (d < (twSits(n) ? 1.3 : 0.4) || n.t > 90 || (d > 30 && (n.hidT = (n.hidT || 0) - dt) < 0 && (n.hidT = 0.5, twHidden(n.pos.x, n.pos.z, 190) && twHidden(x, z, 190)))) { const yaw = n.yaw; twPut(n); if (!twSits(n)) n.yaw = yaw; return; }
-  if (!n.way) { if (d > 14 && n.tw.at[1] < 20) twRoute(n, n.tw.at[0], n.tw.at[1]); else { n.uv = [[0, 0], [0, 0]]; n.way = [[n.pos.x, n.pos.z], [x, z]]; n.wi = 1; n.stall = 0; n.wayD = 1e9; n.kerbT = 0; } }
+  const [x, z] = twPostOf(n), d = Math.hypot(x - n.pos.x, z - n.pos.z);
+  if (d < (twSits(n) ? 1.3 : 0.4) || n.t > 90 || (d > 30 && (n.hidT = (n.hidT || 0) - dt) < 0 && (n.hidT = 0.5, twHidden(n.pos.x, n.pos.z, 190) && twHidden(x, z, 190)))) { const yaw = n.yaw, at = [n.pos.x, n.pos.z]; twPut(n); if (!twSits(n)) n.yaw = yaw; if (d < 1.3) { n.settle = { at, yaw, t: 0 }; n.pos.x = at[0]; n.pos.z = at[1]; n.yaw = yaw; } return; }
+  if (!n.way) { n.thru = true; const room = twRoom(n); n.thru = false; if (room || d > 14 && n.tw.at[1] < 20) twRoute(n, ...d > 14 && n.tw.at[1] < 20 ? n.tw.at : room.walk); else { n.uv = [[0, 0], [0, 0]]; n.way = [[n.pos.x, n.pos.z], [x, z]]; n.wi = 1; n.stall = 0; n.wayD = 1e9; n.kerbT = 0; } }
   if (twFollow(n, d > 10 ? 2.6 : 1.4, dt)) { if (d < 2.5) twPut(n); else n.way = null; }
 }
 function twPostThink(n, dt) {
-  const [x, z, yaw] = twPostOf(n), sits = twSits(n); if (Math.hypot(x - n.pos.x, z - n.pos.z) > 0.9) { n.st = 'twBack'; n.t = 0; n.way = null; return; }
+  const [x, z, yaw] = twPostOf(n), sits = twSits(n), E = n.settle;
+  if (E) { E.t = Math.min(1, E.t + dt * 1.5); const k = E.t * E.t * (3 - 2 * E.t); n.pos.x = E.at[0] + (x - E.at[0]) * k; n.pos.z = E.at[1] + (z - E.at[1]) * k; n.yaw = E.yaw + faAng((sits ? yaw : E.yaw) - E.yaw) * k; n.sp = 0; if (E.t >= 1) n.settle = null; return; }      // (the last step, and down onto the seat)
+  if (Math.hypot(x - n.pos.x, z - n.pos.z) > 0.9) { n.st = 'twBack'; n.t = 0; n.way = null; return; }
   if (n.jug && TW.t > TW.cell) { n.jug = false; n.st = 'twBack'; n.t = 0; n.way = null; return; }
   const p = plNearest(n.pos.x, n.pos.z, true), d = p ? Math.hypot(p.pos.x - n.pos.x, p.pos.z - n.pos.z) : 1e9; n.sp = 0;
   if (!sits) { const near = d < 8; npcFace(n, near ? p.pos.x : x + Math.sin(yaw) * 9, near ? p.pos.z : z + Math.cos(yaw) * 9, 3.5, dt); } else n.yaw = yaw;
@@ -27650,7 +27664,7 @@ function twPostThink(n, dt) {
 }
 // knocked about: the same as anyone in the yard, till they're back on their feet
 function twKnocked(n, dt) {
-  const was = n.st; n.chaseMove = twChaseMove; if (!n.tw.brawl || n.jug) n.angry = false; npcThink(n, dt); twWalls(n);
+  const was = n.st; n.settle = null; n.chaseMove = twChaseMove; if (!n.tw.brawl || n.jug) n.angry = false; npcThink(n, dt); if (!twRoom(n)) twWalls(n);
   if (n.st === 'wander' || n.st === 'flee' || n.st === 'toVeh') { n.hp = n.hpWas = n.max; n.angry = n.ko = false; n.fleeT = 0; n.atkPh = ''; n.veh = null; const p = plNearest(n.pos.x, n.pos.z, true);
     if (!n.tw.brawl && p && Math.hypot(p.pos.x - n.pos.x, p.pos.z - n.pos.z) < 30) twRunIn(n); else twCarryOn(n); }
   else if (!n.tw.brawl && (n.st === 'chase' || n.st === 'fight')) twRunIn(n);
@@ -27660,7 +27674,7 @@ function twKnocked(n, dt) {
 function twRunIn(n) {
   const [u, v] = TWN.toStreet(n.pos.x, n.pos.z), p = plNearest(n.pos.x, n.pos.z), [pu, pv] = p ? TWN.toStreet(p.pos.x, p.pos.z) : [1e6, 0]; let best = null, bd = 1e9;
   for (const d of TWN.DOORS) { const c = Math.hypot(d.u - u, d.v - v) + Math.max(0, 14 - Math.hypot(d.u - pu, d.v - pv)) * 3 + (d.side * v < 0 ? 25 : 0); if (c < bd) { bd = c; best = d; } }
-  n.st = 'twRun'; n.t = 0; n.thru = true; n.door = best; twRoute(n, best.u, best.v); if (n.sayT <= 0) twSay(n, 'run', 2.6);
+  n.st = 'twRun'; n.t = 0; n.settle = null; n.door = best; twRoute(n, best.u, best.v, best); if (n.sayT <= 0) twSay(n, 'run', 2.6);
 }
 // Somebody's hurt. Whose doing was it?
 function twHurt(n) {
@@ -28110,6 +28124,7 @@ function twStep(dt) {
   if ((TW.wakeT -= dt) <= 0) { TW.wakeT = 0.5; const d = thfHost() ? Math.min(...plList().map(q => twFar(q.pos.x, q.pos.z))) : TW.host ? twFar(me.x, me.z) : 1e9, on = d < (TW.on ? 1350 : 1150); if (on !== TW.on) { if (on) twWake(); else twSleep(); } }
   if (TW.on && !THF.on && !THF.meOn) { if (!TW.crew && !SY.crew) twCrewHome(); if (thfHost()) twHostStep(dt); }
   for (const n of THF.n) { if (!n.tin) { n.tin = twTin(); n.P.can.add(n.tin); n.P.can.visible = true; } n.tin.visible = twWas(n) && !n.jug && (n.st === 'twPost' || n.st === 'twTalk'); }
+  if (TW.on || SY.M) twDoorStep(dt);
   twJobStep(dt); twCopStep(dt); twUiStep(dt);
   if (TW.talk && (TW.near !== TW.talk || THF.meOn)) { if ((TW.lostT = (TW.lostT || 0) + dt) > 0.4) twShut(); } else TW.lostT = 0;
 }

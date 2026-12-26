@@ -258,5 +258,5 @@ export function buildWarren(scene,{height,trees,random,wall,gate,ground,clear}) 
     glow.color.setHex(0xffebba).multiplyScalar(1.9-day*1.4);
     shade.opacity=.14+.42*day;
   }
-  return {update,servo};
+  return {update,servo,doors:town.doors};
 }
