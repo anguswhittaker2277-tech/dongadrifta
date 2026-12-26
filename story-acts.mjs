@@ -86,7 +86,7 @@ const P_SEEN = [brayden('Morning!'), jaxon('Don’t say morning to him! Get in t
 
 function* pieceOpen(G) {
   G.time(6.45); G.me0(...P_YOU, -1.35, 'phone'); G.home('bmw'); const car = G.car('bomb', ...P_CAR); car.model.boot.rotation.x = -1.15; car.model.cans.forEach(c => { c.visible = true; });
-  const [tx, tz] = P_TANK; G.put('madman', 158, 47.6, HP); G.put('jaxon', 42.6, -.9, HP, 'arms'); G.put('brayden', ...ahead(P_CAR, P_CAR[2], -1.9, 1.2), .8, 'clip'); yield .2;
+  const [tx, tz] = P_TANK; G.put('madman', 158, 47.6, HP); G.put('jaxon', 42.6, -.9, HP, 'arms'); G.put('brayden', ...ahead(P_CAR, P_CAR[2], -1.9, 1.2), .8, 'hips'); yield .2;
   yield* play(G, [...P_CALL,
     G => { G.sfx('thud', G.scene.position.clone().set(tx, 1, tz), .5, .62, 90); }, .5, ...P_CLANG,
     G => { G.pose('dazza', ''); }, must(G => { G.put('madman', 175.5, 44.4, HP); G.walk('madman', [P_YOU[0] - 2.1, P_YOU[1] + .25], 4.6); G.face('madman', 'dazza'); }), shot('at', [191.8, 1.75, 46.7], [184, 1.15, 44.2], { fov: 40 }), .9, P_WHO,

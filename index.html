@@ -17107,9 +17107,22 @@ function npcWalk(n, h, sp, dt, turn = 6) {
   n.sp += (sp - n.sp) * Math.min(1, dt * 6);
   const nx = n.pos.x + Math.sin(n.yaw) * n.sp * dt, nz = n.pos.z + Math.cos(n.yaw) * n.sp * dt;
   if (faWalk(nx, nz) || !faWalk(n.pos.x, n.pos.z)) { n.pos.x = nx; n.pos.z = nz; } else { n.sp *= 0.3; n.stuck += dt; }      // (off the walk map: any step, till they're back on it)
-  pushOutOfVehicles(n.pos, 0.38);
-  n.gT -= dt; if (n.gT <= 0) { n.gT = 0.1; n.gy = groundAt(n.pos.x, n.pos.z, n.pos.y + 1.4, n.gy); }
-  n.pos.y = n.pos.y + (n.gy - n.pos.y) * Math.min(1, dt * 16);
+  pushOutOfVehicles(n.pos, 0.38); if (!n.matt) npcSolid(n); npcApart(n, dt);
+  npcFloor(n, dt, 1.4, 16);
+}
+// down (or up) onto whatever's under their feet
+function npcFloor(n, dt, up = 1, k = 14) {
+  n.gT -= dt; if (n.gT <= 0) { n.gT = 0.1; n.gy = groundAt(n.pos.x, n.pos.z, n.pos.y + up, n.gy); }
+  n.pos.y += (n.gy - n.pos.y) * Math.min(1, dt * k);
+}
+// nobody walks through anybody else: round the side they're already passing on
+function npcApart(n, dt) {
+  const P = n.pos; for (const o of NPC.list) {
+    if (o === n || o.veh || !o.root.visible || o.root.parent !== scene || Math.abs(o.pos.y - P.y) > 1.2) continue;
+    const dx = P.x - o.pos.x, dz = P.z - o.pos.z, d = Math.hypot(dx, dz) || 0.001, k = 0.52 - d; if (k <= 0) continue;
+    const c = Math.cos(n.yaw), s = Math.sin(n.yaw), t = (dx * c - dz * s < 0 ? -1 : 1) * Math.max(0.3, n.sp) * dt;
+    P.x += dx / d * k + c * t; P.z += dz / d * k - s * t;
+  }
 }
 /* ---------- on foot the long way round: A* over the 1 m walk grid, string-pulled, so nobody walks into a shed wall for a minute ---------- */
 function walkLOS(ax, az, bx, bz) { const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 0.4), px = -(bz - az) / (L || 1) * 0.32, pz = (bx - ax) / (L || 1) * 0.32;
@@ -17173,6 +17186,12 @@ function npcPickVehicle(n) {
     if (d < bd) { bd = d; best = v; }
   }
   return best;
+}
+// where you'd stand to get in behind the wheel: by the driver's door, or on whichever side they're already on if the seat's in the middle
+function vehDoorSpot(v, o, x, z, out = 0.6) {
+  const s = v.seat, q = _w3.set(s ? s.x : 0, s ? s.hip : 1, s ? s.z : 0); (v.kind === 'ground' ? v.model.body : v.model.tilt).localToWorld(q);
+  const l = (q.x - o.cx) * o.lx + (q.z - o.cz) * o.lz, f = THREE.MathUtils.clamp((q.x - o.cx) * o.fx + (q.z - o.cz) * o.fz, -o.hl, o.hl), side = Math.abs(l) > 0.15 ? Math.sign(l) : (x - o.cx) * o.lx + (z - o.cz) * o.lz >= 0 ? 1 : -1;
+  return [o.cx + o.fx * f + o.lx * side * (o.hw + out), o.cz + o.fz * f + o.lz * side * (o.hw + out), side];
 }
 function npcEnter(n, v) {
   doorSwing(v,v.door,.84);
@@ -17260,8 +17279,9 @@ function npcEject(n, why) {
   scene.attach(n.root); n.root.scale.setScalar(n.s);
   if (st) { const k = why === 'kick' ? 0.15 : 0.5; st.v *= k; st.vx *= k; st.vz *= k; }
   v.coast = true;
-  const side = o ? (F.pos.x - o.cx) * o.lx + (F.pos.z - o.cz) * o.lz > 0 ? -1 : 1 : 1, lx = o ? o.lx : 1, lz = o ? o.lz : 0, hw = o ? o.hw : 1;
-  const px = (o ? o.cx : n.pos.x) + lx * side * (hw + 0.7), pz = (o ? o.cz : n.pos.z) + lz * side * (hw + 0.7);
+  let side = o ? (F.pos.x - o.cx) * o.lx + (F.pos.z - o.cz) * o.lz > 0 ? -1 : 1 : 1; const lx = o ? o.lx : 1, lz = o ? o.lz : 0, hw = o ? o.hw : 1;
+  let px = (o ? o.cx : n.pos.x) + lx * side * (hw + 0.7), pz = (o ? o.cz : n.pos.z) + lz * side * (hw + 0.7);
+  if (o && why === 'park') { const q = vehDoorSpot(v, o, px, pz, 0.7); if (faWalk(q[0], q[1]) || !faWalk(px, pz)) [px, pz, side] = q; }          // (bored of it: out by the driver's door, unless there's a wall in the way)
   n.pos.set(px, (o ? o.bottom : st.pos.y) + 0.8, pz); n.gy = groundAt(px, pz, n.pos.y + 2, n.pos.y - 0.8);
   n.yaw = Math.atan2(lx * side, lz * side) + Math.PI; n.sp = 0;
   if (why === 'park') { doorSwing(v,v.doors?.[side>0?'FL':'FR'] || v.door,.92); n.pos.y = n.gy; n.st = 'wander'; n.vehT = 20 + Math.random() * 20; n.tgt = null; npcSay(n, ['À plus !', 'See ya!'], 2); return; }
@@ -17425,11 +17445,10 @@ function npcThink(n, dt) {
   if (n.st === 'toVeh') {
     const v = n.veh; if (!v || v.coast || v.mp || v.npc || beingDriven(v.name) || n.t > 30 || SY.run) { n.veh = null; n.st = 'wander'; return; }
     const o = vehicleOBB(v); if (!o) { n.veh = null; n.st = 'wander'; return; }
-    const dx = n.pos.x - o.cx, dz = n.pos.z - o.cz, gap = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
-    if (gap < 1.1) { npcEnter(n, v); n.route = null; return; }
-    // to the near side of it (its middle is no place to walk to), by a route
-    const side = (dx * o.lx + dz * o.lz) >= 0 ? 1 : -1, ax = o.cx + o.lx * side * (o.hw + 0.6), az = o.cz + o.lz * side * (o.hw + 0.6);
-    if (npcGoTo(n, ax, az, 2.6, dt) === 'fail') { n.veh = null; n.st = 'wander'; n.route = null; }
+    // round to its door, by a route (parked up against something: in from wherever they've got to)
+    const [ax, az] = vehDoorSpot(v, o, n.pos.x, n.pos.z), dx = n.pos.x - o.cx, dz = n.pos.z - o.cz, gap = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
+    if (Math.hypot(ax - n.pos.x, az - n.pos.z) < 0.9 || (gap < 1.1 && n.t > 20)) { npcEnter(n, v); n.route = null; return; }
+    if (npcGoTo(n, ax, az, 2.6, dt) === 'fail') { if (gap < 1.1) npcEnter(n, v); else { n.veh = null; n.st = 'wander'; } n.route = null; }
   }
 }
 // where a speech bubble goes: over their head, and smaller and lower the closer you are (a full-size one fills the screen from a
@@ -17442,6 +17461,16 @@ function bubPlace(n, B, R) {
     n.P.head.getWorldPosition(_w3); sc = THREE.MathUtils.clamp(d / 5.5, 0.2, 0.5);
     x = _w3.x + Math.sin(n.yaw) * 0.55; z = _w3.z + Math.cos(n.yaw) * 0.55; y = Math.min(_w3.y + 0.32, SA.gy + SA.fl + SA.H - 0.06 - 0.48 * sc); }
   B.sp.position.set(x, y, z); B.sp.scale.set(3.6 * sc, 0.95 * sc, 1);
+}
+// between the ground and a seat: eased over from wherever they last were in half a second, not put there in one go
+const SLIP = 0.5, _slA = new THREE.Vector3(), _slQ = new THREE.Quaternion();
+function npcSlip(n, R, dt) {
+  const s = n.slip || (n.slip = { par: R.parent, on: false, t: SLIP, p: new THREE.Vector3(), q: new THREE.Quaternion(), off: new THREE.Vector3(), turn: new THREE.Quaternion(), p0: new THREE.Vector3(), q0: new THREE.Quaternion() }), A = s.par, B = R.parent;
+  if (A !== B) { s.par = B; s.t = SLIP;
+    if (s.on && A && B && R.visible && !SY.scene) { A.updateWorldMatrix(true, false); B.updateWorldMatrix(true, false); s.off.copy(B.worldToLocal(A.localToWorld(_slA.copy(s.p)))).sub(R.position);
+      if (s.off.length() < 3.6) { s.t = 0; s.p0.copy(R.position); s.q0.copy(R.quaternion); s.turn.copy(B.getWorldQuaternion(_slQ)).invert().multiply(A.getWorldQuaternion(_slQ)).multiply(s.q); } } }
+  if (s.t < SLIP) { s.t += dt; const k = Math.min(1, s.t / SLIP), e = 1 - k * k * (3 - 2 * k); if (B !== scene) { R.position.copy(s.p0); R.quaternion.copy(s.q0); } R.position.addScaledVector(s.off, e); R.quaternion.slerp(s.turn, e); }
+  s.p.copy(R.position); s.q.copy(R.quaternion); s.on = R.visible;
 }
 // pose: the same rig as Dazza, driven by simple state rules
 function npcPose(n, dt) {
@@ -17473,7 +17502,7 @@ function npcPose(n, dt) {
     const lf = !Q.L && Q.shLx === shLx && Q.elL === elL, rf = !Q.R && Q.shRx === shRx && Q.elR === elR, tin = n.mm && mmTin(n, Q, rf && !Q.gR);
     if (gArms) gArms = (Q.torsoX === torsoX && Q.torsoY === torsoY ? 1 : 0) | (Q.headX === headX && Q.headY === headY ? 2 : 0) | (lf ? 4 : 0) | (rf && !tin ? 8 : 0);      // (whatever's busy stays that way when they walk)
     ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY, bodyZ } = Q); }
-  const L = 1 - Math.exp(-14 * dt), lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
+  const L = 1 - Math.exp(-(n.slip && (n.slip.par !== R.parent || n.slip.t < SLIP) ? 8 : 14) * dt), lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };          // (slower getting in and out of a seat: npcSlip)
   lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
   P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L; P.body.position.z += (P.bz + bodyZ - P.body.position.z) * L;
   if (P.mc) pplSettle(P, L);
@@ -17484,6 +17513,7 @@ function npcPose(n, dt) {
     R.position.copy(n.pos); _fe.set(n.tilt, n.yaw, 0, 'YXZ'); R.quaternion.setFromEuler(_fe);
     if (n.tilt < -0.2) R.position.y = n.pos.y + Math.min(n.pack && n.pack.visible ? 0.2 : 0.13, -n.tilt * 0.14);      // (on top of their pack, if they've got one)
   }
+  npcSlip(n, R, dt);
   n.far = !seated && n.st !== 'twIn' && faCamD(n.pos) >= 180; R.visible = seated || (n.st !== 'twIn' && !n.far);
   // speech bubble follows their head and fades
   const B = n.bub; if (B.time > 0) { B.time -= dt; bubPlace(n, B, R); B.sp.material.opacity = Math.min(1, B.time * 2.5); if (B.time <= 0) B.sp.visible = false; }
@@ -17519,10 +17549,12 @@ function npcStep(dt, frameDt = dt) {
   if (mpwCli()) { shedWallabies(); if (frameDt) mpwCliNpc(frameDt); return; }
   spkStep();
   for (const n of NPC.list) { plBegin(MP.on ? plFocus(n) : plList()[0]);
-    try { if (n.sy) syThink(n, dt); else if (twWas(n)) twThink(n, dt); else if (n.thief || n.cop) thfThink(n, dt); else if (n.mm) mmThink(n, dt); else if (n.matt) { mtThink(n, dt); mtSolid(n); } else if (n.angus) agThink(n, dt); else if (n.dima) { if (saNpc(n, dt)) { n.t += dt; n.lineT = (n.lineT || 0) - dt; } else dmThink(n, dt); } else npcThink(n, dt); } finally { plEnd(); }
+    try { if (n.sy) syThink(n, dt); else if (twWas(n)) twThink(n, dt); else if (n.thief || n.cop) thfThink(n, dt); else if (n.mm) mmThink(n, dt); else if (n.matt) { mtThink(n, dt); npcSolid(n); } else if (n.angus) agThink(n, dt); else if (n.dima) { if (saNpc(n, dt)) { n.t += dt; n.lineT = (n.lineT || 0) - dt; } else dmThink(n, dt); } else npcThink(n, dt); } finally { plEnd(); }
+    if (SCUFFLE.has(n.st) && !n.matt && !twWas(n)) npcSolid(n);
     npcPose(n, dt); }
   shedFauna(dt);
 }
+const SCUFFLE = new Set(['fight', 'stag', 'brawl', 'defend', 'chase']);          // (toe to toe, nobody's shoved into a wall)
 function npcReset() {
   NPC.shedWait = 0; if (!NPC.ready) return;
   for (const n of NPC.list) { if (n.mm || n.dima || n.matt || n.angus || n.tw) continue; if (n.veh) { n.veh.npc = null; n.veh.coast = false; n.veh = null; } scene.attach(n.root); n.bub.sp.visible = false; n.bub.time = 0; n.angry = false; n.ko = false; n.fleeT = 0; n.atkPh = ''; n.route = null; n.failN = 0; n.bpts = null; }
@@ -19575,7 +19607,8 @@ function dgBlockWalk(x, z) {
   if (Math.hypot(x - 185.4, z - 41.25) < 1.2) return 0;                                                         // the cold tub
   if (x < B.x0 - 0.8 || x > B.x1 + 0.8 || z < B.z0 - 0.6 || z > B.z1 + 0.6) return null;
   for (const U of DG_UNITS) { const [u, v] = dgL(x, z, U); if (Math.abs(u) < DG.L / 2 + 0.4 && Math.abs(v) < DG.W / 2 + 0.4) return 0; }
-  { const [u, v] = dgL(x, z, DG); if (u > -3.1 && u < 0.25 && v > 0 && v < DG.W / 2 + 1.3) return 0; }                       // the dogs' cages on Madman's deck
+  { const [u, v] = dgL(x, z, DG); if (u > -3.5 && u < 0.25 && v > 0 && v < DG.W / 2 + 1.3) return 0; }                       // the dogs' cages on Madman's deck
+  if (Math.abs(x - B.x0 - 1.07) < 1.1 && Math.abs(z - (DG.z - DG.W / 2 - DG.deck - 0.75)) < 0.75) return 0;                  // the wheelie bins by the west end
   { const [u, v] = dgL(x, z, DG_UNITS[2]); if (u > -2.45 && u < -0.6 && v > 0 && v < DG.W / 2 + 0.95) return 0; }             // the barbie on the backpackers' deck
   const cx = (B.x0 + B.x1) / 2, cz = (DG_UNITS[2].z + DG.z) / 2; if (Math.abs(x - (cx - 0.6)) < 1.2 && Math.abs(z - (cz + 0.2)) < 1.1) return 0;     // the picnic table and its benches
   return x > B.x0 - 0.3 && x < B.x1 + 0.3 && z > DG_UNITS[2].z && z < DG.z ? 1 : null;
@@ -20590,7 +20623,7 @@ function dmThink(n, dt) {
   if (n.st !== 'home') { n.st = 'home'; n.t = 0; }
   const [x, z] = dmHome(), d = Math.hypot(x - n.pos.x, z - n.pos.z);
   if (d > 0.5) { const [wx, wz] = dmVia(n.pos.x, n.pos.z, x, z); if (d < 3 && Math.abs(n.pos.z - z) < 3) dgMove(n, x, z, 1.4, dt); else npcWalk(n, faSteer(n, Math.atan2(wx - n.pos.x, wz - n.pos.z), 2), d > 4 ? 1.8 : 1.2, dt); return; }
-  n.sp *= 0.8; n.pos.x += (x - n.pos.x) * Math.min(1, dt * 3); n.pos.z += (z - n.pos.z) * Math.min(1, dt * 3);
+  n.sp *= 0.8; n.pos.x += (x - n.pos.x) * Math.min(1, dt * 3); n.pos.z += (z - n.pos.z) * Math.min(1, dt * 3); npcFloor(n, dt);
   const me = activeName === 'foot' ? F.pos : S.pos, dP = Math.hypot(me.x - n.pos.x, me.z - n.pos.z);
   if (dP < 10) npcFace(n, me.x, me.z, 3, dt); else n.yaw += faAng(Math.PI - n.yaw) * Math.min(1, dt * 2);
   DM.flexT -= dt; DM.talkT -= dt;
@@ -21369,9 +21402,9 @@ function mtPlace() {
 }
 function mtSay(k, dur) { const n = MT.n, L = MATT_L[k]; if (!n || !L || !n.bub || !npcAlive(n)) return; const line = pickFresh(L); dur = dur || Math.max(2.4, Math.min(6, line.length * 0.065)); mmSayBub(n, line, dur); n.lineT = dur; MT.talkT = Math.max(MT.talkT, dur + 8); }
 function mtSayNpc(n, line) { for (const k in NPC_L) if (NPC_L[k].includes(line)) { const m = { hurt: 'hurt', angry: 'angry', ko: 'ko', win: 'win2' }[k]; if (m) mtSay(m, 2.6); return; } }
-// he can't walk through the shed's walls or his own benches, whatever he's doing (fights included): out of any solid box he's got into,
-// sideways, along whichever of its level sides is nearest
-function mtSolid(n) {
+// nobody can walk through the sheds' and dongas' walls or the benches, whatever they're doing (fights included): out of any solid box they've
+// got into, sideways, along whichever of its level sides is nearest. A post or a trunk they go round
+function npcSolid(n) {
   const P = n.pos;
   for (const G of STRUCTS.groups) {
     if (!G.parts.length || Math.hypot(G.ctr.x - P.x, G.ctr.z - P.z) > G.rad + 2) continue;
@@ -21379,9 +21412,11 @@ function mtSolid(n) {
       if (!p.alive || !p.inv || !p.h || !p.m || p.kind === 'tree' || p.kind === 'floor') continue;
       const e = p.m.elements, h = p.h, cy = e[13], ey = Math.abs(e[1]) * h[0] + Math.abs(e[5]) * h[1] + Math.abs(e[9]) * h[2];
       if (cy + ey < P.y + 0.4 || cy - ey > P.y + 1.8) continue;                 // under his knees or over his head
-      _mtV.set(P.x, P.y + 0.9, P.z).applyMatrix4(p.inv); let best = 0, ax = -1;
-      for (let k = 0; k < 3; k++) { if (Math.abs(e[k * 4 + 1]) > 0.7) continue; const o = h[k] + 0.3 - Math.abs(_mtV.getComponent(k)); if (o <= 0) { ax = -2; break; } if (ax < 0 || o < best) { best = o; ax = k; } }
+      _mtV.set(P.x, P.y + 0.9, P.z).applyMatrix4(p.inv); let best = 0, ax = -1, w = 0;
+      for (let k = 0; k < 3; k++) { if (Math.abs(e[k * 4 + 1]) > 0.7) continue; w = Math.max(w, h[k]); const o = h[k] + 0.3 - Math.abs(_mtV.getComponent(k)); if (o <= 0) { ax = -2; break; } if (ax < 0 || o < best) { best = o; ax = k; } }
       if (ax < 0) continue;
+      if (w < 0.25) { const dx = P.x - e[12], dz = P.z - e[14], d = Math.hypot(dx, dz) || 0.001, k = w + 0.3 - d, c = Math.cos(n.yaw), s = Math.sin(n.yaw), t = dx * c - dz * s < 0 ? -0.012 : 0.012;
+        if (k > 0) { P.x += dx / d * k + c * t; P.z += dz / d * k - s * t; } continue; }
       _mtV.setComponent(ax, _mtV.getComponent(ax) + Math.sign(_mtV.getComponent(ax) || 1) * best); _mtV.applyMatrix4(p.m); P.x = _mtV.x; P.z = _mtV.z;
     }
   }
@@ -22997,7 +23032,7 @@ const dgPt = (k) => k === 'door' ? dgW(DG.du, DG.W / 2 + 1.1) : k === 'in' ? dgW
 function dgMove(n, x, z, sp, dt) {
   const dx = x - n.pos.x, dz = z - n.pos.z, d = Math.hypot(dx, dz); if (d < 0.12) { n.sp *= 0.6; return true; }
   n.yaw += faAng(Math.atan2(dx, dz) - n.yaw) * Math.min(1, dt * 8); n.sp += (sp - n.sp) * Math.min(1, dt * 6); const st = Math.min(d, n.sp * dt);
-  n.pos.x += dx / d * st; n.pos.z += dz / d * st; n.gT -= dt; if (n.gT <= 0) { n.gT = 0.1; n.gy = groundAt(n.pos.x, n.pos.z, n.pos.y + 1.0, n.gy); } n.pos.y += (n.gy - n.pos.y) * Math.min(1, dt * 14);
+  n.pos.x += dx / d * st; n.pos.z += dz / d * st; npcFloor(n, dt);
   return false;
 }
 function dgFace(n, yaw, dt) { n.yaw += faAng(yaw - n.yaw) * Math.min(1, dt * 4); n.sp *= 0.8; }
@@ -23485,7 +23520,7 @@ function mmThink(n, dt) {
     if (MM.hostileT <= 0 && !MH.mode && dgRestTick(n, dt)) return;
     const [x, z] = mmLeanXZ(), want = mmUteSt().yaw + Math.PI;
     n.pos.x += (x - n.pos.x) * Math.min(1, dt * 4); n.pos.z += (z - n.pos.z) * Math.min(1, dt * 4); n.sp *= 0.8; pushOutOfVehicles(n.pos, 0.3);      // (and never in it, whatever's been shoved where)
-    n.gT -= dt; if (n.gT <= 0) { n.gT = 0.25; n.gy = groundAt(n.pos.x, n.pos.z, n.pos.y + 1.4, n.gy); } n.pos.y += (n.gy - n.pos.y) * Math.min(1, dt * 10);
+    n.gT -= dt; if (n.gT <= 0) { n.gT = 0.25; n.gy = groundAt(n.pos.x + Math.sin(n.yaw) * 0.25, n.pos.z + Math.cos(n.yaw) * 0.25, n.pos.y + 1.4, n.gy); } n.pos.y += (n.gy - n.pos.y) * Math.min(1, dt * 10);      // (his feet are out in front of him)
     n.yaw += faAng(want - n.yaw) * Math.min(1, dt * 3);
     // sip
     MM.sipT -= dt; if (MM.sipT <= 0) { MM.sip = 1.6; MM.sipT = 7 + Math.random() * 9; } if (MM.sip > 0) MM.sip -= dt;
@@ -23638,6 +23673,8 @@ function mmRun(n, x, z, sp, dt, still = true) {
     n.runT = (n.runT || 0) - dt; if (n.runT <= 0 || !n.runP) { n.runT = 1.5; n.runP = drvPath(n.pos.x, n.pos.z, x, z); n.runI = 1; }
     const P = n.runP; if (P && P.length > 1) { while (n.runI < P.length - 1 && Math.hypot(P[n.runI][0] - n.pos.x, P[n.runI][1] - n.pos.z) < 3) n.runI++; dgMove(n, P[n.runI][0], P[n.runI][1], sp, dt); pushOutOfVehicles(n.pos, 0.38); return; }
   } else n.runP = null;
+  // something that isn't moving: round whatever's in the way, by a route
+  if (still && d > 1.4 && !(n.runF > 0) && faWalk(n.pos.x, n.pos.z)) { n.runC = 1.5; n.runD = undefined; if (npcGoTo(n, x, z, sp, dt, 0.8) === 'fail') n.runF = 2.5; return; }
   // the walk map's patchy out past the yard: if he's getting nowhere at something that isn't moving, he cuts straight across
   n.runC = (n.runC || 0) - dt; if (n.runC <= 0) { n.runC = 1.5; if (still && d > 1 && n.runD !== undefined && d > n.runD - 0.6) n.runF = 2.5; n.runD = d; }
   if (n.runF > 0) { n.runF -= dt; dgMove(n, x, z, sp, dt); pushOutOfVehicles(n.pos, 0.38); return; }
