@@ -25,11 +25,18 @@ const wire = (T, P) => {
   }
   for (const g of WIRE.slice(0, 2)) P.head.add(new T.Mesh(g, WIRE[2]));
 };
+// the skirt of his jacket, cut to fit him. Each row: how high up his chest's joint it is, the room left in it, and how far out he is there from the front (first) round to the back (last)
+const SKIRT = [[-.165, .024, .150, .163, .194, .199, .187, .158, .134, .114, .106], [-.11, .020, .160, .168, .197, .196, .180, .154, .131, .106, .098], [-.05, .016, .164, .171, .189, .186, .155, .129, .112, .094, .087], [.01, .013, .167, .173, .182, .173, .149, .112, .084, .068, .063], [.065, .009, .165, .171, .179, .169, .138, .097, .062, .048, .044]];
+const skirtOf = T => {
+  const n = 40, pos = [], idx = [], e = u => u * u * (3 - 2 * u); SKIRT.forEach(([y, room, ...r]) => { for (let i = 0; i <= n; i++) { const a = i / n * PI * 2, s = 8 - Math.abs(i / n * 16 - 8), k = Math.min(7, Math.floor(s)), d = r[k] + (r[k + 1] - r[k]) * e(s - k) + room; pos.push(Math.sin(a) * d, y, .01 + Math.cos(a) * d); } });
+  for (let j = 0; j < SKIRT.length - 1; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + n + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+};
 const suit = (T, P) => {
   const W = 0xe9e4d6, D = 0xcfc8b4, TEAL = 0x2f7f77;
   // a cravat down the V of it, the lapels either side, two buttons, a hanky, and the skirt of the jacket
   bits(T, P.torso, k => { k.box(.13, .1, .016, 0xdfe9f2, 0, .37, .164, -.22).box(.09, .1, .016, 0xdfe9f2, 0, .3, .178, -.06).box(.04, .1, .012, 0xdfe9f2, 0, .22, .18).box(.058, .2, .02, TEAL, 0, .335, .178, -.13).ball(.036, TEAL, 0, .432, .146, 1.2, .85, .75, 10); for (const s of [-1, 1]) k.box(.062, .17, .016, W, s * .083, .365, .178, -.17, s * .12, s * .16).box(.05, .16, .016, W, s * .045, .225, .188, 0, s * .06, s * .27).box(.045, .05, .018, D, s * .112, .418, .16, -.3, s * .2, s * .5).box(.1, .013, .012, D, s * .1, .06, .178, 0, s * .25); k.box(.006, .2, .008, D, 0, .06, .181); for (const y of [.13, .05]) k.ball(.013, 0xa98a52, .014, y, .184, 1, 1, .5, 8); k.box(.052, .036, .012, TEAL, .118, .3, .189, -.05, .3).box(.03, .03, .01, 0xf6f2e6, .116, .322, .188, -.05, .3, .7); });
-  const skirt = bits(T, P.torso, k => k.tube(.194, .175, 0xf4f1e7, 0, -.07, 0, 0, 0, 0, 28, .168)); skirt.scale.z = .74; skirt.position.z = .05; bits(T, P.torso, k => k.box(.006, .165, .006, D, 0, -.07, .187, .12));      // (as wide as his hips are, and as deep)
+  bits(T, P.torso, k => k.add(skirtOf(T), 0xf4f1e7).box(.006, .17, .006, D, 0, -.075, .186, .02));
   P.hat.clear(); bits(T, P.hat, k => k.tube(.275, .014, 0xf3e9cd, 0, .315, .012, -.04, 0, 0, 28).tube(.182, .042, 0x23262b, 0, .342, .01, 0, 0, 0, 22, .178).tube(.176, .1, 0xf3e9cd, 0, .405, .01, 0, 0, 0, 22, .148).ball(.148, 0xf3e9cd, 0, .452, .01, 1, .22, 1, 16).box(.035, .02, .2, 0xe0d4b3, 0, .482, .01));
 };
 const BLACK = { top: 0x1b1d21, legs: 0x202327, shoe: 0x121315 }, steveOf = (look, size = 1) => ({ name: 'Steve', size, paint: BLACK, extra: wire, look: { m: .5, w: .5, skin: 1, hair: 'crop', hc: 1, hat: 'cap', hatc: 1, shirt: 'tee', sc: 4, legs: 'long', lc: 2, shoes: 'boots', shc: 1, gl: 'sunnies', fh: 0, ...look } });
