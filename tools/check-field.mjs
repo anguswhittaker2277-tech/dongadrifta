@@ -1,4 +1,4 @@
-import { cell, newGround, cultivate, draftForce, RIP, BED } from '../cultivation.mjs';
+import { cell, newGround, cultivate, draftForce, RIP, DISC, GAS } from '../cultivation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coverage, packBits, readBits, paintSwath } from '../field-state.mjs';
@@ -22,6 +22,14 @@ test('coverage survives reloads, retains old scores and ignores corrupt data',()
   assert.equal(readBits('AA==',2),null);
 });
 
+test('fertiliser credit is separate from tillage and only counts each row once',()=>{
+  const g=newGround();
+  const pass=op=>cultivate(g,op,{x:-151,z:-120},{x:-145,z:-120},{x:-151,z:-110},{x:-145,z:-110});
+  pass(GAS); pass(GAS); pass(RIP);
+  assert.deepEqual(g.area,[0,0,60,60]);
+  assert.equal(g.grid[cell(-149,-119)],(1<<GAS)|(1<<RIP));
+});
+
 test('straight pass area is independent of frame rate and world offset',()=>{
   const a=coverage(Array(25).fill(1),5,-100,0), b=coverage(a.mask,5,-100,0);
   paintSwath(a,[-99,1],[-41,59],7);
@@ -31,32 +39,30 @@ test('straight pass area is independent of frame rate and world offset',()=>{
 });
 
 
-test('six-row passes cover the whole picked block, including west of the yard',()=>{
+test('ripping and ploughing count their own areas across the western part of Field 6',()=>{
   const g=newGround();
-  const pass=(op,x,z,end)=>cultivate(g,op,{x,z},{x:x+6,z},{x,z:end},{x:x+6,z:end});
-  for (let x=-152;x<-86;x+=6) {
-    pass(RIP,x,-48,-128);
-    pass(RIP,x,-128,-48);
+  const pass=(op,x,w,z,end)=>cultivate(g,op,{x,z},{x:x+w,z},{x,z:end},{x:x+w,z:end});
+  for (let x=-152;x<-107;x+=4.5) {
+    pass(RIP,x,4.5,-48,-128);
+    pass(RIP,x,4.5,-128,-48);
   }
-  assert.equal(g.area[RIP],66*80);
-  assert.equal(g.prepared,0);
-  for (let z=-128;z<-48;z+=.5) pass(BED,-152,z,z+.5);
-  assert.equal(g.area[BED],6*80);
-  assert.equal(g.prepared,6*80);
-  assert.equal(g.grid[cell(-152,-128)],(1<<RIP)|(1<<BED));
-  pass(BED,-152,-128,-48);
-  assert.equal(g.prepared,6*80);
+  assert.equal(g.area[RIP],45*80);
+  for (let z=-128;z<-48;z+=.5) pass(DISC,-152,4.2,z,z+.5);
+  assert.equal(g.area[DISC],4*80);
+  assert.equal(g.grid[cell(-152,-128)],(1<<RIP)|(1<<DISC));
+  pass(DISC,-152,4.2,-128,-48);
+  assert.equal(g.area[DISC],4*80);
   assert.equal(cell(-331,0),-1);
   assert.equal(cell(270,0),-1);
 });
 
 test('overlap credit is independent of pass order, heading and strip length',()=>{
   const g=newGround();
-  const strip=(op,a,b)=>cultivate(g,op,{x:a,z:a},{x:a+6,z:a},{x:b,z:b},{x:b+6,z:b});
-  strip(BED,-180,-140);
+  const strip=(op,a,b)=>cultivate(g,op,{x:a,z:a},{x:a+4.5,z:a},{x:b,z:b},{x:b+4.5,z:b});
+  strip(DISC,-180,-140);
   for (let i=-140;i>-180;i--) strip(RIP,i,i-1);
-  assert.equal(g.area[BED],g.area[RIP]);
-  assert.equal(g.prepared,g.area[RIP]);
+  assert.equal(g.area[DISC],g.area[RIP]);
+  assert.ok(g.area[RIP]>0);
 });
 
 test('a six-metre strip on a half-metre offset does not credit a seventh row',()=>{

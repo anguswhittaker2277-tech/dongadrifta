@@ -1,19 +1,19 @@
 // One bit per operation per square metre. Includes all of Field 6 west of the old -130 m limit.
 const left = -330, top = -260, width = 600, height = 490;
-export const RIP = 2, BED = 3;
+export const DISC = 1, RIP = 2, GAS = 3;
 export function cell(x,z) {
   const i = Math.floor(x)-left, j = Math.floor(z)-top;
   return i>=0 && i<width && j>=0 && j<height ? j*width+i : -1;
 }
 
 export function newGround() {
-  return { grid: new Uint8Array(width*height), area: [0,0,0,0], prepared: 0 };
+  return { grid: new Uint8Array(width*height), area: [0,0,0,0] };
 }
 
 // Test the two triangles of the actual strip, including in a turn. Never count
 // overlapping passes twice, even when the tractor doubles back in reverse order.
 function triangle(ground,op,a,b,c,visit) {
-  const bit=1<<op, both=(1<<RIP)|(1<<BED);
+  const bit=1<<op;
   const dx=b.x-a.x, dz=b.z-a.z, ex=c.x-a.x, ez=c.z-a.z;
   const det=dx*ez-dz*ex;
   if (Math.abs(det)<1e-8) return;
@@ -30,7 +30,6 @@ function triangle(ground,op,a,b,c,visit) {
     const s=(u*ez-v*ex)/det, t=(v*dx-u*dz)/det;
     if (s<0 || t<0 || s+t>1) continue;
     ground.grid[k]=before|bit;
-    if ((bit & both) && (ground.grid[k] & both)===both) ground.prepared++;
     if (visit) visit(x+.5,z+.5);
     ground.area[op]++;
   }

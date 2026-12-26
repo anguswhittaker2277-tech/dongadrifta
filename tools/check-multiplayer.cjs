@@ -42,7 +42,7 @@ function install() {
       const I=IMPL.list.find(q=>q.D.id===id), d=drawbarBack(name)+.6;
       funPut(I.hitch.x+Math.sin(I.yaw)*d,I.hitch.z+Math.cos(I.yaw)*d,I.yaw);
       doAction('hook');
-      doAction('fold');
+      if (I.D.foldWidth) doAction('fold');
     },
     tools() {
       return tractors.map(n=>implOn(n)?.D.id||null);
@@ -50,13 +50,22 @@ function install() {
     pass(name) {
       // Half-metre boundary whose centimetre representation falls on a row centre.
       const edge=(x,z)=>new THREE.Vector3(x,.2,z);
-      cultAdd(implOn(name),edge(-200.504,-102),edge(-194.504,-102),edge(-200.504,-101),edge(-194.504,-101),0);
+      const I=implOn(name), x=-200.504, end=x+I.D.width;
+      cultAdd(I,edge(x,-102),edge(end,-102),edge(x,-101),edge(end,-101),0);
     },
-    coverage() { return [IMPL.ground.area[RIP],IMPL.ground.area[BED],IMPL.ground.prepared]; },
+    coverage() { return IMPL.ground.area; },
+    span() { return implWidth(IMPL.list[0]); },
+    mount() {
+      const A=IMPL.tank;
+      funPut(A.pos.x-Math.sin(A.yaw)*(tankOffset+.7),A.pos.z-Math.cos(A.yaw)*(tankOffset+.7),A.yaw);
+      doAction('fitTank');
+    },
+    tank() { return IMPL.tank.on && IMPL.tank.root.parent===VEHICLES.tractor.body; },
+    dropTank() { S.v=S.vx=S.vz=0; doAction('dropTank'); },
     drop() { S.v=S.vx=S.vz=0; doAction('unhook'); },
     // Old movement samples must never reattach an implement.
     staleTool() {
-      const i=IMPL.list.findIndex(q=>q.D.id==='former'), a=[i,0,0,0];
+      const i=IMPL.list.findIndex(q=>q.D.id==='disc'), a=[i,0,0,0];
       mpMachineCopy(VEH.tractor,a,a,0);
     },
     seed() {
@@ -257,12 +266,12 @@ async function run() {
       await join();
       await step(12);
       assert.deepEqual(await tools(guest),[null,'ripper'],'late join with the 9RX towing');
-      await guest.evaluate(()=>net.hitch('tractor','former'));
+      await guest.evaluate(()=>net.hitch('tractor','disc'));
       await step(32);
-      for (const p of pages) assert.deepEqual(await tools(p),['former','ripper'],'simultaneous tractors');
+      for (const p of pages) assert.deepEqual(await tools(p),['disc','ripper'],'simultaneous tractors');
       await guest.evaluate(()=>net.pass('tractor'));
       await step(18);
-      for (const p of pages) assert.deepEqual(await p.evaluate(()=>net.coverage()),[6,6,6],'both passes on both screens');
+      for (const p of pages) assert.deepEqual(await p.evaluate(()=>net.coverage()),[0,5,5,0],'both tools on both screens');
       await guest.evaluate(()=>net.drop());
       await step(24);
       await host.evaluate(()=>net.staleTool());
@@ -270,6 +279,41 @@ async function run() {
       await host.evaluate(()=>__game.enterNow('bmw'));
       await step(18);
       assert.deepEqual(await tools(guest),[null,'ripper'],'parked 9RX keeps its implement');
+      await guest.evaluate(()=>net.hitch('tractor','tiller'));
+      await step(35);
+      for (const p of pages) {
+        assert.deepEqual(await tools(p),['tiller','ripper'],'swap to the Speedtiller');
+        const w=await p.evaluate(()=>net.span());
+        assert.ok(w>3.6 && w<7.5,'wings are unfolding on both clients');
+      }
+      await guest.evaluate(()=>net.tick(165));
+      await step(25);
+      await guest.evaluate(()=>net.pass('tractor'));
+      await step(16);
+      for (const p of pages) {
+        assert.equal(await p.evaluate(()=>net.span()),7,'full working width');
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[7,5,5,0],'three implements on both screens');
+      }
+      await guest.evaluate(()=>net.drop());
+      await step(18);
+      await guest.evaluate(()=>net.mount());
+      await step(18);
+      for (const p of pages) assert.ok(await p.evaluate(()=>net.tank()),'front mount without rear tool');
+      await guest.evaluate(()=>net.hitch('tractor','gasRig'));
+      await step(22);
+      await guest.evaluate(()=>net.pass('tractor'));
+      await step(16);
+      for (const p of pages) {
+        assert.deepEqual(await tools(p),['gasRig','ripper']);
+        assert.ok(await p.evaluate(()=>net.tank()),'front and rear together');
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[7,5,5,6]);
+      }
+      await guest.evaluate(()=>net.dropTank());
+      await step(20);
+      for (const p of pages) {
+        assert.ok(!await p.evaluate(()=>net.tank()),'front detached');
+        assert.deepEqual(await tools(p),['gasRig','ripper'],'rear stays attached');
+      }
       await guest.evaluate(()=>net.leave());
       assert.deepEqual(await tools(guest),[null,null],'leaving restores solo tools');
       assert.deepEqual(errors,[]);

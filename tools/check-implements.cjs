@@ -17,23 +17,41 @@ function install() {
       wait(.4);
       return implNear()?.D.id;
     },
+    nose() {
+      const A=IMPL.tank, d=tankOffset+1.08;
+      funPut(A.pos.x-Math.sin(A.yaw)*d,A.pos.z-Math.cos(A.yaw)*d,A.yaw);
+      wait(.25);
+      return {near:tankNear(),tank:A.pos.toArray(),nose:tankNose().toArray()};
+    },
     line() {
       const I=implOn(activeName);
-      funPut(-149,-117,0);
+      funPut(-148,-117,0);
       I.hitch.copy(drawbarPos(S,activeName)); I.yaw=0; I.last=null;
       wait(.3);
     },
     harvest() {
-      for (let i=0;i<6;i++) for(let j=0;j<25;j++) cfPick(j*CF.rows+i);
+      for (let i=0;i<8;i++) for(let j=0;j<25;j++) cfPick(j*CF.rows+i);
     },
     stop() { S.v=S.vx=S.vz=0; wait(.2); },
     report() {
       const I=implOn(activeName);
-      const k=cfCellAt(-149,-121), [,b,n]=CF.where[k], m=new THREE.Matrix4();
+      const k=cfCellAt(-148,-121), [,b,n]=CF.where[k], m=new THREE.Matrix4();
       b.getMatrixAt(n,m);
-      return {id:I?.D.id,low:I?.low,fold:I?.fold,lower:I?.lowered,area:IMPL.ground.area,
+      const tool=I?.M, wheel=tool?.root.getObjectByName('Dual compactor wheels') || tool?.root.getObjectByName('Transport wheels') || tool?.root.getObjectByName('Gauge wheels');
+      const discs=['Front discs','Rear discs'].map(name=>tool?.root.getObjectByName(name)?.rotation.x);
+      const rollers=[], wings=[];
+      let blades=0;
+      tool?.root.traverse(o=>{
+        if (o.name==='Cage roller') rollers.push(o.rotation.x);
+        if (o.name==='Speedtiller wing') wings.push(o.rotation.z);
+        if (o.name==='Speedtiller blades') blades+=o.count;
+      });
+      const tank=IMPL.tank;
+      return {mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible,
+        parked:!tank.on && tank.root.parent===scene && tank.legs.visible,front:SPECS.tractor.front,
+        wheel:wheel?.rotation.x,discs,rollers,wings,blades,span:I && implWidth(I),id:I?.D.id,low:I?.low,fold:I?.fold,lower:I?.lowered,area:IMPL.ground.area,
         crop:CF.total-CF.left,cleared:m.elements[0]===0,strip:CULT.used,speed:Math.hypot(S.vx,S.vz)*3.6,
-        hud:document.getElementById('cultchip').innerText,heights:Array.from(CULT.mesh.geometry.attributes.position.array.slice(0,75)).filter((_,j)=>j%3===1)};
+        hud:document.getElementById('cultchip').innerText};
     }
   };
 }
@@ -78,38 +96,76 @@ function install() {
       await b[mobile?'tap':'click']({timeout:5000});
       await wait(t);
     };
-    for(const [name,i,id,speed] of [['rx',2,'ripper',7],['tractor',3,'former',10],['rx',0,'tiller',14],['tractor',1,'disc',9]]) {
+    assert.equal(await page.evaluate(()=>farm.position(['rx',3])),undefined,'gas rig is for the little tractor');
+    for(const [name,i,id,speed] of [['tractor',3,'gasRig',10],['rx',2,'ripper',7],['tractor',1,'disc',9],['rx',0,'tiller',14],['tractor',2,'ripper',7],['rx',1,'disc',9],['tractor',0,'tiller',14]]) {
       assert.equal(await page.evaluate(a=>farm.position(a),[name,i]),id);
       await act('hook');
       assert.equal((await report()).id,id);
-      if (i!==1) {
+      if (i===0) {
         assert.equal(await page.locator('#act [data-id=lower]').count(),0);
+        const folded=await report();
+        assert.deepEqual(folded.wings,[-Math.PI/2,Math.PI/2]);
+        assert.ok(Math.abs(folded.span-3.6)<.01);
         await act('fold',6.3);
         assert.equal((await report()).fold,0);
+      } else assert.equal(await page.locator('#act [data-id=fold]').count(),0,'rigid frame');
+      if (i===3) {
+        await act('lower',1.4);
+        assert.equal((await report()).low,0,'no application without tank');
+        const front=await page.evaluate(()=>farm.nose());
+        assert.ok(front.near,JSON.stringify(front));
+        await act('fitTank');
+        const mounted=await report();
+        assert.ok(mounted.mounted && mounted.front>6 && mounted.id===id,'front and rear together');
       }
       await page.evaluate(()=>farm.line());
-      if(i>=2) {
-        await act('lower',1.5);
-        const r=await report();
-        assert.ok(!r.lower && !r.crop && !r.strip,'standing crop protected');
-      }
+      await act('lower',1.5);
+      const first=await report();
+      assert.ok(!first.lower && !first.crop && !first.strip,'standing crop protected');
       await page.evaluate(()=>farm.harvest());
       await act('lower',1.4);
       await drive(name,7);
       const r=await report();
-      assert.equal(r.crop,150,'no extra cotton picked');
+      assert.equal(r.crop,200,'no extra cotton picked');
       assert.ok(r.strip>4 && r.area[i]>25 && r.low===1,JSON.stringify(r));
       assert.ok(Math.abs(r.speed-speed)<.8,JSON.stringify(r));
       assert.ok(await page.locator('#cultchip').isVisible() && r.hud.includes('m²'));
-      if (i>=2) assert.ok(r.cleared,'no stalks left behind the tool');
-      if (i===3) assert.equal(r.heights.filter((h,j)=>j%4===2 && h-r.heights[j-2]>.1).length,6);
+      if (i===3) {
+        assert.ok(r.hud.includes('BIG N') && /fertilised/i.test(r.hud),r.hud);
+        assert.equal(r.cleared,false,'gas slots retain stalks');
+      } else assert.ok(r.cleared,'no stalks left behind the tool');
+      assert.ok(r.wheel>5,'support wheels rotate');
+      if (i===0) {
+        assert.equal(r.span,7);
+        assert.equal(r.blades,56);
+        assert.ok(r.rollers.length===3 && r.rollers.every(a=>a>5),'all three baskets roll');
+        assert.ok(r.wings.every(a=>a===0));
+      }
+      if (i===1) assert.ok(r.discs.every(a=>a>5),'both gangs roll');
       await page.evaluate(()=>farm.stop());
       await drive(name,1.8,true);
       assert.equal((await report()).lower,false,'reverse lifts the implement');
       await page.evaluate(()=>farm.stop());
+      if (i===0) {
+        const raised=await report();
+        await act('fold',7.5);
+        const transport=await report();
+        assert.equal(transport.low,0);
+        assert.equal(transport.fold,1);
+        assert.deepEqual(transport.rollers,raised.rollers,'raised rollers stop');
+      }
       if(!await page.locator('#act [data-id=unhook]').isVisible()) await act('more');
       await act('unhook');
       assert.equal((await report()).id,undefined);
+      if (i===3) {
+        assert.ok((await report()).mounted,'rear unhook leaves front tank');
+        if (!await page.locator('#act [data-id=dropTank]').isVisible()) await act('more');
+        await act('dropTank');
+        const drop=await report();
+        assert.ok(drop.parked && drop.front===5.05,'original nose restored');
+        await act('fitTank');
+        assert.ok((await report()).mounted,'can pick up the parked tank again');
+      }
       console.log(name,id,r.speed.toFixed(1)+' km/h',r.area[i]+' m²');
     }
     assert.deepEqual(errors,[]);

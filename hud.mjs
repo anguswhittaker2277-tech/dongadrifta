@@ -74,6 +74,7 @@ export function actionVisual(b,id,number,expanded) {
   }
   if (id==='extOut' || id==='to') symbol='up';
   if (id==='extIn' || id==='land') symbol='down';
+  if (id==='fitTank' || id==='dropTank') symbol='hook';
   if (id==='lower') symbol=b.getAttribute('aria-pressed')==='true'?'up':'down';
   if (id==='in' || id.startsWith('in:')) b.classList.add('enter');
   if (paths[symbol]) b.insertAdjacentHTML('afterbegin',icon(symbol));

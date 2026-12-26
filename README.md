@@ -107,20 +107,24 @@ If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return
 
 ## Tractor implements
 
-Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. The red and blue implements sit together just beyond the green tiller and yellow disc. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
+Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. The green Rhino deep ripper is parked beyond the green Speedtiller and yellow disc plough. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
 
-1. Reverse slowly towards the eye and choose **Hook up**. Stop and **Unfold** the wings if fitted.
+1. Reverse slowly towards the eye and choose **Hook up**. With the Speedtiller, stop and **Unfold** before lowering.
 2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
-3. **Raise** at the headland. Reversing also lifts the tool. Stop to **Fold up** or choose **More → Unhook**.
+3. **Raise** at the headland. Reversing also lifts the tool. Stop to **Unhook** under **More**. Fold the tiller before you transport it.
 
 | Implement | Width | Working speed | Job |
 | --- | --- | --- | --- |
-| Green speed tiller | 7 m | 14 km/h | Fine tilth |
-| Yellow offset disc | 4.2 m | 9 km/h | Rough cultivation |
-| Red deep ripper | 6 m | 7 km/h | Break up picked ground with twelve staggered shanks |
-| Blue bed former | 6 m | 10 km/h | Shape six cotton beds at one-metre spacing |
+| Green Speedtiller | 7 m | 14 km/h | Two staggered rows of discs and three open cage rollers finish the seedbed |
+| Yellow offset disc plough | 4.2 m | 9 km/h | Two opposing gangs of scalloped discs turn the soil |
+| Green Rhino deep ripper | 4.5 m | 7 km/h | Nine curved shanks break up compacted ground |
+| Gas rig with BIG N tank | 6 m | 10 km/h | Fertilise six rows per pass with the little tractor |
 
-In **Field 6**, pick six rows with the cotton picker. Run the ripper down the cleared strip, then follow the same line with the bed former. Both tools lift automatically if they meet standing cotton. **Both passes** shows the area you've ripped and bedded. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
+For **fertilising**, take the little wheeled tractor to the white BIG N tank near the ripper. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
+
+In **Field 6**, harvest a strip with the cotton picker first. The tools automatically lift when they reach standing cotton. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
+
+The [K-Line Speedtiller](https://k-lineag.com.au/agricultural-machinery/speedtiller), [Gessner Rhino](https://www.gessner.com.au/products/rhino-ripper/) and [Countrywide 8-4](https://www.industrysearch.com.au/8-4-series-offset-disc-plough/p/71419) are modelled in Three.js from photo references. The Speedtiller keeps the game’s 7 m working width with 56 individually mounted 22-inch blades. The ripper has 500 mm tine spacing and dual wheels, and the plough uses 28-inch blades at 9-inch front and 10½-inch rear spacing.
 
 ## Around the dongas
 

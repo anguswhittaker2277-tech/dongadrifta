@@ -728,8 +728,8 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 <script type="module">
 import * as THREE from 'three';
 import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
-import { buildCottonTool } from './implement-models.mjs';
-import { newGround, cell as cultCell, cultivate, draftForce, RIP, BED } from './cultivation.mjs';
+import { buildTrailedTool, buildFrontTank, buildGasRig } from './implement-models.mjs';
+import { newGround, cell as cultCell, cultivate, draftForce, RIP, DISC, GAS } from './cultivation.mjs';
 import { readScan } from './scan-loader.mjs';
 import { hold, releasePointers, stickControl } from './controls.mjs';
 import { fitWorkshop, workshopSlab, bay as MT_BAY, layout as MT_LAYOUT } from './workshop.mjs';
@@ -1323,8 +1323,16 @@ function buildTractor() {
   b.add(TXM.grey, trRB(0.18, 0.3, 0.62, 0.04), -0.42, 2.4, SEATZ + 0.12);
   b.add(K, cyl(0.02, 0.025, 0.14, 8), -0.42, 2.6, SEATZ + 0.3);
   b.add(TXM.grey, trRB(0.3, 0.5, 0.22, 0.05), 0, 2.5, SEATZ + 0.78, -0.35, 0, 0);
-  b.add(K, cyl(0.035, 0.035, 0.45, 8), 0, 2.72, SEATZ + 0.62, -0.75, 0, 0);
-  b.add(K, new THREE.TorusGeometry(0.17, 0.022, 8, 24), 0, 2.88, SEATZ + 0.5, -0.9, 0, 0);
+  // Keep the rim at the driver's hands, below the sight line to the front tank.
+  const wheelY=2.68, wheelZ=SEATZ+.47, tilt=.52;
+  b.add(K, cyl(.031,.037,.35,12),0,wheelY-.08,wheelZ+.142,tilt-Math.PI/2);
+  b.add(K, new THREE.TorusGeometry(.175,.017,8,36),0,wheelY,wheelZ,tilt);
+  b.add(K, cyl(.051,.048,.055,16),0,wheelY,wheelZ,tilt+Math.PI/2);
+  for (const a of [0,2.1,-2.1]) {
+    const spoke=trRB(.027,.17,.021,.006,1);
+    spoke.translate(0,-.087,0).rotateZ(a).rotateX(tilt);
+    b.add(K,spoke,0,wheelY,wheelZ);
+  }
 
   // ---- rear guards over the inner duals: green crown, a black liner under it, a black flap at the back end
   for (const s of [-1, 1]) {
@@ -8284,6 +8292,10 @@ function updateActions() {
       if (MX.ready && v.name !== 'truck' && !implOn(v.name)) items.push(mxIn(S.pos.x, S.pos.z) && !insideYard(S.pos.x, S.pos.z) ? { id: 'mxhome', label: 'Back to the yard', cls: 'ghost' } : { id: 'mxgo', label: 'Homestead →', cls: 'mx' });
       if (isTractor(v.name)) {
         const I = implOn(v.name), near = implNear();
+        if (v.name==='tractor') {
+          if (IMPL.tank?.on) items.push({id:'dropTank',label:'Drop tank',cls:'ghost'});
+          else if (tankNear()) items.push({id:'fitTank',label:'Mount tank',cls:'warn'});
+        }
         if (near) items.push({ id: 'hook', label: 'Hook up the ' + near.D.label, cls: 'warn' });
         if (I) {
           if (I.D.foldWidth) items.push({ id: 'fold', label: I.foldT > 0.5 ? (I.fold < 0.98 ? 'Folding\u2026' : 'Unfold') : (I.fold > 0.02 ? 'Unfolding\u2026' : 'Fold up'), cls: 'ghost' });
@@ -8322,7 +8334,7 @@ function updateActions() {
   // keep the right-hand column short: the essentials up front, everything else behind a ⋯ button
   if (activeName !== ACT.for) { ACT.for = activeName; ACT.more = false; }
   const fun = activeName === 'dirtbike' || activeName === 'trophy';
-  const pri = it => it.id==='darts' || (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp|thf|tw|fix|fun|sy):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:|^mk:/.test(it.id) || it.id === 'fold' || (it.id === 'mxgo' && fun);
+  const pri = it => it.id==='darts' || (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|fitTank|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp|thf|tw|fix|fun|sy):|^radio$|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:|^mk:/.test(it.id) || it.id === 'fold' || (it.id === 'mxgo' && fun);
   if (items.length <= 3) ACT.more = false;
   else {
     const keep = items.filter(pri).slice(0,3), rest = items.filter(it => !keep.includes(it));
@@ -8381,11 +8393,13 @@ function doAction(id) {
   else if (id === 'ex:dig') exAct(id);
   else if (id.startsWith('mk:')) mtkAct(id);
   else if (id === 'tip' && v && v.name === 'truck') { if (TIP.tiltT > 0) TIP.tiltT = 0; else if (TIP.load > 0.5) { TIP.tiltT = 0.85; if (!TIP.told) { TIP.told = true; toast('Tipping out the left side. Keep rolling slowly for a windrow, or sit still for one big heap', 3); } } else toast('Bin\u2019s empty. Load it with the telehandler bucket', 2.4); }
+  else if ((id==='fitTank' || id==='dropTank') && activeName==='tractor') tankAction(id==='fitTank');
   else if (id === 'hook' && v && isTractor(v.name)) { const I = implNear(); if (I) implHook(I); }
   else if (id === 'unhook' && v && implOn(v.name)) implUnhook();
   else if (id === 'lower' && v && implOn(v.name)) {
     const I = implOn(v.name);
-    if (I.fold || I.foldT) toast('Unfold it first', 1.4);
+    if (I.D.tex===GAS && !IMPL.tank.on) toast('Drive up to the white BIG N tank and tap Mount tank',2.5);
+    else if (I.fold || I.foldT) toast('Unfold it first', 1.4);
     else I.lowered = !I.lowered;
   }
   else if (id === 'fold' && v && implOn(v.name)?.D.foldWidth) {
@@ -8541,7 +8555,7 @@ const HINTS = {
   racer:   'Angle mode, high rates: <b>right stick</b> tilts it, <b>left stick</b> up/down for height and sideways to yaw. <b>Flip</b> for a roll. Starts in the FPV camera: tap the camera to watch from behind.',
   dozer:   '<b>Left stick</b> drives; push it sideways to spin on the tracks. <b>Right stick</b> up/down raises and drops the blade. Drop it and push: dirt, trees, sheds&hellip;',
   foot:    '<b>The stick bottom left</b> walks: push it all the way to jog, keep holding to sprint. <b>Punch, Kick, Headbutt</b> sort out the pigs. <b>Drag anywhere else</b> to look. Walk up to a vehicle and tap <b>Get in</b>.',
-  tractor: '<b>Left thumb</b> to drive. Back up to a tool in the east machinery lot and tap <b>Hook up</b>. Stop to <b>Unfold</b>, then <b>Lower</b> and drive. Rip picked ground in red, then form beds in blue.',
+  tractor: '<b>Left thumb</b> to drive. Back up to a tool in the east machinery lot and tap <b>Hook up</b>. Stop to unfold the tiller. Drive nose-first to the white BIG N tank to mount it for the gas rig. Tap <b>Lower</b> on picked ground.',
   suv:     '<b>Hold GAS</b>, steer into a corner and <b>tap Handbrake</b>. <b>Brake</b> reverses when stopped.',
   drone:   '<b>Left stick</b>: up, down and turn. <b>Right stick</b>: fly. Let go to hover. Tap <b>Take off</b> to start.',
   flyer:   '<b>Left stick</b>: up, down and turn. <b>Right stick</b>: fly. Let go to hover. Tap <b>Take off</b> to start.',
@@ -11111,20 +11125,20 @@ function closeEmoteWheel() { EM.open = false; document.body.classList.remove('em
 /* ================================================================
    IMPLEMENTS — the green speed tiller and the yellow offset disc from the scan, rebuilt where
    they're parked (east machinery lot). Back the tractor up to a drawbar and tap Hook up.
-     Speed tiller: 7 m, folds to 3.5 m for transport (wings up), two gangs of 510 mm discs and a
-       crumble roller; runs fast and shallow, 12-15 km/h.
+     Speedtiller: 7 m, folds to 3.6 m for transport (wings up), 56 individually mounted 22-inch
+       discs and three cage rollers; runs fast and shallow, 12-15 km/h.
      Offset disc: two gangs of 28-inch discs set at an angle (one throwing out, one in), on
        hydraulic transport wheels; slow and heavy, 7-9 km/h.
-     Cotton gear: staggered deep ripper, then a six-row bed former. Both fold for transport.
+     Rhino: rigid 4.5 m deep ripper with nine shanks on a swept frame, dual compactor wheels.
    Trailed on the drawbar, they follow the tractor like the real thing (no sideslip at the wheels).
    Lower them and drive: the worked ground is drawn as turned soil and the area is counted.
    Local frame: origin at the hitch eye on the ground, +Z toward the tractor, +X left.
    ================================================================ */
 const IMPL_DEFS = [
-  { id: 'tiller', label: 'speed tiller', scan: true, foldWidth: 3.5, verb: 'Tilled', hitch: [54.7, 19.8], yaw: -1.287, L: 4.6, width: 7.0, depth: 4.9, workV: 14 / 3.6, draft: 0.75, tex: 0, color: 0x1f8a5a, mass: 6500 },
-  { id: 'disc', label: 'offset disc', scan: true, verb: 'Disced', hitch: [51.0, 12.0], yaw: -1.38, L: 5.4, width: 4.2, depth: 8.6, workV: 9 / 3.6, draft: 1.0, tex: 1, color: 0xe7a51c, mass: 5200 },
-  { id: 'ripper', label: 'deep ripper', verb: 'Ripped', hitch: [69, 8], yaw: -.25, L: 3.6, width: 6, foldWidth: 4.3, depth: 5.42, workV: 7 / 3.6, draft: 1.55, tex: RIP, color: 0xc53520, mass: 7200 },
-  { id: 'former', label: 'bed former', verb: 'Bedded', hitch: [77, 11.5], yaw: -.25, L: 3.6, width: 6, foldWidth: 4, depth: 5.2, workV: 10 / 3.6, draft: .85, tex: BED, color: 0x1776c7, mass: 4700 },
+  { id: 'tiller', label: 'Speedtiller', scan: true, foldWidth: 3.6, verb: 'Tilled', hitch: [54.7, 19.8], yaw: -1.287, L: 4.25, width: 7.0, depth: 6.3, workV: 14 / 3.6, draft: 0.75, tex: 0, color: 0x07a461, mass: 6500 },
+  { id: 'disc', label: 'disc plough', scan: true, scanLength: 8.6, verb: 'Ploughed', hitch: [51.0, 12.0], yaw: -1.38, L: 4.89, width: 4.2, transport: 4.55, depth: 7.32, workV: 9 / 3.6, draft: 1.0, tex: DISC, color: 0xffc42a, mass: 5200 },
+  { id: 'ripper', label: 'deep ripper', verb: 'Ripped', hitch: [69, 8], yaw: -.25, L: 3.35, width: 4.5, transport: 4.25, depth: 4.95, workV: 7 / 3.6, draft: 1.55, tex: RIP, color: 0x098a43, mass: 3780 },
+  { id: 'gasRig', label: 'gas rig', verb: 'Fertilised', hitch: [77, 8], yaw: -.25, L: 1.5, width: 6, transport: 6, depth: 2, workV: 10 / 3.6, draft: .8, tex: GAS, mass: 1650 },
 ];
 const IMPL = { list: [], hooked: null, rx: null, told: {}, ground: newGround() };
 const tractors = ['tractor','rx'];
@@ -11139,7 +11153,12 @@ function setImpl(name,I) {
   if (prev && prev !== I) { prev.lowered = false; prev.last = null; implPlace(prev); }
   if (I) { I.last = null; implPlace(I); }
 }
-const implWidth = I => I.D.id === 'disc' ? 4.6 : I.D.width + ((I.D.foldWidth || I.D.width) - I.D.width) * I.fold;
+function implWidth(I) {
+  if (!I.D.foldWidth) return I.D.transport;
+  // The wings rotate about the sides of the 1.5 m centre section.
+  const a=I.fold*Math.PI/2;
+  return 1.5+(I.D.width-1.5)*Math.cos(a)+(I.D.foldWidth-1.5)*Math.sin(a);
+}
 
 // scan cut: the scanned implements go (oriented boxes from the hitch back)
 function implCut(x, y, z) {
@@ -11147,95 +11166,43 @@ function implCut(x, y, z) {
     if (!D.scan) continue;
     const fx = Math.sin(D.yaw), fz = Math.cos(D.yaw), dx = x - D.hitch[0], dz = z - D.hitch[1];
     const l = dx * fx + dz * fz, w = dx * fz - dz * fx;
-    if (l < 0.5 && l > -D.depth - 1.2 && Math.abs(w) < (D.id === 'tiller' ? 2.6 : 3.0) && y > 0.12) return true;
+    if (l < 0.5 && l > -(D.scanLength || D.depth) - 1.2 && Math.abs(w) < (D.id === 'tiller' ? 2.6 : 3.0) && y > 0.12) return true;
   }
   return false;
 }
-const IMM = {};
-function implMats() {
-  if (IMM.steel) return;
-  IMM.steel = new THREE.MeshLambertMaterial({ color: 0x3e4244 }); IMM.disc = new THREE.MeshPhongMaterial({ color: 0xb3b7b9, specular: 0xffffff, shininess: 70, side: THREE.DoubleSide });
-  IMM.tyre = MAT.tyre; IMM.green = new THREE.MeshPhongMaterial({ color: 0x1f8a5a, specular: 0x88aa99, shininess: 40 }); IMM.yellow = new THREE.MeshPhongMaterial({ color: 0xe7a51c, specular: 0xffe2a0, shininess: 40 });
-}
-function discGang(b, n, R, pitch, x0, y, z, ang, mat) {
-  // a gang of concave discs on a shaft, angled to the direction of travel
-  for (let i = 0; i < n; i++) { const x = x0 + i * pitch, g = new THREE.SphereGeometry(R, 14, 4, 0, Math.PI * 2, 0, 0.42); g.rotateZ(Math.PI / 2); g.scale(0.35, 1, 1);
-    g.applyMatrix4(new THREE.Matrix4().makeRotationY(ang)); g.translate(x * Math.cos(ang), y, z - x * Math.sin(ang)); b.add(mat, g); }
-  const sh = cyl(0.04, 0.04, n * pitch, 6); sh.rotateZ(Math.PI / 2); sh.applyMatrix4(new THREE.Matrix4().makeRotationY(ang)); const mx = x0 + (n - 1) * pitch / 2;
-  sh.translate(mx * Math.cos(ang), y, z - mx * Math.sin(ang)); b.add(IMM.steel, sh);
-}
-function buildTiller() {
-  implMats();
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const b = Batch();
-  // drawbar and centre frame
-  b.add(IMM.green, box(0.18, 0.18, 3.2), 0, 0.62, -1.5); b.add(IMM.steel, cyl(0.07, 0.07, 0.12, 10), 0, 0.55, -0.05);
-  b.add(IMM.green, box(3.4, 0.2, 0.2), 0, 0.85, -3.25); b.add(IMM.green, box(3.4, 0.2, 0.2), 0, 0.85, -4.45);
-  for (const s of [-1, 1]) b.add(IMM.green, box(0.18, 0.2, 1.5), s * 1.6, 0.85, -3.85);
-  b.add(IMM.green, box(0.3, 1.2, 0.3), 0, 1.35, -3.05);                          // tower for the wing rams
-  b.build(body);
-  // working parts on the centre section (move with the lift)
-  const work = new THREE.Group(); body.add(work);
-  const wb = Batch(); discGang(wb, 7, 0.255, 0.25, -0.75, 0.25, -3.35, 0.18, IMM.disc); discGang(wb, 7, 0.255, 0.25, -0.75, 0.25, -4.3, -0.18, IMM.disc);
-  const roll = cyl(0.26, 0.26, 3.3, 12); roll.rotateZ(Math.PI / 2); wb.add(IMM.steel, roll, 0, 0.26, -5.2); wb.add(IMM.green, box(3.4, 0.12, 0.5), 0, 0.62, -5.0);
-  wb.build(work);
-  // wings: hinge at ±1.7, fold up to vertical for transport
-  const wings = [];
-  for (const s of [-1, 1]) {
-    const hinge = new THREE.Group(); hinge.position.set(s * 1.7, 0.85, 0); body.add(hinge);
-    const g = Batch(); g.add(IMM.green, box(1.8, 0.2, 0.2), s * 0.9, 0, -3.25); g.add(IMM.green, box(1.8, 0.2, 0.2), s * 0.9, 0, -4.45); g.add(IMM.green, box(0.18, 0.2, 1.4), s * 1.75, 0, -3.85);
-    discGang(g, 7, 0.255, 0.25, s > 0 ? 0.1 : -1.6, -0.6, -3.35, 0.18, IMM.disc); discGang(g, 7, 0.255, 0.25, s > 0 ? 0.1 : -1.6, -0.6, -4.3, -0.18, IMM.disc);
-    const r2 = cyl(0.26, 0.26, 1.75, 12); r2.rotateZ(Math.PI / 2); g.add(IMM.steel, r2, s * 0.9, -0.59, -5.2); g.add(IMM.green, box(1.8, 0.12, 0.5), s * 0.9, -0.23, -5.0);
-    g.build(hinge); wings.push({ hinge, s });
-  }
-  // transport wheels (they lift the frame clear to raise it)
-  const wheels = [];
-  for (const s of [-1, 1]) { const w = makeWheel(0.42, 0.3, 0.24, 10); w.position.set(s * 1.25, 0.42, -3.85); root.add(w); wheels.push(w); }
-  return { root, body, work, wings, wheels };
-}
-function buildDisc() {
-  implMats();
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const b = Batch();
-  // A-frame drawbar
-  for (const s of [-1, 1]) tubeG(b, V3(0, 0.6, 0), V3(s * 0.9, 0.85, -3.0), 0.09, IMM.yellow);
-  b.add(IMM.steel, cyl(0.07, 0.07, 0.12, 10), 0, 0.55, -0.05);
-  // main frame: a long beam carrying the front gang (throwing out) and the rear gang (throwing in), offset to the right
-  b.add(IMM.yellow, box(0.25, 0.25, 5.4), -0.35, 0.95, -5.6, 0, -0.28, 0);
-  b.add(IMM.yellow, box(3.6, 0.22, 0.22), 0.2, 1.0, -3.6, 0, 0.32, 0); b.add(IMM.yellow, box(3.6, 0.22, 0.22), -0.7, 1.0, -7.2, 0, -0.32, 0);
-  b.add(IMM.yellow, box(0.4, 0.7, 0.4), -0.3, 1.3, -5.4);                       // wheel lift ram housing
-  b.build(body);
-  const work = new THREE.Group(); body.add(work);
-  const wb = Batch(); discGang(wb, 9, 0.36, 0.38, -1.4, 0.36, -3.6, 0.32, IMM.disc); discGang(wb, 9, 0.36, 0.38, -2.3, 0.36, -7.2, -0.32, IMM.disc);
-  for (let i = 0; i < 6; i++) wb.add(IMM.yellow, box(0.06, 0.5, 0.12), -1.2 + i * 0.6, 0.72, -3.4 + i * 0.12);    // scraper arms
-  wb.build(work);
-  const wheels = [];
-  for (const s of [-1, 1]) { const w = makeWheel(0.45, 0.3, 0.26, 10); w.position.set(s * 0.55 - 0.3, 0.45, -5.4); root.add(w); wheels.push(w); }
-  return { root, body, work, wings: [], wheels };
-}
 // worked ground: one ring-buffered mesh of conformed strips, textures for fine tilth and rough clods
-const CULT = { N: 3200, seg: 24, mesh: null, i: 0, used: 0 };
+const CULT = { N: 3200, seg: 6, mesh: null, i: 0, used: 0 };
 function cultTex() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'), r = rng(404);
-  // left half: speed tiller (fine, even, faint rows) / right half: offset disc (rough clods, ridges)
+  // One 128 px panel per operation, including the six narrow gas rig slots.
   x.fillStyle = '#5a4430'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#4e3a28'; x.fillRect(128, 0, 128, 128);
   for (let i = 0; i < 900; i++) { const v = 60 + Math.floor(r() * 40); x.fillStyle = `rgba(${v + 30},${v + 12},${v - 8},0.6)`; x.fillRect(r() * 128, r() * 128, 1 + r() * 2, 1 + r() * 2); }
   for (let k = 0; k < 8; k++) { x.fillStyle = 'rgba(40,28,18,0.35)'; x.fillRect(k * 16 + 6, 0, 3, 128); }
   for (let i = 0; i < 260; i++) { const v = 50 + Math.floor(r() * 50); x.fillStyle = `rgba(${v + 34},${v + 16},${v - 6},0.8)`; x.beginPath(); x.ellipse(128 + r() * 128, r() * 128, 2 + r() * 6, 1.5 + r() * 4, r() * 3, 0, 6.3); x.fill(); }
   for (let k = 0; k < 5; k++) { x.fillStyle = 'rgba(30,20,12,0.45)'; x.fillRect(128 + k * 26 + 8, 0, 6, 128); }
-  // Twelve broken chisel lines, then six flat-topped beds with shaded shoulders.
-  for (const op of [RIP,BED]) {
-    const offset = 128*op, pitch = 128/(op === RIP ? 12 : 6);
-    for (let i=0; i<128; i++) {
-      const u = Math.abs((i+.5)%pitch/pitch-.5)*2;
-      const v = op === RIP ? 52+44*u : 50+66*(1-u*u);
-      x.fillStyle = 'rgb('+v+','+v*.705+','+v*.47+')';
-      x.fillRect(offset+i,0,1,128);
+  // The ripper leaves a narrow trench and a raised lip at each of its nine points.
+  x.fillStyle = '#63472e'; x.fillRect(256,0,128,128);
+  for (let i=0; i<9; i++) {
+    const centre = 256 + (i+.5)*128/9;
+    for (let j=0; j<128; j++) {
+      const a = centre + r()-.5;
+      x.fillStyle='#947051'; x.fillRect(a-3,j,5,1);
+      x.fillStyle='#37291d'; x.fillRect(a-1.75,j,3.5,1);
     }
-    for (let i=0; i<1900; i++) {
-      x.fillStyle = r()>.5 ? 'rgba(255,215,150,.16)' : 'rgba(21,12,4,.28)';
-      x.fillRect(offset+r()*126,r()*128,1+r(),1+r()*(op===RIP?3:1));
-    }
+  }
+  for (let i=0; i<2300; i++) {
+    x.fillStyle = r()>.5 ? 'rgba(255,215,150,.16)' : 'rgba(21,12,4,.28)';
+    x.fillRect(256+r()*126,r()*128,1+r(),1+r()*3);
+  }
+  x.fillStyle='#71533b'; x.fillRect(384,0,128,128);
+  for (let i=0; i<6; i++) {
+    const a=384+(i+.5)*128/6;
+    x.fillStyle='#937253'; x.fillRect(a-2,0,4,128);
+    x.fillStyle='#483728'; x.fillRect(a-1,0,2,128);
+  }
+  for (let i=0; i<1400; i++) {
+    x.fillStyle=r()>.5 ? '#816245' : '#60442f';
+    x.fillRect(384+r()*127,r()*128,1,1+r()*3);
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; return t;
 }
@@ -11256,20 +11223,13 @@ function cultAdd(I, aL, aR, bL, bR, vOff) {
   yardTrack(track);
   const g = CULT.mesh.geometry, P = g.attributes.position.array, U = g.attributes.uv.array, q = CULT.i, S1 = CULT.seg + 1, o = q * S1 * 2;
   const op = I.D.tex;
-  // Sample terrain every metre and interpolate the four points of each bed.
   // Only upload the new strip, even when the ring wraps.
   for (let row=0; row<2; row++) {
     const A = row ? bL : aL, B = row ? bR : aR;
     const dx = (B.x-A.x)/CULT.seg, dz = (B.z-A.z)/CULT.seg;
-    let y = rawGround(A.x,A.z,A.y+2), next = y;
     for (let k=0; k<=CULT.seg; k++) {
       const x = A.x+dx*k, z = A.z+dz*k, j = o+row*S1+k;
-      if (k%4===0) {
-        y = next;
-        if (k<CULT.seg) next = rawGround(x+4*dx,z+4*dz,A.y+2);
-      }
-      const crown = op===BED && k%4 ? .14 : 0;
-      P[j*3]=x; P[j*3+1]=y+(next-y)*(k%4)/4+.03+crown; P[j*3+2]=z;
+      P[j*3]=x; P[j*3+1]=rawGround(x,z,A.y+2)+.03; P[j*3+2]=z;
       U[j*2]=(128*op+.5+127*k/CULT.seg)/512; U[j*2+1]=vOff+row*.12;
     }
   }
@@ -11280,7 +11240,7 @@ function cultAdd(I, aL, aR, bL, bR, vOff) {
     attr.needsUpdate = true;
   }
   const corner = i=>({x:track[i],z:track[i+2]});
-  cultivate(IMPL.ground,op,corner(2),corner(5),corner(8),corner(11),op===RIP || op===BED ? cultStubble : null);
+  cultivate(IMPL.ground,op,corner(2),corner(5),corner(8),corner(11),op===GAS ? null : cultStubble);
 }
 function cultStubble(x,z) {
   const k = cfCellAt(x,z);
@@ -11303,13 +11263,15 @@ function cultClear() {
 
 function buildImplements() {
   for (const D of IMPL_DEFS) {
-    const M = D.id === 'tiller' ? buildTiller() : D.id === 'disc' ? buildDisc() : buildCottonTool(D);
+    const M = D.tex===GAS ? buildGasRig() : buildTrailedTool(D);
     scene.add(M.root);
     const I = { D, M, hitch: new THREE.Vector3(), yaw: D.yaw, lowered: false, low: 0, fold: 0, foldT: 0, last: null, vOff: 0, G: null };
     IMPL.list.push(I); implHome(I);
   }
+  IMPL.tank={...buildFrontTank(),pos:new THREE.Vector3(),front:SPECS.tractor.front};
+  tankHome();
   // a drawbar on the tractor to hook onto
-  const db = new THREE.Mesh(box(0.22, 0.08, 0.75), IMM.steel); db.position.set(0, 0.55, -1.15); VEHICLES.tractor.body.add(db);
+  const db = new THREE.Mesh(box(0.22, 0.08, 0.75), new THREE.MeshLambertMaterial({color:0x3e4244})); db.position.set(0, 0.55, -1.15); VEHICLES.tractor.body.add(db);
   implProxies(); cultInit();
 }
 function implHome(I) {
@@ -11317,6 +11279,11 @@ function implHome(I) {
   I.lowered = false; I.low = 0; I.fold = I.foldT = I.D.foldWidth ? 1 : 0; I.last = null; I.vOff = 0; implPlace(I);
 }
 function implProxies() {
+  const A=IMPL.tank;
+  A.G={id:'frontTank',parts:[],ctr:new THREE.Vector3(),rad:2.3};
+  STRUCTS.groups.push(A.G);
+  A.part=addPart(A.G,{kind:'impl',obj:null,fixed:true});
+  tankPlace();
   for (const I of IMPL.list) {
     const G = { id: 'impl' + I.D.id, parts: [], ctr: new THREE.Vector3(), rad: I.D.depth / 2 + I.D.width / 2 + 1, impl: I };
     STRUCTS.groups.push(G); I.G = G;
@@ -11326,9 +11293,11 @@ function implProxies() {
 function implSync(I) {
   const p = I.part; if (!p) return;
   const w = implWidth(I), fx = Math.sin(I.yaw), fz = Math.cos(I.yaw);
-  const hh = .8 + .95*I.fold;
-  const c = new THREE.Vector3(I.hitch.x - fx * (I.D.depth / 2 + 0.6), I.hitch.y + hh, I.hitch.z - fz * (I.D.depth / 2 + 0.6));
-  boxPart(p, c, new THREE.Vector3(fz, 0, -fx), new THREE.Vector3(0, 1, 0), new THREE.Vector3(fx, 0, fz), w / 2, hh, I.D.depth / 2 - 0.4);
+  const hh = I.D.foldWidth ? 1.04 + 1.04*Math.sin(I.fold*Math.PI/2) : I.D.id==='ripper' ? .96 : .9;
+  const front=I.D.tex===GAS ? .23 : 1;
+  const back=I.D.depth+.1, mid=(back+front)/2;
+  const c = new THREE.Vector3(I.hitch.x - fx*mid, I.hitch.y + hh, I.hitch.z - fz*mid);
+  boxPart(p, c, new THREE.Vector3(fz, 0, -fx), new THREE.Vector3(0, 1, 0), new THREE.Vector3(fx, 0, fz), w / 2, hh, (back-front)/2);
   p.alive = !implOwner(I);            // while it's on the drawbar it can't block the tractor towing it
   I.G.ctr.copy(c);
 }
@@ -11337,17 +11306,12 @@ function implPlace(I, distance=0) {
   // A parked implement mustn't find the top of its own collision box under its wheels.
   const skip = STRUCTS.skip;
   STRUCTS.skip = I.G;
-  const axle = M.pose ? 2.45 : D.L;
+  const axle = D.L;
   const gw = rawGround(I.hitch.x-Math.sin(I.yaw)*axle, I.hitch.z-Math.cos(I.yaw)*axle, I.hitch.y+2);
   STRUCTS.skip = skip;
   M.root.position.copy(I.hitch);
   M.root.rotation.set(Math.atan2(gw-I.hitch.y,axle),I.yaw,0,'YXZ');
-  if (M.pose) M.pose(I.low,tow,distance);
-  else {
-    M.body.position.y = .32*(1-I.low)-.06*I.low;
-    for (const w of M.wheels) w.rotation.x += distance/w.position.y;
-  }
-  for (const w of M.wings) w.hinge.rotation.z = w.s*(Math.PI/2-.08)*I.fold;
+  M.pose(I.low,tow,distance,I.fold);
   implSync(I);
 }
 // Measured from the rear axle, not the 9RX's articulated cab.
@@ -11356,10 +11320,70 @@ function drawbarPos(st,name) {
   const d=drawbarBack(name);
   return new THREE.Vector3(st.pos.x-Math.sin(st.yaw)*d, st.pos.y, st.pos.z-Math.cos(st.yaw)*d);
 }
+// Front and rear attachments are independent. Park the pair nose-to-tail,
+// leaving enough room to drive in, mount the tank and back onto the toolbar.
+const tankOffset=5.7;
+function tankHome() {
+  const A=IMPL.tank;
+  A.on=false; A.yaw=-.25;
+  if (A.part) A.part.alive=false; // do not park on top of the previous stand
+  const x=77+Math.sin(A.yaw)*9.4, z=8+Math.cos(A.yaw)*9.4;
+  A.pos.set(x,rawGround(x,z,30),z);
+  tankPlace();
+}
+function tankPlace() {
+  const A=IMPL.tank, parent=A.on ? VEHICLES.tractor.body : scene;
+  if (A.root.parent!==parent) parent.add(A.root);
+  A.legs.visible=!A.on; A.rails.visible=A.on;
+  SPECS.tractor.front=A.on ? tankOffset+.66 : A.front;
+  if (A.on) A.root.position.set(0,0,tankOffset);
+  else A.root.position.copy(A.pos);
+  A.root.rotation.set(0,A.on ? 0 : A.yaw,0);
+  if (!A.part) return;
+  A.part.alive=!A.on;
+  if (!A.on) {
+    const s=Math.sin(A.yaw),c=Math.cos(A.yaw);
+    A.G.ctr.copy(A.pos); A.G.ctr.y+=1.22;
+    boxPart(A.part,A.G.ctr,new THREE.Vector3(c,0,-s),UPV,new THREE.Vector3(s,0,c),1.54,1.22,.634);
+  }
+}
+function tankNose() {
+  return new THREE.Vector3(S.pos.x+Math.sin(S.yaw)*tankOffset,S.pos.y,S.pos.z+Math.cos(S.yaw)*tankOffset);
+}
+function tankNear() {
+  const A=IMPL.tank;
+  return A && !A.on && Math.cos(S.yaw-A.yaw)>.82 && A.pos.distanceToSquared(tankNose())<2.56;
+}
+function tankAction(fit) {
+  const A=IMPL.tank;
+  if (!A || (fit ? !tankNear() : !A.on)) return;
+  if (Math.abs(S.v)>.4) { toast('Stop first',1.2); return; }
+  if (!fit) {
+    A.pos.copy(tankNose()); A.yaw=S.yaw;
+    A.pos.y=rawGround(A.pos.x,A.pos.z,A.pos.y+2);
+    if (IMPL.hooked?.D.tex===GAS) { IMPL.hooked.lowered=false; IMPL.hooked.last=null; }
+  }
+  A.on=fit; tankPlace();
+  metalSound(S.pos,.5,1.3);
+  toast(!fit ? 'Tank on its stands' : IMPL.hooked?.D.tex===GAS ? 'BIG N mounted · Ready to fertilise' : 'BIG N mounted · Back onto the gas rig',1.9);
+}
+function tankPose() {
+  const A=IMPL.tank;
+  return [+A.on,...yardV(A.pos),mpR(A.yaw)];
+}
+function tankRestore(data) {
+  if (!yardNums(data,5) || (data[0]!==0 && data[0]!==1)) return false;
+  const A=IMPL.tank;
+  A.on=!!data[0]; A.pos.fromArray(data,1); A.yaw=data[4];
+  tankPlace();
+  return true;
+}
+
 function implNear() {
   if (!isTractor(activeName) || implOn(activeName)) return null;
   const d=drawbarPos(S,activeName);
   for (const I of IMPL.list) {
+    if (I.D.tex===GAS && activeName!=='tractor') continue;
     if (implOwner(I) || Math.cos(I.yaw-S.yaw)<Math.cos(.7)) continue;
     if (d.distanceTo(I.hitch)<1.6) return I;
   }
@@ -11368,9 +11392,10 @@ function implNear() {
 function implHook(I) {
   if (!isTractor(activeName) || implOn(activeName) || implOwner(I)) return;
   if (Math.abs(S.v)>1.6) { toast('Slow down to hitch up',1.4); return; }
+  if (I.D.tex===GAS && activeName!=='tractor') return;
   setImpl(activeName,I);
   metalSound(I.hitch,.5,1.3);
-  toast('Hooked up the '+I.D.label+'. '+(I.foldT ? 'Stop and unfold it first' : 'Lower it and drive'),2.4);
+  toast('Hooked up the '+I.D.label+'. '+(I.foldT ? 'Stop and unfold it first' : I.D.tex===GAS && !IMPL.tank.on ? 'Fit the front tank to fertilise' : 'Lower it and drive'),2.4);
 }
 function implUnhook() {
   const I=implOn(activeName);
@@ -11381,9 +11406,10 @@ function implUnhook() {
   toast('Unhooked the '+I.D.label,1.4);
 }
 function implStanding(I,fx,fz) {
-  if (!CF.ready || I.D.scan) return false;
-  // Check both the first rank and the trailing edge, even when lowering mid-row.
-  for (const back of [3.25,4.2,5.1]) for (let side=-2.875;side<3;side+=.25) {
+  if (!CF.ready) return false;
+  // Keep both ranks clear of standing plants, including when lowering mid-row.
+  const front = I.D.tex===GAS ? .88 : I.D.tex===RIP ? 2.5 : 2.75;
+  for (let back=front;back<=I.D.depth;back+=.7) for (let side=-I.D.width/2+.05;side<I.D.width/2;side+=.2) {
     const k=cfCellAt(I.hitch.x-fx*back+fz*side,I.hitch.z-fz*back-fx*side);
     if (k>=0 && !CF.cut[k]) return true;
   }
@@ -11398,7 +11424,7 @@ function implWork(I,dt) {
   }
   IMPL.working = I.lowered && I.low>.85 && S.v>.2 && !S.air;
   if (IMPL.working) {
-    const back=D.depth-.22, hw=D.width/2;
+    const back=D.tex===RIP ? 4.40 : D.tex===DISC ? 6.88 : D.depth-.22, hw=D.width/2;
     const c=V3(I.hitch.x-fx*back,I.hitch.y,I.hitch.z-fz*back);
     const L=V3(c.x+fz*hw,c.y,c.z-fx*hw), R=V3(c.x-fz*hw,c.y,c.z+fx*hw);
     const dist=I.last && I.last.c.distanceTo(c);
@@ -11413,13 +11439,13 @@ function implWork(I,dt) {
     }
     if (!IMPL.told[D.id]) {
       IMPL.told[D.id]=true;
-      toast(D.tex===RIP ? 'Follow up with the blue bed former' : D.tex===BED ? 'Six beds per pass. Aim for the ripped ground' :
-        D.id==='tiller' ? 'Speed tillers like 12–15 km/h' : 'The disc is happiest about 8 km/h',2.2);
+      toast(D.tex===GAS ? 'Six rows at a time. Aim for 10 km/h' : D.tex===RIP ? 'Nine shanks in the ground. Aim for 7 km/h' :
+        D.id==='tiller' ? 'The Speedtiller works best at 12–15 km/h' : 'The plough works best at 8–9 km/h',2.2);
     }
   } else I.last=null;
   if (Math.abs(S.v)<=.3) return;
   const wd=implWidth(I)/2, dir=V3(fx,0,fz).multiplyScalar(Math.sign(S.v));
-  for (const [lw,lb] of [[wd,D.depth],[-wd,D.depth],[wd,3],[-wd,3]]) {
+  for (const [lw,lb] of [[wd,D.depth],[-wd,D.depth],[wd,Math.min(3,D.L)],[-wd,Math.min(3,D.L)]]) {
     const p=V3(I.hitch.x-fx*lb+fz*lw,I.hitch.y+.9,I.hitch.z-fz*lb-fx*lw);
     if (!insidePoly(p.x,p.z)) {
       S.v=S.vx=S.vz=0; toast('That’s the edge of the yard',1.2); break;
@@ -11449,7 +11475,7 @@ function implStep(dt) {
       // Keep the trailed axle on its own heading and clamp at tyre contact.
       const ax=I.hitch.x-Math.sin(I.yaw)*I.D.L, az=I.hitch.z-Math.cos(I.yaw)*I.D.L;
       const ny=Math.atan2(h.x-ax,h.z-az), rel=Math.atan2(Math.sin(ny-st.yaw),Math.cos(ny-st.yaw));
-      I.yaw=st.yaw+THREE.MathUtils.clamp(rel,-1.2,1.2);
+      I.yaw=I.D.tex===GAS ? st.yaw : st.yaw+THREE.MathUtils.clamp(rel,-1.2,1.2);
       I.hitch.copy(h);
       if (local) implWork(I,dt);
       else I.last=null;
@@ -11459,6 +11485,7 @@ function implStep(dt) {
 }
 function resetImplements() {
   IMPL.hooked=IMPL.rx=null;
+  tankHome();
   for (const I of IMPL.list) implHome(I);
   cultClear(); IMPL.told={};
 }
@@ -11491,14 +11518,15 @@ function implChip() {
   const D = I.D, area = IMPL.ground.area[D.tex];
   const state = I.fold!==I.foldT ? (I.foldT ? 'Folding' : 'Unfolding') : I.fold ? 'Transport' :
     I.lowered ? (I.low>.85 ? (IMPL.working ? 'Working' : 'Lowered') : 'Lowering') : I.low ? 'Raising' : 'Raised';
-  const key = D.id+state+area+'/'+IMPL.ground.prepared;
+  const stage=D.tex!==GAS ? state : !IMPL.tank.on ? 'Fit front tank' : 'BIG N · '+(IMPL.working ? 'Applying' : state);
+  const key = D.id+stage+area;
   if (key===cultShown) return;
   cultShown = key;
   const fmt = a=>a<10000 ? a.toLocaleString()+' m²' : (a/10000).toFixed(2)+' ha';
   $('cultTool').textContent = D.label+' · '+Math.round(D.workV*3.6)+' km/h';
   $('cultVerb').textContent = D.verb;
   $('cultA').textContent = fmt(area);
-  $('cultStage').textContent = D.tex===BED && I.lowered ? 'Both passes · '+fmt(IMPL.ground.prepared) : state;
+  $('cultStage').textContent = stage;
 }
 /* ================================================================
    CAMERA VIEWS — one button (or Q) cycles the views for whatever you're in.
@@ -18413,7 +18441,7 @@ function cfSet(k,cut) {
   a.setMatrixAt(n,cut?_cfZ:M);
   // Late joiners can receive the tractor pass before the picker snapshot.
   const x=CF.x0+k%CF.rows, z=CF.z0+Math.floor(k/CF.rows)*CF.seg;
-  const worked=(IMPL.ground.grid[cultCell(x,z)] | IMPL.ground.grid[cultCell(x,z+1)]) & ((1<<RIP)|(1<<BED));
+  const worked=(IMPL.ground.grid[cultCell(x,z)] | IMPL.ground.grid[cultCell(x,z+1)]) & ~(1<<GAS);
   b.setMatrixAt(n,cut && !worked?M:_cfZ);
   a.instanceMatrix.needsUpdate=b.instanceMatrix.needsUpdate=true;
   CF.cut[k]=cut; CF.left+=cut?-1:1;
@@ -25809,6 +25837,7 @@ function yardConnect(id) {
     saveCoverage();
   }
   for (const name of tractors) setImpl(name,null);
+  tankHome();
   servoChangeYard(false);
   const c=y.solo.cov;
   if (c) SPRAYFX.cov=coverage(c.mask,c.nx,c.x0,c.z0);
@@ -25999,11 +26028,13 @@ function toolPlace(I,b) {
 // The host publishes the whole lot atomically so a swap can't put the
 // same implement behind two tractors. Drivers only submit their own rig.
 function toolLot() {
-  return IMPL.list.map(I=>[implOwner(I),toolPose(I)]);
+  return {rear:IMPL.list.map(I=>[implOwner(I),toolPose(I)]),front:tankPose()};
 }
-function toolRestore(lot,restore=false) {
+function toolRestore(data,restore=false) {
+  const lot=data?.rear;
   if (!Array.isArray(lot) || lot.length!==IMPL.list.length || !lot.every(row=>Array.isArray(row) &&
       (row[0]===null || isTractor(row[0])) && yardNums(row[1],8))) return false;
+  if ((restore || activeName!=='tractor') && !tankRestore(data.front)) return false;
   for (const name of tractors) {
     if (!restore && name===activeName) continue;
     const index=lot.findIndex(row=>row[0]===name);
@@ -26033,7 +26064,9 @@ function yardRig(name) {
   if (name==='mack') return [mpR(UJ.tip),UJ.tipT,mpR(UJ.load),mpR(UJ.poured)];
   if (isTractor(name)) {
     const I=implOn(name);
-    return I ? [IMPL.list.indexOf(I),toolPose(I)] : [-1];
+    const rear=I ? [IMPL.list.indexOf(I),toolPose(I)] : [-1,null];
+    if (name==='tractor') rear.push(tankPose());
+    return rear;
   }
   if (name==='picker' && cpC()?.ready && CP.inner) {
     const carry=CP.carry;
@@ -26056,9 +26089,11 @@ function yardSetRig(name,a,restore=false) {
   } else if (name==='mack' && yardNums(a,4)) {
     [UJ.tip,UJ.tipT,UJ.load,UJ.poured]=a; mackTip(UJ.tip);
   } else if (isTractor(name)) {
-    if (a[0]===-1) { setImpl(name,null); return true; }
     const I=IMPL.list[a[0]];
-    if (!Number.isInteger(a[0]) || !I || !yardNums(a[1],8) || (implOwner(I) && implOwner(I)!==name)) return false;
+    if (a[0]!==-1 && (!Number.isInteger(a[0]) || !I || !yardNums(a[1],8) ||
+        (I.D.tex===GAS && name!=='tractor') || (implOwner(I) && implOwner(I)!==name))) return false;
+    if (name==='tractor' && !tankRestore(a[2])) return false;
+    if (a[0]===-1) { setImpl(name,null); return true; }
     if (I!==implOn(name)) setImpl(name,I);
     toolPlace(I,a[1]);
   } else if (name==='picker') {
