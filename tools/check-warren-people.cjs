@@ -16,7 +16,7 @@ function install() {
         const [x,z]=n.tw.walk ? [n.pos.x,n.pos.z] : twPostOf(n), was=n.pos.clone();
         if (Math.hypot(n.pos.x-x,n.pos.z-z)>1) issues.push(n.name+' is away from their post');
         if (Math.abs(n.pos.y-groundAt(n.pos.x,n.pos.z,n.pos.y+1,-9))>.9) issues.push(n.name+' is not on the ground');
-        if (!twSits(n) && twWalls(n,.1)) issues.push(n.name+' is in a wall');
+        if (!twSits(n) && !twRoom(n) && twWalls(n,.1)) issues.push(n.name+' is in a wall');      // (going through a shop's door is all right)
         n.pos.copy(was);
       }
       const at=(v,home,mid=0)=>{const [x,z,yaw]=twSpot(home), p=v.state.pos; return v.model.root.visible && Math.hypot(p.x-x+Math.sin(yaw)*mid,p.z-z+Math.cos(yaw)*mid)<1;};
