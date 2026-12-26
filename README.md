@@ -243,6 +243,7 @@ Matt can repair eligible machines near his shed. **Reset everything** restores a
 Run `node --test tools/check-car-physics.mjs` for how the cars drive, `node tools/check-impacts.mjs` for collisions, `node tools/check-field.mjs` for spray coverage, `node --test tools/check-fun.mjs` for the rules and scores of the games, `node --test tools/check-story.mjs` for the story's missions, lines and voices and `node tools/check-scan.mjs` for map downloads. The browser suite includes door movement, passenger access, crash lighting, repairs and camera checks. With the game served on port 3000, Playwright installed and Chromium available, run the browser checks below. Set `CHROMIUM_PATH` to use a system Chromium executable.
 
 ```sh
+node tools/check-loading.cjs
 node tools/check-startup.cjs
 node tools/check-startup.cjs --mobile
 node tools/check-graphics.cjs
@@ -504,6 +505,12 @@ back to you, or to the machine and jumps back in. Mates see your Tilly, and you 
 
 She is built in code (no outside models or textures): one smooth skinned body over a skeleton with a bending spine and three-part dog legs, and walk, trot and gallop gaits with the footfall order real dogs use.
 Her barks are the CC0 dog recordings already credited above for Madman's dogs.
+
+## The loading screen
+
+Twelve pictures from around the yard flip past while it loads, each with a tip that goes with it. It carries on from where it got to last time, so you don't keep getting the same one. They never hold the game up: a picture only goes up once it's all there, the tips keep going without them on a slow line, and with data saver on there are only tips.
+
+They're drawings of the game itself. The scripts in `tools/loading` pose its people and machines, photograph them and paint over the photos, so nothing is taken from anywhere else. Each picture is two sheets in `loading/`, what's behind and who's in front, that slide past each other. See `tools/loading/README.md`.
 
 ## Typeface
 

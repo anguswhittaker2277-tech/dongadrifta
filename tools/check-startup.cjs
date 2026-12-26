@@ -23,7 +23,7 @@ function install() {
   try {
     const mobile=process.argv.includes('--mobile');
     const p=await browser.newPage({isMobile:mobile,hasTouch:mobile,viewport:mobile?{width:812,height:375}:{width:1100,height:700}});
-    const errors=[],requests=[],outside=[];
+    const errors=[],requests=[],outside=[],pics=[];
     p.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
     p.on('console',m=>{if(m.type()==='error') console.error(m.text().slice(0,130));});
     await p.addInitScript(gfx=>{localStorage.setItem('wfy.sound','0');localStorage.setItem('wfy.gfx',gfx);},mobile?'normal':'high');
@@ -37,6 +37,7 @@ function install() {
         return r.fulfill({response:res,body:(await res.text()).replace('renderer.setAnimationLoop(frame);',
           '('+install.toString()+')();')});
       }
+      if (u.includes('/loading/')) pics.push(u);
       if (u.includes('/scan-') && u.endsWith('.bin')) {
         requests.push(u);
         if (failing || (u.endsWith('-1.bin') && requests.filter(x=>x===u).length===1))
@@ -52,6 +53,12 @@ function install() {
       await Promise.all([p.waitForEvent('domcontentloaded',{timeout:45000}),p.click('#retryLoad')]);
     }
     await p.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors,null,{timeout:150000});
+    // the loading screen's pictures came up, and they're gone now the yard's there
+    assert.ok(pics.length>=2,'pictures while it loads');
+    await p.waitForFunction(()=>document.getElementById('loader').classList.contains('done') && !document.getElementById('ldpics').childNodes.length,null,{timeout:20000});
+    const shown=pics.length;
+    await p.waitForTimeout(1500);
+    assert.equal(pics.length,shown,'no more of them once it has loaded');
     assert.deepEqual(await p.evaluate(()=>bootCheck()),[!mobile,mobile,true,'']);
     assert.ok(await p.evaluate(()=>saveCheck()),'a short spray pass persists on pagehide');
     assert.equal(requests.length,4);
