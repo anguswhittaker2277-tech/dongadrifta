@@ -41,7 +41,7 @@ export const HOMES = {
 };
 export const SEDAN_HOME = [54, 102.5, -1, 0];                    // their car at the kerb, nose to the west: it's the start of the race too
 export const PATROL_HOME = [272.6, -7.6, .5, .866];              // the police car, backed into the kerb out the front of the station
-export const CELLS = [[277.7, -24.9, 0, 1], [279.6, -24.9, 0, 1]];   // the station's front step, where the thieves cool their heels after you've caught them
+export const CELLS = [[273.05, -27.78, 0, 1], [273.95, -27.78, 0, 1]];   // the seat outside the station, where the thieves cool their heels after you've caught them
 export const TRUCK_HOME = [-49.6, -534.2, .69, -.72];            // the urea truck on the servo's concrete
 export const TRUCKIE_AT = [-43.9, -545.6, .55, .83];
 

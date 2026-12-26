@@ -7,7 +7,7 @@ import { mainStreet } from './main-street.mjs?v=3';
 import { makeHouses } from './houses.mjs?v=3';
 import { makeLandmarks, KEPT } from './landmarks.mjs?v=3';
 import { makeVerges } from './verges.mjs?v=3';
-import { makeSigns } from './signs.mjs?v=3';
+import { makeSigns } from './signs.mjs?v=4';
 import * as THREE from 'three';
 
 const rise=(x,z)=>approachRise(TOWN.x+x,TOWN.z+z);

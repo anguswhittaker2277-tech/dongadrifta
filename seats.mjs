@@ -67,12 +67,36 @@ export function offSeat(P, d, rx, ry, rz) {
 
 /* ---------- legs ---------- */
 // The heel (or the ball of the foot) put somewhere: how far the hip and the knee bend. y, z: from the middle of the hips, his own size
-const LEG = { m: [.464, .557, -.0055, -.0119], f: [.449, .535, -.0135, -.0071] };
+const _l = { hip: 0, knee: 0 }, LEG = { m: [.464, .557, -.0055, -.0119], f: [.449, .535, -.0135, -.0071] };
 export function legTo(P, y, z, ball, out) {
   const [a, sole, hy, hz] = LEG[P.look.g === 'f' && !P.look.cr ? 'f' : 'm'], ex = ball ? .10 : -.05, b = Math.hypot(sole, ex), off = -Math.atan2(ex, sole), dy = y - hy, dz = z - hz;
   const d = clamp(Math.hypot(dy, dz), .25, a + b - .004), th = Math.atan2(-dz, -dy), A = Math.acos((a * a + d * d - b * b) / (2 * a * d)), B = Math.acos((b * b + d * d - a * a) / (2 * b * d));
   out.hip = th - A; out.knee = Math.max(0, th + B - off - out.hip); return out;
 }
+
+// How high the hips are with whichever foot's lowest flat on the ground, for legs bent like this. His own size
+export function hipsUp(P, hipL, kneeL, hipR, kneeR) {
+  const [a, sole, hy] = LEG[P.look.g === 'f' && !P.look.cr ? 'f' : 'm'], low = (h, k) => { const c = Math.cos(h + k), s = Math.sin(h + k); return a * Math.cos(h) + sole * c + Math.max(.05 * s, -.10 * s); };      // (its heel, or its ball)
+  return Math.max(low(hipL, kneeL), low(hipR, kneeR)) - hy;
+}
+
+/* ---------- on something that isn't a machine ---------- */
+// In metres, from where they'd be stood:  top: how high the seat is   floor: how high what their feet are on is   z: how far ahead the hips go
+// heel: how far ahead of the hips their heels are   lean, head: how far forward the back and the head tip
+export const PERCH = {
+  bench: { top: .47, floor: .022, z: -.01, heel: .47, lean: -.10 },            // the seats on the main street
+  cells: { top: .47, floor: 0, z: .02, heel: .40, lean: .44, head: .1 },       // the same outside the police station, elbows on their knees
+  couch: { top: .505, floor: 0, z: -.10, heel: .52, lean: -.42, head: .30 },   // slouched right back in it
+  sauna: { top: .45, floor: 0, z: 0, heel: .45, lean: .04 },                   // the top bench, feet on the one below
+  ground: { top: .02, floor: 0, z: 0, heel: .74, lean: -.12 },                 // on their backside in the dirt, knees half up
+  squat: { top: .20, floor: 0, z: -.12, heel: .16, lean: .50 },                // down on their haunches
+};
+export function perch(P, sc, S, q = {}, up = 0) {      // (up: how much higher the ground is out at their feet)
+  q.sat = 1; const hip = (S.top - .01) / sc + .095; q.bodyY = hip - P.hipY; q.bodyZ = (S.z || 0) / sc; q.torsoX = S.lean || 0; q.headX = S.head || 0;
+  for (let i = 0; i < 2; i++) { const K = i ? 'R' : 'L', l = legTo(P, (S.floor + up) / sc - hip, (S.heel + (i ? .04 : -.02)) / sc, false, _l); q['hip' + K] = l.hip; q['knee' + K] = l.knee; } return q;
+}
+// down on both knees, toes tucked under
+export function kneel(P, q = {}) { q.sat = 1; q.hipL = q.hipR = 0; q.kneeL = q.kneeR = 1.78; q.bodyY = .53 - P.hipY; return q; }
 
 /* ---------- hands on the controls ---------- */
 const _a = V(0, 0, 0), _b = V(0, 0, 0), _c = new THREE.Quaternion();
@@ -111,7 +135,6 @@ function onBrakes(P, s, t, { S, A }) {
 }
 
 /* ---------- the lot ---------- */
-const _l = { hip: 0, knee: 0 };
 // How somebody holds themselves in the seat they're in. o: steer (how far the front wheels are turned), crank (how far round the pedals are),
 // up (0 sat down, 1 stood up on the pegs), free (they've been moved about it: see offSeat)
 export function sitIn(P, o, q = {}) {

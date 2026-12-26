@@ -57,8 +57,9 @@ export function makeSigns({cellOf,street,board,solid,nodes,clear}) {
       g.fillStyle='#ffffff'; g.textAlign='center'; g.textBaseline='middle'; g.font=`bold ${h*.2|0}px Arial, sans-serif`; g.fillText('200 m',w/2,h*.62); g.fillText('ON LEFT',w/2,h*.83); }},{posts:2});
   }
 
-  // Slatted seats and black bin surrounds on the main street.
+  // Slatted seats and black bin surrounds on the main street, and a seat under the police station's window.
   const seat=(u,v,a)=>{ const f=street(u,v,a), wood=0x9a6a45, iron=0x25292b; for (const s of [-.75,.75]) { f.box(s-.04,s+.04,0,.42,-.22,.22,'plain',iron,'flrb'); f.box(s-.04,s+.04,.42,.86,-.26,-.2,'plain',iron,'flrb'); } for (let i=0;i<3;i++) f.box(-.9,.9,.42,.47,-.2+i*.15,-.09+i*.15,'plain',wood,'fbtu'); for (const y of [.58,.74]) f.box(-.9,.9,y,y+.11,-.2,-.16,'plain',wood,'fbtu'); const [x,z]=xy(u,v); solid(x,.55,z,1.8,.7,.5,TOWN.yaw+a); };
   const bin=(u,v,a)=>{ const f=street(u,v,a); f.box(-.34,.34,0,1.18,-.36,.36,'plain',0x1f2224,'flrb'); f.box(-.42,.42,1.18,1.26,-.44,.44,'plain',0x2b2f31,'flrbtu'); f.front(-.2,.2,.86,1.06,.37,'plain',0x050606); f.front(-.26,.26,.16,.74,.37,'plain',0x3f6b4f); const [x,z]=xy(u,v); solid(x,.8,z,.7,1.2,.75,TOWN.yaw+a); };
   for (const [u,s] of [[33.5,-1],[62,-1],[95.5,-1],[131,-1],[168,-1],[205,-1],[-62,-1],[-100,-1],[-150,-1],[-184,-1],[30.5,1],[67,1],[104,1],[141,1],[196,1],[-42,1],[-76,1],[-122,1],[-172,1]]) { const v=s<0?-12.4:11.6, a=s<0?N:S; seat(u,v,s<0?S:N); bin(u+2.3,v-s*.2,a+PI); }
+  seat(273.5,-27.78,S);
 }
