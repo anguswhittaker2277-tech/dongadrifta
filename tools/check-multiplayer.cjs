@@ -37,6 +37,28 @@ function install() {
     loaded() { return GS.ready && cpC()?.ready && CP.inner && M8.ready && STRUCTS.ready && !!IMPL.list.length; },
     wreckServo() { servoBlast(); },
     servoFires() { return WPN.fires.filter(f=>f.servo).length; },
+    hitch(name,id) {
+      __game.enterNow(name);
+      const I=IMPL.list.find(q=>q.D.id===id), d=drawbarBack(name)+.6;
+      funPut(I.hitch.x+Math.sin(I.yaw)*d,I.hitch.z+Math.cos(I.yaw)*d,I.yaw);
+      doAction('hook');
+      doAction('fold');
+    },
+    tools() {
+      return tractors.map(n=>implOn(n)?.D.id||null);
+    },
+    pass(name) {
+      // Half-metre boundary whose centimetre representation falls on a row centre.
+      const edge=(x,z)=>new THREE.Vector3(x,.2,z);
+      cultAdd(implOn(name),edge(-200.504,-102),edge(-194.504,-102),edge(-200.504,-101),edge(-194.504,-101),0);
+    },
+    coverage() { return [IMPL.ground.area[RIP],IMPL.ground.area[BED],IMPL.ground.prepared]; },
+    drop() { S.v=S.vx=S.vz=0; doAction('unhook'); },
+    // Old movement samples must never reattach an implement.
+    staleTool() {
+      const i=IMPL.list.findIndex(q=>q.D.id==='former'), a=[i,0,0,0];
+      mpMachineCopy(VEH.tractor,a,a,0);
+    },
     seed() {
       this.wreckServo();
       addToPile(50,30,6);
@@ -229,6 +251,31 @@ async function run() {
       const state=await info(guest);
       assert.ok(state.npc && state.parked>=0 && state.world>=0,'initial full world');
     };
+    if (process.argv.includes('--implements')) {
+      const tools=p=>p.evaluate(()=>net.tools());
+      await host.evaluate(()=>{net.hitch('rx','ripper');net.pass('rx');});
+      await join();
+      await step(12);
+      assert.deepEqual(await tools(guest),[null,'ripper'],'late join with the 9RX towing');
+      await guest.evaluate(()=>net.hitch('tractor','former'));
+      await step(32);
+      for (const p of pages) assert.deepEqual(await tools(p),['former','ripper'],'simultaneous tractors');
+      await guest.evaluate(()=>net.pass('tractor'));
+      await step(18);
+      for (const p of pages) assert.deepEqual(await p.evaluate(()=>net.coverage()),[6,6,6],'both passes on both screens');
+      await guest.evaluate(()=>net.drop());
+      await step(24);
+      await host.evaluate(()=>net.staleTool());
+      for (const p of pages) assert.deepEqual(await tools(p),[null,'ripper'],'unhitch survives a stale movement sample');
+      await host.evaluate(()=>__game.enterNow('bmw'));
+      await step(18);
+      assert.deepEqual(await tools(guest),[null,'ripper'],'parked 9RX keeps its implement');
+      await guest.evaluate(()=>net.leave());
+      assert.deepEqual(await tools(guest),[null,null],'leaving restores solo tools');
+      assert.deepEqual(errors,[]);
+      console.log('Two tractors, late join, unhook, stale motion, seat change and solo tools passed.');
+      return;
+    }
     if (process.argv.includes('--loss')) {
       const shared=page=>page.evaluate(()=>net.shared());
       for (const page of pages) await page.waitForFunction(()=>!!net.loaded(),null,{timeout:60000});

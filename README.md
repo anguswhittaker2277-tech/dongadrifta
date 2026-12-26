@@ -105,6 +105,23 @@ In a solo yard, opening the main menu pauses play, including the clock on a job 
 
 If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return to start on foot**. You keep your jobs and leave the vehicles where you parked them. **Reset everything** still restarts the yard.
 
+## Tractor implements
+
+Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. The red and blue implements sit together just beyond the green tiller and yellow disc. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
+
+1. Reverse slowly towards the eye and choose **Hook up**. Stop and **Unfold** the wings if fitted.
+2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
+3. **Raise** at the headland. Reversing also lifts the tool. Stop to **Fold up** or choose **More → Unhook**.
+
+| Implement | Width | Working speed | Job |
+| --- | --- | --- | --- |
+| Green speed tiller | 7 m | 14 km/h | Fine tilth |
+| Yellow offset disc | 4.2 m | 9 km/h | Rough cultivation |
+| Red deep ripper | 6 m | 7 km/h | Break up picked ground with twelve staggered shanks |
+| Blue bed former | 6 m | 10 km/h | Shape six cotton beds at one-metre spacing |
+
+In **Field 6**, pick six rows with the cotton picker. Run the ripper down the cleared strip, then follow the same line with the bed former. Both tools lift automatically if they meet standing cotton. **Both passes** shows the area you've ripped and bedded. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
+
 ## Around the dongas
 
 The paraglider is on the open ground beside **Bunks**, past the 4WD end of the car park. Walk up to the harness, press **E** or tap the action, then choose **Take off**. The wing stays clear of the parked vehicles when you reset.
@@ -257,6 +274,10 @@ node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
+node tools/check-field.mjs
+node tools/check-implements.cjs
+node tools/check-implements.cjs --mobile
+node tools/check-multiplayer.cjs --mobile --implements
 node tools/check-games.cjs
 node tools/check-games.cjs --mobile
 node tools/check-story.cjs

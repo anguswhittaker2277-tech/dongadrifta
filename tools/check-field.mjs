@@ -1,3 +1,4 @@
+import { cell, newGround, cultivate, draftForce, RIP, BED } from '../cultivation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coverage, packBits, readBits, paintSwath } from '../field-state.mjs';
@@ -27,4 +28,50 @@ test('straight pass area is independent of frame rate and world offset',()=>{
   for(let i=0;i<58;i++) paintSwath(b,[i-99,i+1],[i-98,i+2],7);
   assert.ok(a.done);
   assert.deepEqual(a,b);
+});
+
+
+test('six-row passes cover the whole picked block, including west of the yard',()=>{
+  const g=newGround();
+  const pass=(op,x,z,end)=>cultivate(g,op,{x,z},{x:x+6,z},{x,z:end},{x:x+6,z:end});
+  for (let x=-152;x<-86;x+=6) {
+    pass(RIP,x,-48,-128);
+    pass(RIP,x,-128,-48);
+  }
+  assert.equal(g.area[RIP],66*80);
+  assert.equal(g.prepared,0);
+  for (let z=-128;z<-48;z+=.5) pass(BED,-152,z,z+.5);
+  assert.equal(g.area[BED],6*80);
+  assert.equal(g.prepared,6*80);
+  assert.equal(g.grid[cell(-152,-128)],(1<<RIP)|(1<<BED));
+  pass(BED,-152,-128,-48);
+  assert.equal(g.prepared,6*80);
+  assert.equal(cell(-331,0),-1);
+  assert.equal(cell(270,0),-1);
+});
+
+test('overlap credit is independent of pass order, heading and strip length',()=>{
+  const g=newGround();
+  const strip=(op,a,b)=>cultivate(g,op,{x:a,z:a},{x:a+6,z:a},{x:b,z:b},{x:b+6,z:b});
+  strip(BED,-180,-140);
+  for (let i=-140;i>-180;i--) strip(RIP,i,i-1);
+  assert.equal(g.area[BED],g.area[RIP]);
+  assert.equal(g.prepared,g.area[RIP]);
+});
+
+test('a six-metre strip on a half-metre offset does not credit a seventh row',()=>{
+  const g=newGround();
+  cultivate(g,RIP,{x:.5,z:0},{x:6.5,z:0},{x:.5,z:10},{x:6.5,z:10});
+  assert.equal(g.area[RIP],60);
+});
+
+test('working drag affects forward travel only and increases with load and speed',()=>{
+  const D={workV:2,draft:1.5};
+  assert.equal(draftForce(null,4,1),0);
+  assert.equal(draftForce({D,low:0},4,1),0);
+  const I={D,low:1};
+  assert.equal(draftForce(I,-1,1),0);
+  assert.ok(draftForce(I,1,1)>draftForce({D,low:.6},1,1));
+  assert.ok(draftForce(I,3,1)>draftForce(I,2,1));
+  assert.ok(draftForce(I,2,1)>1);
 });
