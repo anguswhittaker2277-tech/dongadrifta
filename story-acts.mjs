@@ -27,7 +27,7 @@ const BLACK = { top: 0x1b1d21, legs: 0x202327, shoe: 0x121315 }, steveOf = (look
 export const PEOPLE = {
   crispin: { name: 'Crispin', paint: { top: 0xf4f1e7, legs: 0xf1ede1, shoe: 0xb07a43, sleeve: .97 }, extra: suit, look: { h: .72, w: .3, m: .05, skin: 0, hair: 'crop', hc: 4, hat: 'akubra', shirt: 'drill', sc: 5, legs: 'long', lc: 4, shoes: 'boots', shc: 2, gl: 'none', fh: 2 } },
   bigsteve: steveOf({ h: .12, w: .35, m: .3, hair: 'buzz', hc: 2, hat: 'none', fh: 1 }, .84), lilsteve: steveOf({ h: 1, w: 1, m: .9, skin: 2, hair: 'bald', hat: 'none', gl: 'none' }, 1.22),
-  steve1: steveOf({ h: .55, skin: 0, hc: 3, fh: 3 }), steve2: steveOf({ h: .7, w: .4, skin: 3, hc: 2 }), steve3: steveOf({ h: .4, w: .7, m: .7, skin: 1, hair: 'mullet', hc: 1 }), steve4: steveOf({ h: .62, w: .6, skin: 4, hc: 2, hair: 'buzz', hat: 'none' }), steve5: steveOf({ h: .5, w: .3, m: .2, skin: 0, hc: 0, fh: 2 }), steve6: steveOf({ h: .8, w: .5, skin: 2, hc: 4 }),
+  steve1: steveOf({ h: .55, skin: 0, hc: 3, fh: 3 }), steve2: steveOf({ h: .7, w: .4, skin: 3, hc: 2 }), steve3: steveOf({ h: .4, w: .7, m: .7, skin: 1, hair: 'mullet', hc: 1 }), steve4: steveOf({ h: .62, w: .6, skin: 4, hc: 2, hair: 'buzz', hat: 'none' }), steve5: steveOf({ h: .5, w: .3, m: .2, skin: 0, hc: 0, fh: 2 }), steve6: steveOf({ h: .8, w: .5, skin: 2, hc: 4 }), steve7: steveOf({ h: .3, w: .8, m: .4, skin: 1, hair: 'curls', hc: 2, hat: 'none', fh: 1 }),
 };
 export const POSES = {
   welcome: Q => { Object.assign(Q, { shLx: -.5, shRx: -.5, shLz: 1.05, shRz: -1.05, elL: -.5, elR: -.5, headX: -.08, torsoX: -.06 }); return [.5, -.5]; },
@@ -37,6 +37,8 @@ export const POSES = {
   brawl: (Q, t, k, m) => { const j = m.jab ?? 9, r = m.rec ?? 9; Object.assign(Q, { shLx: -1.15, shRx: -1, shLz: .25, shRz: -.25, elL: -1.8, elR: -1.7, torsoX: .12, torsoY: Math.sin(t * 3) * .1, hipL: -.15, hipR: .15, kneeL: .2, kneeR: .25 }); Q.bodyY += Math.sin(t * 6) * .03; if (j < .2) { Q.shRx = -.6 + j * 4.5; Q.elR = -1.9; Q.torsoY = j * 2.5; } else if (j < .48) { Q.shRx = -1.75; Q.elR = -.15; Q.torsoY = -.6; } if (r < .4) Object.assign(Q, { torsoX: -.35, headX: -.3, shLx: -.8, elL: -1.2 }); return [0, 0]; },
   // a golf swing. m.sw: how long till they hit it (less than nothing) and since they did
   golf: (Q, t, k, m) => { const s = m.sw ?? 9, e = u => u * u * (3 - 2 * u), u = s < -.8 || s > 1.5 ? 0 : s < -.2 ? -e((s + .8) / .6) : s < 0 ? -e(-s / .2) : s < .28 ? e(s / .28) : s < .8 ? 1 : e((1.5 - s) / .7), a = Math.abs(u); Object.assign(Q, { torsoX: .32 * (1 - a * .55), torsoY: u * 1.1, shLx: -.62 - a * 1.75, shRx: -.62 - a * 1.75, shLz: -.05, shRz: .05, elL: -.14 - a * .8, elR: -.2 - a * .8, hipL: -.16, hipR: -.16, kneeL: .24, kneeR: .24, headX: .28 * (1 - a) }); return [-.4, .4]; },
+  // half out of the window of it, telling them all about it
+  hang: (Q, t, k) => { Object.assign(Q, { shLx: k ? -2.4 + Math.sin(t * 12) * .4 : -.9, shLz: .75, elL: k ? -.6 : -1, shRx: -.4, shRz: -.1, elR: -.9, torsoX: .1 }); Q.headY = .5; return [0, 0]; },
   // behind somebody's car, with your back into it
   shove: (Q, t) => { Object.assign(Q, { torsoX: .55, shLx: -1.75, shRx: -1.75, shLz: .1, shRz: -.1, elL: -.25, elR: -.25, headX: -.3 }); return [0, 0]; },
 };
@@ -395,4 +397,102 @@ function* royalEnd(G, fresh) {
   G.bill('One pie, steak and mushroom', 7); G.bill('Hanging baskets at the Royal', 140);
 }
 
-export const ACTS = { piece: [pieceOpen, pieceChase, pieceEnd], cake: [cakeOpen, cakeDrive, cakeEnd], eye: [eyeOpen, eyeFly, eyeEnd], royal: [royalOpen, royalFight, royalPie, royalEnd] };
+/* ================================================================
+   5. VALET PARKING. They took his ute.
+   ================================================================ */
+const matt = voice('matt'), dimaRadio = phone('dima');
+const V_BAY = [163.4, 50.4], V_FROM = 430, V_CREW = ['steve1', 'steve2', 'steve3', 'steve4', 'steve5', 'steve6', 'steve7', 'bigsteve'], V_ENOUGH = 5, V_UTE = PL.AT.valet;      // (how many buggies before you can go for the ute)
+const V_GONE = [madman('They took me ute.', { gap: .6 }), dima('He is too quiet. I do not like.', { gap: .4 }), madman('I’m not angry.', { gap: .5 }), matt('Uh oh. That’s Madman’s angry walk.', { gap: .2 }), madman('Matt. The big truck. Keys.', { gap: .3 }), matt('It’s not registered. Or legal. Or finished.', { gap: .9 }), madman('Dazza. You drive. I’m gonna hang out the window and use language.', { gap: .3 }), dazza('Yeah.')];
+const V_ROAD = [madman('Eleven years I’ve had that ute. Never washed it once. That’s how you look after a ute.', { gap: 1.1 }), dimaRadio('Madman. Matt says, please be careful with truck.', { gap: .3 }), madman('Tell him I will.', { gap: .5 }), dimaRadio('He says he can hear you smiling.', { gap: 1.5 }), madman('There’s the gate. Don’t slow down, it’s rude.')];
+const V_BOOK = steve('Sir! Sir! Do you have a booking?'), V_SIX = madman('Yeah. Table for six.'), V_LEASED = crispin('Not the brochure cars! Those are leased!'), V_EXCESS = crispin('Have you any idea what the excess is on those?!'), V_TENT = madman('Now the tent. I don’t like the tent.'), V_CHAN = crispin('My chandeliers!'), V_OOPS = madman('Whoops.');
+const V_FLAT = new Quips([madman('That’s one!'), madman('Oh, that’s a good noise.'), madman('Do that one again.'), madman('I felt that in me fillings!'), madman('Lovely parking, that.')], 1.6);
+const V_LOOSE = [crispin('Steve! Release the buggies!', { gap: .3 }), bigsteve('Ramming speed!', { gap: .55 }), bigsteve('…What’s ramming speed on these?', { gap: .35 }), steve('Nineteen. Downhill.', { gap: .4, as: 'steve7' })], V_CARTS = madman('Golf buggies. They’ve sent golf buggies.');
+const V_HIT = new Quips([madman('That’s how you do a hole in one!'), steve('I’m telling the agency!'), madman('Fore!'), steve('That was a hire one!'), madman('Next!'), steve('Me sandwiches were in that!'), madman('Par for the course, that.')], 2.4), V_RAM = new Quips([bigsteve('Again! From the side this time!'), madman('Oi! They’re nibbling us!'), bigsteve('Surround them! Politely!'), madman('Get off! Shoo!')], 5);
+const V_THERE = madman('There she is! There’s me girl!'), V_MIND = new Quips([madman('Mind the ute! MIND THE UTE!'), madman('Not her! Anything but her!')], 3);
+const V_HER = [madman('There she is. There’s me girl.', { gap: .4 }), madman('…They’ve washed her.', { gap: .7 }), lilsteve('I did the wheels with a toothbrush.', { gap: .5 }), madman('Eleven years of dirt. That dirt was from me dad.', { gap: .5 }), lilsteve('I put it in a jar for you.', { gap: 1.1 }), madman('…Good man.', { gap: .5 }), madman('They’ve washed the dogs.', { gap: .3 }), lilsteve('They liked it.', { gap: .4 })];
+const V_COST = [crispin('You absolute savages! Do you know what a chandelier costs?', { gap: .4 }), dazza('Nah.', { gap: .5 }), crispin('That’s it. No more pens. Tomorrow I’m bringing the bulldozers.', { gap: .3 }), crispin('…Mummy? It’s happening again.')];
+
+const V_LINES = [[54, 0, 5], [36, 41, 3.6], [61, 30, 6], [82, -39, 15], [60, 15.5, 6.6], [29.4, -11.5, 10], [16, 12.4, 5], [16, -12.4, 5], [95, -4.5, 5], [92, -48, 3]].map(([a, b, r]) => [...PL.spot(a, b), r]);      // what the buggies steer round
+const steves = G => { for (const k of V_CREW) G.free(k); };
+// the resort as good as new, and who's there
+function* valetSet(G) { G.time(17.45); G.resort(); G.dogs(false); G.dead = 'You broke yourself'; const [x, z] = PL.spot(V_UTE[0], V_UTE[1]); G.car('ute', x, z, PL.facing(V_UTE[2])); yield .1; }
+const roof = (G, a, b, q) => { const n = G.put('crispin', ...PL.spot(a, b), PL.facing(q), 'hips'); n.gy = n.pos.y = PL.PLACE.y + 2.97; G.face('crispin', 'me'); return n; };
+// you at the wheel with Madman beside you, this far along the road or at a spot in there
+function truck(G, a, b, q) { let x, z, yaw; if (a === null) { const p = G.farmRoad.find(p => p.distance > V_FROM); x = p.x; z = p.z; yaw = p.yaw; } else { [x, z] = PL.spot(a, b); yaw = PL.facing(q); } G.car('monster', x, z, yaw); G.into('monster'); G.car('monster', x, z, yaw); G.seat('madman', 'monster'); G.pose('madman', 'hang'); G.who('madman').sy.solid = true; G.locked = true; }
+const truckBar = G => ['Damage', () => 1 - G.hp('monster')];
+// whatever else is going on: the truck's had it, or you've parked on the one thing you came for
+function* valetWatch(G) { for (;;) { yield; if (G.wrecked('monster')) G.fail('You broke the big truck'); if (G.crushed('ute') > 3) G.fail('You parked on Madman’s ute'); const [x, z] = PL.spot(V_UTE[0], V_UTE[1] - 1.5); if (G.near(x, z, 8.5) && Math.abs(G.S.v) > 5) V_MIND.say(G, G.t); } }
+
+function* valetOpen(G) {
+  yield* valetSet(G); G.time(17.3); const [bx, bz] = V_BAY; G.me0(159.4, 48.2, 1.3); G.put('madman', 161.3, 50.4, HP); G.put('dima', 157.5, 52.4, 1.75, 'arms'); G.put('matt', 157.9, 54, 2.1); G.home('bmw'); G.home('suv');
+  const sign = G.prop(new G.T.Group()), post = new FP.Kit().tube(.03, 1.2, 0xd9d4c6, 0, .6, 0).box(1.08, .72, .03, 0xf5f2ea, 0, 1.42, -.02).mesh(), pic = G.GOLF.place.pictures([{ id: 'gone', w: 1.02, h: .68, m: G.GOLF.place.put(0, 1.42, 0) }]); sign.add(post, pic); sign.position.set(bx, G.h(bx, bz), bz); sign.rotation.y = -HP; pic.material = pic.material.clone(); yield .3;
+  yield* play(G, [shot('at', [160.9, G.h(161, 50) + 1.62, 49.7], [bx, G.h(bx, bz) + 1.36, bz], { to: [[161.7, G.h(161, 50) + 1.5, 50.1], [bx, G.h(bx, bz) + 1.4, bz]], secs: 3, fov: 40 }), 2.1, shot('close', 'madman'), V_GONE[0], shot('two', 'dima', 'matt'), G => { G.mind('matt', 'madman'); G.mind('dima', 'madman'); }, V_GONE[1], shot('close', 'madman', { side: -1 }), V_GONE[2],
+    must(G => { G.walk('madman', [159.1, 53.1], 1.5); G.face('madman', 'matt'); }), shot('at', [156.7, G.h(157, 52) + 1.25, 56.3], [160.2, G.h(160, 51) + 1.25, 51.6], { fov: 46 }), .5, V_GONE[3], G => { G.face('matt', 'madman'); }, shot('over', 'matt', 'madman'), V_GONE[4], shot('close', 'matt'), V_GONE[5], shot('two', 'matt', 'madman'), G => { G.pose('matt', 'offer'); }, .5, G => { G.sfx('tin2', G.who('matt').pos, .7, 1.9, 9); }, .5, G => { G.pose('matt', ''); G.face('madman', 'dazza'); }, shot('close', 'madman', { side: -1 }), V_GONE[6], shot('close', 'dazza'), V_GONE[7]]);
+  yield* G.shut();
+}
+function* valetDrive(G, fresh) {
+  if (fresh) yield* valetSet(G); yield* G.black(function* () { G.time(17.45); for (const k of ['dima', 'matt']) G.free(k); G.meUp(); truck(G, null); G.view(G.S.yaw, .22); G.put('steve1', ...PL.spot(12.5, .4), OUT, 'point'); roof(G, 60.1, 27.4, -HP); yield .5; }); G.also(valetWatch(G)); G.also(chat(G, V_ROAD, 2.6, 1));
+  const [gx, gz] = PL.spot(13, 0); G.goal('Take the big truck to Dustwater Springs', { to: PL.spot(18, 0), r: 5, h: 5, right: () => Math.round(over([G.me.x, G.me.z], [gx, gz])) + ' m' }); yield () => G.near(gx, gz, 62); G.hush(); G.line(V_BOOK.who, V_BOOK.text, { as: 'steve1' }); yield () => G.near(gx, gz, 26); G.pose('steve1', 'dodge'); yield .16; G.walk('steve1', PL.spot(16.5, -7.6), 6.2, { thru: true, pose: '' }); G.hush(); G.line(V_SIX.who, V_SIX.text); yield () => PL.local(G.me.x, G.me.z)[0] > 15.5;
+}
+function* valetCars(G, fresh) {
+  if (fresh) { yield* valetSet(G); yield* G.black(function* () { truck(G, 17, 0, HP); G.view(G.S.yaw, .22); roof(G, 60.1, 27.4, -HP); yield .4; }); } G.also(valetWatch(G)); const cars = G.GOLF.cars, flat = () => cars.filter(w => w.flat).length, [tx, tz] = PL.spot(...PL.AT.tent); let n = flat();
+  G.goal('Park on the brochure cars', { to: PL.spot(29.4, -11.5), r: 4, h: 2.4, small: () => flat() + '/6', bar: truckBar(G) }); G.pose('crispin', 'wild');
+  while (n < 6) { yield () => flat() > n; n = flat(); G.pop(n < 6 ? n + ' of 6' : 'All six!', 'good'); if (n === 1) { G.hush(); G.line(V_LEASED.who, V_LEASED.text); } else if (n === 4) { G.hush(); G.line(V_EXCESS.who, V_EXCESS.text); } else V_FLAT.say(G, G.t, !G.talking()); }
+  yield 1.2; G.hush(); G.line(V_TENT.who, V_TENT.text); G.goal('Now the tent', { to: PL.spot(70, 0), r: 5, h: 4, bar: truckBar(G) }); yield () => G.GOLF.place.tent.down; G.hush(); G.pop('Timber!', 'good'); yield .5; G.line(V_CHAN.who, V_CHAN.text); yield () => !G.talking(); G.line(V_OOPS.who, V_OOPS.text); G.goal(null); yield 1.7;
+}
+
+/* The buggies. They go round you like it's a western, and two or three at a time have a run at you. In front of the tyres they're
+   flat; anywhere else they've had a nibble at the truck. W.n: how many are done for. */
+function bugRow(G) { G.GOLF.place.take(); const L = G.bugs(V_CREW.length); L.forEach((w, i) => { const [x, z] = PL.spot(21.8 + i * 2.35, 11.4); w.st.pos.set(x, PL.PLACE.y, z); w.st.yaw = w.root.rotation.y = DOWN; w.root.rotation.x = w.root.rotation.z = 0; Object.assign(w, { out: false, ph: 'wait', t: .2 + i * .45, cd: 0, under: 0, dir: i % 2 ? 1 : -1, bz: 0 }); const n = G.seat(V_CREW[i], w.v, -1); n.sy.solid = true; }); return L; }
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+function* buggies(G, L, W) {
+  const S = G.S, off = (k, w) => (function* () { const n = G.who(k); yield () => n.st === 'sy' || n.st === 'wander'; n.st = 'sy'; const [a, b] = PL.local(n.pos.x, n.pos.z), side = b > 0 ? 1 : -1; G.walk(k, [PL.spot(a > 40 ? 104 : 14.5, side * 46), PL.spot(a > 40 ? 118 : 9, side * 52)], 5.4, { thru: true }); yield () => !n.sy.path; G.pose(k, 'puffed'); })();
+  for (;;) {
+    const dt = yield* tick(), o = G.obb(G.VEH.monster), tv = S.v, live = L.filter(w => !w.out); if (!o || !dt) continue; let going = live.filter(w => w.ph === 'go').length;
+    for (const w of L) {
+      const st = w.st, p = st.pos, i = L.indexOf(w), rx = p.x - o.cx, rz = p.z - o.cz, f = rx * o.fx + rz * o.fz, l = rx * o.lx + rz * o.lz;
+      if (w.flat && !w.out) { w.out = true; w.ph = 'flat'; G.squash(w); W.n++; const s = l < 0 ? -1 : 1, k = V_CREW[i]; G.eject(k, o.lx * s * 4.6 + S.vx * .3, 5.6, o.lz * s * 4.6 + S.vz * .3); G.also(off(k, w)); G.sfx('mk_crunch', p, 1, .95 + Math.random() * .2, 20); G.sfx('mk_glass', p, .8, 1.1, 18); for (let q = 0; q < 14; q++) G.part('spark', p.x, p.y + .7, p.z, .3 + Math.random() * .4, (Math.random() - .5) * 7, 1 + Math.random() * 4, (Math.random() - .5) * 7); W.hit?.(k); }
+      if (w.out) { const v = Math.hypot(st.vx, st.vz); if (v > .05) { const k = Math.max(0, 1 - 7 * dt / v); st.vx *= k; st.vz *= k; p.x += st.vx * dt; p.z += st.vz * dt; } continue; }
+      w.t -= dt; w.cd -= dt; if (w.ph === 'wait') { if (w.t > 0) continue; w.ph = 'ring'; w.t = 1.5 + Math.random() * 3; } const boss = i === L.length - 1, d = Math.hypot(rx, rz); let tx, tz, sp, e = 0;
+      if (w.ph === 'back') { st.v += (-4.6 - st.v) * Math.min(1, 6 * dt); st.yaw += w.dir * .7 * dt; if ((w.bz -= dt) < 0) { w.bz = .42; G.sfx('beep', p, .3, 1.25, 12); } if (w.t <= 0) { w.ph = 'ring'; w.t = 2.4 + Math.random() * 3.6; } }
+      else {
+        if (w.ph === 'go') { tx = o.cx + S.vx * .4; tz = o.cz + S.vz * .4; sp = 10.6; if (w.t <= 0) { w.ph = 'ring'; w.t = 2 + Math.random() * 3; } } else { const a = Math.atan2(rx, rz) + w.dir * .7, R = boss ? 20 : 12.5 + i % 3 * 2.4; tx = o.cx + Math.sin(a) * R; tz = o.cz + Math.cos(a) * R; sp = boss ? 7 : 8.4; if (w.t <= 0) { if (d < 32 && going < 3 && (!boss || live.length < 4)) { w.ph = 'go'; w.t = 4.5; going++; } else w.t = .8; } }
+        let gx = tx - p.x, gz = tz - p.z, g = Math.hypot(gx, gz) || 1; gx /= g; gz /= g; for (const [x, z, r] of V_LINES) { const ex = p.x - x, ez = p.z - z, q = Math.hypot(ex, ez) || 1, k = clamp((r + 4.5 - q) / 4.5, 0, 1.4); if (k) { const s = gx * ez - gz * ex > 0 ? 1 : -1; gx += (ex / q * 1.1 + ez / q * s * .9) * k; gz += (ez / q * 1.1 - ex / q * s * .9) * k; } }
+        const [a, b] = PL.local(p.x, p.z), ba = clamp((21 - a) / 4, 0, 1.5) - clamp((a - 100) / 4, 0, 1.5), bb = clamp((-58 - b) / 4, 0, 1.5) - clamp((b - 53) / 4, 0, 1.5); if (ba || bb) { const [x0, z0] = PL.spot(0, 0), [x1, z1] = PL.spot(ba, bb); gx += (x1 - x0) * 1.6; gz += (z1 - z0) * 1.6; } for (const m of live) if (m !== w) { const ex = p.x - m.st.pos.x, ez = p.z - m.st.pos.z, q = Math.hypot(ex, ez); if (q < 3 && q > .01) { gx += ex / q * (3 - q) * .5; gz += ez / q * (3 - q) * .5; if (q < 1.6) { p.x += ex / q * (1.6 - q) * .5; p.z += ez / q * (1.6 - q) * .5; } } }
+        e = wrap(Math.atan2(gx, gz) - st.yaw); const turn = clamp(e * 3, -2, 2) * clamp(Math.abs(st.v) / 4, .3, 1); st.yaw += turn * dt; sp *= 1 - Math.min(.55, Math.abs(e) * .42); st.v += clamp(sp - st.v, -10 * dt, 5.5 * dt); w.root.rotation.z += (turn * st.v * .008 - w.root.rotation.z) * Math.min(1, 6 * dt);
+      }
+      p.x += Math.sin(st.yaw) * st.v * dt; p.z += Math.cos(st.yaw) * st.v * dt; w.root.rotation.y = st.yaw; w.root.rotation.x = Math.sin(G.t * 21 + i) * .006 * Math.min(1, Math.abs(st.v) / 5);
+      // is it touching you?
+      const c = Math.abs(Math.cos(st.yaw - S.yaw)), s = Math.abs(Math.sin(st.yaw - S.yaw)), inF = o.hl + c * 1.2 + s * .62 - Math.abs(f), inL = o.hw + s * 1.2 + c * .62 - Math.abs(l); if (inF <= 0 || inL <= 0) { w.under = Math.max(0, w.under - dt * 2); continue; }
+      if (Math.abs(tv) > 2.2 && (f * Math.sign(tv) > o.hl * .25 || w.under) && inL > .3) { w.under += Math.abs(tv) * dt; p.x += S.vx * dt * .45; p.z += S.vz * dt * .45; st.v *= 1 - 4 * dt; if (w.under > 1.5) w.flat = true; continue; }
+      if (w.cd <= 0 && Math.abs(st.v) > 2.5 && w.ph !== 'back') { w.cd = 1.5; w.ph = 'back'; w.t = 1 + Math.random() * .6; w.dir = Math.random() < .5 ? -1 : 1; S.vx += Math.sin(st.yaw) * .5; S.vz += Math.cos(st.yaw) * .5; st.v = -3.4; G.hurt('monster', 40); G.sfx('mk_crunch', p, .8, 1.25, 16); G.shake(.3); for (let q = 0; q < 6; q++) G.part('spark', p.x - o.lx * Math.sign(l) * .8, p.y + .8, p.z - o.lz * Math.sign(l) * .8, .25 + Math.random() * .3, (Math.random() - .5) * 5, 1 + Math.random() * 2, (Math.random() - .5) * 5); V_RAM.say(G, G.t); continue; }
+      if (inF < inL) { p.x += o.fx * Math.sign(f) * inF; p.z += o.fz * Math.sign(f) * inF; } else { p.x += o.lx * Math.sign(l) * inL; p.z += o.lz * Math.sign(l) * inL; }
+    }
+  }
+}
+function* valetBugs(G, fresh) {
+  const W = { n: 0 }, all = V_CREW.length; let L; if (fresh) { yield* valetSet(G); for (const w of G.GOLF.cars) G.squash(w); G.GOLF.place.tentFall(1, 0); yield* G.black(function* () { truck(G, 62, -6, -HP); G.view(G.S.yaw, .22); roof(G, 60.1, 27.4, -HP); L = bugRow(G); yield .5; }); }
+  else { const v = G.VEH.monster; yield* G.black(function* () { G.S.v = G.S.vx = G.S.vz = 0; L = bugRow(G); yield .4; }); G.pose('crispin', 'point'); yield* play(G, [shot('close', 'crispin', { up: -.15 }), V_LOOSE[0], shot('at', G3(18.8, 5.4, 1.35), G3(30, 11.4, 1), { to: [G3(22, 5.2, 1.35), G3(33, 11.4, 1)], secs: 5, fov: 44 }), G => { G.pose('bigsteve', 'up'); }, V_LOOSE[1], shot('close', 'bigsteve', { turn: .3 }), G => { G.pose('bigsteve', ''); }, V_LOOSE[2], shot('at', G3(36.6, 7.4, 1.5), G3(37.1, 11.2, 1.25), { fov: 44 }), V_LOOSE[3]]); G.view(G.S.yaw, .22); }
+  G.locked = true; G.also(valetWatch(G)); W.hit = () => { G.pop(W.n < all ? W.n + (W.n === 1 ? ' buggy!' : ' buggies!') : 'Every last one!', 'good'); V_HIT.say(G, G.t, !G.talking()); }; G.also(buggies(G, L, W)); G.pose('crispin', 'wild'); G.line(V_CARTS.who, V_CARTS.text);
+  G.goal('Flatten the buggies', { small: () => W.n + '/' + all, bar: truckBar(G) }); G.tags(L.map(w => () => w.out ? null : [w.st.pos.x, w.st.pos.y + 2.05, w.st.pos.z])); yield () => W.n >= V_ENOUGH; yield .8; G.hush(); G.line(V_THERE.who, V_THERE.text);
+  const [ux, uz] = PL.spot(V_UTE[0], V_UTE[1] - 9); G.goal('Get to Madman’s ute', { to: [ux, uz], r: 4.6, h: 3, small: () => W.n < all ? W.n + '/' + all + ' buggies' : 'All of them', bar: truckBar(G) }); yield () => G.near(ux, uz, 5.6) && Math.abs(G.S.v) < 7; G.star(0, W.n >= all); G.star(1, G.hp('monster') > .5); G.count = W.n; G.goal(null); G.tags(); G.hold(true); yield .7;
+}
+function* valetEnd(G, fresh) {
+  if (fresh) { yield* valetSet(G); for (const w of G.GOLF.cars) G.squash(w); G.GOLF.place.tentFall(1, 0); G.GOLF.place.take(); } const n = G.count ?? 8;
+  yield* G.black(function* () {
+    G.time(17.72); G.me0(...PL.spot(55.2, 8.9), PL.facing(.5)); G.car('monster', ...PL.spot(43.5, 7.5), IN); const L = G.GOLF.bugs; for (const w of L) { const [a, b] = PL.local(w.st.pos.x, w.st.pos.z); if (!w.out || over([a, b], [59, 14]) < 10 || over([a, b], [43.5, 7.5]) < 7) w.root.visible = false; } steves(G); G.dogs(true); G.shine(true);
+    if (fresh) { G.bugs(8).forEach((w, i) => { const [x, z] = PL.spot([72, 31, 66, 80, 49, 27, 69, 40][i], [14, 20, -14, 24, -17, 1, 26, 30][i]); w.st.pos.set(x, PL.PLACE.y, z); w.st.yaw = w.root.rotation.y = i * 1.7; G.squash(w); }); }
+    G.put('madman', ...PL.spot(54.6, 7.6), PL.facing(.5)); G.put('lilsteve', ...PL.spot(60.1, 11.1), PL.facing(-2.3), 'sulk'); G.put('crispin', ...PL.spot(66, -14), PL.facing(-.6)); G.free('bigsteve'); yield .3;
+    for (const d of G.MM.dogs) { const bow = new FP.Kit().ball(.026, 0xff7ab8, 0, 0, 0, 1, 1, 1, 8).add(new G.T.ConeGeometry(.045, .09, 8), 0xff7ab8, .05, 0, 0, 0, 0, HP).add(new G.T.ConeGeometry(.045, .09, 8), 0xff7ab8, -.05, 0, 0, 0, 0, -HP).mesh(); d.M.head.add(G.prop(bow)); bow.position.set(0, .115, -.01); }
+    const jar = new FP.Kit().tube(.045, .1, 0x7a4d28, 0, .05, 0, 0, 0, 0, 12).tube(.05, .135, 0xcfe3e6, 0, .067, 0, 0, 0, 0, 12, .048).tube(.047, .02, 0xd9a534, 0, .142, 0, 0, 0, 0, 12).mesh(), hand = G.own('lilsteve').elR; hand.add(G.prop(jar)); jar.position.set(.02, -.46, .07); jar.rotation.x = 1.2; jar.visible = false; G.jar = jar;
+    const bucket = G.prop(new FP.Kit().tube(.13, .26, 0x3a5f9a, 0, .13, 0, 0, 0, 0, 14, .16).tube(.15, .02, 0xeef6f8, 0, .25, 0, 0, 0, 0, 12).ball(.07, 0xffd24a, .05, .27, .02, 1.3, .7, 1, 8).mesh()), [bx, bz] = PL.spot(61.2, 11.4); bucket.position.set(bx, PL.PLACE.y, bz); yield .2;
+  });
+  G.also((function* () { const at = [[59.2, 13.6, 1.25], [60.9, 12.9, .95], [58.95, 15.6, 1.5], [59.5, 12.7, .8]].map(p => G3(...p)); for (let i = 0; ; i++) { yield .45; G.glint(at[i % 4]); } })());
+  yield* play(G, [shot('at', G3(54, 13.3, 1.05), G3(60, 13.9, 1), { to: [G3(54.9, 13.1, 1.25), G3(60, 14, 1.05)], secs: 5, fov: 42 }), .9, must(G => { G.walk('madman', PL.spot(57.9, 12.9), 1.35); }), V_HER[0], .7, G => { G.face('madman', PL.spot(60, 14.4)); }, shot('close', 'madman'), .5, V_HER[1], G => { G.face('madman', 'lilsteve'); G.face('lilsteve', 'madman'); }, shot('close', 'lilsteve'), V_HER[2], shot('close', 'madman', { side: -1 }), V_HER[3], G => { G.pose('lilsteve', 'offer'); G.jar.visible = true; }, shot('two', 'lilsteve', 'madman'), V_HER[4],
+    G => { G.own('madman').elR.add(G.jar); G.pose('madman', 'offer'); G.pose('lilsteve', ''); }, shot('close', 'madman', { wide: 1.35, tall: .9, up: -.12 }), V_HER[5], G => { G.jar.visible = false; G.pose('madman', ''); G.face('madman', PL.spot(60, 18)); }, shot('at', G3(56.9, 19.7, 2), G3(60.1, 17.6, 1.5), { fov: 34 }), .4, G => { G.sfx('mm_dusty1', G.who('madman').pos, .8, 1.15, 14); }, V_HER[6], shot('close', 'lilsteve', { side: -1 }), V_HER[7],
+    must(G => { G.put('crispin', ...PL.spot(62.8, 3.6), PL.facing(-.8)); G.walk('crispin', PL.spot(57.3, 9), 3.4); G.face('crispin', 'dazza'); G.mind('madman', 'crispin'); }), shot('at', G3(53.4, 13.6, 1.5), G3(60.4, 6.4, 1.1), { to: [G3(53.4, 12.8, 1.5), G3(57.4, 9.4, 1.35)], secs: 2.6, fov: 46 }), 1.9, G => { G.pose('crispin', 'wild'); }, V_COST[0], shot('close', 'dazza'), V_COST[1], G => { G.pose('crispin', 'point'); }, shot('close', 'crispin'), V_COST[2],
+    must(G => { G.pose('crispin', ''); G.walk('crispin', PL.spot(64.6, 3.4), 2.9); }), shot('at', G3(48.5, 19, 3.2), G3(61, 6.5, .7), { to: [G3(52, 13.6, 2.5), G3(65.6, 2.6, .9)], secs: 6, fov: 46 }), 2.9, G => { G.put('crispin', ...PL.spot(65.2, 1.4), PL.facing(-HP - .25), 'phone'); }, shot('close', 'crispin', { turn: .1, wide: 1.15, tall: .8 }), .6, V_COST[3], .8]);
+  G.bill('Six brochure cars, leased', 214800); G.bill('Two chandeliers', 9000); G.bill(n + ' golf buggies', n * 4200); G.bill('One jar of dirt', 0);
+}
+
+export const ACTS = { piece: [pieceOpen, pieceChase, pieceEnd], cake: [cakeOpen, cakeDrive, cakeEnd], eye: [eyeOpen, eyeFly, eyeEnd], royal: [royalOpen, royalFight, royalPie, royalEnd], valet: [valetOpen, valetDrive, valetCars, valetBugs, valetEnd] };
