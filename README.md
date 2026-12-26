@@ -8,7 +8,7 @@ Tap the **star** up the top (or **Menu → Things to do**) and pick a game. You'
 
 | Game | What you do |
 | --- | --- |
-| **Skid attack** | One minute. Slide through the yellow rings. The longer you keep the one skid going, the more each is worth. Straighten up to bank it: spin out or hit something and it's gone |
+| **Skid attack** | One minute. Slide through the blue rings. The longer you keep the one skid going, the more each is worth. Straighten up to bank it: spin out or hit something and it's gone |
 | **The big send** | Flat out at the big ramp. Hit the boost right on the yellow strip |
 | **Trick jump** | Dirt bike, big ramp. Get a trick in and be done before you land |
 | **Car crush** | One minute in the monster truck, with old wrecks to flatten |
@@ -46,7 +46,7 @@ Each one has three stars: one for getting it done and two for doing it well. If 
 
 It's for one player. If you're in the public yard it takes you out for the mission and puts you back after. If you're in a mate's yard, leave that first. Nothing else in the game waits on the story: it can all still be driven, flown and wrecked whenever you like.
 
-On the cake run the potholes have a pink ring sprayed round them and a witch's hat in them. The blue arrows only come up near the two turn-offs, so they never cover a hole. The blue line stays on the map all the way.
+On the cake run the potholes have a pink ring sprayed round them and a witch's hat in them. The blue line on the map shows you the way there.
 
 [story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
 
@@ -73,7 +73,7 @@ Deb, Col, Thommo, Jodie, Wayne and Ness get about on the footpaths. They use the
 
 **Things to do → Jobs** has your bests and puts you beside whoever you pick.
 
-On a job, follow the **blue line** on the map and the **blue arrows** on the road. They keep left, go the right way round the roundabout and find you a new way if you miss a turn. Three big arrows stand at the next corner. The yard loop has the same line from marker to marker. In the air an arrow over your head points straight there.
+On a job, follow the **blue line** on the map. It keeps left, goes the right way round the roundabout and finds you a new way if you miss a turn. The yard loop has the same line from marker to marker. In the air an arrow over your head points straight there.
 
 The police only care about what you do in town. Do a hundred past the station, hit somebody, ram their car, shoot, or do too many skids at the roundabout, and they come after you. Pull up with them behind you and you're booked, with a ticket that lists what you did. On a job, its panel shows how far back they are, and they don't end it. Get 230 metres ahead for a few seconds, get out of town, or stay ahead for a minute and 40 seconds, and you've lost them. They're slower on dirt.
 
@@ -137,6 +137,8 @@ Its physics are in [monster.mjs](monster.mjs), the model and paint in [monster-m
 ## Performance and multiplayer
 
 If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. If the frame rate stays low at the minimum resolution, the game draws fewer distant details and raindrops. On High, it also updates sun shadows every other frame. Detail and resolution recover as the frame rate stabilises.
+
+Once the yard's loaded, each machine gets a lighter version of itself, made on your device by a background worker ([machine-lod.mjs](machine-lod.mjs)). It takes over wherever you couldn't see the difference, with the wheels, booms and doors still going. That's what lets half a dozen machines chase you at once. Dent one or burn it out and you get the real one back until there's a new light one that shows it.
 
 Choose **Low**, **Normal** or **High** graphics under **Menu → Settings**. The game keeps your choice. If the device runs out of graphics memory while you play, the game restarts one step lower for that visit and says so in the menu. Phones that report 4 GB of memory or less, which includes 6 GB phones, start on Low until you choose.
 
@@ -255,6 +257,9 @@ node tools/check-warren.cjs --mobile
 node tools/check-warren-people.cjs
 node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
+node tools/check-light-machines.cjs
+node tools/check-light-machines.cjs --mobile
+node tools/check-light-machines.cjs --high
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
 node tools/check-games.cjs

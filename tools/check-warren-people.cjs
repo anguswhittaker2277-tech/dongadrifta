@@ -64,25 +64,21 @@ function install() {
       for (let i=0;i<=TWN.RACE.gates.length && TW.job;i++) { this.put(TW.target[0],TW.target[1]); this.tick(.1); }
       return {ph,lap:t,damage:hp0-hp(),card:this.card()};
     },
-    // The blue way to each customer in turn: does it get there, on sealed road, with every arrow pointing along it? With no way to
-    // draw (you're flying, say), the arrow over your head has to point at them too: that's the end that comes to a point.
+    // The blue line to each customer in turn: does it get there, on sealed road? With no way to draw (you're flying, say), the arrow
+    // over your head has to point at them: that's the end that comes to a point.
     way() {
       const flat=(x,z)=>{const l=Math.hypot(x,z)||1; return [x/l,z/l];}, out=[];
       twPies(); TW.job.warm=1e6;
       for (const who of ['Merv','Robbo','Nugget','Sgt Reid','Brayden']) {
         TW.job.to=[who,'Merv']; this.tick(.1);
-        const W=GD.way, me=plRealPos(), P=GD.mesh.geometry.attributes.position, n=GD.mesh.geometry.drawRange.count/24, end=W.spot(W.len); let off=0, along=1, arrows=0;
+        const W=GD.way, me=plRealPos(), end=W.spot(W.len); let off=0;
         for (let d=0;d<W.road-2;d+=2) { const [x,z]=W.spot(d); if (!sealedAt(x,z)) off++; }
-        for (let k=0;k<n;k++) {
-          const tail=[P.getX(k*9+1),P.getZ(k*9+1)], tip=[P.getX(k*9+7),P.getZ(k*9+7)], f=W.find((tip[0]+tail[0])/2,(tip[1]+tail[1])/2); if (f.gap>1) continue;      // (that's one of the three standing at the corner)
-          const [,,fx,fz]=W.spot(f.at), [ax,az]=flat(tip[0]-tail[0],tip[1]-tail[1]); along=Math.min(along,ax*fx+az*fz); arrows++;
-        }
         const A=TW.ui.arrow, hidden=!A.visible, V=A.geometry.attributes.position, w=GD.way; GD.way=null; twUiStep(0); GD.way=w;
         let lo=Infinity, hi=-Infinity; for (let i=0;i<V.count;i++) { lo=Math.min(lo,V.getZ(i)); hi=Math.max(hi,V.getZ(i)); }
         const wide=z=>{let m=0; for (let i=0;i<V.count;i++) if (Math.abs(V.getZ(i)-z)<.01) m=Math.max(m,Math.abs(V.getX(i))); return m;}, q=new THREE.Vector3(0,0,wide(hi)<wide(lo)?1:-1).applyQuaternion(A.quaternion), a=flat(q.x,q.z), b=flat(TW.target[0]-me.x,TW.target[1]-me.z);
-        out.push({who,short:+Math.hypot(end[0]-TW.target[0],end[1]-TW.target[1]).toFixed(1),off,arrows,along:+along.toFixed(2),hidden,over:+(a[0]*b[0]+a[1]*b[1]).toFixed(2)});
+        out.push({who,short:+Math.hypot(end[0]-TW.target[0],end[1]-TW.target[1]).toFixed(1),off,hidden,over:+(a[0]*b[0]+a[1]*b[1]).toFixed(2)});
       }
-      twJobEnd(); this.tick(.1); return {out,gone:!GD.way && !GD.mesh.visible};
+      twJobEnd(); this.tick(.1); return {out,gone:!GD.way};
     },
     // The same slide on the road and in a paddock: smoke off one, dust off the other. Only what's near you counts:
     // somebody may be out driving on dirt back at the farm.
@@ -182,8 +178,8 @@ const head=file=>{const b=fs.readFileSync(path.join(root,file)), n=b.readUInt32L
     await go('cops'); const cops=await ev(()=>town.police()); assert.deepEqual(cops.out,['go','Const. Nguyen',['cpSeat','cpSeat']]); assert.ok(cops.booked.includes('dare')); assert.ok(cops.closest>4,'they parked on you'); assert.ok(cops.fines>0);
 
     // Which way's the next one, and a pie run with the police after you.
-    await go('pies'); const way=await ev(()=>town.way()); assert.ok(way.gone,'the arrows were left behind');
-    for (const w of way.out) { assert.ok(w.short<3,w.who+': the way stops '+w.short+' m short'); assert.ok(w.off<=2,w.who+': '+w.off+' bits of the way are off the road'); assert.ok(w.arrows>4 && w.along>.9,w.who+': '+w.arrows+' arrows, the worst '+w.along); assert.ok(w.hidden,'two lots of arrows'); assert.ok(w.over>.95,w.who+': the arrow overhead points '+w.over); }
+    await go('pies'); const way=await ev(()=>town.way()); assert.ok(way.gone,'the line was left behind');
+    for (const w of way.out) { assert.ok(w.short<3,w.who+': the way stops '+w.short+' m short'); assert.ok(w.off<=2,w.who+': '+w.off+' bits of the way are off the road'); assert.ok(w.hidden,'an arrow overhead as well as the line'); assert.ok(w.over>.95,w.who+': the arrow overhead points '+w.over); }
     await go('cops'); const run=await ev(()=>town.chased()); assert.equal(run.chase,'go'); assert.match(run.chip,/^PIE RUN 0\/2 Sgt Reid cops \d+ m$/); assert.deepEqual([run.clock,run.knock,run.late],[0,0,0],'the pies went off while they were after you'); assert.ok(run.booked && run.job); assert.equal(run.fed,1);
     await page.waitForFunction(()=>document.getElementById('twRes')?.classList.contains('show')); const still=await ev(()=>{const t=TW.job.t; town.tick(2); return TW.job.t-t;}); assert.equal(still,0,'the pies went off while you read the ticket');
     assert.equal((await ev(()=>town.card())).title,'You’re nicked'); for (let i=0;i<20 && await ev(()=>!!twOnMe());i++) await ev(()=>town.tick(1)); assert.ok(await ev(()=>{const t=TW.job.t; town.tick(2); return TW.job.t-t>1.9;}),'the pies never cool');

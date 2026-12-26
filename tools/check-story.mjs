@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve: (s, c, next) => next(s === 'three' ? new URL('../vendor/three.module.min.js', import.meta.url).href : s, c) });      // (it only wants to know what things look like)
-const { ACTS } = await import('../story-acts.mjs?v=3'), { CHAPTER, MISSIONS, MISSION, CAST, LINES, Book, Thread, Run, Quips, say, shot, must, play, chat, readSecs, money } = await import('../story.mjs?v=1');
+const { ACTS } = await import('../story-acts.mjs?v=4'), { CHAPTER, MISSIONS, MISSION, CAST, LINES, Book, Thread, Run, Quips, say, shot, must, play, chat, readSecs, money } = await import('../story.mjs?v=1');
 const { PLACE, AT, spot, local, facing, inside, drivable } = await import('../story-place.mjs?v=1'), { tally, FunBook } = await import('../fun.mjs');
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url)), head = f => { const b = read(f); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))); };
 const norm = t => t.replace(/[’‘]/g, "'").toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/'/g, '');      // (voxNorm, in index.html)
