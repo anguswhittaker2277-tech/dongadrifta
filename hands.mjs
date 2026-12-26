@@ -179,6 +179,9 @@ export function toChest(P, s, on, v, way) {
   else { if (on === 'knee') { up(P['knee' + J]); on = 'hip'; } if (on === 'hip') up(P['hip' + J]); if (on === 'root') { if (!way) v.sub(P.body.position); v.applyQuaternion(_c.copy(P.body.quaternion).conjugate()); } if (!way) v.sub(P.torso.position); v.applyQuaternion(_c.copy(P.torso.quaternion).conjugate()); }
   v.x *= s; return v;
 }
+// (a place in the world, for somebody standing on it: x already out to that arm's side)
+const _r = new THREE.Quaternion();
+export function fromWorld(P, s, v, way) { const R = P.root; v.x *= s; if (!way) v.sub(R.position); v.applyQuaternion(_r.copy(R.quaternion).conjugate()); if (!way) v.divideScalar(R.scale.x); v.x *= s; return toChest(P, s, 'root', v, way); }
 const spot = (P, s, name, out, dx = 0, dy = 0, dz = 0) => { const [on, m, f, wu, wd, mu] = SPOTS[name], b = P.look.g === 'f' && !P.look.cr ? f : m, w = P.look.w ?? .5, up = Math.max(0, (w - .5) * 2), dn = Math.max(0, (.5 - w) * 2), M = P.look.m || 0, at = i => b[i] + (wu ? wu[i] * up + wd[i] * dn + mu[i] * M : 0); return toChest(P, s, on, out.set(at(0) + dx, at(1) + dy, at(2) + dz)); };
 const mix = (a, b, k) => a.lerp(b, k);
 // What a hand can be doing. Each says where it goes (t, see armTo) and gives back the shape of the hand, and how much of it. o: how far through, where it matters
@@ -226,7 +229,47 @@ export const HOLDS = {
   haul(P, s, t) { go(t, [.24, .97, .08], [-.45, .05, -.85], [0, 1, 0], [.95, 0, .3]); return ['flat', 1]; },
   // nose to the glass, a hand each side of the eyes
   peek(P, s, t) { spot(P, s, 'temple', t.at, .02, -.01, .125); go(t, 0, [-.15, .85, .45], [-.95, 0, -.3], [.55, -.8, .2]); head(P, s, t); return ['flat', 1]; },
+  // a hand over the eyes: can't watch
+  face(P, s, t) { spot(P, s, 'brow', t.at, -.045, -.035, .035); go(t, 0, [-.55, .82, .05], [-.1, -.05, -1], [.5, -.85, .2]); head(P, s, t); return ['flat', .8]; },
+  // a finger out, straight ahead (o: how far up)
+  point(P, s, t, o = 0) { go(t, [.09, .37 + o * .5, .60 - Math.abs(o) * .2], [-.08, o, 1], [-.5, -.8, 0], [.7, -.7, -.1], 'end'); return ['point', 1]; },
+  // the drone's controls, between both hands
+  remote(P, s, t) { const r = P.remote.position; go(t, [.098, r.y - .012, r.z - .012], [-.5, .12, .86], [-.82, .5, -.3], [.6, -.8, -.25], 'grip'); return ['hold', .8]; },
+  // a torch, down in front and pointing the way they're facing
+  torch(P, s, t) { go(t, [.19, -.09, .23], [-.05, -1, -.06], [-1, .05, 0], [.4, -.3, -.85], 'bar'); return ['fist', 1]; },
+  // up a ladder (o: how far up this hand is, -1 to 1)
+  rung(P, s, t, o = 0) { go(t, [.19, .74 + .17 * o, .36], [.1, 1, -.1], [0, .1, 1], [.75, -.65, -.1], 'bar'); return ['fist', 1]; },
+  // a box or a drum carried in front, a palm on each side of it. o: half as wide as it is, how high, how far out
+  box(P, s, t, [x, y, z]) { go(t, [x, y, z], [-.12, .12, 1], [-1, 0, -.1], [.75, -.75, -.1]); return ['hold', .3]; },
+  // a sheet of ply, flat on the head, a hand under each edge
+  load(P, s, t) { go(t, [.40, .815, .06], [-.45, .05, -.85], [0, 1, 0], [.95, -.1, .3]); return ['flat', .9]; },
+  // both hands round a long handle. o: where the end of it is (o.at) and how it's turned (o.q), in the chest's space; which way along itself the rest of it goes (o.way: 1 up, -1 down); how far along each hand is (o.L, o.R)
+  stick(P, s, t, o) { t.at.set(0, o.way * (s > 0 ? o.L : o.R), 0).applyQuaternion(o.q).add(o.at); t.at.x *= s; t.p.set(-s, 0, 0).applyQuaternion(o.q); t.p.x *= s; t.f.set(0, o.way, 0).applyQuaternion(o.q); t.f.x *= s; t.f.cross(t.p); const e = o.e || ELB; t.e.set(e[0], e[1], e[2]); t.part = 'bar'; return ['fist', 1]; },
+  // an armful of something, over both forearms; the end of a log, dragged along behind; a log up on the shoulder, a hand over the top of it; both arms up, showing off
+  arms(P, s, t) { go(t, [.12, .205, .40], [-.55, .12, .83], [0, 1, 0], [.6, -.85, -.2]); return ['hold', .35]; },
+  tow(P, s, t) { toChest(P, s, 'root', t.at.set(.118, P.hipY - .03, -.19)); toChest(P, s, 'root', t.f.set(0, -.55, -.83), true); toChest(P, s, 'root', t.p.set(-1, 0, 0), true); t.e.set(.85, .25, -.45); return ['hold', .3]; },
+  yoke(P, s, t) { go(t, [.27, .685, .21], [-.75, .05, -.66], [-.12, -.95, -.28], [.75, -.55, .35]); return ['hold', .45]; },
+  flex(P, s, t) { go(t, [.42, .69, .04], [-.25, .97, 0], [-.97, -.25, 0], [1, .05, -.1], 'bar'); return ['fist', 1]; },
+  // a hand slapped on the leg (o: how far off it), and one held out low for a paw to shake
+  pat(P, s, t, o = 0) { toChest(P, s, 'hip', t.at.set(.065 + .16 * o, -.13, .055)); go(t, 0, [-.05, -.95, .28], [-1, 0, -.05], [.5, -.2, -.85]); return ['flat', .8]; },
+  paw(P, s, t, o = 0) { go(t, [.05, .03 + .03 * o, .52], [-.15, -.3, .94], [-.2, .95, .28], [.5, -.85, -.2]); return ['easy', 0]; },
+  // jabbing at a screen held in the other hand; writing up on a wall (o: where it's got to, across and up)
+  jab(P, s, t, o = 0) { spot(P, s, 'belly', t.at); t.at.x = -.01; t.at.y += .225 + .05 * o; t.at.z += .20; go(t, 0, [-.35, -.62, .70], [-.55, -.45, -.7], [.8, -.6, -.1], 'end'); return ['point', 1]; },
+  chalk(P, s, t, [x, y]) { go(t, [x, y, .54], [-.25, .30, .92], [-.35, -.92, .2], [.75, -.65, 0], 'tip'); return ['hold', .75]; },
+  // working on something on a bench: hands down on it, a bit apart (o: how far this one's moved)
+  bench(P, s, t, o = 0) { toChest(P, s, 'root', t.at.set(.13 + .03 * o, 1.045, .47 + .05 * o)); go(t, 0, [-.35, -.45, .82], [-.35, -.9, -.2], [.75, -.55, -.35], 'grip'); return ['hold', .85]; },
+  // a guitar nobody can see: up the neck of it, and across the strings
+  neck(P, s, t, o = 0) { go(t, [.30 + .05 * o, .30 + .03 * o, .36], [-.30, .80, .50], [-.55, .25, -.80], [.75, -.8, .1], 'bar'); return ['hold', .8]; },
+  strum(P, s, t, o = 0) { go(t, [-.02, .06 - .13 * o, .30], [-.70, -.55, .30], [-.35, .1, -.93], [.85, -.3, -.4], 'end'); return ['hold', .6]; },
+  // on something: a place on it (o.on), or out in the world (no o.on). o.at: where; o.p: which way the palm faces there; and which way the fingers point (o.f) or, round a handle, which way its thumb end goes (o.d).
+  // o.e: which way the elbow goes, from the chest; o.part, o.hand: how they've got hold of it
+  on(P, s, t, o) {
+    const G = o.on, own = G && G.parent === P.torso; let m = null; if (G) { if (own) { G.updateMatrix(); m = G.matrix; } else { G.updateWorldMatrix(true, false); m = G.matrixWorld; } }
+    const put = (v, a, way) => { v.set(a[0], a[1], a[2]); if (m) way ? v.transformDirection(m) : v.applyMatrix4(m); v.x *= s; if (!own) fromWorld(P, s, v, way); };
+    put(t.at, o.at); put(t.p, o.p, true); put(t.f, o.f || o.d, true); if (!o.f) t.f.cross(t.p); const e = o.e || ELB; t.e.set(e[0], e[1], e[2]); t.part = o.part || 'bar'; return o.hand || ['fist', 1];
+  },
 };
+const ELB = [.65, -.7, -.3];
 
 /* ---------- arms into a pose ---------- */
 const T_ = { at: V(0, 0, 0), f: V(0, 0, 0), p: V(0, 0, 0), e: V(0, 0, 0), part: 'palm' }, _e = new THREE.Euler(), _s = new THREE.Quaternion();
@@ -244,7 +287,13 @@ export function armsTo(P, Q, k) {
     P['sh' + K].quaternion.slerp(q, k); e.x += (el - e.x) * k; r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.z += (z - r.z) * k;
     G.x += ((name === 'hold' ? n : 0) - G.x) * k; G.y += ((name === 'fist' ? n : 0) - G.y) * k; G.z += ((name === 'flat' ? n : 0) - G.z) * k; G.w += ((name === 'point' ? n : 0) - G.w) * k;
   }
-  if (P.gun) gunTrue(P, Q.gun, k);
+  if (P.gun) gunTrue(P, Q.gun, k, Q.R && Q.R[0] === 'stick' ? Q.R[1] : null);
+}
+// Something in a hand (K: L or R), put the way it should sit once that hand's doing this. how: as in Q.L; r: how it's turned and at: how far it is from the middle of the grip, both as the chest sees them
+export function giveTo(P, K, how, o, r = [0, 0, 0], at = [0, 0, 0]) {
+  const left = K === 'L', s = left ? 1 : -1, list = Array.isArray(how), fn = list ? how[0] : how; T_.part = 'palm'; (typeof fn === 'function' ? fn : HOLDS[fn])(P, s, T_, list ? how[1] : undefined); armTo(P, left, T_);
+  _s.copy(ARM.q).multiply(_w.setFromEuler(_e.set(ARM.el, 0, 0))).multiply(_w.setFromEuler(new THREE.Euler(ARM.x, ARM.y, ARM.z, 'YZX'))).conjugate(); const g = P.arm.grip;
+  P['ha' + K].add(o); o.quaternion.setFromEuler(_e.set(...r)).premultiply(_s); o.position.set(...at).applyQuaternion(_s); o.position.x += g.x * s; o.position.y += g.y; o.position.z += g.z; return o;
 }
 
 /* ---------- guns ---------- */
@@ -264,10 +313,12 @@ export const GUNS = {
 const _w = new THREE.Quaternion(), REST = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2);
 // The gun, put in somebody's right hand (g: a group with the gun in it, which goes on the wrist), with the handle in the fist
 export function gunIn(P, id, g) { P.gun = g; g.userData.gun = id; P.haR.add(g); g.quaternion.copy(REST); gunSit(P, g); }
-function gunSit(P, g) { const [y, z, how] = GUNS[g.userData.gun].grip, b = P.arm[how === 'hold' ? 'grip' : 'bar']; g.position.set(0, -y, -z).applyQuaternion(g.quaternion); g.position.x -= b.x; g.position.y += b.y; g.position.z += b.z; }
+function gunSit(P, g, up) { let [y, z, how] = GUNS[g.userData.gun].grip; if (up !== undefined) y = up; const b = P.arm[how === 'hold' ? 'grip' : 'bar']; g.position.set(0, -y, -z).applyQuaternion(g.quaternion); g.position.x -= b.x; g.position.y += b.y; g.position.z += b.z; }
 // (a wrist won't always go round as far as the gun needs it to. The hand goes as far as it can, then, and the gun still points where it should)
-function gunTrue(P, o, k) {
-  const g = P.gun, G = GUNS[g.userData.gun]; if (o && o.id === g.userData.gun && G.fore) { gunAt(P, G, o); _w.copy(P.shR.quaternion).multiply(P.elR.quaternion).multiply(P.haR.quaternion).conjugate().multiply(_s.setFromRotationMatrix(_m.makeBasis(X_, Y_, F_))); g.quaternion.slerp(_w, k); } else g.quaternion.slerp(REST, k);
+// stick: it's an axe, being swung with both hands (see HOLDS.stick)
+function gunTrue(P, o, k, stick) {
+  const g = P.gun, G = GUNS[g.userData.gun]; if (stick) { _w.copy(P.shR.quaternion).multiply(P.elR.quaternion).multiply(P.haR.quaternion).conjugate().multiply(stick.q); g.quaternion.slerp(_w, k); gunSit(P, g, stick.R); return; }
+  if (o && o.id === g.userData.gun && G.fore) { gunAt(P, G, o); _w.copy(P.shR.quaternion).multiply(P.elR.quaternion).multiply(P.haR.quaternion).conjugate().multiply(_s.setFromRotationMatrix(_m.makeBasis(X_, Y_, F_))); g.quaternion.slerp(_w, k); } else g.quaternion.slerp(REST, k);
   gunSit(P, g);
 }
 const FORE = { under: ['grip', [-.72, .05, .69], [0, 1, 0], [.25, -.95, -.1], 'hold', .9], flat: ['palm', [-.72, .05, .69], [0, 1, 0], [.35, -.9, -.1], 'hold', .45], top: ['bar', [-.9, -.42, .1], [-.42, -.9, 0], [.85, -.35, -.4], 'fist', .9], round: ['grip', [-.38, -.1, .92], [-.92, 0, -.38], [.6, -.8, -.1], 'hold', .75] };
