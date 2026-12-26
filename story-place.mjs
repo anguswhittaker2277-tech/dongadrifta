@@ -99,7 +99,7 @@ export function drape(r = 4.6, h = 1.86) {
 export function buggyKit() {      // a golf buggy. Faces +z, sits on the ground, about 2.4 m long. You sit at x ±.3, z -.28
   const k = new Kit(), W = C.white, B = C.black; k.box(1.14, .16, 2.2, W, 0, .42, 0).box(1.1, .3, .62, W, 0, .56, .86, -.22).box(1.14, .34, .7, W, 0, .6, -.72).box(1.0, .12, .5, 0xd8c7a2, 0, .8, -.32).box(1.0, .42, .1, 0xd8c7a2, 0, 1.05, -.6, -.14).box(1.02, .04, .8, B, 0, .51, .34);
   for (const s of [-1, 1]) { for (const z of [.76, -.72]) k.tube(.23, .17, B, s * .5, .23, z, 0, 0, PI / 2, 14).tube(.12, .18, C.steel, s * .5, .23, z, 0, 0, PI / 2, 10); k.tube(.018, 1.34, C.steel, s * .5, 1.24, .66, -.16, 0, 0, 6).tube(.018, 1.2, C.steel, s * .5, 1.32, -.66, .06, 0, 0, 6).ball(.07, 0xfff4cf, s * .36, .58, 1.12, 1, 1, .5, 8); }
-  k.box(1.26, .06, 1.9, C.dark, 0, 1.92, -.04).box(1.2, .03, 1.84, W, 0, 1.96, -.04).tube(.014, .5, B, .3, .92, .5, -.6, 0, 0, 6).add(new THREE.TorusGeometry(.15, .016, 6, 18), B, .3, 1.08, .4, .95).tube(.1, .7, 0x3a5f9a, -.22, 1.0, -1.06, -.16, 0, 0, 10).tube(.1, .7, C.red, .2, 1.0, -1.06, -.16, 0, 0, 10);
+  k.box(1.26, .06, 1.9, C.dark, 0, 1.92, -.04).box(1.2, .03, 1.84, W, 0, 1.96, -.04).tube(.014, .7, B, .3, .935, .3, -1.018, 0, 0, 6).add(new THREE.TorusGeometry(.15, .016, 6, 18), B, .3, 1.13, -.01, .94).tube(.1, .7, 0x3a5f9a, -.22, 1.0, -1.06, -.16, 0, 0, 10).tube(.1, .7, C.red, .2, 1.0, -1.06, -.16, 0, 0, 10);
   for (const [x, a] of [[-.26, .1], [-.2, -.12], [.16, .1], [.24, -.08]]) k.tube(.008, .4, C.steel, x, 1.5, -1.1, -.16, 0, a, 5).box(.03, .05, .08, B, x + a * -.2, 1.7, -1.13); return k;
 }
 // A flat bit from its four corners, going round

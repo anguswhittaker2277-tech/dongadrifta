@@ -119,7 +119,10 @@ export function buildMonsterTruck({ load, env, high }) {
     M.shell = put(unpack(N.body), bm, 'monster body'); M.paint = bm;
     const glass = put(unpack(N.glass), new THREE.MeshStandardMaterial({ name: 'glass', color: 0x0a0f12, transparent: true, opacity: 0.5, depthWrite: false, roughness: 0.04, metalness: 0, envMap: env(), envMapIntensity: 1.5 }), 'monster glass'); glass.renderOrder = 2;
     for (const [k, art] of [['sideL', () => sideArt(false)], ['sideR', () => sideArt(true)], ['hood', hoodArt]]) { const m = std({ map: artTex(art()), transparent: true, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); m.map.flipY = true; m.alphaTest = 0.04; const l = put(unpack(N[k]), m, 'monster livery ' + k); l.userData.dent = true; M.livery.push(l); }
-    const swg = new THREE.Group(); swg.position.fromArray(meta.wheel.p); swg.quaternion.fromArray(meta.wheel.q); frame.add(swg); M.wheelTurn = put(unpack(N.steering), bm, 'monster steering wheel', swg); M.wheelTurn.userData.nodent = true;
+    const swg = new THREE.Group(); swg.position.fromArray(meta.wheel.p); swg.quaternion.fromArray(meta.wheel.q); frame.add(swg);
+    // (it was down in the driver's lap: up and back to where hands go, on a bit more column)
+    { const from = swg.position.clone(), d = new THREE.Vector3(0, .141, -.103); swg.position.add(d); const c = new THREE.Mesh(new THREE.CylinderGeometry(.022, .026, d.length() + .05, 10), new THREE.MeshLambertMaterial({ color: 0x17181a }));
+      c.position.copy(from).addScaledVector(d, .5).add(new THREE.Vector3(0, -.012, .024)); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); c.userData.nodent = true; frame.add(c); } M.wheelTurn = put(unpack(N.steering), bm, 'monster steering wheel', swg); M.wheelTurn.userData.nodent = true;
     const wg = unpack(N.wheel); wg.boundingSphere.radius = 1.15;
     for (const w of M.wheels) { w.spin.remove(w.stand); const m = new THREE.Mesh(wg, shade(std(), { ...uni(), uWheel: { value: 1 }, uG: w.uG, uGrow: w.uGrow })); m.name = 'monster wheel'; if (w.flip) m.rotation.y = Math.PI; w.spin.add(m); w.mesh = m; }
     body.remove(stand); M.ready = true; root.userData.ready = true; M.apply(); if (M.onReady) M.onReady();

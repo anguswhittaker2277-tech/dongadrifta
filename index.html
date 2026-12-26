@@ -732,16 +732,17 @@ import { buildRecRoom } from './rec-room.mjs?v=2';
 import { missionHud } from './diesel-hud.mjs';
 import { patrolSiren } from './siren.mjs?v=2';
 import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs';
-import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs?v=2';
-import { updateCab, renderMirrors } from './interiors.mjs?v=2';
+import { fitBMW, bmwDoors, cutOut, installDoors } from './vehicle-doors.mjs?v=3';
+import { updateCab, renderMirrors } from './interiors.mjs?v=3';
 import { createPublisher, createReplica, createFleet, createTrail, batches } from './yard-sync.mjs';
 import { openYardLink } from './yard-transport.mjs?v=2';
-import { CARRY, SILENT, SharedClock, Timeline, Track, nextSend, packAircraft, packCar, poseGroups, readCar, readPlace, sampleAt, sendNpcPose, skipSnapshot } from './multiplayer.mjs?v=2';
+import { CARRY, SILENT, SharedClock, Timeline, Track, nextSend, packAircraft, packCar, poseGroups, readCar, readPlace, sampleAt, sendNpcPose, skipSnapshot } from './multiplayer.mjs?v=3';
 import { LapBook, joinServer } from './server-link.mjs?v=1';
 import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=1';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { createMachineLod } from './machine-lod.mjs?v=1';
-import { HAND_VS, armsTo, bakeHands, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=1';
+import { GRIPS, HAND_VS, armsTo, bakeHands, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=1';
+import { RIDERS, SEATS, brakeAt, eyeOf, hangIn, offSeat, sitDown, sitIn, swingSeat, swingSeats } from './seats.mjs?v=1';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
 import { TOWN, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
 import { buildWarren } from './warren.mjs?v=3';
@@ -752,9 +753,9 @@ import * as FU from './fun-ui.mjs?v=2';
 import * as FP from './fun-props.mjs?v=2';
 import { Angler, CAN, CAST, Cans, Cricket, FIELD, PITCH, RAILS } from './fun-games.mjs?v=2';
 import * as ST from './story.mjs?v=1';
-import * as PL from './story-place.mjs?v=1';
+import * as PL from './story-place.mjs?v=2';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
-import { buildMonsterTruck } from './monster-model.mjs';
+import { buildMonsterTruck } from './monster-model.mjs?v=2';
 import { GLTFLoader, DRACOLoader, mergeGeometries, toCreasedNormals, RoundedBoxGeometry,
   RoomEnvironment, MeshoptDecoder, MeshBVH, acceleratedRaycast } from './vendor/loaders.mjs';
 
@@ -1302,7 +1303,7 @@ function buildTractor() {
   // ---- cab: green lower body, black frame, glass all round, green roof that overhangs front and back
   b.add(G, trRB(1.9, 0.14, 1.5, 0.04), 0, 1.93, 0.76);                         // green under the glass, like the toy
   b.add(K, box(1.92, 0.035, 1.52), 0, 2.0, 0.76);
-  b.add(TXM.greyDark, box(1.7, 0.24, 1.32), 0, 2.13, 0.76);                    // the cab floor, up where the driver climbs in
+  b.add(TXM.greyDark, box(1.7, 0.06, 1.32), 0, 2.04, 0.76);                    // the cab floor
   b.add(G, trRB(1.9, 0.3, 0.46, 0.05), 0, 1.72, 1.23);                         // and down in front of the rear guards
   for (const [x, z] of [[0.9, 0.07], [-0.9, 0.07], [0.9, 1.44], [-0.9, 1.44]]) b.add(K, trRB(0.12, 1.36, 0.12, 0.035), x, 2.67, z);
   b.add(K, trRB(1.94, 0.1, 1.52, 0.03), 0, 3.3, 0.76);
@@ -1314,14 +1315,16 @@ function buildTractor() {
   for (const [x, z] of [[0.75, 1.5], [-0.75, 1.5], [0.75, 0.05], [-0.75, 0.05], [0, 1.45], [0, 0.1]]) b.add(G, new THREE.SphereGeometry(0.05, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), x, 3.53, z);   // the bumps
   for (const x of [0.62, 0.3, -0.3, -0.62]) { b.add(K, trRB(0.2, 0.08, 0.03, 0.01), x, 3.41, 1.72); b.add(TXM.lens, box(0.15, 0.05, 0.01), x, 3.41, 1.737); }
   // inside: grey floor, seat with armrest console and joystick, steering column, wheel and dash pod, like the toy's
-  b.add(TXM.grey, trRB(0.52, 0.13, 0.5, 0.05), 0, 2.33, SEATZ);
-  b.add(TXM.grey, trRB(0.52, 0.66, 0.13, 0.05), 0, 2.7, SEATZ - 0.3, -0.12, 0, 0);
+  b.add(TXM.grey, trRB(0.52, 0.13, 0.5, 0.05), 0, 2.385, SEATZ);
+  b.add(TXM.greyDark, trRB(0.32, 0.28, 0.36, 0.04), 0, 2.2, SEATZ);
+  b.add(TXM.grey, trRB(0.52, 0.66, 0.13, 0.05), 0, 2.72, SEATZ - 0.3, -0.12, 0, 0);
   b.add(TXM.grey, trRB(0.36, 0.16, 0.1, 0.04), 0, 3.08, SEATZ - 0.36, -0.12, 0, 0);
-  b.add(TXM.grey, trRB(0.18, 0.3, 0.62, 0.04), -0.42, 2.4, SEATZ + 0.12);
+  b.add(TXM.grey, trRB(0.18, 0.48, 0.62, 0.04), -0.42, 2.31, SEATZ + 0.12);
   b.add(K, cyl(0.02, 0.025, 0.14, 8), -0.42, 2.6, SEATZ + 0.3);
-  b.add(TXM.grey, trRB(0.3, 0.5, 0.22, 0.05), 0, 2.5, SEATZ + 0.78, -0.35, 0, 0);
-  b.add(K, cyl(0.035, 0.035, 0.45, 8), 0, 2.72, SEATZ + 0.62, -0.75, 0, 0);
-  b.add(K, new THREE.TorusGeometry(0.17, 0.022, 8, 24), 0, 2.88, SEATZ + 0.5, -0.9, 0, 0);
+  b.add(TXM.grey, trRB(0.3, 0.68, 0.2, 0.05), 0, 2.41, SEATZ + 0.8, -0.25, 0, 0);
+  b.add(K, cyl(0.03, 0.035, 0.5, 8), 0, 2.545, 0.975, -0.728, 0, 0);
+  b.add(K, new THREE.TorusGeometry(0.17, 0.018, 8, 24), 0, 2.74, 0.8, 0.873, 0, 0);
+  b.add(K, cyl(0.013, 0.013, 0.33, 6), 0, 2.74, 0.8, 0, 0, Math.PI / 2); b.add(K, box(0.028, 0.16, 0.014), 0, 2.69, 0.74, 0.873, 0, 0); b.add(K, cyl(0.045, 0.045, 0.03, 12), 0, 2.735, 0.806, 0.873 - Math.PI / 2, 0, 0);
 
   // ---- rear guards over the inner duals: green crown, a black liner under it, a black flap at the back end
   for (const s of [-1, 1]) {
@@ -1674,7 +1677,7 @@ function buildScooter() {
   s.add(MAT.black, box(0.07, 0.03, 0.05), 0, 0.99, -0.06); s.add(MAT.lamp, box(0.05, 0.03, 0.02), 0, 0.88, -0.02);
   s.add(GMAT.scootA, box(0.06, 0.08, 0.1), 0, 0.06, 0.0);                             // fork
   s.build(p);
-  return { root, body, wheels, steerPivots, halo: null, dome: null, door: null, exhaustTip: null };
+  return { root, body, wheels, steerPivots, halo: null, dome: null, door: null, exhaustTip: null, fork: p };
 }
 
 function buildBike() {
@@ -1686,8 +1689,8 @@ function buildBike() {
   const BB = V(0, 0.33, 0.42), SC = V(0, 0.86, 0.26), HT = V(0, 0.9, 0.98), HB = V(0, 0.74, 1.02), RA = V(0, R, 0);
   tube(BB, SC, 0.017); tube(SC, HT, 0.018); tube(BB, HB, 0.022); tube(HB, HT, 0.025);
   for (const s of [-1, 1]) { tube(BB, V(s * 0.06, R, 0), 0.011); tube(SC, V(s * 0.06, R, 0), 0.01); }
-  tube(SC, V(0, 0.98, 0.22), 0.014, GMAT.chrome);
-  b.add(GMAT.saddle, box(0.13, 0.05, 0.27), 0, 1.0, 0.2);
+  tube(SC, V(0, 0.935, 0.22), 0.014, GMAT.chrome);
+  b.add(GMAT.saddle, box(0.13, 0.05, 0.27), 0, 0.95, 0.2);
   b.add(GMAT.chrome, cyl(0.1, 0.1, 0.01, 20), 0.05, 0.33, 0.42, 0, 0, Math.PI / 2);   // chainring
   b.build(body);
   const crank = new THREE.Group(); crank.position.copy(BB); body.add(crank);
@@ -1695,15 +1698,15 @@ function buildBike() {
   cb.build(crank);
   const wheels = [], steerPivots = [];
   const rw = smallWheel(R, 0.06, 12); rw.position.copy(RA); body.add(rw); wheels.push({ spin: rw, r: R, rear: true });
-  const p = new THREE.Group(); p.position.set(0, R, WB); body.add(p);
+  const fork = new THREE.Group(); fork.position.set(0, 0, HT.z); body.add(fork);
+  const p = new THREE.Group(); p.position.set(0, R, WB - HT.z); fork.add(p);
   const fw = smallWheel(R, 0.06, 12); p.add(fw); wheels.push({ spin: fw, r: R });
-  const fb = Batch();
+  const fb = Batch(), rail = (a, c, r, mat) => { const d = new THREE.Vector3().subVectors(c, a), g = cyl(r, r, d.length(), 8); g.applyMatrix4(new THREE.Matrix4().compose(a.clone().addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()), V(1, 1, 1))); fb.add(mat, g); };
   for (const s of [-1, 1]) { const g = cyl(0.014, 0.012, 0.6, 8); g.translate(0, 0.3, 0); g.rotateX(-0.2); fb.add(GMAT.chrome, g, s * 0.05, 0, 0); }
   fb.add(GMAT.grip, cyl(0.018, 0.018, 0.12, 8), 0, 0.62, -0.08, -0.2, 0, 0);
-  fb.add(MAT.black, cyl(0.012, 0.012, 0.72, 8), 0, 0.68, -0.14, 0, 0, Math.PI / 2);
-  for (const x of [-0.33, 0.33]) fb.add(GMAT.grip, cyl(0.017, 0.017, 0.09, 8), x, 0.68, -0.14, 0, 0, Math.PI / 2);
+  for (const s of [-1, 1]) { rail(V(0, 0.68, -0.13), V(s * 0.13, 0.735, -0.14), 0.012, MAT.black); rail(V(s * 0.13, 0.735, -0.14), V(s * 0.24, 0.735, -0.27), 0.012, MAT.black); rail(V(s * 0.24, 0.735, -0.27), V(s * 0.345, 0.735, -0.31), 0.017, GMAT.grip); }
   fb.build(p);
-  return { root, body, wheels, steerPivots, halo: null, dome: null, door: null, exhaustTip: null, crank };
+  return { root, body, wheels, steerPivots, halo: null, dome: null, door: null, exhaustTip: null, crank, fork };
 }
 
 /* ================================================================
@@ -1746,9 +1749,10 @@ function buildDozer() {
   for (const [x, z] of [[0.86, -0.3], [-0.86, -0.3], [0.86, 1.15], [-0.86, 1.15]]) b.add(DZM.yel, box(0.1, 1.35, 0.1), x, 2.02, z);
   b.add(DZM.yel, box(1.98, 0.14, 1.72), 0, 2.76, 0.42);                             // ROPS roof
   b.add(DZM.yel, box(1.6, 0.62, 0.5), 0, 1.05, -0.48);                              // fuel tank at the back
-  b.add(DZM.dark, box(0.5, 0.5, 0.25), 0, 1.75, 0.15);                              // seat back
-  b.add(DZM.dark, box(0.55, 0.12, 0.5), 0, 1.5, 0.4);
-  for (const s of [-1, 1]) b.add(DZM.dark, box(0.06, 0.3, 0.06), s * 0.3, 1.66, 0.8);  // steering levers
+  b.add(DZM.dark, box(0.5, 0.66, 0.12), 0, 2.04, 0.19); b.add(DZM.dark, box(0.55, 0.12, 0.5), 0, 1.68, 0.44);      // the seat
+  b.add(DZM.steel, box(0.42, 0.26, 0.4), 0, 1.49, 0.42);
+  for (const s of [-1, 1]) { b.add(DZM.dark, box(0.12, 0.3, 0.5), s * 0.36, 1.78, 0.42);      // armrests, and the steering levers in front of them
+    b.add(DZM.steel, cyl(0.014, 0.018, 0.62, 8), s * 0.27, 1.67, 0.72, -0.06, 0, 0); b.add(DZM.dark, cyl(0.02, 0.02, 0.13, 10), s * 0.27, 2.0, 0.7, -0.06, 0, 0); }
   b.add(MAT.lamp, box(0.18, 0.12, 0.05), 0.45, 2.7, 1.25); b.add(MAT.lamp, box(0.18, 0.12, 0.05), -0.45, 2.7, 1.25);
   b.add(MAT.red, box(0.14, 0.08, 0.04), 0.7, 1.2, -0.75); b.add(MAT.red, box(0.14, 0.08, 0.04), -0.7, 1.2, -0.75);
   // ripper frame at the back
@@ -2100,7 +2104,12 @@ function buildTrophy() {
   tubeG(b, V3(-0.55, 1.75, 1.05), V3(0.55, 1.75, 1.05), 0.04, GB.ttCage); tubeG(b, V3(-0.5, 1.75, 2.35), V3(0.5, 1.75, 2.35), 0.04, GB.ttCage);
   // fibreglass body: long low nose, cab, short bed
   b.add(GB.ttBody, box(1.95, 0.55, 1.9), 0, 1.05, 3.35); b.add(GB.ttBody, box(1.9, 0.35, 0.6), 0, 0.95, 4.35, 0.25, 0, 0);
-  b.add(GB.ttBody, box(1.75, 0.43, 1.35), 0, 1.165, 1.7); b.add(MAT.glass, box(1.6, 0.42, 0.06), 0, 1.6, 2.4, -0.5, 0, 0);
+  for (const s of [-1, 1]) b.add(GB.ttBody, box(0.05, 0.43, 1.35), s * 0.85, 1.165, 1.7);
+  b.add(GB.ttBody, box(1.65, 0.43, 0.05), 0, 1.165, 1.05); b.add(MAT.black, box(1.62, 0.25, 0.22), 0, 1.24, 2.26); b.add(MAT.glass, box(1.6, 0.42, 0.06), 0, 1.6, 2.4, -0.5, 0, 0);
+  b.add(MAT.black, box(1.66, 0.04, 1.62), 0, 0.58, 1.72); b.add(MAT.black, box(1.66, 0.55, 0.04), 0, 0.85, 2.52); b.add(MAT.black, box(1.66, 0.62, 0.04), 0, 0.88, 1.0); for (const s of [-1, 1]) b.add(MAT.black, box(0.04, 0.4, 1.6), s * 0.82, 0.77, 1.74);      // floor, firewall and sides
+  for (const s of [-1, 1]) { b.add(MAT.black, box(0.46, 0.2, 0.46), s * 0.42, 0.74, 1.58); b.add(GB.ttBlue, box(0.4, 0.03, 0.4), s * 0.42, 0.835, 1.6); b.add(MAT.black, box(0.48, 0.74, 0.1), s * 0.42, 1.12, 1.35, -0.1, 0, 0);      // two race seats, belts on them
+    for (const x of [-0.2, 0.2]) b.add(MAT.black, box(0.07, 0.5, 0.2), s * 0.42 + x, 1.02, 1.44, -0.1, 0, 0); for (const x of [-0.09, 0.09]) b.add(MAT.red, box(0.045, 0.6, 0.012), s * 0.42 + x, 1.14, 1.405, -0.1, 0, 0); }
+  b.add(MAT.black, new THREE.TorusGeometry(0.165, 0.016, 8, 24), -0.42, 1.17, 1.95, 0.35, 0, 0); b.add(GB.ttCage, cyl(0.02, 0.02, 0.3, 8), -0.42, 1.2, 2.08, Math.PI / 2 - 0.35, 0, 0); b.add(MAT.black, cyl(0.012, 0.012, 0.32, 6), -0.42, 1.17, 1.95, 0, 0, Math.PI / 2);
   b.add(GB.ttBody, box(1.7, 0.06, 1.2), 0, 1.72, 1.62);
   for (const s of [-1, 1]) { b.add(GB.ttBody, box(0.2, 0.45, 1.6), s * 1.05, 1.1, 3.25); b.add(GB.ttBody, box(0.22, 0.5, 1.5), s * 1.05, 1.05, -0.05); }    // fender flares
   b.add(GB.ttBlue, box(1.97, 0.12, 1.92), 0, 1.0, 3.35); for (const s of [-1, 1]) b.add(GB.ttBlue, box(0.02, 0.3, 1.3), s * 0.89, 1.25, 1.7);
@@ -2137,7 +2146,8 @@ function buildTruck() {
   tubeG(b, V3(-1.3, 0.7, 6.75), V3(1.3, 0.7, 6.75), 0.06, GB.chrome); tubeG(b, V3(-1.3, 1.45, 6.7), V3(1.3, 1.45, 6.7), 0.05, GB.chrome);
   for (const x of [-1.3, -0.5, 0.5, 1.3]) tubeG(b, V3(x, 0.55, 6.75), V3(x, 1.65, 6.65), 0.05, GB.chrome);
   // cab and sleeper
-  b.add(GB.cab, box(2.4, .72, 1.65), 0, 2.135, 3.05);
+  for (const s of [-1, 1]) b.add(GB.cab, box(.09, .72, 1.65), 1.155*s, 2.135, 3.05);
+  b.add(GB.cab, box(2.4, .72, .06), 0, 2.135, 3.845); b.add(GB.chassis, box(2.3, .04, 1.62), 0, 1.79, 3.05);
   b.add(GB.cab, box(2.4, .51, 1.65), 0, 3.475, 3.05);
   for (const s of [-1,1]) {
     b.add(GB.cab, box(.11,.755,.174), 1.144*s, 2.854, 3.817);
@@ -2825,10 +2835,7 @@ function buildRX() {
   }
   // the steering sets the hinge (from the handling's equivalent wheel angle); the driver's seat is on the front half, so whoever's
   // sitting in it swings with the cab
-  const setHinge = d => { const g = rxArtic(d); pivot.rotation.y = g; try {
-    const R = typeof DAZZA !== 'undefined' && DAZZA.root, s = typeof VEH !== 'undefined' && VEH.rx && VEH.rx.seat;
-    if (R && s && R.parent === body && typeof F !== 'undefined' && F.mode === 'seated' && !(typeof RIDE !== 'undefined' && RIDE.v)) {
-      const c = Math.cos(g), sn = Math.sin(g), dz = s.z - RX_HZ; R.position.x = s.x * c + dz * sn; R.position.z = RX_HZ - s.x * sn + dz * c; R.rotation.y = g; } } catch (_) {} };      // (not while the page is still setting up)
+  const setHinge = d => { const g = rxArtic(d); pivot.rotation.y = g; swingSeats(body, g, 0, RX_HZ); };
   const C = { root, body, wheels, steerPivots: [{ rotation: { set y(v) { setHinge(v); }, get y() { return pivot.rotation.y; } } }], pivot, cabFrame, hingeZ: RX_HZ, artic: true,
     halo: null, dome: null, door: null, exhaustTip: new THREE.Vector3(-1.21, 3.9, 1.5 - RX_BACK_Z), nodes: {}, ready: false };
   pods[0].pod.g.children[0].onBeforeRender = () => { for (const p of pods) p.pod.set(p.spin.rotation.x * (RX_POD.R + 0.06)); };
@@ -2902,8 +2909,8 @@ SPECS.mack = Object.assign({}, SPECS.truck, { revCam: true, top: 100 / 3.6, rev:
    buttons. Keys: W A S D drive, I J K L slew and reach, arrows boom and bucket.
    The bucket digs where its teeth go into the ground (or a heap), and tips into the tipper or onto the ground. ---------- */
 const EXS = {      // each excavator's own state (EX is the one being worked this frame)
-  exc: { slew: 0, boom: -52, arm: 130, bkt: 45, blade: 0, swing: 0, dig: false, trL: 0, trR: 0, fill: 0, hold: null, hyd: 0, seated: false, seatRot0: 0, told: {}, digAcc: 0, pourAcc: 0, markAcc: 0 },
-  cx: { slew: 0, boom: -32, arm: 106.5, bkt: 0, blade: 0, swing: 0, dig: false, trL: 0, trR: 0, fill: 0, hold: null, hyd: 0, seated: false, seatRot0: 0, told: {}, digAcc: 0, pourAcc: 0, markAcc: 0, trk: [0, 0] } };
+  exc: { slew: 0, boom: -52, arm: 130, bkt: 45, blade: 0, swing: 0, dig: false, trL: 0, trR: 0, fill: 0, hold: null, hyd: 0, told: {}, digAcc: 0, pourAcc: 0, markAcc: 0 },
+  cx: { slew: 0, boom: -32, arm: 106.5, bkt: 0, blade: 0, swing: 0, dig: false, trL: 0, trR: 0, fill: 0, hold: null, hyd: 0, told: {}, digAcc: 0, pourAcc: 0, markAcc: 0, trk: [0, 0] } };
 let EX = EXS.exc;
 const EXUI = { chip: null, trUI: false };
 const EX_LIM = { boom: [-95, 0], arm: [65, 180], bkt: [-10, 100], blade: [-10, 25], swing: [-45, 45] }, EX_BV = 0.35;
@@ -2964,7 +2971,7 @@ function exFourBar(C) {
 }
 function exApply(name) {
   name = name || 'exc'; const C = VEHICLES[name], E = EXS[name]; if (!C || !C.ready || !E) return;
-  EXK[name].pose(C, E);
+  EXK[name].pose(C, E); swingSeats(C.body, THREE.MathUtils.degToRad(E.slew), 0, 0);      // (the driver turns with the upper)
   C.root.updateMatrixWorld(true); exFourBar(C); cpSolve({ glb: C.root, mp: C.mp });
   exLoadPose(C, E, EXK[name]);
 }
@@ -3046,10 +3053,6 @@ function excStep(dt, name) {
   exChip();
   if (C.tracks && C.tracks.length) cxTracks(C, S.v, S.r || 0, dt);
   EX.hyd += ((Math.abs(rx) + Math.abs(ry) + Math.abs(lx) + Math.abs(ly) + (h ? 0.6 : 0)) * 0.6 - EX.hyd) * (1 - Math.exp(-8 * dt)); TB.hyd = Math.max(TB.hyd, EX.hyd);
-  // the driver turns with the upper
-  const R = DAZZA.root;
-  if (R.parent === C.body && !seqBusy()) { if (!EX.seated) { EX.seated = true; EX.seatRot0 = R.rotation.y; } const s = VEH[name].seat, a = THREE.MathUtils.degToRad(EX.slew), c = Math.cos(a), si = Math.sin(a);
-    R.position.x = s.x * c + s.z * si; R.position.z = -s.x * si + s.z * c; R.rotation.y = EX.seatRot0 + a; } else EX.seated = false;
 }
 function exItems(items) {
   const v = activeVeh(); if (!v || v.name !== 'exc') return;
@@ -4650,7 +4653,7 @@ const PPL_G = {
          hipL: [0.11398, -0.01353, -0.00709], kneeL: [0, -0.44895, 0], hipR: [-0.11398, -0.01353, -0.00709], kneeR: [0, -0.44895, 0] },
        eye: [0.03435, 1.79691, 0.13276], skull: [0, 1.83026, 0.0545, 0.08117, 0.092, 0.11028], hand: -0.25463 }
 };
-const HIPY = PPL_G.m.loc.body[1], HIPK = 0.9 * HIPY;      // the hips pivot's height (a man's, unscaled), and as he's placed on a seat (x0.9)
+const HIPY = PPL_G.m.loc.body[1];      // the hips pivot's height (a man's, unscaled)
 const PPL = { ready: false, geo: {}, inv: {}, list: new Set(), mv: null };
 const pplHeadW = G => { const l = G.loc; return [0, l.body[1] + l.torso[1] + l.head[1], l.body[2] + l.torso[2] + l.head[2]]; };
 // hair and hats were made round the old cartoon head: fit that head's shape onto the new skull
@@ -5168,22 +5171,33 @@ function setFarmerProps(mode) {
   DAZZA.remote.visible = mode === 'pilot';
 }
 
-// how he sits (or stands) on each machine: wheel, joystick, standing on a scooter deck, pedalling a bike
-function seatedPose(pose) {
-  if (pose === 'para') return paraPilotPose();
-  if (pose === 'stand') return { hipL: -0.12, hipR: -0.05, kneeL: 0.25, kneeR: 0.15, shLx: -0.95, shRx: -0.95, elL: -0.45, elR: -0.45, torso: 0.14, head: -0.05 };
-  if (pose === 'pedal') { const c = F.crank || 0;
-    return { hipL: -1.0 + 0.42 * Math.sin(c), hipR: -1.0 + 0.42 * Math.sin(c + Math.PI), kneeL: 1.05 + 0.5 * Math.cos(c), kneeR: 1.05 + 0.5 * Math.cos(c + Math.PI),
-             shLx: -1.2, shRx: -1.2, elL: -0.3, elR: -0.3, torso: 0.45, head: -0.38 }; }
-  if (pose === 'stick') return { hipL: -1.5, hipR: -1.5, kneeL: 1.45, kneeR: 1.45, shLx: -0.45, shRx: -0.55, elL: -0.8, elR: -0.75, torso: 0, head: 0 };
-  return { hipL: -1.5, hipR: -1.5, kneeL: 1.45, kneeR: 1.45, shLx: -1.05, shRx: -1.05, elL: -0.55, elR: -0.55, torso: 0, head: 0 };
+// How somebody sits: on a machine, hands on the wheel, the bars or the levers and feet on the floor, the pegs or the pedals (see seats.mjs);
+// on a bench or anything else, hands on their knees. v: the machine they're working (none for a passenger)
+const SIT_ON = { steer: 0, crank: 0, up: 0 };
+function seatedPose(P, v, dt) {
+  if (!P.seat) return { hipL: -1.5, hipR: -1.5, kneeL: 1.45, kneeR: 1.45, torsoX: 0, torsoY: 0, headX: 0, headY: 0, bodyY: 0, bodyZ: 0, L: 'thigh', R: 'thigh' };
+  if (P.seat === SEATS.para) return hangIn(P, VEH.para.st);
+  const st = v && v.kind === 'ground' ? vehSt(v) : null; SIT_ON.steer = st && st.steer || 0; SIT_ON.crank = v && v.model.crank ? v.model.crank.rotation.x : 0;
+  // (the dirt bike: up on the pegs over the rough and in the air)
+  if (P.seat.rise) P.up = (P.up || 0) + ((!st ? 0 : st.air || v.mp && v.flying ? 1 : Math.abs(st.v) > 6 ? 0.55 : 0) - (P.up || 0)) * (1 - Math.exp(-6 * dt));
+  SIT_ON.up = P.up || 0; SIT_ON.free = false; return P === DAZZA && P.seat.rise && fmxTrick() ? fmxPose(P) : sitIn(P, SIT_ON);
 }
+// A gun up: which one, and where it's pointed, from the way his feet (or his seat) are facing. Nothing if his hands are free
+const GUN_UP = { id: '', pit: 0, rel: 0, u: 0 };
+function gunUp() {
+  if (typeof WPN === 'undefined' || !WPN.ready || !wpnArmed()) return null; const v = activeName === 'para' ? VEH.para : MH.pax ? VEH.ute : RIDE.v;
+  if (v ? F.mode !== 'seated' : F.mode !== 'walk' && F.mode !== 'air') return null; const d = camYawF - (v ? (v.st || v.state).yaw : F.yaw);
+  GUN_UP.id = WPN.cur; GUN_UP.rel = Math.atan2(Math.sin(d), Math.cos(d)); GUN_UP.pit = RIDE.v && v === RIDE.v ? camPitchF - 0.3 : camPitchF;
+  GUN_UP.u = WPN.throwT > 0 && WEAPONS[WPN.cur].kind === 'throw' ? 1 - WPN.throwT / 0.35 : 0; return GUN_UP;
+}
+// the hips, for somebody size sc sitting on something this high: where their feet would be if they were stood up
+const sitAt = (P, sc, top) => top + (0.095 - P.hipY) * sc - 0.01;
 /* Procedural animation: waddle walk/run, idle fidgets, flailing in the air, sitting, piloting */
 function animateFarmer(dt) {
   const P = DAZZA; F.t += dt;
   const sp = F.speedH, run = THREE.MathUtils.clamp((sp - FOOT.walk) / (FOOT.run - FOOT.walk), 0, 1);
   let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.03, shRx = 0.03, shLz = 0.17, shRz = -0.17, elL = -0.22, elR = -0.26;
-  let bodyY = 0, bodyRz = 0, bodyX = 0, bodyRy = 0, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bellyK = 1, H = null;      // (H: what the hands are doing, when it's more than hanging there: see hands.mjs)
+  let bodyY = 0, bodyZ = 0, bodyRz = 0, bodyX = 0, bodyRy = 0, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bellyK = 1, H = null;      // (H: what the hands are doing, when it's more than hanging there: see hands.mjs)
   if (F.mode === 'walk') {
     if (sp > 0.15) {
       const ph0 = F.phase; F.phase += dt * (2.6 + sp * 1.25);
@@ -5229,25 +5243,25 @@ function animateFarmer(dt) {
   } else if (F.mode === 'getup') {
     hipL = hipR = -1.0; kneeL = kneeR = 1.6; shLx = shRx = -0.6;
   } else if (F.mode === 'seated') {
-    const q = seatedPose(F.seatPose);
-    hipL = q.hipL; hipR = q.hipR; kneeL = q.kneeL; kneeR = q.kneeR; shLx = q.shLx; shRx = q.shRx; shLz = 0.18; shRz = -0.18; elL = q.elL; elR = q.elR; torsoX = q.torso; headX = q.head;
-    if (q.torsoY !== undefined) { torsoY = q.torsoY; headY = q.headY; shLz = q.shLz; shRz = q.shRz; }      // (a gun up in the paraglider's harness: turned toward the aim)
+    H = seatedPose(P, activeVeh(), dt); ({ hipL, hipR, kneeL, kneeR, torsoX, torsoY, headX, headY, bodyY, bodyZ } = H);
     bellyK = 1 + Math.sin(F.t * 1.6) * 0.02;
   } else if (F.mode === 'seq') {
     // getting in or out: stepping legs blend into the seated pose; right arm reaches for the handle
     const k = F.sitK, w = 1 - k, cl = F.climbK, sp = F.seqSpeed;
     if (sp > 0.1) { const ph0 = F.phase; F.phase += dt * (3 + Math.min(sp, 3) * 2.2); if (k < 0.5 && Math.floor(F.phase / Math.PI) !== Math.floor(ph0 / Math.PI)) footstep(false); }
     const s = Math.sin(F.phase), A = Math.min(1, sp / 1.2) * (0.45 + cl * 0.45) * w;
-    const q = seatedPose(F.seatPose), sLx = q.shLx, sRx = q.shRx, sEl = q.elL, sEr = q.elR;
+    const q = seatedPose(P, SEQ.veh, 0); bodyY = q.bodyY * k; bodyZ = q.bodyZ * k;
     hipL = (-s * A - cl * 0.4) * w + q.hipL * k; hipR = (s * A - cl * 0.4) * w + q.hipR * k;
     kneeL = (Math.max(0, Math.sin(F.phase - 1.3)) * A * 1.6 + cl * 0.45) * w + q.kneeL * k;
     kneeR = (Math.max(0, Math.sin(F.phase + Math.PI - 1.3)) * A * 1.6 + cl * 0.45) * w + q.kneeR * k;
-    shLx = (s * A * 0.8 + 0.05 - cl * 1.5) * w + sLx * k; shRx = (-s * A * 0.8 + 0.05 - cl * 1.2) * w + sRx * k;
+    shLx = (s * A * 0.8 + 0.05 - cl * 1.5) * w - 0.7 * k; shRx = (-s * A * 0.8 + 0.05 - cl * 1.2) * w - 0.7 * k;
     shLz = 0.32 * w + 0.18 * k; shRz = -0.32 * w - 0.18 * k;
-    elL = (-0.3 - cl * 0.5) * w + sEl * k; elR = (-0.3 - cl * 0.5) * w + sEr * k;
+    elL = (-0.3 - cl * 0.5) * w - 0.9 * k; elR = (-0.3 - cl * 0.5) * w - 0.9 * k;
     const r = F.reachK;
     shRx += (-1.45 - cl * 0.7 - shRx) * r; elR += (-0.2 - elR) * r; shRz += (-0.12 - shRz) * r;
-    torsoX = 0.5 * F.duckK + 0.12 * cl * w; headX = 0.22 * F.duckK - 0.1 * cl * w;
+    H = { gL: cl > 0.5 ? ['fist', 0.7] : null, gR: r > 0.4 || cl > 0.5 ? ['fist', 0.7] : null };      // (round the handle, and the rungs)
+    if (k > 0.55) { H.L = q.L; if (r < 0.3) H.R = q.R; }                                                // (nearly down: hands to the controls)
+    torsoX = 0.5 * F.duckK + 0.12 * cl * w + q.torsoX * k; headX = 0.22 * F.duckK - 0.1 * cl * w + q.headX * k;
     bellyK = 1 + Math.sin(F.t * 1.6) * 0.02;
   } else if (F.mode === 'emote' && EM.cur) {
     const q = emotePose(EM.cur.mocap ? 'robot' : EM.cur.id, EM.t);          // (a breaking move, until its motion capture has loaded: the robot)
@@ -5261,13 +5275,16 @@ function animateFarmer(dt) {
   if ((F.mode === 'walk' || (F.mode === 'air' && typeof MEL !== 'undefined' && MEL.cur)) && typeof melPose === 'function' && !(typeof WPN !== 'undefined' && WPN.cur)) { const o = melPose(run); if (o) { armsBusy = true; legsBusy = o.hipL !== undefined || o.hipR !== undefined || o.kneeL !== undefined || o.kneeR !== undefined; ({ shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY } = o); if (o.hipL !== undefined) hipL = o.hipL; if (o.hipR !== undefined) hipR = o.hipR; if (o.kneeL !== undefined) kneeL = o.kneeL; if (o.kneeR !== undefined) kneeR = o.kneeR; if (o.headX !== undefined) headX = o.headX; if (o.bodyRz !== undefined) bodyRz = o.bodyRz; if (o.bodyY !== undefined) bodyY = o.bodyY; if (o.bodyX !== undefined) bodyX = o.bodyX; if (o.bodyRy !== undefined) bodyRy = o.bodyRy; fastK = o.fast; } }
   if (typeof wlDragPose === 'function' && F.mode === 'walk') { const o = wlDragPose(); if (o) { armsBusy = true; ({ shLx, shRx, shLz, shRz, elL, elR, torsoX } = o); headX = o.headX; } }
   if (typeof agMixPose === 'function' && F.mode === 'walk') { const o = agMixPose(); if (o) { armsBusy = true; ({ shLx, shRx, shLz, shRz, elL, elR, torsoX } = o); headX = o.headX; } }      // (a chem container in both hands, or pouring it)
-  const L = 1 - Math.exp(-(F.mode === 'emote' ? 22 : fastK ? 34 : 14) * dt);
+  const gun = gunUp(); if (gun) { H = gunPose(P, gun, { ...H, torsoX, torsoY, headX, headY }); ({ torsoX, torsoY, headX, headY } = H); }
+  const L = 1 - Math.exp(-(F.mode === 'emote' ? 22 : fastK || gun && gun.u ? 34 : 14) * dt);
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap && pplMocap(P, EM.cur.mocap, EM.t, L)) { F.squash = 0; return; }       // breaking: the motion capture drives every joint
   if (P.mc) pplSettle(P, L);
   const lerpRot = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
-  lerpRot(P.hipL, 'x', hipL); lerpRot(P.hipR, 'x', hipR); lerpRot(P.kneeL, 'x', kneeL); lerpRot(P.kneeR, 'x', kneeR);
+  const Lk = H && H.legs ? L + (1 - L) * (P.lock || 0) ** 2 : L, lerpLeg = (o, v) => { o.rotation.x += (v - o.rotation.x) * Lk; };      // (feet on pedals and pegs stay there)
+  lerpLeg(P.hipL, hipL); lerpLeg(P.hipR, hipR); lerpLeg(P.kneeL, kneeL); lerpLeg(P.kneeR, kneeR);
+  if (F.mode === 'seated') { lerpRot(P.hipL, 'z', H.hipLz || 0); lerpRot(P.hipR, 'z', H.hipRz || 0); }
   lerpRot(P.torso, 'x', torsoX); lerpRot(P.torso, 'y', torsoY); lerpRot(P.body, 'z', bodyRz); lerpRot(P.head, 'x', headX); lerpRot(P.head, 'y', headY); lerpRot(P.body, 'x', bodyX); lerpRot(P.body, 'y', bodyRy);
-  P.body.position.y += (P.hipY + bodyY - F.squash * 0.25 - P.body.position.y) * L;
+  P.body.position.y += (P.hipY + bodyY - F.squash * 0.25 - P.body.position.y) * L; P.body.position.z += (P.bz + bodyZ - P.body.position.z) * L;
   armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);
   // on the move: the motion-captured walk / run takes over (arms left to whatever they're holding)
   const gOn = !!PPL.gt && F.mode === 'walk' && sp > 0.15 && !legsBusy;      // (a kick or a swing that uses the legs: theirs, not the walk's)
@@ -5637,7 +5654,8 @@ function buildFlyer() {
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.035, 0.5), AMAT.orange); stripe.position.set(0, 0.565, 0.38); seat.add(stripe);
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.6), AMAT.dark); pack.position.set(0, 0.34, -0.02); seat.add(pack);
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.22, 8), AMAT.black); stick.position.set(-0.3, 0.72, 0.18); seat.add(stick);
-  const lever = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.03), AMAT.black); lever.position.set(0.3, 0.68, 0.1); lever.rotation.x = 0.4; seat.add(lever);
+  const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.2, 8), AMAT.black); lever.position.set(0.3, 0.69, 0.1); lever.rotation.x = 0.4; seat.add(lever);
+  for (const s of [-1, 1]) tube(seat, V3(s * 0.2, 0.44, 0.62), V3(s * 0.2, 0.17, 0.66), 0.016, AMAT.black); tube(seat, V3(-0.24, 0.17, 0.66), V3(0.24, 0.17, 0.66), 0.02, AMAT.black);      // a bar for his feet
   // four pods: coaxial motor pair, two props each, guard ring
   const pods = [[0.78, 1.0, 1], [-0.78, 1.0, -1], [0.78, -1.0, -1], [-0.78, -1.0, 1]];
   for (const [x, z, d] of pods) {
@@ -5739,7 +5757,8 @@ function buildDuster() {
   const prof = [[2.75, 0.34, 1.75], [2.2, 0.5, 1.72], [1.4, 0.62, 1.7], [0.6, 0.66, 1.75], [-0.6, 0.6, 1.85], [-2.0, 0.42, 1.75], [-4.0, 0.24, 1.7], [-5.8, 0.1, 1.8]];
   for (let i = 0; i + 1 < prof.length; i++) {
     const [z0, r0, y0] = prof[i], [z1, r1, y1] = prof[i + 1];
-    const g = new THREE.CylinderGeometry(r0, r1, z0 - z1, 16, 1, false); g.rotateX(Math.PI / 2); g.scale(0.9, 1.05, 1);
+    const pit = i === 3, tube = k => { const g = pit ? new THREE.CylinderGeometry(r0 * k, r1 * k, z0 - z1, 24, 1, true, Math.PI + 0.56, Math.PI * 2 - 1.12) : new THREE.CylinderGeometry(r0, r1, z0 - z1, 16, 1, false); g.rotateX(Math.PI / 2); return g; };      // (the cockpit's open at the top)
+    const g = tube(1); g.scale(0.9, 1.05, 1); if (pit) { const w = tube(0.96); w.scale(-0.9, 1.05, 1); fb.add(SDMAT.black, w, 0, (y0 + y1) / 2, (z0 + z1) / 2); }
     fb.add(i < 2 ? SDMAT.steel : SDMAT.yellow, g, 0, (y0 + y1) / 2, (z0 + z1) / 2);
   }
   fb.add(SDMAT.black, box(0.7, 0.05, 1.5), 0, 2.38, 1.6);                     // anti-glare panel on the nose
@@ -5748,8 +5767,10 @@ function buildDuster() {
   fb.add(SDMAT.red, box(0.96, 0.08, 0.92), 0, 2.48, 1.05);
   fb.add(SDMAT.red, box(0.04, 0.12, 6.5), 0.62, 1.6, -1.6); fb.add(SDMAT.red, box(0.04, 0.12, 6.5), -0.62, 1.6, -1.6);
   // cockpit canopy and frame
-  fb.add(SDMAT.yellow, box(0.9, 0.1, 1.25), 0, 2.32, -0.05);
-  fb.add(SDMAT.black, cyl(0.04, 0.04, 1.2, 6), 0, 2.6, -0.05, Math.PI / 2, 0, 0);
+  for (const s of [-1, 1]) fb.add(SDMAT.yellow, box(0.1, 0.1, 1.25), s * 0.4, 2.32, -0.05);
+  for (const z of [-0.65, 0.55]) fb.add(SDMAT.yellow, box(0.8, 0.1, 0.1), 0, 2.32, z);
+  { const rib = new THREE.TorusGeometry(0.4, 0.02, 6, 20, Math.PI); rib.scale(0.94, 0.92, 1); fb.add(SDMAT.black, rib, 0, 2.35, 0.32); }      // the hoop over the front of the canopy
+  fb.add(SDMAT.black, box(0.5, 0.62, 0.1), 0, 2.1, -0.32, -0.08, 0, 0); fb.add(SDMAT.black, cyl(0.014, 0.018, 0.34, 8), 0, 2.08, 0.26, -0.1, 0, 0); fb.add(SDMAT.black, box(0.62, 0.2, 0.08), 0, 2.27, 0.46); fb.add(SDMAT.steel, cyl(0.01, 0.012, 0.16, 6), 0.24, 2.11, 0.17);      // seat back, stick, panel, throttle
   // landing gear: spring legs, big main wheels, tailwheel
   for (const s of [-1, 1]) { fb.add(SDMAT.steel, cyl(0.05, 0.05, 1.55, 8), s * 0.75, 0.75, 0.15, 0, 0, s * 0.85);
     fb.add(SDMAT.black, new THREE.TorusGeometry(0.28, 0.12, 10, 18), s * 1.35, 0.38, 0.1, 0, Math.PI / 2, 0); fb.add(SDMAT.steel, cyl(0.12, 0.12, 0.2, 12), s * 1.35, 0.38, 0.1, 0, 0, Math.PI / 2); }
@@ -5806,7 +5827,10 @@ function buildGyro() {
   const fus = partGroup(tilt); parts.push(fus);
   const b = Batch();
   // pod (tandem seats), keel tube, mast, tail, gear
-  const pod = new THREE.SphereGeometry(0.6, 16, 12); pod.scale(0.75, 0.85, 1.7); b.add(SDMAT.white, pod, 0, 1.05, 0.55);
+  const pod = new THREE.SphereGeometry(0.6, 24, 14, 0, Math.PI * 2, 0.815, Math.PI - 0.815); pod.scale(0.75, 0.85, 1.7); b.add(SDMAT.white, pod, 0, 1.05, 0.55);
+  { const w = new THREE.SphereGeometry(0.58, 24, 14, 0, Math.PI * 2, 0.815, Math.PI - 0.815); w.scale(-0.75, 0.85, 1.7); b.add(SDMAT.black, w, 0, 1.05, 0.55);      // its dark inside, a seat, the stick, the throttle and a panel
+    b.add(SDMAT.carbon, box(0.4, 0.1, 0.42), 0, 0.86, 0.74); b.add(SDMAT.carbon, box(0.42, 0.62, 0.07), 0, 1.16, 0.505, -0.05, 0, 0); b.add(SDMAT.steel, cyl(0.012, 0.016, 0.5, 8), 0, 1.0, 1.0, 0.08, 0, 0); b.add(SDMAT.black, cyl(0.018, 0.018, 0.12, 8), 0, 1.24, 1.02, 0.08, 0, 0);
+    b.add(SDMAT.steel, cyl(0.01, 0.012, 0.3, 6), 0.24, 1.03, 0.93, 0.12, 0, 0); b.add(SDMAT.black, new THREE.SphereGeometry(0.022, 10, 8), 0.24, 1.18, 0.95); b.add(SDMAT.black, box(0.46, 0.15, 0.06), 0, 1.31, 1.2, -0.25, 0, 0); }
   const canopy=flightCanopy(fus,.48,.85,.75,1.6,1.45,.55);
   b.add(SDMAT.orange, box(0.1, 0.3, 1.8), 0.44, 1.0, 0.5); b.add(SDMAT.orange, box(0.1, 0.3, 1.8), -0.44, 1.0, 0.5);
   b.add(SDMAT.steel, box(0.12, 0.12, 3.4), 0, 0.72, -1.3);                       // keel
@@ -5919,7 +5943,8 @@ function paraWingMesh() {
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(L.length * 6), 3));
   const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x3a3632, transparent: true, opacity: 0.75 }));
   mesh.frustumCulled = lines.frustumCulled = false;            // (it changes shape: cheaper to always draw it than to keep its bounds)
-  return { mesh, lines, U, T, Sd, L, key: '' };
+  const brakes = [1, -1].map(() => { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.13, 8), new THREE.MeshLambertMaterial({ color: 0xc23a1c })); h.rotation.z = Math.PI / 2; return h; });
+  return { mesh, lines, brakes, U, T, Sd, L, key: '' };
 }
 const _pw = [0, 0, 0];
 function paraWingShape(W, w, bL, bR) {
@@ -5929,8 +5954,9 @@ function paraWingShape(W, w, bL, bR) {
   for (let i = 0; i < W.U.length; i++) { paraWingPoint(W.U[i], W.T[i], W.Sd[i], a, bL, bR, _pw); A[i * 3] = _pw[0]; A[i * 3 + 1] = _pw[1]; A[i * 3 + 2] = _pw[2]; }
   p.needsUpdate = true; W.mesh.geometry.computeVertexNormals();
   const q = W.lines.geometry.attributes.position, B = q.array;
-  W.L.forEach(([u, t], i) => { paraWingPoint(u, t, -1, a, bL, bR, _pw); const o = i * 6, s = u > 0 ? 1 : -1;
-    B[o] = s * 0.22; B[o + 1] = 0; B[o + 2] = 0.04; B[o + 3] = _pw[0]; B[o + 4] = _pw[1]; B[o + 5] = _pw[2]; });
+  W.brakes.forEach((h, i) => { brakeAt(w, i ? bR : bL, h.position); if (i) h.position.x *= -1; h.position.y -= PARA_H; });
+  W.L.forEach(([u, t], i) => { paraWingPoint(u, t, -1, a, bL, bR, _pw); const o = i * 6, s = u > 0 ? 1 : -1, h = W.brakes[s > 0 ? 0 : 1].position;      // (the brake lines come down to the handles, the rest to the carabiners)
+    B[o] = t < 1 ? s * 0.22 : h.x; B[o + 1] = t < 1 ? 0 : h.y; B[o + 2] = t < 1 ? 0.04 : h.z; B[o + 3] = _pw[0]; B[o + 4] = _pw[1]; B[o + 5] = _pw[2]; });
   q.needsUpdate = true;
 }
 // a cylinder from a to b (for the frame's tubes)
@@ -5965,7 +5991,7 @@ function buildPara() {
   const led2 = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), AMAT.ledW); led2.position.set(0, 0.44, -0.62); unit.add(led2); leds.push(led2);
   // the wing (and its lines) hang from the carabiners
   const wingG = partGroup(tilt); parts.push(wingG); wingG.position.set(0, PARA_H, 0);
-  const wing = paraWingMesh(); wingG.add(wing.mesh, wing.lines);
+  const wing = paraWingMesh(); wingG.add(wing.mesh, wing.lines, ...wing.brakes);
   paraWingShape(wing, 0, 0, 0);
   // its shadow on the ground: the one thing that tells you how high you really are
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 28), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -6108,18 +6134,6 @@ function paraPose(ac) {
       const k = 1 + Math.min(0.6, h / 120); S.scale.set(4.4 * k, 1.15 * k, 1); }
   }
 }
-// how he hangs in it: running the wing up, sitting in the harness on the brake handles, legs down for the flare
-function paraPilotPose() {
-  const q = paraPilotPose0();
-  if (typeof wpnArmed !== 'function' || activeName !== 'para' || !wpnArmed()) return q;
-  // a gun up: hands off the brakes, turned in the harness toward where you're aiming, both hands on it (the throwables in the right)
-  const A = VEH.para.st, rel = THREE.MathUtils.clamp(paraAng(camYawF - A.yaw), -PA.yawMax, PA.yawMax), pit = THREE.MathUtils.clamp(camPitchF, PA.pitLo, PA.pitHi);
-  const tw = THREE.MathUtils.clamp(rel, -1.1, 1.1) * 0.8, r = rel - tw, two = WEAPONS[WPN.cur].kind !== 'throw';
-  q.shRx = -1.55 + pit * 0.9; q.elR = -0.08; q.shRz = -0.12 + r * 0.95;
-  q.shLx = two ? -1.45 + pit * 0.9 : -0.4; q.elL = two ? -0.55 : -0.9; q.shLz = two ? -0.55 + r * 0.95 : 0.25;
-  q.torsoY = tw; q.headY = THREE.MathUtils.clamp(r * 0.5, -0.6, 0.6); q.head = pit * 0.5; q.torso = 0.05;
-  return q;
-}
 const paraAng = d => Math.atan2(Math.sin(d), Math.cos(d));
 // the aiming camera in the harness: over his right shoulder, looking where the gun points; the aim turns with the wing, and left alone
 // for a couple of seconds (not firing) it eases back to dead ahead and a little down, so flying about you're always pointed somewhere useful
@@ -6155,19 +6169,6 @@ function paraAimCam(dt, ac, armed) {
   DAZZA.root.visible = !scoped; if (typeof WPN !== 'undefined') WPN.hidFarmer = false;
   if (ac.model && ac.model.root) ac.model.root.visible = true;
   F.pos.set(A.pos.x, A.pos.y, A.pos.z);         // (where his shots' sounds come from, and where a fallback muzzle would be)
-}
-function paraPilotPose0() {
-  const ac = VEH.para, A = ac && ac.st;
-  if (!A || A.wing === undefined) return { hipL: -0.1, hipR: -0.1, kneeL: 0.15, kneeR: 0.15, shLx: -0.7, shRx: -0.7, elL: -1.2, elR: -1.2, torso: 0.05, head: 0 };
-  const bl = Math.min(1, A.brkL), br = Math.min(1, A.brkR);
-  if (A.landed) {
-    const r = Math.min(1, A.spd / 4.5), s = Math.sin(A.runPh), up = Math.min(1, A.wing * 1.6 + r);
-    return { hipL: -s * 0.75 * r - 0.1, hipR: s * 0.75 * r - 0.1, kneeL: 0.15 + Math.max(0, Math.sin(A.runPh - 1.3)) * 1.3 * r, kneeR: 0.15 + Math.max(0, Math.sin(A.runPh + Math.PI - 1.3)) * 1.3 * r,
-             shLx: -0.7 - 1.4 * up + 0.8 * bl, shRx: -0.7 - 1.4 * up + 0.8 * br, elL: -1.2 + 0.6 * up, elR: -1.2 + 0.6 * up, torso: 0.05 + 0.32 * r, head: -0.12 * r };
-  }
-  const f = Math.min(1, A.flare * 1.3);
-  return { hipL: -1.3 + 1.05 * f, hipR: -1.3 + 1.05 * f, kneeL: 0.45 - 0.2 * f, kneeR: 0.45 - 0.2 * f,
-           shLx: -2.25 + 1.25 * bl, shRx: -2.25 + 1.25 * br, elL: -0.45 - 0.35 * bl, elR: -0.45 - 0.35 * br, torso: 0.05 - 0.05 * f, head: 0.1 };
 }
 // The dirt beside the bunkhouse, north of the through lane. Keep the wing
 // and its lines entirely off the gravel, even before the scan is ready.
@@ -6655,14 +6656,14 @@ function updateSay(dt) {
 /* ---------- vehicles ---------- */
 const VEH = {
   tractor: { name: 'tractor', kind: 'ground', label: 'tractor', model: VEHICLES.tractor, spec: SPECS.tractor, state: null,
-             seat: { x: 0, hip: 2.4, z: 0.55, k: 0.75 }, exit: [[2.3, 0.4], [-2.3, 0.4], [0, -2.6]], range: 2.2, top: 3.7, icon: ['T', '#367c2b'] },
+             seat: SEATS.tractor, exit: [[2.3, 0.4], [-2.3, 0.4], [0, -2.6]], range: 2.2, top: 3.7, icon: ['T', '#367c2b'] },
   suv:     { name: 'suv', kind: 'ground', label: 'the 4WD', model: VEHICLES.suv, spec: SPECS.suv, state: null,
-             seat: { x: -0.42, hip: 0.72, z: 1.0, k: 0.8 }, exit: [[-1.8, 1.0], [1.8, 1.0], [0, -2.2]], range: 1.8, top: 2.0, icon: ['4', '#e07a12'] },
+             seat: SEATS.suv, exit: [[-1.8, 1.0], [1.8, 1.0], [0, -2.2]], range: 1.8, top: 2.0, icon: ['4', '#e07a12'] },
   drone: makeAircraft('drone', buildDrone()),
   flyer: makeAircraft('flyer', buildFlyer()),
 };
 Object.assign(VEH.drone, { label: 'the drone', range: 80, icon: ['D', '#5f6670'] });
-Object.assign(VEH.flyer, { label: 'the flyer', seat: { x: 0, hip: 0.63, z: -0.06, k: 0.92 }, exit: [[1.8, 0], [-1.8, 0], [0, -2.0]], range: 1.6, top: 1.15, icon: ['F', '#0f6b63'] });
+Object.assign(VEH.flyer, { label: 'the flyer', seat: SEATS.flyer, exit: [[1.8, 0], [-1.8, 0], [0, -2.0]], range: 1.6, top: 1.15, icon: ['F', '#0f6b63'] });
 
 /* ---------- GTA-style getting in and out ----------
    He walks to the driver's door, opens it, climbs in and sits, and the door shuts behind him;
@@ -6670,16 +6671,18 @@ Object.assign(VEH.flyer, { label: 'the flyer', seat: { x: 0, hip: 0.63, z: -0.06
    K(time, x, y, z, yaw, { sit, reach, duck, climb, sc }) — sit blends standing → seated,
    reach = right arm out to the handle, climb = knees up for the steps, sc = his scale. */
 const K = (t, x, y, z, yaw, o = {}) => ({ t, p: [x, y, z], yaw, sit: 0, reach: 0, duck: 0, climb: 0, sc: 0.9, ...o });
-const seatKey = (v, t, yaw = 0, o = {}) => K(t, v.seat.x, v.seat.hip - HIPK * v.seat.k, v.seat.z, yaw, { sit: 1, sc: 0.9 * v.seat.k, ...o });
+const cabTurn = v => EXS[v.name] ? [THREE.MathUtils.degToRad(EXS[v.name].slew), 0] : v.model.artic ? [v.model.pivot.rotation.y, v.model.hingeZ] : [0, 0];      // how far a cab's swung round on its machine, and about where
+const seatKey = (v, t, yaw = 0, o = {}) => { const s = v.seat, sc = 0.9 * s.k, [a, h] = cabTurn(v), c = Math.cos(a), n = Math.sin(a), z = s.z - DAZZA.bz * sc - h;
+  return K(t, s.x * c + z * n, s.hip - DAZZA.hipY * sc, h - s.x * n + z * c, yaw + a, { sit: 1, sc, ...o }); };      // (in a cab that's been left swung round, it's swung round too)
 const HP = Math.PI / 2;
 const DOORS = {
   tractor: { side: 1, max: 1.38, bail: [1.25, 2.3, 0.4],
     inn: v => ({ end: 2.3, ev: [[0.3, 1], [1.95, 0]], keys: [
       K(0, 1.82, 0, 1.36, -HP), K(0.32, 1.4, 0.625, 1.33, -HP, { climb: 1, reach: 0.8 }), K(0.62, 1.36, 1.075, 1.33, -HP, { climb: 1, reach: 1 }),
       K(0.92, 1.32, 1.525, 1.33, -HP, { climb: 1, reach: 0.4 }), K(1.22, 1.28, 1.975, 1.32, -HP, { climb: 1 }),
-      K(1.52, 0.98, 2.245, 1.0, -HP, { duck: 0.3, climb: 0.3, sc: 0.84 }), seatKey(v, 1.95)] }),
+      K(1.52, 0.98, 2.07, 1.0, -HP, { duck: 0.3, climb: 0.3, sc: 0.84 }), seatKey(v, 1.95)] }),
     out: v => ({ end: 2.1, ev: [[0, 1], [2.1, 0]], keys: [
-      seatKey(v, 0), seatKey(v, 0.38), K(0.8, 0.98, 2.245, 1.0, HP, { duck: 0.3, sc: 0.84 }), K(1.05, 1.28, 1.975, 1.32, HP, { climb: 1 }),
+      seatKey(v, 0), seatKey(v, 0.38), K(0.8, 0.98, 2.07, 1.0, HP, { duck: 0.3, sc: 0.84 }), K(1.05, 1.28, 1.975, 1.32, HP, { climb: 1 }),
       K(1.3, 1.32, 1.525, 1.33, HP, { climb: 1 }), K(1.55, 1.36, 1.075, 1.33, HP, { climb: 1 }), K(1.8, 1.4, 0.625, 1.33, HP, { climb: 1 }),
       K(2.1, 1.88, 0, 1.4, HP)] }) },
   suv: { side: -1, max: 1.15, bail: [-1.25, 0.65, 1.2],
@@ -6702,35 +6705,35 @@ const GROUND = ['bmw', 'buggy', 'tractor', 'suv', 'tele', 'scooter', 'bike', 'do
 VEH.tractor.pose = VEH.suv.pose = 'wheel'; VEH.flyer.pose = 'stick';
 Object.assign(VEH, {
   tele:    { name: 'tele', kind: 'ground', label: 'the telehandler', model: VEHICLES.tele, spec: SPECS.tele, state: null, pose: 'wheel', coast: false,
-             seat: { x: 0.675, hip: 1.58, z: 1.28, k: 0.85 }, exit: [[2.0, 1.5], [-2.0, 1.5], [0, -2.3]], range: 4, top: 2.7, icon: ['L', '#4f8a2b'] },
+             seat: SEATS.tele, exit: [[2.0, 1.5], [-2.0, 1.5], [0, -2.3]], range: 4, top: 2.7, icon: ['L', '#4f8a2b'] },
   scooter: { name: 'scooter', kind: 'ground', label: 'the e-scooter', model: VEHICLES.scooter, spec: SPECS.scooter, state: null, pose: 'stand', coast: false,
-             seat: { x: 0, hip: 0.172 + 0.702, z: 0.36, k: 1 }, exit: [[0.8, 0.4], [-0.8, 0.4], [0, -0.9]], range: 2.6, top: 1.3, icon: ['S', '#e05a1a'] },
+             seat: SEATS.scooter, exit: [[0.8, 0.4], [-0.8, 0.4], [0, -0.9]], range: 2.6, top: 1.3, icon: ['S', '#e05a1a'] },
   bike:    { name: 'bike', kind: 'ground', label: 'the bike', model: VEHICLES.bike, spec: SPECS.bike, state: null, pose: 'pedal', coast: false,
-             seat: { x: 0, hip: 1.0, z: 0.2, k: 1 }, exit: [[0.85, 0.5], [-0.85, 0.5], [0, -1]], range: 2.6, top: 1.2, icon: ['B', '#2c5ad6'] },
+             seat: SEATS.bike, exit: [[0.85, 0.5], [-0.85, 0.5], [0, -1]], range: 2.6, top: 1.2, icon: ['B', '#2c5ad6'] },
   dozer:   { name: 'dozer', kind: 'ground', label: 'the dozer', model: VEHICLES.dozer, spec: SPECS.dozer, state: null, pose: 'wheel', coast: false,
-             seat: { x: 0, hip: 1.95, z: 0.45, k: 0.85 }, exit: [[2.2, 0.8], [-2.2, 0.8], [0, -2.4]], range: 4, top: 3.1, icon: ['Z', '#c98a0b'] },
+             seat: SEATS.dozer, exit: [[2.2, 0.8], [-2.2, 0.8], [0, -2.4]], range: 4, top: 3.1, icon: ['Z', '#c98a0b'] },
   dirtbike: { name: 'dirtbike', kind: 'ground', label: 'the dirt bike', model: VEHICLES.dirtbike, spec: SPECS.dirtbike, state: null, pose: 'stand', coast: false,
-             seat: { x: 0, hip: 1.22, z: 0.62, k: 1 }, exit: [[0.9, 0.6], [-0.9, 0.6], [0, -1]], range: 2.8, top: 1.4, icon: ['M', '#f06a10'] },
+             seat: SEATS.dirtbike, exit: [[0.9, 0.6], [-0.9, 0.6], [0, -1]], range: 2.8, top: 1.4, icon: ['M', '#f06a10'] },
   bmw:     { name: 'bmw', kind: 'ground', label: 'the BMW', model: VEHICLES.bmw, spec: SPECS.bmw, state: null, pose: 'wheel', coast: false,
-             seat: { x: -0.42, hip: 0.72, z: 1.25, k: 0.8 }, exit: [[-1.9, 1.3], [1.9, 1.3], [0, -2.4]], range: 3.4, top: 1.85, icon: ['B', '#5a6470'] },
+             seat: SEATS.bmw, exit: [[-1.9, 1.3], [1.9, 1.3], [0, -2.4]], range: 3.4, top: 1.85, icon: ['B', '#5a6470'] },
   buggy:   { name: 'buggy', kind: 'ground', label: 'the buggy', model: VEHICLES.buggy, spec: SPECS.buggy, state: null, pose: 'wheel', coast: false,
-             seat: { x: 0.35, hip: 0.87, z: 0.73, k: 0.82 }, exit: [[1.8, 0.7], [-1.8, 0.7], [0, -2.2]], range: 3.4, top: 1.95, icon: ['Y', '#6b5a3e'] },
+             seat: SEATS.buggy, exit: [[1.8, 0.7], [-1.8, 0.7], [0, -2.2]], range: 3.4, top: 1.95, icon: ['Y', '#6b5a3e'] },
   trophy:  { name: 'trophy', kind: 'ground', label: 'the trophy truck', model: VEHICLES.trophy, spec: SPECS.trophy, state: null, pose: 'wheel', coast: false,
-             seat: { x: -0.42, hip: 0.98, z: 1.75, k: 0.8 }, exit: [[-1.9, 1.8], [1.9, 1.8], [0, -2.4]], range: 3.4, top: 2.2, icon: ['7', '#1b4fb3'] },
+             seat: SEATS.trophy, exit: [[-1.9, 1.8], [1.9, 1.8], [0, -2.4]], range: 3.4, top: 2.2, icon: ['7', '#1b4fb3'] },
   ute:     { name: 'ute', kind: 'ground', label: 'Madman\u2019s ute', model: VEHICLES.ute, spec: SPECS.ute, state: null, pose: 'wheel', coast: false, owner: 'madman',
-             seat: UTE_RIG.driver, exit: [[-1.95, UTE_RIG.door.z], [1.95, UTE_RIG.door.z], [0, -2.4]], range: 3.0, top: UTE_RIG.size.top, icon: ['U', '#8a5a2b'] },
+             seat: SEATS.ute, exit: [[-1.95, UTE_RIG.door.z], [1.95, UTE_RIG.door.z], [0, -2.4]], range: 3.0, top: UTE_RIG.size.top, icon: ['U', '#8a5a2b'] },
   picker:  { name: 'picker', kind: 'ground', label: 'the cotton picker', model: VEHICLES.picker, spec: SPECS.picker, state: null, pose: 'wheel', coast: false,
-             seat: { x: -0.14, hip: 2.82, z: 5.09, k: 0.85 }, exit: [[3.5, 5.0], [-3.6, 5.0], [0, -3.7]], range: 5.5, top: 5.9, icon: ['C', '#367c2b'] },
+             seat: SEATS.picker, exit: [[3.5, 5.0], [-3.6, 5.0], [0, -3.7]], range: 5.5, top: 5.9, icon: ['C', '#367c2b'] },
   rx:      { name: 'rx', kind: 'ground', label: 'the 9RX', model: VEHICLES.rx, spec: SPECS.rx, state: null, pose: 'wheel', coast: false,
-             seat: { x: 0, hip: 2.66, z: 2.51, k: 0.85 }, exit: [[2.6, 2.45], [-2.6, 2.45], [0, -2.6]], range: 4.5, top: 4.4, icon: ['9', '#367c2b'] },
+             seat: SEATS.rx, exit: [[2.6, 2.45], [-2.6, 2.45], [0, -2.6]], range: 4.5, top: 4.4, icon: ['9', '#367c2b'] },
   exc:     { name: 'exc', kind: 'ground', label: 'the excavator', model: VEHICLES.exc, spec: SPECS.exc, state: null, pose: 'wheel', coast: false,
-             seat: { x: 0.417, hip: 1.49, z: -0.21, k: 0.85 }, exit: [[1.6, 0], [-1.6, 0], [0, -2.2]], range: 3.5, top: 2.6, icon: ['E', '#d9a800'] },
+             seat: SEATS.exc, exit: [[1.6, 0], [-1.6, 0], [0, -2.2]], range: 3.5, top: 2.6, icon: ['E', '#d9a800'] },
   cx:      { name: 'cx', kind: 'ground', label: 'the Case CX350D', model: VEHICLES.cx, spec: SPECS.cx, state: null, pose: 'wheel', coast: false,
-             seat: { x: 0.957, hip: 2.03, z: 0.3, k: 0.85 }, exit: [[2.6, 0.3], [-2.6, 0.3], [0, -4.2]], range: 4.5, top: 3.3, icon: ['C', '#c8541c'] },
+             seat: SEATS.cx, exit: [[2.6, 0.3], [-2.6, 0.3], [0, -4.2]], range: 4.5, top: 3.3, icon: ['C', '#c8541c'] },
   mack:    { name: 'mack', kind: 'ground', label: 'the Mack', model: VEHICLES.mack, spec: SPECS.mack, state: null, pose: 'wheel', coast: false,
-             seat: { x: -0.52, hip: 1.82, z: 4.55, k: 0.85 }, exit: [[2.2, 4.6], [-2.2, 4.6], [0, -4.8]], range: 4.5, top: 3.4, icon: ['K', '#a3201d'] },
+             seat: SEATS.mack, exit: [[2.2, 4.6], [-2.2, 4.6], [0, -4.8]], range: 4.5, top: 3.4, icon: ['K', '#a3201d'] },
   truck:   { name: 'truck', kind: 'ground', label: 'the truck', model: VEHICLES.truck, spec: SPECS.truck, state: null, pose: 'wheel', coast: false,
-             seat: { x: -0.6, hip: 2.35, z: 3.0, k: 0.85 }, exit: [[-2.4, 3.0], [2.4, 3.0], [0, 8.0]], range: 4.5, top: 4.3, icon: ['R', '#9c1b1b'] },
+             seat: SEATS.truck, exit: [[-2.4, 3.0], [2.4, 3.0], [0, 8.0]], range: 4.5, top: 4.3, icon: ['R', '#9c1b1b'] },
   gyro: makeAircraft('gyro', buildGyro()),
   racer: makeAircraft('racer', buildRacer()),
   para: makeAircraft('para', buildPara()),
@@ -6738,9 +6741,9 @@ Object.assign(VEH, {
   duster: makeAircraft('duster', buildDuster()),
 });
 Object.assign(VEH.spray, { label: 'the spray drone', range: 6, icon: ['A', '#3b4048'] });      // (picked up from beside it)
-Object.assign(VEH.gyro, { label: 'the gyro', seat: { x: 0, hip: 1.25, z: 0.85, k: 0.9 }, exit: [[1.8, 0.8], [-1.8, 0.8]], range: 3.8, top: 3.2, icon: ['G', '#f08a1c'], pose: 'stick' });
+Object.assign(VEH.gyro, { label: 'the gyro', seat: SEATS.gyro, exit: [[1.8, 0.8], [-1.8, 0.8]], range: 3.8, top: 3.2, icon: ['G', '#f08a1c'], pose: 'stick' });
 Object.assign(VEH.racer, { label: 'the racing drone', range: 70, icon: ['X', '#e0262b'] });
-Object.assign(VEH.para, { label: 'the paraglider', seat: { x: 0, hip: 0.702, z: 0.02, k: 1 }, exit: [[1.3, 0.3], [-1.3, 0.3]], range: 3.2, top: 1.9, icon: ['W', '#e8641a'], pose: 'para' });
+Object.assign(VEH.para, { label: 'the paraglider', seat: SEATS.para, exit: [[1.3, 0.3], [-1.3, 0.3]], range: 3.2, top: 1.9, icon: ['W', '#e8641a'], pose: 'para' });
 /* ---------- the thieves' car: a tired old family sedan (no badges), and the same shell done up as a police car.
    Same conventions as the 4WD: origin = rear axle on the ground, +Z forward, +X left. Wheels go rear-left, front-left, rear-right, front-right. ---------- */
 const BOMBMAT = {
@@ -6810,7 +6813,7 @@ function buildBomb(cop) {
     b.add(M.trim, box(1.3, 0.1, 0.32), 0, 1.5, 1.1);
     b.add(M.steel, box(1.0, 0.5, 0.06), 0, 0.6, 3.98); for (const s of [-1, 1]) b.add(M.steel, box(0.06, 0.5, 0.2), s * 0.45, 0.6, 3.92);
   }
-  b.build(body);
+  b.build(body); cutOut(body, 0.72, [0.92, 1.12], [0.02, 2.2]);      // (the body's a closed shell: open it up where they sit)
   // number plates
   const plt = new THREE.MeshBasicMaterial({ map: bombPlateTex(cop ? 'POL 000' : 'HOON 69', cop ? '#f4f4f0' : '#f6d64a', '#111') });
   for (const [z, ry] of [[3.9, 0], [-1.14, Math.PI]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.37, 0.12), plt); p.position.set(0, 0.42, z); p.rotation.y = ry; body.add(p); }
@@ -6824,7 +6827,9 @@ function buildBomb(cop) {
   const cans = [];
   if (!cop) for (let i = 0; i < 6; i++) { const c = bombCan(); c.position.set(-0.55 + (i % 3) * 0.55, 0.42, -0.42 - Math.floor(i / 3) * 0.36); c.rotation.y = Math.PI / 2 + (Math.random() - 0.5) * 0.2; c.visible = false; body.add(c); cans.push(c); }
   // seats, so a bloke in there isn't sitting in the air
-  const sb = Batch(); for (const x of [-0.4, 0.4]) { sb.add(M.seat, box(0.5, 0.12, 0.5), x, 0.42, 1.2); sb.add(M.seat, box(0.5, 0.6, 0.1), x, 0.72, 0.95, -0.15, 0, 0); } sb.add(M.seat, box(1.4, 0.12, 0.5), 0, 0.42, 0.3); sb.add(M.seat, box(1.4, 0.55, 0.1), 0, 0.7, 0.04, -0.12, 0, 0); sb.build(body);
+  const sb = Batch(); for (const x of [-0.4, 0.4]) { sb.add(M.seat, box(0.5, 0.12, 0.5), x, 0.42, 1.2); sb.add(M.seat, box(0.5, 0.6, 0.1), x, 0.72, 0.95, -0.15, 0, 0); } sb.add(M.seat, box(1.4, 0.12, 0.5), 0, 0.42, 0.3); sb.add(M.seat, box(1.4, 0.55, 0.1), 0, 0.7, 0.04, -0.12, 0, 0);
+  sb.add(M.trim, box(1.56, 0.03, 2.4), 0, 0.33, 1.05); for (const s of [-1, 1]) sb.add(M.trim, box(0.03, 0.6, 2.4), s * 0.79, 0.63, 1.05); sb.add(M.trim, box(1.56, 0.2, 0.3), 0, 0.86, 2.08); sb.add(M.trim, box(1.56, 0.5, 0.03), 0, 0.56, 2.22);      // floor, sides, dash
+  sb.add(M.trim, new THREE.TorusGeometry(0.18, 0.014, 8, 26), -0.4, 0.84, 1.62, 0.436, 0, 0); sb.add(M.trim, cyl(0.025, 0.025, 0.36, 8), -0.4, 0.765, 1.78, Math.PI / 2 + 0.436, 0, 0); sb.add(M.trim, cyl(0.012, 0.012, 0.35, 6), -0.4, 0.84, 1.62, 0, 0, Math.PI / 2); sb.build(body);
   const wheels = [], steerPivots = [];
   for (const s of [-1, 1]) {
     const w = makeAlloy(R, 0.22, 0.2); w.position.set(s * 0.76, R, 0); root.add(w); wheels.push({ spin: w, r: R, rear: true });
@@ -6855,7 +6860,7 @@ SPECS.monster = Object.assign({}, SPECS.x5, { top: 108 / 3.6, rev: 22 / 3.6, acc
 SPECS.monster.drift = Object.assign({}, DRIFT, { m: 5200, top: 108 / 3.6, rev: 22 / 3.6, drive: 7 });
 HND.monster = { g: 0.95, cs: 9, fw: 0.49, h: 1.24, drv: 'a', lk: 1 };
 VEH.monster = { name: 'monster', kind: 'ground', label: 'the monster truck', model: VEHICLES.monster, spec: SPECS.monster, state: null, pose: 'wheel', coast: false,
-  seat: { x: 0, hip: 1.95, z: 1.8, k: 0.85 }, exit: [[2.7, 1.8], [-2.7, 1.8], [0, -2.6]], range: 4.2, top: MGEO.top, icon: ['!', '#e8641a'] };
+  seat: SEATS.monster, exit: [[2.7, 1.8], [-2.7, 1.8], [0, -2.6]], range: 4.2, top: MGEO.top, icon: ['!', '#e8641a'] };
 GROUND.push('monster');
 // up between the tyres on the left: onto the chassis rail, then in through the window to the seat in the middle
 DOORS.monster = { side: 1, max: 0, bail: [2.3, 1.7, 1.8],
@@ -7119,7 +7124,7 @@ const mtkNet = () => { const s = MTK.sim, W = s.wheels; return [mpR(W[0].s), mpR
 function mtkNetIn(v, a, b, k) { const L = i => a[i] + (b[i] - a[i]) * k, D = v.model.pose; for (let i = 0; i < 4; i++) { D.s[i] = L(i); D.squash[i] = THREE.MathUtils.clamp(0.08 + L(i) * 0.25, 0.02, 0.25); D.spin[i] = v.model.wheels[i].spin.rotation.x; } D.steer[0] = L(4); D.steer[1] = L(5); D.grow = Math.min(1, Math.pow(Math.abs(L(6)) / 34, 2)); v.model.glow.value.set(0.5 + 1.6 * GROUND_LIGHT.lampPower.value, 0.35, 0.05); v.model.apply(); }
 
 
-Object.assign(VEH.duster, { label: 'the crop duster', seat: { x: 0, hip: 1.72, z: -0.12, k: 0.9 }, exit: [[3.2, 1.0], [-3.2, 1.0]], range: 5, top: 2.9, icon: ['P', '#d9a400'], pose: 'stick' });
+Object.assign(VEH.duster, { label: 'the crop duster', seat: SEATS.duster, exit: [[3.2, 1.0], [-3.2, 1.0]], range: 5, top: 2.9, icon: ['P', '#d9a400'], pose: 'stick' });
 
 for (const n of ['drone', 'flyer', 'spray', 'duster', 'gyro', 'racer', 'para']) Object.assign(VEH[n].st, { spraying: false, tank: AIR[n].tank || 0, spd: 0, ng: 0, thr: 0, hold: false, holdAlt: 0, path: 0 });
 VEH.spray.st.toxic = VEH.duster.st.toxic = true;      // (there's only the one mix, and it's toxic)
@@ -7724,14 +7729,15 @@ function machineStep(dt) {
       const want = THREE.MathUtils.clamp(-Math.atan2(S.v * (S.r || 0), 9.8), -V.lean, V.lean);
       S.lean = (S.lean || 0) + (want - (S.lean || 0)) * (1 - Math.exp(-6 * dt)); T.body.rotation.z = S.lean;
     }
-    if (v.name === 'bike') { if ((S.thr || 0) > 0.05) F.crank = (F.crank || 0) + dt * Math.abs(S.v) / 0.37 / 2.4 + dt * 0.8; VEHICLES.bike.crank.rotation.x = -(F.crank || 0); }
+    if (v.name === 'bike') { if ((S.thr || 0) > 0.05) F.crank = (F.crank || 0) + dt * Math.abs(S.v) / 0.37 / 2.4 + dt * 0.8; VEHICLES.bike.crank.rotation.x = (F.crank || 0) % 6.283185307179586; }
     if (v.name === 'tele') teleStep(dt); else TB.hyd *= Math.exp(-6 * dt);
     if (EXS[v.name]) excStep(dt, v.name);
     if (v.name === 'dozer') dozerStep(dt); else DZ.hyd *= Math.exp(-6 * dt);
     if (v.name === 'dirtbike') {
       // wheelies: hard on the gas from low speed lifts the front; the fork turns with the steering
-      T.body.rotation.x -= motoWheelie(dt); T.fork.rotation.y = S.steer;
+      T.body.rotation.x -= motoWheelie(dt);
     }
+    if (T.fork) T.fork.rotation.y = S.steer;
     if (v.name === 'truck') {
       const h = tipperBlocked(S);
       if (h) { S.v = -S.v * 0.1; S.shake = Math.min(1, S.shake + 0.4); if (h.struct) structImpact(h.struct, h.point, new THREE.Vector3(Math.sin(TIP.yaw), 0, Math.cos(TIP.yaw)), 3, 20000); }
@@ -7829,8 +7835,7 @@ function cancelSeq() { SEQ.phase = ''; SEQ.veh = null; SEQ.dir = ''; }
 function letGo() { cancelSeq(); scene.attach(DAZZA.root); DAZZA.root.scale.setScalar(FSCALE); }
 
 function seatFarmer(parent, s) {
-  parent.add(DAZZA.root);
-  DAZZA.root.position.set(s.x, s.hip - HIPK * s.k, s.z); DAZZA.root.quaternion.identity(); DAZZA.root.scale.setScalar(0.9 * s.k);
+  parent.add(DAZZA.root); sitDown(DAZZA, s);
 }
 function standFarmerAt(spot, yaw, airborne) {
   letGo();
@@ -7903,7 +7908,7 @@ function approachStep(dt, stickMag) {
   return 'go';
 }
 function startSeqAnim(v, dir, plan) {
-  const fr = vehFrame(v), R = DAZZA.root;
+  const fr = vehFrame(v), R = DAZZA.root; DAZZA.seat = v.seat; R.userData.sit = null;
   const keys = plan.keys.map(k => ({ ...k, p: k.p.slice() }));
   if (dir === 'in') {                     // start from exactly where he's standing
     fr.parent.updateMatrixWorld(true);
@@ -11469,8 +11474,8 @@ function cabView(v, dt) {
   if (M.cabNode === undefined) { M.cabNode = null; for (const k of CAB_NODES) { M.root.traverse(o => { if (!M.cabNode && o.name === k) M.cabNode = o; }); if (M.cabNode) break; } }
   if (M.cabNode === null && M.ready === false) M.cabNode = undefined;          // (a model still loading: look again next time)
   const s = v.seat, art = M.artic && M.pivot ? M.pivot.rotation.y : 0;      // (articulated: the cab is on the front half, swung about the hinge)
-  let ex = s.x, ez = s.z + 0.06; if (art) { const c = Math.cos(art), sn = Math.sin(art), dz = ez - M.hingeZ; ex = s.x * c + dz * sn; ez = M.hingeZ - s.x * sn + dz * c; }
-  const seatEye = body.localToWorld(_vC.set(ex, s.hip + 0.86 * s.k, ez));
+  const [eyeY, eyeZ] = eyeOf(s); let ex = s.x, ez = eyeZ; if (art) { const c = Math.cos(art), sn = Math.sin(art), dz = ez - M.hingeZ; ex = s.x * c + dz * sn; ez = M.hingeZ - s.x * sn + dz * c; }
+  const seatEye = body.localToWorld(_vC.set(ex, eyeY, ez));
   const eye = M.cabNode && M.cabNode.getWorldPosition(_vK).distanceTo(seatEye) < 0.4 ? seatEye.copy(_vK) : seatEye;      // (the model's own camera, unless the seat's been moved: the Mack's right-hand drive)
   const pc = typeof PCL !== 'undefined' ? PCL : { vyaw: 0, vpitch: 0 }, yaw = THREE.MathUtils.clamp(pc.vyaw, -2.3, 2.3), pt = (v.name === 'bike' || v.name === 'scooter' ? -.32 : -.12) - pc.vpitch * .8;
   const dir = _vA.set(Math.sin(yaw) * Math.cos(pt), Math.sin(pt), Math.cos(yaw) * Math.cos(pt)).applyAxisAngle(UPV, art).applyQuaternion(body.getWorldQuaternion(_vq));
@@ -14037,7 +14042,7 @@ function mpRecv0(m) {
   if (m.k==='s') {
     if (!m.r && m.tl) { const last=MP.peers.get(m.f)?.latest; if (!last) return; m={...last,t:m.t,tl:m.tl}; }      // just their dog: the rest's as it was
     if (MP.departed.has(m.f) || !Number.isFinite(m.t) || !m.r || !m.j) return;
-    if (!yardNums(m.r,7) || !yardNums(m.j,17) || (m.in !== undefined && !Object.hasOwn(VEH,m.in))) return;
+    if (!yardNums(m.r,7) || !yardNums(m.j,17) || (m.h && !yardNums(m.h,10)) || (m.ga && (!Array.isArray(m.ga) || m.ga.length<2 || !m.ga.every(Number.isFinite))) || (m.in !== undefined && !Object.hasOwn(VEH,m.in))) return;
     const old=MP.expired.get(m.f);
     if (old) {
       if (m.t<=old.t) return;
@@ -14048,7 +14053,7 @@ function mpRecv0(m) {
     mpHeard(p,m.t);
     // m.in: they're in or on that machine, and m.r is where they are in it rather than in the yard
     if (m.lk && m.lk!==p.lk) mpPeerLook(p,m.lk);
-    if (p.pose.add({t:m.t,car:m.in||'',p:m.r.slice(0,3),n:m.j,m})) {
+    if (p.pose.add({t:m.t,car:m.in||'',p:m.r.slice(0,3),n:m.j.concat(m.h ? m.h.slice(0,8) : ARM_REST),m})) {
       p.latest=m;
       if (MP.host && MP.roster.some(r=>r.id===m.f)) yardDriver(m.f,m.a,m.t);
     }
@@ -14167,6 +14172,16 @@ function mpAircraftState(A) {
   return [mpC(A.pos.x),mpC(A.pos.y),mpC(A.pos.z),mpR(A.yaw),mpR(A.pitch),mpR(A.roll),mpJ(A.motor || 0),A.landed?1:0,
     mpC(A.vel.x),mpC(A.vel.y),mpC(A.vel.z),mpC(A.tank || 0),mpC(A.spd || 0),mpR(A.ng || 0),mpR(A.rotor || 0)];
 }
+// The rest of an arm, for anybody doing something with their hands: how far each shoulder's turned, both wrists (out to that side), and the shape of each hand and how
+// much of it. Nothing at all if they're just hanging there
+const ARM_REST = [0, 0, 0, -0.35, 0, 0, -0.35, 0], gripOut = G => { let i = 0, m = 0.1; for (const [j, a] of ['x', 'y', 'z', 'w'].entries()) if (G[a] > m) { m = G[a]; i = j + 1; } return i && i * 10 + Math.min(9, Math.round(m * 9)); };
+const gripIn = n => n >= 10 && GRIPS[Math.floor(n / 10) - 1] ? [GRIPS[Math.floor(n / 10) - 1], n % 10 / 9] : null;
+function armsOut(P) {
+  const l = P.haL.rotation, r = P.haR.rotation, h = [P.shL.rotation.y, P.shR.rotation.y, l.x, l.y, l.z, r.x, -r.y, -r.z], gl = gripOut(P.grL), gr = gripOut(P.grR);
+  return gl || gr || h.some((x, i) => Math.abs(x - ARM_REST[i]) > 0.06) ? [...h.map(mpJ), gl, gr] : null;
+}
+// and back again. n: the seventeen joints, h: the rest
+const armsIn = (n, h, gl, gr) => ({ shLx: n[4], shLy: h[0], shLz: n[5], shRx: n[6], shRy: h[1], shRz: n[7], elL: n[8], elR: n[9], haL: [h[2], h[3], h[4]], haR: [h[5], h[6], h[7]], gL: gripIn(gl), gR: gripIn(gr) });
 const mpSeatOf = v => v.kind === 'air' ? v.model.tilt : v.model.body;          // what somebody in or on it moves with
 // The farmer, as everyone else is told about him. In or on a machine, it's where he is in it that's sent, and everyone puts
 // him on their own copy of it, so his own seat never leaves him behind.
@@ -14178,7 +14193,8 @@ function mpState() {
   if (on) o.in = on.name;
   if (RIDE.v) o.px = [RIDE.v.name, RIDE.i];
   if (SEQ.phase === 'anim' && SEQ.veh) o.sq = SEQ.veh.name + (SEQ.dir === 'in' ? '>' : '<');          // climbing in or out: their door swings with it
-  if (typeof WPN !== 'undefined' && wpnArmed()) o.w = WPN.cur;
+  if (typeof WPN !== 'undefined' && wpnArmed()) { o.w = WPN.cur; const g = gunUp(); if (g) { o.ga = [mpJ(g.pit), mpJ(g.rel)]; if (g.u) o.ga.push(mpJ(g.u)); } }      // (where it's pointed: their copy of you holds it the same way)
+  if (!o.ga && F.mode !== 'seated') { const h = armsOut(DAZZA); if (h) o.h = h; }
   const idl = afkIdle(); if (idl >= 60) o.id = Math.floor(idl / 30) * 30;          // idle a minute or more: everyone sees "AFK"
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap) o.mc = [EM.cur.mocap, mpR(EM.t)];          // breaking: which move, and how far in
   if (F.gw > 0.01) o.gt = mpGaitSnap(F.gph, F.speedH, F.gw, F.gArms);                            // walking / running: where in the step, how fast
@@ -14223,6 +14239,7 @@ function mpMachineOut(v, crowd) {
   const sig = v.name + x.join(), gap = MP.clock - MP.mxAt; if (sig === MP.mxSig ? gap < 0.98 : gap < (crowd > 10 ? 0.19 : crowd > 4 ? 0.09 : 0.04)) return;
   MP.mxSig = sig; MP.mxAt = MP.clock; mpSend({ k: 'mx', f: MP.me, run: MP.run, t: Math.round(MP.now), a: v.name, x }, true);
 }
+const mpTurn = d => Math.atan2(Math.sin(d), Math.cos(d));
 const mpLerpA = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 // the walk / run cycle as sent ([step point 0..1, speed, weight, arms 1/0]); played back at a point between two updates
 const mpGaitSnap = (ph, sp, w, arms) => [mpR(ph - Math.floor(ph)), mpJ(sp), mpR(w), arms === false ? 0 : 1];
@@ -14315,7 +14332,7 @@ function mpTell(dt) {
   if (changed) yardChangeSeat(o);
   const sig=JSON.stringify([o.a,o.m,o.c,o.rm,o.in,o.w,o.id,o.px,o.sq,o.mc?.[0],o.tl?.[4],o.tl?.[5],o.tl?.[15]]);
   // Breathing and a dog's wag don't count. Sat in a machine there's not much to see move.
-  const moving=!was || o.gt || o.mc || o.r.some((x,i)=>Math.abs(x-was.r[i])>.015) || o.j.some((x,i)=>i<16 && Math.abs(x-was.j[i])>.05), dog=o.tl && (o.tl[7]>.1 || o.tl[5]);
+  const moving=!was || o.gt || o.mc || o.r.some((x,i)=>Math.abs(x-was.r[i])>.015) || o.j.some((x,i)=>i<16 && Math.abs(x-was.j[i])>.05) || (o.h || ARM_REST).some((x,i)=>i<8 && Math.abs(x-(was.h || ARM_REST)[i])>.05), dog=o.tl && (o.tl[7]>.1 || o.tl[5]);
   const often=o.in ? (crowd>10 ? .28 : crowd>4 ? .19 : .09) : crowd>10 ? .19 : crowd>4 ? .09 : .04, rest=o.in && crowd>10 ? 1.98 : o.in || crowd>10 ? .98 : .23;
   if (changed || o.lk || sig!==MP.sig || MP.clock-MP.fullT>=(moving ? often : rest)) {
     MP.sig=sig; MP.sentT=MP.fullT=MP.clock; MP.sent=o; mpSend(o,!changed && !o.lk);
@@ -14339,9 +14356,6 @@ function mpDraw(dt) {
       P.torso.rotation, 'x', P.torso.rotation, 'y', P.body.rotation, 'z', P.head.rotation, 'x', P.head.rotation, 'y', P.body.position, 'y', P.belly.scale, 'y'];
     for (let q = 0; q < 17; q++) J[q * 2][J[q * 2 + 1]] = s.n[q];
     P.vest.scale.y = P.belly.scale.y; P.can.visible = !!cur.c; P.remote.visible = !!cur.rm;
-    if (cur.mc && PPL.mv) { const ta = A.mc && A.mc[0] === cur.mc[0] ? A.mc[1] : cur.mc[1], tb = Bb && Bb.mc && Bb.mc[0] === cur.mc[0] ? Bb.mc[1] : ta;
-      pplMocap(P, cur.mc[0], ta + (tb - ta) * k, 1); } else if (P.mc) pplSettle(P, 1);
-    if (cur.gt && !cur.mc) mpGaitPlay(P, A.gt || cur.gt, Bb && Bb.gt ? Bb.gt : null, k);      // their walk or run, in step
     tlPeer(p, A, Bb, k, dt, Bb ? 0 : Math.min(CARRY, Math.max(0, t - s.a.t)) / 1000);                                                                     // their Tilly
     if (typeof wpnHold === 'function') wpnHold(p.av, cur.w || null, p.gun || (p.gun = {}));
     // what they're driving
@@ -14379,10 +14393,22 @@ function mpDraw(dt) {
   }
   for (const p of MP.peers.values()) {
     if (!p.shown) continue;
-    const R = p.av.root, { a, b, k } = p.at, dv = p.veh && VEH[p.veh], on = p.seat ? p.seat.v : a.car && VEH[a.car];
-    const sc = p.seat ? 0.9 * p.seat.s.k : p.cur.m === 'seated' && dv && dv.seat ? 0.9 * dv.seat.k : 0.9 * (p.lkH || 1); if (Math.abs(R.scale.x - sc) > 1e-4) R.scale.setScalar(sc);
-    if (p.seat) { const s = p.seat.s; R.position.set(s.x, s.hip - HIPK * s.k, s.z); R.quaternion.identity(); }
-    else { R.position.fromArray(p.at.p); R.quaternion.slerpQuaternions(_mpQ.fromArray(a.m.r,3), _mpQ2.fromArray((b || a).m.r,3), k); }
+    const P = p.av, R = P.root, { a, b, k } = p.at, A = a.m, B = b && b.m, cur = p.cur, dv = p.veh && VEH[p.veh], on = p.seat ? p.seat.v : a.car && VEH[a.car];
+    // (in a seat, they're put in it here, on this phone's copy of the machine: hands on its wheel, whichever way that's turned just now)
+    const s = p.seat ? p.seat.s : cur.m === 'seated' && dv && on === dv && dv.seat || null; if (!s) P.seat = null;
+    const sc = 0.9 * (s ? s.k : p.lkH || 1); if (Math.abs(R.scale.x - sc) > 1e-4) R.scale.setScalar(sc);
+    R.position.fromArray(p.at.p); R.quaternion.slerpQuaternions(_mpQ.fromArray(A.r,3), _mpQ2.fromArray((B || A).r,3), k);
+    let H = armsIn(p.at.n, p.at.n.slice(17), cur.h && cur.h[8], cur.h && cur.h[9]);
+    if (s) {
+      if (P.seat !== s) P.lock = 0; const off = !p.seat && s.rise && Math.hypot(R.position.y + P.hipY * sc - s.hip, R.position.z + P.bz * sc - s.z) + Math.abs(R.quaternion.x) + Math.abs(R.quaternion.z) > 0.04; P.seat = s;      // (up off the bike's seat, mid-trick: where they say they are)
+      if (!off) { sitDown(P, s); const [turn, hz] = cabTurn(on); if (turn) swingSeat(P, turn, 0, hz); }
+      const q = seatedPose(P, p.seat ? null : dv, dt); if (off) { SIT_ON.free = true; Object.assign(q, sitIn(P, SIT_ON)); } P.body.position.z = P.bz + (off ? 0 : q.bodyZ); H = { ...H, L: q.L, R: q.R };
+    }
+    if (cur.ga && cur.w) { const u = B && B.ga && A.ga, at = i => u ? A.ga[i] + mpTurn(B.ga[i] - A.ga[i]) * k : cur.ga[i]; H = gunPose(P, { id: cur.w, pit: at(0), rel: at(1), u: cur.ga[2] || 0 }, H); }
+    armsTo(P, H, 1);
+    if (cur.mc && PPL.mv) { const ta = A.mc && A.mc[0] === cur.mc[0] ? A.mc[1] : cur.mc[1], tb = B && B.mc && B.mc[0] === cur.mc[0] ? B.mc[1] : ta;
+      pplMocap(P, cur.mc[0], ta + (tb - ta) * k, 1); } else if (P.mc) pplSettle(P, 1);
+    if (cur.gt && !cur.mc) mpGaitPlay(P, A.gt || cur.gt, B && B.gt ? B.gt : null, k);      // their walk or run, in step
     if (on) { const body = mpSeatOf(on); body.updateWorldMatrix(true,false); body.localToWorld(R.position); R.quaternion.premultiply(body.getWorldQuaternion(_mpQ)); }
   }
 }
@@ -14433,7 +14459,7 @@ function mpDriveCopy(v, s, dt) {
     T.root.position.fromArray(s.p); T.root.rotation.set(pitch, yaw, roll, 'YXZ');
     T.body.rotation.x = dive; T.body.rotation.z = lean; T.body.position.y = heave;
     for (const sp of T.steerPivots || []) sp.rotation.y = steer; if (T.fork) T.fork.rotation.y = steer;
-    for (const w of T.wheels || []) w.spin.rotation.x += speed / w.r * dt;
+    for (const w of T.wheels || []) w.spin.rotation.x += speed / w.r * dt; if (T.crank) T.crank.rotation.x += speed / T.wheels[0].r * dt * 0.45; v.flying = !!(flags & FLAG.air);
     const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 });
     st.pos.copy(T.root.position); st.yaw = yaw; st.pitch = pitch; st.roll = roll; st.steer = steer; st.v = speed; st.vx = s.v[0]; st.vz = s.v[2];
   } else {
@@ -14505,14 +14531,7 @@ function mpJackDone(m) {
    sees you sat in it, placed on their own copy of the car (so you never trail behind it). E or "Get out" climbs out again;
    going fast, it's a tumble. Guns stay put away while you ride. */
 const RIDE = { v: null, i: -1, yaw0: undefined, dist: 0 };
-const _rideMir = s => ({ x: -s.x, hip: s.hip, z: s.z, k: s.k });
-const RIDE_SEATS = {
-  bmw: [{ x: 0.42, hip: 0.72, z: 1.25, k: 0.8, door: 'FL' }, { x: 0.38, hip: 0.76, z: 0.36, k: 0.8, door: 'RL' }, { x: -0.38, hip: 0.76, z: 0.36, k: 0.8, door: 'RR' }],
-  ute: [{...UTE_RIG.passenger,door:'FL'}], suv: [{..._rideMir(VEH.suv.seat),door:'FL'}],
-  buggy: [{..._rideMir(VEH.buggy.seat),door:'FR'}], trophy: [{..._rideMir(VEH.trophy.seat),door:'FL'}],
-  truck: [{..._rideMir(VEH.truck.seat),door:'FL'}],
-  monster: [{ x: 0.56, hip: 1.93, z: 1.72, k: 0.8 }],
-};
+const RIDE_SEATS = {}; for (const n of ['bmw', 'ute', 'suv', 'buggy', 'trophy', 'truck', 'monster']) RIDE_SEATS[n] = RIDERS[n];
 const _rideV = new THREE.Vector3(), rideAng = d => Math.atan2(Math.sin(d), Math.cos(d));
 // seats in a machine that mates have already sat in (by their latest update)
 function rideTaken(name) { const t = new Set(); if (!MP.on) return t; for (const p of MP.peers.values()) { const b = p.latest; if (b && b.px && b.px[0] === name) t.add(b.px[1]); } return t; }
@@ -14583,7 +14602,7 @@ function rideCam(dt, v, s) {
   if (wpnArmed()) { rideAimCam(dt, v, s); return; }
   const fp = RIDE.fpv !== undefined ? RIDE.fpv : fpPref(); F.fp = fp; F.fpK = fp ? 1 : 0;
   if (fp) {
-    v.model.body.localToWorld(_rideV.set(s.x, s.hip + 0.86 * s.k, s.z + 0.04)); camera.position.copy(_rideV); camPos.copy(_rideV);
+    v.model.body.localToWorld(_rideV.set(s.x, ...eyeOf(s))); camera.position.copy(_rideV); camPos.copy(_rideV);
     const p = camPitchF - 0.3, cy = Math.cos(p); lookAt.set(_rideV.x + Math.sin(camYawF) * cy * 4, _rideV.y - Math.sin(p) * 4, _rideV.z + Math.cos(camYawF) * cy * 4); camera.lookAt(lookAt);
     return;
   }
@@ -14607,15 +14626,11 @@ function rideAimCam(dt, v, s) {
   const f = _v3.set(Math.sin(yaw) * Math.cos(pit), -Math.sin(pit), Math.cos(yaw) * Math.cos(pit)), rx = -Math.cos(yaw), rz = Math.sin(yaw);
   body.localToWorld(_rideV.set(s.x, s.hip, s.z));
   const scoped = WPN.scope, back = scoped ? -0.3 : 3.0, up = scoped ? 0 : 0.55;
-  const cam = _v1.set(_rideV.x - f.x * back + rx * (scoped ? 0 : 0.55), (scoped ? _rideV.y + 0.75 * s.k : Math.max(top + up, _rideV.y + 0.9)) - f.y * back, _rideV.z - f.z * back + rz * (scoped ? 0 : 0.55));
+  const cam = _v1.set(_rideV.x - f.x * back + rx * (scoped ? 0 : 0.55), (scoped ? _rideV.y + eyeOf(s)[0] - s.hip : Math.max(top + up, _rideV.y + 0.9)) - f.y * back, _rideV.z - f.z * back + rz * (scoped ? 0 : 0.55));
   { const o = _v2.set(_rideV.x, top + 0.3, _rideV.z), dv = new THREE.Vector3().copy(cam).sub(o), L = dv.length(); if (L > 0.1 && !scoped) { dv.normalize(); const h = castHit(o, dv, L + 0.25); if (h) cam.copy(o).addScaledVector(dv, Math.max(0.6, h.distance - 0.3)); } }
   camera.position.copy(cam); camPos.copy(cam); lookAt.copy(cam).addScaledVector(f, 40); camera.lookAt(lookAt);
   const want = scoped ? SCOPE_FOV : 60; if (Math.abs(camera.fov - want) > 0.1) { camera.fov += (want - camera.fov) * Math.min(1, dt * 14); camera.updateProjectionMatrix(); WPN.fovMod = true; }
   DAZZA.root.visible = !scoped;
-  // you, turned in the seat with the gun up toward where you're aiming
-  const rel = rideAng(yaw - st.yaw), P = DAZZA, kk = 1 - Math.exp(-14 * dt), set = (o, ax, val) => { o.rotation[ax] += (val - o.rotation[ax]) * kk; }, tw = THREE.MathUtils.clamp(rel, -1.3, 1.3);
-  set(P.torso, 'y', tw * 0.7); set(P.head, 'y', tw * 0.35); set(P.head, 'x', pit * 0.5);
-  set(P.shR, 'x', -1.55 + pit * 0.9); set(P.shR, 'z', -0.12); set(P.elR, 'x', -0.08); set(P.shL, 'x', -1.45 + pit * 0.9); set(P.shL, 'z', -0.55); set(P.elL, 'x', -0.55);
 }
 // a mate climbing into or out of a seat: that seat's door swings on everyone's screen
 function rideDoorKey(key) { if (!key) return; const [n, i] = key.split(':'), v = VEH[n]; if (v) rideSeatDoor(v, +i, 1.0); }
@@ -14847,10 +14862,10 @@ function wpnGunModel(id) {
   const C = (r, l, m, x, y, z, n = 8) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, n), m); o.rotation.x = Math.PI / 2; o.position.set(x, y, z); g.add(o); return o; };
   if (id === 'pistol') { B(0.035, 0.05, 0.2, WMAT.gun, 0, 0.02, 0.06); B(0.032, 0.1, 0.045, WMAT.gunL, 0, -0.04, -0.01); }
   else if (id === 'shotgun') { C(0.018, 0.7, WMAT.gun, 0, 0.03, 0.3); C(0.024, 0.2, WMAT.wood, 0, 0, 0.22); B(0.04, 0.07, 0.28, WMAT.wood, 0, -0.02, -0.12); }
-  else if (id === 'rifle') { B(0.04, 0.07, 0.45, WMAT.gun, 0, 0.02, 0.12); C(0.012, 0.25, WMAT.gun, 0, 0.03, 0.46); B(0.03, 0.14, 0.05, WMAT.gunL, 0, -0.07, 0.12); B(0.035, 0.06, 0.2, WMAT.gunL, 0, 0, -0.18); }
-  else if (id === 'sniper') { B(0.04, 0.06, 0.55, WMAT.olive, 0, 0.01, 0.08); C(0.011, 0.5, WMAT.gun, 0, 0.03, 0.55); C(0.024, 0.26, WMAT.gun, 0, 0.08, 0.1, 10); B(0.035, 0.07, 0.22, WMAT.olive, 0, -0.01, -0.28); }
-  else if (id === 'minigun') { for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283; C(0.011, 0.6, WMAT.gun, Math.cos(a) * 0.04, 0.02 + Math.sin(a) * 0.04, 0.34); } C(0.07, 0.24, WMAT.gunL, 0, 0.02, -0.02, 10); B(0.03, 0.12, 0.05, WMAT.gun, 0, -0.08, -0.02); }
-  else if (id === 'rpg') { C(0.05, 0.95, WMAT.olive, 0, 0.06, 0.08, 10); const w = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 8), WMAT.olive); w.rotation.x = Math.PI / 2; w.position.set(0, 0.06, 0.62); g.add(w); B(0.03, 0.1, 0.05, WMAT.gun, 0, -0.04, 0); }
+  else if (id === 'rifle') { B(0.04, 0.07, 0.45, WMAT.gun, 0, 0.02, 0.12); C(0.012, 0.25, WMAT.gun, 0, 0.03, 0.46); B(0.03, 0.14, 0.05, WMAT.gunL, 0, -0.07, 0.12); B(0.035, 0.06, 0.2, WMAT.gunL, 0, 0, -0.18); B(0.028, 0.1, 0.04, WMAT.gunL, 0, -0.055, -0.055).rotation.x = -0.25; }
+  else if (id === 'sniper') { B(0.04, 0.06, 0.55, WMAT.olive, 0, 0.01, 0.08); C(0.011, 0.5, WMAT.gun, 0, 0.03, 0.55); C(0.024, 0.26, WMAT.gun, 0, 0.08, 0.1, 10); B(0.035, 0.07, 0.22, WMAT.olive, 0, -0.01, -0.28); B(0.028, 0.095, 0.04, WMAT.olive, 0, -0.05, -0.135).rotation.x = -0.25; }
+  else if (id === 'minigun') { const sp = g.userData.spin = new THREE.Group(); sp.position.y = 0.02; for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283; sp.add(C(0.011, 0.6, WMAT.gun, Math.cos(a) * 0.04, Math.sin(a) * 0.04, 0.34)); } g.add(sp); C(0.07, 0.24, WMAT.gunL, 0, 0.02, -0.02, 10); B(0.03, 0.12, 0.05, WMAT.gun, 0, -0.08, -0.02); C(0.013, 0.2, WMAT.gun, 0, 0.135, 0.06); for (const z of [-0.02, 0.05]) B(0.014, 0.06, 0.014, WMAT.gun, 0, 0.105, z); }
+  else if (id === 'rpg') { C(0.05, 0.95, WMAT.olive, 0, 0.06, 0.08, 10); const w = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 8), WMAT.olive); w.rotation.x = Math.PI / 2; w.position.set(0, 0.06, 0.62); g.add(w); B(0.03, 0.1, 0.045, WMAT.gun, 0, -0.04, 0); }
   else if (id === 'grenade') { const s = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), WMAT.olive); s.scale.set(1, 1.15, 1); g.add(s); B(0.02, 0.03, 0.02, WMAT.gunL, 0, 0.055, 0); }
   else if (id === 'sticky') { B(0.11, 0.05, 0.08, WMAT.olive, 0, 0, 0); B(0.03, 0.02, 0.03, WMAT.red, 0.03, 0.035, 0); }
   else if (id === 'molotov') { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.16, 8), WMAT.glass); g.add(b); const n = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.07, 6), WMAT.glass); n.position.y = 0.11; g.add(n); B(0.02, 0.05, 0.02, new THREE.MeshBasicMaterial({ color: 0xf3e2c0 }), 0, 0.16, 0); }
@@ -14860,10 +14875,9 @@ function wpnGunModel(id) {
 }
 const SCOPE_FOV = 5;      // the sniper's scope: about 12x (it was 14 deg, about 4x)
 function wpnHold(av, id, cache) {
-  // the gun lives in the right hand; its barrel runs along the forearm
-  if (cache.id === id) return; if (cache.g) cache.g.parent && cache.g.parent.remove(cache.g); cache.g = null; cache.id = id; if (!id) return;
-  const g = wpnGunModel(id); const holder = new THREE.Group(); holder.add(g); holder.rotation.x = Math.PI / 2; holder.position.set(0.0, -0.26, 0.0);
-  g.position.set(0, 0, 0.04); av.elR.add(holder); cache.g = holder;
+  // the gun lives in the right hand, wherever that goes (see gunPose in hands.mjs)
+  if (cache.id === id) return; if (cache.g) cache.g.parent && cache.g.parent.remove(cache.g); cache.g = av.gun = null; cache.id = id; av.lock = 0; if (!id) return;
+  const holder = new THREE.Group(); holder.add(wpnGunModel(id)); gunIn(av, id, holder); cache.g = holder;
 }
 function buildLocker() {
   wpnMats(); const gy = rawGround(LOCKER.x, LOCKER.z, 20);
@@ -15819,17 +15833,11 @@ function wpnCam(dt) {
   if (fpIn) camera.position.copy(desired); else { camPos.lerp(desired, 1 - Math.exp(-22 * dt)); camera.position.copy(camPos); }
   if (camShake > 0) camera.position.addScaledVector(_w2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 0.2 * camShake);
   lookAt.copy(camera.position).addScaledVector(f, 30); camera.lookAt(lookAt);
-  // he faces where you aim; arms up
+  // he faces where you aim (and holds it up: see gunUp)
   let d = yaw - F.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); F.yaw += d * Math.min(1, dt * 16); if (F.mode === 'walk' || F.mode === 'air') placeFarmerRoot();
-  const P = DAZZA, W = WEAPONS[WPN.cur], two = W.kind !== 'throw';
-  const k = 1 - Math.exp(-18 * dt), set = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * k };
-  const thr = W.kind === 'throw' && WPN.throwT > 0 ? Math.sin((1 - WPN.throwT / 0.35) * Math.PI) : 0;
-  set(P.shR, 'x', -1.55 + pit * 0.9 - thr * 1.6); set(P.shR, 'z', -0.12); set(P.elR, 'x', -0.08 - thr * 0.6);
-  set(P.shL, 'x', two ? -1.45 + pit * 0.9 : 0.05); set(P.shL, 'z', two ? -0.55 : 0.32); set(P.elL, 'x', two ? -0.55 : -0.25);
-  set(P.head, 'x', pit * 0.5); set(P.torso, 'y', two ? 0.15 : 0);
-  if (P.can) P.can.visible = false;
+  if (DAZZA.can) DAZZA.can.visible = false;
   const hide = WPN.scope || !!WPN.camClose; if (hide !== !!WPN.hidFarmer) { DAZZA.root.visible = !hide; WPN.hidFarmer = hide; }
-  if (WPN.cur === 'minigun') { const g = WPN.cache.g; if (g) g.children[0].rotation.z += WPN.spin * dt * 40; }
+  if (WPN.cur === 'minigun') for (const g of [WPN.cache.g && WPN.cache.g.children[0], WPN.vmG]) if (g && g.userData.spin) g.userData.spin.rotation.z += WPN.spin * dt * 40;
 }
 function wpnStep(dt) {
   if (!WPN.ready) return;
@@ -17147,7 +17155,7 @@ function npcPickVehicle(n) {
 function npcEnter(n, v) {
   doorSwing(v,v.door,.84);
   n.veh = v; v.npc = n; v.coast = false; n.st = 'drive'; n.driveT = 28 + Math.random() * 34; n.mode = 'zig'; n.bpts = null; n.backN = 0; n.route = null; n.modeT = 0; n.sp = 0; n.pack.visible = false;
-  const s = v.seat; (v.kind === 'ground' ? v.model.body : v.model.tilt).add(n.root); n.root.position.set(s.x, s.hip - HIPK * s.k, s.z); n.root.quaternion.identity(); n.root.scale.setScalar(0.9 * s.k);
+  const s = v.seat; (v.kind === 'ground' ? v.model.body : v.model.tilt).add(n.root); sitDown(n.P, s);
   if (!n.thief) npcSay(n, npcPick(NPC_L.enter)); sfx && sfx('thud', v.state.pos, 0.25, 1.3, 6);
 }
 const NPC_MODES = ['zig', 'donut', 'rampage', 'reverse', 'stopgo', 'rampage'];
@@ -17415,11 +17423,11 @@ function bubPlace(n, B, R) {
 }
 // pose: the same rig as Dazza, driven by simple state rules
 function npcPose(n, dt) {
-  const P = n.P, R = n.root; let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.03, shRx = 0.03, shLz = 0.17, shRz = -0.17, elL = -0.22, elR = -0.26, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78, gOn = false, gArms = true, H = null;
+  const P = n.P, R = n.root; let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.03, shRx = 0.03, shLz = 0.17, shRz = -0.17, elL = -0.22, elR = -0.26, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78, bodyZ = 0, gOn = false, gArms = true, H = null;
   const seated = n.st === 'drive' || n.st === 'thRide' || n.st === 'cpSeat';
   if (seated || n.st === 'saSit' || n.st === 'saTub') {
-    const v = n.veh, q = seatedPose(v && v.npc === n ? v.pose : v && n.st === 'drive' ? v.pose : 'stick'); hipL = q.hipL; hipR = q.hipR; kneeL = q.kneeL; kneeR = q.kneeR; shLx = q.shLx; shRx = q.shRx; shLz = 0.18; shRz = -0.18; elL = q.elL; elR = q.elR; torsoX = q.torso; headX = q.head;
-    headY = Math.sin(NPC.t * 0.9 + n.ph) * 0.4; bodyY = 0.78;
+    if (!seated) P.seat = null; H = seatedPose(P, n.veh, dt); ({ hipL, hipR, kneeL, kneeR, torsoX, headX, bodyZ } = H); bodyY += H.bodyY;
+    headY = Math.sin(NPC.t * 0.9 + n.ph) * 0.4;
   } else {
     const sp = n.sp, run = THREE.MathUtils.clamp((sp - 1.6) / 3, 0, 1);
     if (n.st === 'tumble' || n.st === 'down' || n.st === 'ko') { shLz = 1.3; shRz = -1.3; shLx = shRx = -0.3; hipL = 0.1; hipR = -0.15; elL = elR = -0.2; if (n.st === 'tumble') { shLx = -2.2 + Math.sin(NPC.t * 15) * 0.5; shRx = -2.2 - Math.sin(NPC.t * 15) * 0.5; hipL = -0.5; hipR = -0.2; kneeL = kneeR = 0.8; } }
@@ -17438,13 +17446,13 @@ function npcPose(n, dt) {
       shLx = s * (0.45 + run * 0.6); shRx = -s * (0.45 + run * 0.6); elL = elR = -0.3 - run * 0.9; bodyY += Math.abs(c) * (0.035 + run * 0.06); torsoX = 0.05 + run * 0.2; torsoY = -s * 0.12;
     } else { headY = Math.sin(NPC.t * 0.4 + n.ph) * 0.3; }
   }
-  if (n.sy || n.tw || n.mm || n.dima || n.matt || n.angus || n.sniper || n.st.startsWith('bb')) { const Q = { hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY }; H = Q; (n.sy ? syPoseHook(n, Q, dt) : twWas(n) ? twPoseHook(n, Q) : n.tw ? thfPoseHook(n, Q, dt) : n.st === 'bbWatch' || n.st === 'mmWatch' || n.st === 'dmWatch' ? bbWatchPose(n, Q) : n.mm ? mmPoseHook(n, Q, dt) : n.dima ? dmPoseHook(n, Q) : n.matt ? mtPoseHook(n, Q) : n.angus ? agPoseHook(n, Q) : n.sniper ? snPoseHook(n, Q) : bbPoseHook(n, Q));
+  if (n.sy || n.tw || n.mm || n.dima || n.matt || n.angus || n.sniper || n.st.startsWith('bb')) { const Q = { ...H, hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY }; H = Q; (n.sy ? syPoseHook(n, Q, dt) : twWas(n) ? twPoseHook(n, Q) : n.tw ? thfPoseHook(n, Q, dt) : n.st === 'bbWatch' || n.st === 'mmWatch' || n.st === 'dmWatch' ? bbWatchPose(n, Q) : n.mm ? mmPoseHook(n, Q, dt) : n.dima ? dmPoseHook(n, Q) : n.matt ? mtPoseHook(n, Q) : n.angus ? agPoseHook(n, Q) : n.sniper ? snPoseHook(n, Q) : bbPoseHook(n, Q));
     if (gOn && (Q.hipL !== hipL || Q.hipR !== hipR || Q.kneeL !== kneeL || Q.kneeR !== kneeR)) gOn = false;              // (their own leg pose: no walk cycle over it)
     if (Q.L || Q.R || Q.shLx !== shLx || Q.shRx !== shRx || Q.elL !== elL || Q.elR !== elR || Q.torsoX !== torsoX || Q.headX !== headX) gArms = false;   // (arms busy: leave them be)
     ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY } = Q); }
   const L = 1 - Math.exp(-14 * dt), lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
   lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
-  P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L;
+  P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L; P.body.position.z += (P.bz + bodyZ - P.body.position.z) * L;
   if (P.mc) pplSettle(P, L);
   if (!n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);
   n.gw = (n.gw || 0) + ((gOn ? 1 : 0) - (n.gw || 0)) * (1 - Math.exp(-(gOn ? 9 : 7) * dt)); n.gArms = gArms;
@@ -17847,27 +17855,28 @@ function fmxLanded(verdict, airT) {
 function fmxReset() { S.fmxA = false; FMX.slowOn = false; FMX.tq = null; FMX.cineK = 0; document.body.classList.remove('fmxcine', 'fmxair'); fmxTS = 1; FMX.cur = null; FMX.q = null; FMX.done = []; FMX.flip = 0; FMX.rollOn = false; FMX.roll = 0; FMX.held = false; fmxRiderRestore(); }
 
 /* ---------- the rider's pose ---------- */
+// Each one: d, how far the hips go from the seat, r, how the body's tipped about them, and q, where the legs, the back and the head go. (Feet that aren't mentioned
+// stay on the pegs.) Hands stay on the bars the whole way through, so it can only take him as far as his arms are long
+const FMX_POSE = {
+  back:  { d: [0, 0.02, -0.02], r: [-0.15, 0, 0], q: {} },
+  up:    { d: [0, 0.27, -0.2], r: [1.35, 0, 0], q: { hipL: 0.12, hipR: 0.12, kneeL: 0.1, kneeR: 0.1, torsoX: -0.1, headX: -0.75 } },
+  left:  { d: [0.14, 0.16, -0.06], r: [0.12, -0.2, -0.2], q: { hipR: 0.6, hipRz: 0.8, kneeR: 0.35, torsoX: 0.45 } },
+  right: { d: [0, 0.24, -0.12], r: [-0.2, 0, 0], q: { hipL: -2.05, hipR: -2.05, hipLz: 0.42, hipRz: -0.42, kneeL: 0.8, kneeR: 0.8, torsoX: 0.45 } },
+  bl:    { d: [0.1, 0.2, -0.06], r: [0.1, 0, -0.5], q: { hipL: 0.35, hipR: 0.35, hipLz: 0.7, hipRz: 0.6, kneeL: 0.9, kneeR: 0.9, torsoX: 0.4 } },
+  br:    { d: [-0.05, 0.12, -0.02], r: [0.1, 0, 0.4], q: { hipL: 0.3, hipR: 0.3, kneeL: 1.2, kneeR: 1.2, torsoX: 0.45 } },
+};
 let fmxPosed = false;
+const fmxTrick = () => FMX.cur && S.air && F.mode === 'seated' && V.moto && VEH.dirtbike && DAZZA.root.parent === VEH.dirtbike.model.body ? FMX.cur : null;
+function fmxPose(P) {
+  const c = FMX.cur, T = FMX_POSE[c.id], e = fmxEnv(c.t, c.tk.T); fmxPosed = true; offSeat(P, T.d.map(x => x * e), T.r[0] * e, T.r[1] * e, T.r[2] * e);
+  SIT_ON.free = true; SIT_ON.up *= 1 - e; const q = sitIn(P, SIT_ON), w = c.id === 'right' ? Math.sin(c.t * 22) * 0.12 : 0;
+  for (const n in T.q) q[n] = (q[n] || 0) + (T.q[n] - (q[n] || 0)) * e; if (w) { q.hipLz -= Math.abs(w) * e * 2; q.hipRz += Math.abs(w) * e * 2; } return q;      // (heels together)
+}
 function fmxRiderRestore() {
-  if (!fmxPosed) return; fmxPosed = false;
-  const R = DAZZA.root, v = VEH.dirtbike;
-  if (R.parent && v && v.seat && F.mode === 'seated') { R.position.set(v.seat.x, v.seat.hip - HIPK * v.seat.k, v.seat.z); R.quaternion.identity(); }
+  if (!fmxPosed) return; fmxPosed = false; const v = VEH.dirtbike;
+  if (v && v.seat && F.mode === 'seated' && DAZZA.root.parent === v.model.body) sitDown(DAZZA, v.seat);
 }
-function fmxRider() {
-  const c = FMX.cur, P = DAZZA;
-  if (!c || !S.air || F.mode !== 'seated' || !V.moto || !VEH.dirtbike || DAZZA.root.parent !== VEH.dirtbike.model.body) { fmxRiderRestore(); return; }
-  const e = fmxEnv(c.t, c.tk.T), s = VEH.dirtbike.seat, R = DAZZA.root, id = c.id, k = s.k || 1, w = Math.sin(c.t * 22) * 0.12;
-  fmxPosed = true;
-  let dy = 0, dz = 0, dx = 0, rx = 0, rz = 0, ry = 0;
-  const J = {}; const set = (o, ax, val) => { const b = o.rotation[ax]; o.rotation[ax] = b + (val - b) * e; };
-  if (id === 'up') { dy = 0.35; dz = -0.85; rx = 1.3; set(P.hipL, 'x', 0.15); set(P.hipR, 'x', 0.15); set(P.kneeL, 'x', 0.1); set(P.kneeR, 'x', 0.1); set(P.shL, 'x', -2.7); set(P.shR, 'x', -2.7); set(P.elL, 'x', -0.1); set(P.elR, 'x', -0.1); set(P.torso, 'x', -0.2); set(P.head, 'x', -0.5); }
-  else if (id === 'right') { dy = 0.1; rx = 0.2; set(P.hipL, 'x', 0.9); set(P.hipR, 'x', 0.9); set(P.kneeL, 'x', 1.9 + w * 2); set(P.kneeR, 'x', 1.9 - w * 2); set(P.shL, 'x', -1.3); set(P.shR, 'x', -1.3); }
-  else if (id === 'left') { dy = 0.1; rz = 0.18; set(P.hipR, 'x', 0.9); set(P.hipR, 'z', -1.05); set(P.kneeR, 'x', 0.5); set(P.hipL, 'x', -0.6); set(P.shL, 'x', -1.3); set(P.shR, 'x', -1.3); }
-  else if (id === 'bl') { dy = 0.25; dx = 0.15; rz = -0.7; rx = 0.2; set(P.hipL, 'x', 0.4); set(P.hipR, 'x', 0.4); set(P.hipL, 'z', 0.9); set(P.hipR, 'z', 0.9); set(P.kneeL, 'x', 0.9); set(P.kneeR, 'x', 0.9); set(P.shL, 'x', -1.6); set(P.shR, 'x', -1.6); }
-  else if (id === 'br') { dy = 0.1; rz = 0.45; set(P.hipL, 'x', 0.3); set(P.hipR, 'x', 0.3); set(P.kneeL, 'x', 1.2); set(P.kneeR, 'x', 1.2); set(P.shL, 'x', -1.2); set(P.shR, 'x', -1.2); }
-  else if (id === 'back') { rx = -0.15; set(P.hipL, 'x', -1.2); set(P.hipR, 'x', -1.2); set(P.kneeL, 'x', 1.4); set(P.kneeR, 'x', 1.4); }
-  R.position.set(s.x + dx * e, s.hip - HIPK * k + dy * e, s.z + dz * e); R.rotation.set(rx * e, ry * e, rz * e);
-}
+function fmxRider() { if (!fmxTrick()) fmxRiderRestore(); }
 
 
 /* ---------- simple tricks: tap one of four big buttons in the air (keys 1-4); slow-mo and a side-on camera while it plays ---------- */
@@ -20324,10 +20333,12 @@ function snVisual(dt) {
 }
 // standing with the rifle shouldered (or across him, looking about); walking with it low; chatting with it pointed at the dirt
 function snPoseHook(n, Q) {
-  if (n.st === 'snAim') { Q.hipL = -0.15; Q.hipR = 0.2; Q.kneeL = 0.15; Q.kneeR = 0.1; Q.shRx = -1.55; Q.shRz = -0.12; Q.elR = -0.08; Q.shLx = -1.45; Q.shLz = -0.55; Q.elL = -0.55; Q.torsoY = 0.15; Q.headX = 0.05; Q.headY = 0; }
-  else if (n.st === 'snPerch') { Q.shRx = -0.9; Q.shRz = -0.15; Q.elR = -0.7; Q.shLx = -1.1; Q.shLz = -0.4; Q.elL = -0.9; Q.torsoY = 0.1; Q.headY = Math.sin(NPC.t * 0.4) * 0.35; }       // rifle across him at the ready, looking about
-  else if (n.st === 'snMove') { Q.shRx = -0.55; Q.shRz = -0.1; Q.elR = -0.9; Q.shLx = -0.75; Q.shLz = -0.35; Q.elL = -0.9; }
-  else if (n.st === 'snTalk') { Q.shRx = 0.15; Q.elR = -0.35; Q.shLx = -0.2; Q.elL = -0.6; Q.headY = Math.sin(NPC.t * 1.3) * 0.15; }
+  const o = n.aimO || (n.aimO = { id: 'sniper', pit: 0, rel: 0, low: 1 }), A = SN.aim; if (!n.P.gun) return;
+  o.low = n.st === 'snAim' ? 0 : n.st === 'snPerch' ? 0.75 : 1; o.pit = n.st === 'snAim' ? A ? THREE.MathUtils.clamp(Math.atan2(n.pos.y + 0.2 - A.y, Math.hypot(A.x - n.pos.x, A.z - n.pos.z)), -0.5, 0.5) : 0.12 : 0;
+  gunPose(n.P, o, Q);
+  if (n.st === 'snAim') { Q.hipL = -0.15; Q.hipR = 0.2; Q.kneeL = 0.15; Q.kneeR = 0.1; }
+  else if (n.st === 'snPerch') Q.headY = Math.sin(NPC.t * 0.4) * 0.35;                 // rifle across him at the ready, looking about
+  else if (n.st === 'snTalk') Q.headY = Math.sin(NPC.t * 1.3) * 0.15;
 }
 function snReset() { SN.aim = null; SN.cd = 4; SN.still.clear(); SN.moveT = 200; SN.i = 0; const n = NPC.list.find(m => m.sniper); if (n) snPlace(n); }
 
@@ -21749,12 +21760,12 @@ function mtPickAct(id) {
 function mtYieldMon(on) {
   const v = VEH.picker; if (!v || !v.model) return;
   if (!MT.ymon && on) {
-    const g = new THREE.Group(), s = v.seat, grey = new THREE.MeshLambertMaterial({ color: 0x3a3f46 });
+    const g = new THREE.Group(), grey = new THREE.MeshLambertMaterial({ color: 0x3a3f46 });
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.26), grey); g.add(box);
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.1), new THREE.MeshBasicMaterial({ color: 0x5fa8d3 })); scr.position.set(0, 0.0, 0.132); g.add(scr);
     const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.32, 6), grey); ant.position.set(0.12, 0.24, -0.06); g.add(ant);
     const led = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshBasicMaterial({ color: 0x5fe36a })); led.position.set(-0.12, 0.1, 0.08); g.add(led);
-    g.position.set(s.x * 0.2, s.hip + 1.62, s.z + 0.35); (v.model.body || v.model.root).add(g); MT.ymon = g; MT.ymonLed = led;
+    g.position.set(-0.028, 4.44, 5.44); (v.model.body || v.model.root).add(g); MT.ymon = g; MT.ymonLed = led;
   }
   if (MT.ymon) MT.ymon.visible = on;
 }
@@ -22840,11 +22851,11 @@ function saNpc(n, dt) {
   if (n.st === 'saGo') { if (!want) { n.st = 'home'; return false; } const [x, z] = saDoorOut(), d = Math.hypot(x - n.pos.x, z - n.pos.z);
     if (d < 0.6 || n.t > 60) { if (d > 2) { n.pos.x = x; n.pos.z = z; } n.st = 'saIn'; n.t = 0; return true; } if (d < 2.6) { dgMove(n, x, z, 1.4, dt); return true; } const [wx, wz] = saVia(n.pos.x, n.pos.z); npcWalk(n, faSteer(n, Math.atan2(wx - n.pos.x, wz - n.pos.z), 2), d > 4 ? 2.4 : 1.4, dt); return true; }
   if (n.st === 'saIn') { const [ix, iz] = saDoorIn(), [sx, sz] = saSeat(0); if (n.t < 1.2) R(ix, iz, 1.0); else if (R(sx, sz, 0.8) && n.t > 2) { n.st = 'saSit'; n.t = 0; } return true; }
-  if (n.st === 'saSit') { const [sx, sz] = saSeat(0); n.pos.x = sx; n.pos.z = sz; n.pos.y = SA.gy + SA.fl + 0.93 - HIPK * n.s + 0.06; n.yaw += faAng(SA.yaw - n.yaw) * Math.min(1, dt * 4); n.sp = 0;
+  if (n.st === 'saSit') { const [sx, sz] = saSeat(0); n.pos.x = sx; n.pos.z = sz; n.pos.y = sitAt(n.P, n.s, SA.gy + SA.fl + 0.93); n.yaw += faAng(SA.yaw - n.yaw) * Math.min(1, dt * 4); n.sp = 0;
     if (!want) { n.st = 'saOut'; n.t = 0; } return true; }
   if (n.st === 'saOut') { const [ix, iz] = saDoorIn(), [ox, oz] = saDoorOut(); if (n.t < 0.6) { n.pos.y = SA.gy + SA.fl; const [ax, az] = saW(-0.35, SA.D / 2 - 0.85); R(ax, az, 1.0); } else if (n.t < 2.2) R(ix, iz, 1.0); else if (R(ox, oz, 1.2) || n.t > 5) { n.st = n.after === 'tub' ? 'saTubGo' : n.after === 'dogs' && DM.dogs ? 'dmDogs' : 'home'; n.after = null; n.t = 0; } return true; }
   if (n.st === 'saTubGo') { const [ex, ez] = tbEdge(0, 1.45); if (R(ex, ez, 2.2) || n.t > 12) { n.st = 'saTub'; n.t = 0; tbSplash(0.8); } return true; }
-  if (n.st === 'saTub') { const T = SA.tub, [sx, sz] = tbSlot(0); n.pos.set(sx, SA.tubM.position.y + 0.2 - HIPK * n.s, sz); n.yaw += faAng(Math.atan2(T.x - sx, T.z - sz) - n.yaw) * Math.min(1, dt * 4); n.sp = 0;
+  if (n.st === 'saTub') { const T = SA.tub, [sx, sz] = tbSlot(0); n.pos.set(sx, SA.tubM.position.y + 0.2 - n.P.hipY * n.s, sz); n.yaw += faAng(Math.atan2(T.x - sx, T.z - sz) - n.yaw) * Math.min(1, dt * 4); n.sp = 0;
     if (n.t > 9) { const [ex, ez] = tbEdge(0, 1.45); n.pos.set(ex, groundAt(ex, ez, SA.tubM.position.y + 1, SA.tubM.position.y), ez); n.gy = n.pos.y; n.st = 'home'; n.t = 0; } return true; }
   return false;
 }
@@ -22887,12 +22898,12 @@ const saSitting = () => F.mode === 'emote' && EM.cur && EM.cur.sit ? EM.cur.sit 
 function saSitDown() {
   if (F.mode !== 'walk' || !saInside(F.pos)) return; if (typeof wpnHolster === 'function' && WPN.cur) wpnHolster();
   const [sx, sz] = saSeat(1); EM.cur = SA_SIT; EM.t = 0; EM.yaw0 = SA.yaw; F.mode = 'emote'; F.vel.set(0, 0, 0); F.speedH = 0;
-  F.pos.set(sx, SA.gy + SA.fl + 0.93 + 0.02 - HIPY * FSCALE, sz); F.yaw = SA.yaw; camYawF = SA.yaw; camPitchF = 0.25;
+  F.pos.set(sx, sitAt(DAZZA, FSCALE, SA.gy + SA.fl + 0.93), sz); F.yaw = SA.yaw; camYawF = SA.yaw; camPitchF = 0.25;
 }
 function saTubIn() {
   if (F.mode !== 'walk') return; if (typeof wpnHolster === 'function' && WPN.cur) wpnHolster();
   const T = SA.tub, [sx, sz] = tbSlot(1), yaw = Math.atan2(T.x - sx, T.z - sz); EM.cur = SA_TUBSIT; EM.t = 0; EM.yaw0 = yaw; F.mode = 'emote'; F.vel.set(0, 0, 0); F.speedH = 0;
-  F.pos.set(sx, SA.tubM.position.y + 0.14 - HIPY * FSCALE, sz); F.yaw = yaw; camYawF = yaw + Math.PI; tbSplash(1); camShake = Math.max(camShake, 0.15); SA.heat = 0;
+  F.pos.set(sx, SA.tubM.position.y + 0.14 - DAZZA.hipY * FSCALE, sz); F.yaw = yaw; camYawF = yaw + Math.PI; tbSplash(1); camShake = Math.max(camShake, 0.15); SA.heat = 0;
 }
 // up off the bench / out of the tub: on your feet just clear of it
 function saStandUp() {
@@ -23576,7 +23587,7 @@ function mmYank(n) {
 /* ---------- Madman at the wheel (re-parking now; the hunts in stage 2) ---------- */
 function mmEnterUte(n) {
   const v = mmUte(); if (v.npc && v.npc !== n) return; n.veh = v; v.npc = n; v.coast = false; n.st = 'drive'; n.t = 0; n.sp = 0;
-  const s = v.seat; v.model.body.add(n.root); n.root.position.set(s.x, s.hip - HIPK * s.k, s.z); n.root.quaternion.identity(); n.root.scale.setScalar(n.s * s.k);
+  v.model.body.add(n.root); sitDown(n.P, v.seat);
   doorSwing(v,v.door,.85);
   MM.parkPh = 'go'; MM.parkT = 0; MM.navHome = 0; MM.pk = null; if (typeof sfx === 'function') sfx('thud', v.state.pos, 0.25, 1.2, 6);
 }
@@ -23635,7 +23646,7 @@ function mmPickRide(n) {
 function mmEnterRide(n, r) {
   doorSwing(r,r.door,.8);
   n.veh = r; r.npc = n; r.coast = false; n.ride = null; n.runP = null; n.st = 'drive'; n.t = 0; n.sp = 0;
-  const s = r.seat; r.model.body.add(n.root); n.root.position.set(s.x, s.hip - HIPK * s.k, s.z); n.root.quaternion.identity(); n.root.scale.setScalar(n.s * s.k);
+  r.model.body.add(n.root); sitDown(n.P, r.seat);
   MM.pur = { planT: 0, pts: null, i: 1, str: 0, stuckT: 0, recT: 0, recStr: 1, sayT: 2 };
   if (typeof sfx === 'function') sfx('thud', r.state.pos, 0.25, 1.2, 6);
 }
@@ -24448,7 +24459,7 @@ function mhSeatPlayer() {
   if (RIDE.v) rideOut();
   const v = VEH.ute; cancelSeq(); if (typeof MEL !== 'undefined') { MEL.cur = null; MEL.queued = false; }
   if (activeName !== 'foot') setActive('foot');
-  seatFarmer(v.model.body, UTE_RIG.passenger); F.mode = 'seated'; F.seatPose = v.pose; F.vel.set(0, 0, 0); F.speedH = 0; setFarmerProps('seated');
+  seatFarmer(v.model.body, RIDERS.ute[0]); F.mode = 'seated'; F.seatPose = v.pose; F.vel.set(0, 0, 0); F.speedH = 0; setFarmerProps('seated');
   MH.pax = true; MH.aimQ = null; MH.camYaw0 = undefined; MH.camL = null; MH.camY = undefined; camYawF = v.state.yaw + Math.PI / 2 + 0.15; camPitchF = 0.06;
   // a gun in hand: his spare rifle if you've got none, and enough rounds
   const guns = ['rifle', 'shotgun', 'sniper', 'pistol', 'minigun'], have = guns.find(i => WPN.owned[i]);
@@ -24500,11 +24511,7 @@ function mhCam(dt) {
   if (camShake > 0) camera.position.addScaledVector(_w2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 0.1 * camShake);
   lookAt.copy(camera.position).addScaledVector(f, 40); camera.lookAt(lookAt);
   // you, in the seat, turned to the window with the gun up (hidden when you're looking down the scope)
-  DAZZA.root.visible = !scoped; F.yaw = yaw;
-  const P = DAZZA, kk = 1 - Math.exp(-14 * dt), set = (o, ax, val) => { o.rotation[ax] += (val - o.rotation[ax]) * kk; }, tw = THREE.MathUtils.clamp(rel, -0.3, 1.45);
-  set(P.torso, 'y', tw * 0.75); set(P.head, 'y', tw * 0.3); set(P.head, 'x', pit * 0.5);
-  set(P.shR, 'x', -1.55 + pit * 0.9); set(P.shR, 'z', -0.12); set(P.elR, 'x', -0.08); set(P.shL, 'x', -1.45 + pit * 0.9); set(P.shL, 'z', -0.55); set(P.elL, 'x', -0.55);
-  if (P.can) P.can.visible = false;
+  DAZZA.root.visible = !scoped; F.yaw = yaw; if (DAZZA.can) DAZZA.can.visible = false;
 }
 // where your shots appear to leave from: the passenger window, along your aim
 function mhMuzzle(out) { const v = VEH.ute, body = v.model.body; body.updateMatrixWorld(true); const W = UTE_RIG.window; body.localToWorld(out.set(W.x, W.y, W.z)); return out.addScaledVector(camera.getWorldDirection(_w4), 0.35); }
@@ -24865,25 +24872,14 @@ function tlPose(M, D, dt, Z) {
 
 /* ---------- where she rides in each machine (the machine's own frame: +Z forward, +X left; y = what she sits or lies on) ---------- */
 const TL_RUN = new Set(['bike', 'scooter', 'dirtbike']);          // she runs beside these
-const _tlSeat = (s, dx = 0, dz = 0, pose = 'sit', sc = 1) => ({ x: s.x + dx, y: s.hip - 0.12 * s.k, z: s.z + dz, yaw: 0, pose, s: sc });
+const _tlSeat = s => ({ x: s.x, y: s.hip - 0.075 * s.k, z: s.z, yaw: 0, pose: 'sit', s: 1 }), _tlAt = (x, y, z, s, yaw = 0) => ({ x, y, z, yaw, pose: 'sit', s });
 const TL_SPOTS = {
-  ute: [{ x: 0.06, y: UTE_RIG.deck, z: -0.08, yaw: 0, pose: 'stand', s: 1, tray: 1 }, { ..._tlSeat(UTE_RIG.passenger) }],
-  suv: [_tlSeat(_rideMir(VEH.suv.seat))], bmw: [_tlSeat(RIDE_SEATS.bmw[0]), _tlSeat(RIDE_SEATS.bmw[1]), _tlSeat(RIDE_SEATS.bmw[2])],
-  buggy: [_tlSeat(_rideMir(VEH.buggy.seat))], trophy: [_tlSeat(_rideMir(VEH.trophy.seat))], truck: [_tlSeat(_rideMir(VEH.truck.seat))],
-  mack: [_tlSeat(_rideMir(VEH.mack.seat))],
+  ute: [{ x: 0.06, y: UTE_RIG.deck, z: -0.08, yaw: 0, pose: 'stand', s: 1, tray: 1 }, _tlSeat(RIDERS.ute[0])],
+  suv: RIDERS.suv.map(_tlSeat), bmw: RIDERS.bmw.map(_tlSeat), buggy: RIDERS.buggy.map(_tlSeat), trophy: RIDERS.trophy.map(_tlSeat), truck: RIDERS.truck.map(_tlSeat), mack: RIDERS.mack.map(_tlSeat),
   monster: [{ x: 0, y: 1.8, z: -0.45, yaw: 0, pose: 'stand', s: 0.95 }, { x: -0.56, y: 1.62, z: 1.8, yaw: 0, pose: 'sit', s: 0.85 }],
   // (the cab floors and free corners below were found by casting rays about each driver's seat)
-  tractor: [{ x: 0.42, y: VEH.tractor.seat.hip - 0.15, z: VEH.tractor.seat.z + 0.3, yaw: 0.3, pose: 'sit', s: 0.9 }],
-  rx: [{ x: -0.5, y: VEH.rx.seat.hip - 0.12, z: VEH.rx.seat.z + 0.1, yaw: 0, pose: 'sit', s: 0.9 }],
-  picker: [{ x: VEH.picker.seat.x + 0.45, y: VEH.picker.seat.hip - 0.45, z: VEH.picker.seat.z + 0.5, yaw: 0.4, pose: 'sit', s: 0.85 }],
-  cx: [{ x: VEH.cx.seat.x + 0.25, y: VEH.cx.seat.hip - 0.39, z: VEH.cx.seat.z + 0.45, yaw: 0, pose: 'sit', s: 0.78 }],
-  exc: [{ x: VEH.exc.seat.x + 0.2, y: VEH.exc.seat.hip - 0.54, z: VEH.exc.seat.z + 0.42, yaw: 0, pose: 'sit', s: 0.72 }],
-  dozer: [{ x: 0.42, y: VEH.dozer.seat.hip - 0.48, z: VEH.dozer.seat.z + 0.25, yaw: 0.3, pose: 'sit', s: 0.85 }],
-  tele: [{ x: VEH.tele.seat.x + 0.18, y: VEH.tele.seat.hip - 0.53, z: VEH.tele.seat.z + 0.42, yaw: 0, pose: 'sit', s: 0.72 }],
-  flyer: [{ x: 0, y: VEH.flyer.seat.hip - 0.1, z: VEH.flyer.seat.z + 0.42, yaw: 0, pose: 'sit', s: 0.8 }],
-  gyro: [{ x: 0, y: VEH.gyro.seat.hip + 0.22, z: VEH.gyro.seat.z - 0.45, yaw: 0, pose: 'sit', s: 0.8 }],
-  duster: [{ x: 0.38, y: VEH.duster.seat.hip - 0.6, z: VEH.duster.seat.z + 0.3, yaw: 0, pose: 'sit', s: 0.75 }],
-  para: [{ x: 0, y: VEH.para.seat.hip - 0.12, z: VEH.para.seat.z + 0.36, yaw: 0, pose: 'sit', s: 0.78 }],
+  tractor: [_tlAt(0.42, 2.07, 0.85, 0.9, 0.3)], rx: [_tlAt(-0.5, 2.54, 2.61, 0.9)], picker: [_tlAt(0.31, 2.37, 5.59, 0.85, 0.4)], cx: [_tlAt(1.207, 1.64, 0.75, 0.78)], exc: [_tlAt(0.617, 0.95, 0.21, 0.72)], dozer: [_tlAt(0.56, 1.375, 0.72, 0.85, 0.3)],
+  tele: [_tlAt(0.855, 1.05, 1.7, 0.72)], flyer: [_tlAt(0, 0.53, 0.36, 0.8)], gyro: [_tlAt(0, 1.17, 0.05, 0.8)], duster: [_tlAt(0.38, 1.12, 0.18, 0.75)], para: [_tlAt(0, 0.79, 0.38, 0.78)],
 };
 // the machine she should be in, and its frame: the one you're driving or flying, or the mate's you're riding with (null: on foot)
 function tlOwnVeh() {
@@ -26290,10 +26286,10 @@ function yardSetStructures(data) {
 
 /* ---------- host: what everyone else needs to see ---------- */
 function mpwNpcSnap(n, joints = true) {
-  const R = n.root, inV = R.parent && R.parent !== scene && n.veh ? n.veh.name : '';
+  const R = n.root, inV = R.parent && R.parent !== scene && n.veh ? n.veh.name : '', h = joints && armsOut(n.P);
   return [n.name, inV, mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(R.quaternion.x), mpR(R.quaternion.y), mpR(R.quaternion.z), mpR(R.quaternion.w), mpJ(R.scale.x),
     joints ? MP_JOINTS(n.P).map(mpJ).concat(n.gw > 0.01 ? mpGaitSnap(n.gph || 0, n.sp || 0, n.gw, n.gArms) : []) : 0, n.st, (n.angry ? 1 : 0) | (n.ko ? 2 : 0) | (R.visible || n.far ? 4 : 0) | (n.pack && n.pack.visible ? 8 : 0), Math.round(n.hp || 0)].concat(
-    !inV && R.parent === scene && Math.abs(n.pos.x - R.position.x) + Math.abs(n.pos.y - R.position.y) + Math.abs(n.pos.z - R.position.z) < 0.02 ? [] : [mpC(n.pos.x), mpC(n.pos.y), mpC(n.pos.z)]);      // (where they stand, only when it isn't where the body is)
+    !h && !inV && R.parent === scene && Math.abs(n.pos.x - R.position.x) + Math.abs(n.pos.y - R.position.y) + Math.abs(n.pos.z - R.position.z) < 0.02 ? [] : [mpC(n.pos.x), mpC(n.pos.y), mpC(n.pos.z)], h ? [h] : []);      // (where they stand, only when it isn't where the body is, or there's more to say about their arms: that goes last)
 }
 function mpwDogSnap(d) { const M = d.M, R = M.root; if (d.mode === 'tray' || R.parent !== scene) return [0]; return [1, mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(R.rotation.y), d.st, mpJ(d.spd || 0), mpC(M.body.position.y), d.barkPh > 0 ? 1 : 0]; }
 function mpFreshWorld() {
@@ -26544,7 +26540,9 @@ function mpwApplyNpc(n, a, b, k) {
   if (Array.isArray(ja)) {                     // (far from you the host leaves the joints out: the last pose stays)
     const J = [P.hipL.rotation, 'x', P.hipR.rotation, 'x', P.kneeL.rotation, 'x', P.kneeR.rotation, 'x', P.shL.rotation, 'x', P.shL.rotation, 'z', P.shR.rotation, 'x', P.shR.rotation, 'z', P.elL.rotation, 'x', P.elR.rotation, 'x',
       P.torso.rotation, 'x', P.torso.rotation, 'y', P.body.rotation, 'z', P.head.rotation, 'x', P.head.rotation, 'y', P.body.position, 'y', P.belly.scale, 'y'];
-    for (let q = 0; q < 17; q++) J[q * 2][J[q * 2 + 1]] = ja[q] + (jb[q] - ja[q]) * k;
+    const N = []; for (let q = 0; q < 17; q++) J[q * 2][J[q * 2 + 1]] = N[q] = ja[q] + (jb[q] - ja[q]) * k;
+    const ha = a[17] || ARM_REST, hb = b ? b[17] || ARM_REST : ha, hc = (b && k > 0.5 ? b : a)[17], Q = armsIn(N, ARM_REST.map((x, q) => ha[q] + (hb[q] - ha[q]) * k), hc && hc[8], hc && hc[9]);
+    if (n.sniper && P.gun) { n.st = (b && k > 0.5 ? b : a)[11]; snPoseHook(n, Q); } armsTo(P, Q, 1);
     if (P.mc) pplSettle(P, 1);
     if (ja.length > 17) mpGaitPlay(P, ja.slice(17), jb.length > 17 ? jb.slice(17) : null, k); }      // (walking or running: the motion-captured cycle, in step)
   if (P.vest) P.vest.scale.y = P.belly.scale.y;
@@ -27074,8 +27072,8 @@ function thfCarDead() { const D = WPN.VD.bomb; return !!(D && (D.wrecked || D.di
 // in they get: the driver behind the wheel (right-hand drive), his mate in the passenger seat
 function thfGetIn(n, drv) {
   const v = VEH.bomb;
-  if (drv) { npcEnter(n, v); n.root.position.set(-0.38, 0.48 - HIPK * 0.82, 1.2); n.root.scale.setScalar(0.9 * 0.82); n.root.visible = true; }
-  else { n.veh = v; n.st = 'thRide'; v.model.body.add(n.root); n.root.position.set(0.38, 0.48 - HIPK * 0.82, 1.2); n.root.quaternion.identity(); n.root.scale.setScalar(0.9 * 0.82); }
+  if (drv) npcEnter(n, v); else { n.veh = v; n.st = 'thRide'; v.model.body.add(n.root); sitDown(n.P, RIDERS.bomb[0]); }
+  n.root.visible = true;
   sfx('thud', v.state.pos, 0.4, 1.2, 10); v.npc = n.st === 'drive' ? n : v.npc;
 }
 // on foot: away from whoever's nearest, to a dark corner, puffing as they go
@@ -27691,7 +27689,7 @@ function twBoard(n, dt) {
   twMove(n, x, z, 4.2, dt, true);
 }
 function twSeat(n, v, drv) {
-  n.veh = v; n.st = v === VEH.bomb ? (drv ? 'drive' : 'thRide') : 'cpSeat'; if (drv) v.npc = n; n.sp = 0; v.model.body.add(n.root); n.root.position.set(drv ? -0.38 : 0.38, 0.48 - HIPK * 0.82, 1.2); n.root.quaternion.identity(); n.root.scale.setScalar(0.9 * 0.82); n.root.visible = true;
+  n.veh = v; n.st = v === VEH.bomb ? (drv ? 'drive' : 'thRide') : 'cpSeat'; if (drv) v.npc = n; n.sp = 0; v.model.body.add(n.root); sitDown(n.P, drv ? v.seat : RIDERS.bomb[0]); n.root.visible = true;
   sfx('carClose', v.state.pos, 0.5, 1, 9);
 }
 function twOut(n) { const v = n.veh; if (!v) return; const drv = v.npc === n, [x, z] = twDoorOf(v, drv || n.drv ? -1 : 1); if (drv) v.npc = null; thfPlace(n, x, z, v.state.yaw, 'twBack'); n.hpWas = n.hp; n.gy = n.pos.y = groundAt(x, z, v.state.pos.y + 1.6, v.state.pos.y); n.way = null; sfx('carClose', v.state.pos, 0.5, 1, 9); }
@@ -28956,7 +28954,7 @@ function golfNear(L, p) { if (!GOLF.place?.root.visible) return; for (const list
 const golfSoft = w => { const g = w.body.geometry; g.attributes.position.array.set(w.home); g.attributes.color.array.set(w.paint); g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; mtkUncrush(w.v.name); w.flat = false; };
 function golfBugs(n) {
   for (let i = GOLF.bugs.length; i < n; i++) {
-    const root = new THREE.Group(), body = PL.buggyKit().mesh(), a = body.geometry.attributes, st = { pos: root.position, yaw: 0, v: 0, vx: 0, vz: 0 }, name = '#b' + i, v = { name, scrap: true, wrecked: true, kind: 'cart', spec: { halfW: .62, front: 1.2, rear: 1.2 }, seat: { x: .27, hip: .9, z: -.3, k: .84 }, pose: 'wheel', npc: null, state: st, model: { root, body: root, wheels: [] } };
+    const root = new THREE.Group(), body = PL.buggyKit().mesh(), a = body.geometry.attributes, st = { pos: root.position, yaw: 0, v: 0, vx: 0, vz: 0 }, name = '#b' + i, v = { name, scrap: true, wrecked: true, kind: 'cart', spec: { halfW: .62, front: 1.2, rear: 1.2 }, seat: SEATS.cart, pose: 'wheel', npc: null, state: st, model: { root, body: root, wheels: [] } };
     body.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); root.add(body); scene.add(root); root.updateMatrixWorld(true); VEH_MASS[name] = 380; mtkProfile(v); const w = { v, root, body, st, home: a.position.array.slice(), paint: a.color.array.slice(), flat: false }; v.gave = () => { GOLF.messed = true; if (MTK.crushed[name]?.sum > 9) w.flat = true; }; SCRAP.set(name, w); GOLF.bugs.push(w);
   }
   GOLF.bugs.forEach((w, i) => { golfSoft(w); w.root.visible = i < n; w.root.rotation.set(0, 0, 0); w.st.v = w.st.vx = w.st.vz = 0; }); return GOLF.bugs.slice(0, n);
@@ -28981,7 +28979,6 @@ function golfStep(dt) {
    ================================================================ */
 const SY = { book: new ST.Book(() => STORE.get('wfy.story', null), m => STORE.set('wfy.story', m)), acts: null, run: null, M: null, G: null, t: 0, busy: false, hold: false, end: null,
   scene: false, skip: false, cam: null, line: null, said: '', goal: null, gn: 0, btns: [], bn: 0, tags: [], tagAt: [], view: null, raw: { x: 0, y: 0 }, ppl: new Map(), cars: new Set(), homes: new Map(), props: [], me: null, crew: false, oops: null, x: [false, false], x0: null, bill: new Map(), bill0: null, was: null, pub: false, ui: null, black: 0, want: 0, src: null, ring: null, ringT: 25 };
-const SY_SEATS = { ute: [UTE_RIG.passenger] };
 const SY_EM = { id: 'sy', hide: 1, lock: 1, work: 1 }, SY_CREW = { jaxon: ['n', 0], brayden: ['n', 1], reid: ['cops', 0], nguyen: ['cops', 1] }, SY_YARD = { madman: () => MM.n, matt: () => MT.n, angus: () => AG.n, dima: () => DM.n };
 const _syA = new THREE.Vector3(), _syB = new THREE.Vector3(), _syC = new THREE.Vector3(), _syD = new THREE.Vector3();
 
@@ -29077,8 +29074,8 @@ function syPunched(n, kind, M) {
 }
 // into a seat: which 0, 1, 2 for the passengers', -1 for the driver's
 function sySeat(who, name, which = 0) {
-  const n = syWho(who), v = typeof name === 'string' ? VEH[name] : name, s = which < 0 ? v.seat || { x: -.38, hip: .48, z: 1.2, k: .82 } : (SY_SEATS[name] || RIDE_SEATS[name] || [{ x: .38, hip: .48, z: 1.2, k: .82 }])[which]; syPut(n, n.pos.x, n.pos.z, 0);
-  n.veh = v; n.st = which < 0 ? 'drive' : 'thRide'; if (which < 0) { v.npc = n; v.coast = false; } v.model.body.add(n.root); n.root.position.set(s.x, s.hip - HIPK * s.k, s.z); n.root.quaternion.identity(); n.root.scale.setScalar(n.s * s.k); n.root.visible = true; n.sy.drive = which < 0; return n;
+  const n = syWho(who), v = typeof name === 'string' ? VEH[name] : name, s = which < 0 ? v.seat || SEATS.bomb : (RIDERS[v.name] || RIDERS.bomb)[which]; syPut(n, n.pos.x, n.pos.z, 0);
+  n.veh = v; n.st = which < 0 ? 'drive' : 'thRide'; if (which < 0) { v.npc = n; v.coast = false; } v.model.body.add(n.root); sitDown(n.P, s); n.root.visible = true; n.sy.drive = which < 0; return n;
 }
 
 /* ---------- how they hold themselves. Q: where the joints go, and what the hands are doing (L, R: see HOLDS in hands.mjs). k: they're talking. Gives back how far the arms are turned at the shoulder, if they are ---------- */

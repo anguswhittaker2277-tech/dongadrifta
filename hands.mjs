@@ -172,7 +172,7 @@ const SPOTS = {
 };
 const _c = new THREE.Quaternion(), _p = V(0, 0, 0);
 // from a joint's space to the chest's, s: 1 on the left, -1 on the right (x is out to that side in both). way: it's a direction, not a place
-function toChest(P, s, on, v, way) {
+export function toChest(P, s, on, v, way) {
   if (on === 'torso') return v;
   v.x *= s; const J = s > 0 ? 'L' : 'R', up = o => { v.applyQuaternion(o.quaternion); if (!way) v.add(o.position); };
   if (on === 'head') up(P.head);
@@ -233,7 +233,9 @@ const T_ = { at: V(0, 0, 0), f: V(0, 0, 0), p: V(0, 0, 0), e: V(0, 0, 0), part: 
 // Q: the pose. An arm's either joints (shLx, shLy, shLz, elL, with gL for the hand: a shape, or a shape and how much of it) or, better, what the hand's
 // doing: Q.L / Q.R, a name from HOLDS, [name, how far], or something of your own that fills in the same thing. k: how much of the way to go this time.
 // Do the rest of the body first: a hand on a knee has to know where the knee is
+// (Q.lock: they've got hold of something that moves. Once they're there the hands stay on it, instead of always being a touch behind)
 export function armsTo(P, Q, k) {
+  P.lock = Q.lock ? Math.min(1, (P.lock || 0) + k * .15) : 0; k += (1 - k) * P.lock * P.lock;
   for (let i = 0; i < 2; i++) {
     const left = !i, K = left ? 'L' : 'R', s = left ? 1 : -1, w = Q[K]; let q = _s, el, x = 0, y = -.35 * s, z = 0, g = Q['g' + K] || null;
     if (w) { T_.part = 'palm'; const list = Array.isArray(w), fn = list ? w[0] : w; g = (typeof fn === 'function' ? fn : HOLDS[fn])(P, s, T_, list ? w[1] : undefined) || g; armTo(P, left, T_); ({ q, el, x, y, z } = ARM); }
@@ -242,4 +244,58 @@ export function armsTo(P, Q, k) {
     P['sh' + K].quaternion.slerp(q, k); e.x += (el - e.x) * k; r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.z += (z - r.z) * k;
     G.x += ((name === 'hold' ? n : 0) - G.x) * k; G.y += ((name === 'fist' ? n : 0) - G.y) * k; G.z += ((name === 'flat' ? n : 0) - G.z) * k; G.w += ((name === 'point' ? n : 0) - G.w) * k;
   }
+  if (P.gun) gunTrue(P, Q.gun, k);
+}
+
+/* ---------- guns ---------- */
+// Where hands go on each one, on the gun itself (its barrel's along z, y's up). grip: the right hand, [up, along, shape]   fore: the left, [up, along, how]
+// butt: how far back it goes to the shoulder   way: how it's carried (arms: out in front of the face; over: across the shoulder)
+export const GUNS = {
+  pistol: { way: 'arms', grip: [-.045, -.01, 'fist'], fore: [-.05, .005, 'round'] },
+  shotgun: { way: 'shoulder', grip: [-.02, -.03, 'hold'], fore: [0, .2, 'under'], butt: -.26 },
+  rifle: { way: 'shoulder', grip: [-.06, -.05, 'fist'], fore: [.02, .2, 'under'], butt: -.28 },
+  sniper: { way: 'shoulder', grip: [-.055, -.13, 'fist'], fore: [.01, .16, 'under'], butt: -.39 },
+  minigun: { way: 'hip', grip: [-.09, -.02, 'fist'], fore: [.135, .06, 'top'] },
+  flamer: { way: 'hip', grip: [-.045, .08, 'fist'], fore: [.02, .28, 'under'] },
+  rpg: { way: 'over', grip: [-.05, 0, 'fist'], fore: [.012, .2, 'flat'] },
+  grenade: { way: 'throw', grip: [0, 0, 'hold'] }, sticky: { way: 'throw', grip: [0, 0, 'hold'] }, molotov: { way: 'throw', grip: [0, 0, 'hold'] },
+  axe: { way: 'carry', grip: [0, 0, 'fist'] },
+};
+const _w = new THREE.Quaternion(), REST = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), Math.PI / 2);
+// The gun, put in somebody's right hand (g: a group with the gun in it, which goes on the wrist), with the handle in the fist
+export function gunIn(P, id, g) { P.gun = g; g.userData.gun = id; P.haR.add(g); g.quaternion.copy(REST); gunSit(P, g); }
+function gunSit(P, g) { const [y, z, how] = GUNS[g.userData.gun].grip, b = P.arm[how === 'hold' ? 'grip' : 'bar']; g.position.set(0, -y, -z).applyQuaternion(g.quaternion); g.position.x -= b.x; g.position.y += b.y; g.position.z += b.z; }
+// (a wrist won't always go round as far as the gun needs it to. The hand goes as far as it can, then, and the gun still points where it should)
+function gunTrue(P, o, k) {
+  const g = P.gun, G = GUNS[g.userData.gun]; if (o && o.id === g.userData.gun && G.fore) { gunAt(P, G, o); _w.copy(P.shR.quaternion).multiply(P.elR.quaternion).multiply(P.haR.quaternion).conjugate().multiply(_s.setFromRotationMatrix(_m.makeBasis(X_, Y_, F_))); g.quaternion.slerp(_w, k); } else g.quaternion.slerp(REST, k);
+  gunSit(P, g);
+}
+const FORE = { under: ['grip', [-.72, .05, .69], [0, 1, 0], [.25, -.95, -.1], 'hold', .9], flat: ['palm', [-.72, .05, .69], [0, 1, 0], [.35, -.9, -.1], 'hold', .45], top: ['bar', [-.9, -.42, .1], [-.42, -.9, 0], [.85, -.35, -.4], 'fist', .9], round: ['grip', [-.38, -.1, .92], [-.92, 0, -.38], [.6, -.8, -.1], 'hold', .75] };
+const BLADE = { shoulder: -.34, arms: 0, hip: -.22, over: -.3, throw: -.2, carry: 0 }, BOW = { shoulder: .2, over: .05 }, X_ = V(0, 0, 0), Y_ = V(0, 0, 0), F_ = V(0, 0, 0), A_ = V(0, 0, 0), L_ = V(0, 0, 0);
+// where the gun is just now, in the chest's space: which way it points (F_), its up (Y_) and left (X_), and where it's hung from (A_: [y, z] on the gun is A_ + Y_ y + F_ z)
+function gunAt(P, G, { pit = 0, rel = 0, low = 0 }) {
+  const r = clamp(rel, -1.9, 2.2), c = Math.cos(pit); F_.set(Math.sin(r) * c, -Math.sin(pit), Math.cos(r) * c); if (low) F_.lerp(L_.set(.62, -.68, .4), low).normalize();
+  toChest(P, 1, 'root', F_, true); toChest(P, 1, 'root', Y_.set(0, 1, 0), true); Y_.addScaledVector(F_, -Y_.dot(F_)).normalize(); X_.crossVectors(Y_, F_); const R = P.shR.position;
+  if (G.way === 'arms') A_.set(-.012, R.y, R.z).addScaledVector(F_, .45).addScaledVector(Y_, .19);
+  else if (G.way === 'hip') A_.set(-.185, .035, .17);
+  else if (G.way === 'over') A_.set(R.x + .058, R.y + .115, R.z).addScaledVector(F_, .2).addScaledVector(Y_, -.06);
+  else A_.set(R.x + .088, R.y + .08 - .04 * low, R.z + .058).addScaledVector(F_, -G.butt);
+}
+const onGun = (s, v, [x, y, z]) => { v.set(0, 0, 0).addScaledVector(X_, x * s).addScaledVector(Y_, y).addScaledVector(F_, z); v.x *= s; };
+function gunHand(P, s, t, o) {
+  const G = GUNS[o.id]; gunAt(P, G, o); const [y, z, how] = s < 0 ? G.grip : G.fore; t.at.copy(A_).addScaledVector(Y_, y).addScaledVector(F_, z); t.at.x *= s;
+  if (s < 0) { onGun(s, t.f, [0, 0, 1]); onGun(s, t.p, [-1, 0, 0]); t.e.set(.9, G.way === 'hip' ? -.1 : -.55, G.way === 'hip' ? -.6 : -.15); t.part = how === 'hold' ? 'grip' : 'bar'; return [how, .95]; }
+  const f = FORE[how]; t.part = f[0]; onGun(s, t.f, f[1]); onGun(s, t.p, f[2]); t.e.set(...f[3]); return [f[4], f[5]];
+}
+// something to throw: up by the shoulder, then back over it and away (u: how far through)
+const THROW = [[0, [.21, .36, .26], [-.1, .93, .3], [-.8, 0, .6], [.45, -.9, -.1]], [.3, [.33, .62, -.10], [.05, .8, -.6], [-.4, .3, .85], [.9, -.4, .1]], [.55, [.12, .66, .47], [0, .55, .85], [0, -.75, .65], [.9, -.3, .1]], [1, [.21, .36, .26], [-.1, .93, .3], [-.8, 0, .6], [.45, -.9, -.1]]];
+function throwHand(P, s, t, { u = 0 }) { let i = 0; while (i < 2 && u > THROW[i + 1][0]) i++; const a = THROW[i], b = THROW[i + 1], k = step(a[0], b[0], u); for (const [n, j] of [['at', 1], ['f', 2], ['p', 3], ['e', 4]]) t[n].set(...a[j]).lerp(_a.set(...b[j]), k); t.part = 'grip'; return ['hold', .95]; }
+// an axe, down by the leg
+function carryHand(P, s, t) { t.at.set(P.shR.position.x * -1 + .055, P.shR.position.y - .50, .16); t.f.set(-.05, -.94, .34); t.p.set(-1, 0, 0); t.e.set(.5, 0, -.85); t.part = 'bar'; return ['fist', 1]; }
+// Somebody with one in their hands: the hands, and the chest and head that go with it. o: id, pit (how far down they're aiming), rel (how far round to the left from
+// the way they're facing), low (1: carried across them, pointed at the dirt), u (how far through a throw)
+export function gunPose(P, o, q = {}) {
+  const G = GUNS[o.id], r = clamp(o.rel || 0, -1.9, 2.2), pit = o.pit || 0, up = 1 - (o.low || 0), tw = clamp(r * .78, -1.1, 1.35) + BLADE[G.way] * (.5 + .5 * up); if (G.way === 'carry') { q.R = carryHand; return q; }
+  q.torsoY = G.way === 'throw' && o.u ? tw + .75 * step(.25, .6, o.u) * (1 - step(.7, 1, o.u)) : tw; q.torsoX = clamp(pit * .22, -.12, .3) * up; q.headY = clamp(r - tw, -1, 1) * up; q.headX = (clamp(pit * .5, -.45, .5) + (BOW[G.way] || 0)) * up;
+  if (G.way === 'throw') q.R = [throwHand, o]; else { q.L = q.R = [gunHand, o]; q.gun = o; q.lock = 1; } return q;
 }

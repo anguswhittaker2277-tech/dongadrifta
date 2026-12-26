@@ -170,7 +170,7 @@ export function renderMirrors(renderer, scene, time, phone) {
   const { target, camera } = rear;
   const model = inside.model, seat=inside.seat;
   model.root.updateWorldMatrix(true,false);
-  camera.position.set(0,seat.hip + .72*seat.k,-inside.spec.rear-.09).applyMatrix4(model.root.matrixWorld);
+  camera.position.set(0,seat.eye[0],-inside.spec.rear-.09).applyMatrix4(model.root.matrixWorld);
   model.root.getWorldQuaternion(camera.quaternion);
   camera.rotateX(-.108);
   const prev = renderer.getRenderTarget(), update = renderer.shadowMap.autoUpdate;
@@ -238,7 +238,7 @@ function buildCab(v) {
   const {box,tube,finish}=parts(shell);
   const x=v.seat.x, half=profile.width/2, roof=profile.roof;
   const floor=-1.12, sill=-.32, glass=heavy ? .89 : .98;
-  shell.position.set(0,v.seat.hip+.86*v.seat.k,v.seat.z+.06);
+  shell.position.set(0,v.seat.eye[0]+.14*v.seat.k,v.seat.eye[1]);
   root.add(shell);
   // The exterior is hidden for this camera. Follow its hinge (including
   // a door lost in a crash) instead of animating a second set of controls.
