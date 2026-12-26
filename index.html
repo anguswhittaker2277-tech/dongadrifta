@@ -6466,10 +6466,10 @@ function airCam(dt, ac) {
   camYaw += d * (1 - Math.exp(-3 * dt));
   const lay = P.para ? 1 - (A.wing || 0) : 0;      // (the paraglider laid out on the grass: up higher, so you can see the wing behind him)
   const pivot = _v1.set(A.pos.x, A.pos.y + P.camPivot, A.pos.z);
-  const back = P.camBack + 5 * lay, desired = _v2.set(pivot.x - Math.sin(camYaw) * back, A.pos.y + P.camUp + 3 * lay, pivot.z - Math.cos(camYaw) * back);
+  const near = closeCam(ac.name, A.pos, Math.hypot(A.vel.x, A.vel.z), dt), k = near ? closeAir(P) : 1, back = P.camBack * k + 5 * lay, desired = _v2.set(pivot.x - Math.sin(camYaw) * back, A.pos.y + P.camUp * k + 3 * lay, pivot.z - Math.cos(camYaw) * back);
   const dir = _v3.copy(desired).sub(pivot); const full = dir.length(); dir.normalize();
   const hit = castHit(pivot, dir, full + 0.3);
-  if (hit) desired.copy(pivot).addScaledVector(dir, Math.max(P.camMin, hit.distance - 0.3));
+  if (hit) desired.copy(pivot).addScaledVector(dir, Math.max(P.camMin * k, hit.distance - 0.3));
   const gg = groundAt(desired.x, desired.z, desired.y + 2, -1e9);
   if (desired.y < gg + 0.3) desired.y = gg + 0.3;
   if (!camInit) { camPos.copy(desired); camInit = true; } else camPos.lerp(desired, 1 - Math.exp(-(hit ? 16 : 6) * dt));
@@ -7632,7 +7632,7 @@ function planeCam(dt, ac) {
   const A = ac.st, P = ac.P;
   if (!camInit) camYaw = A.yaw;
   let d = A.yaw - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * (1 - Math.exp(-2.4 * dt));
-  const back = P.camBack + A.spd * 0.04, up = P.camUp + (A.landed ? 0 : -A.vel.y * 0.12);
+  const near = closeCam(ac.name, A.pos, A.spd, dt), k = near ? closeAir(P) : 1, back = P.camBack * k + A.spd * (near ? 0.015 : 0.04), up = P.camUp * k + (A.landed ? 0 : -A.vel.y * 0.12);
   const pivot = _v1.set(A.pos.x, A.pos.y + P.camPivot, A.pos.z);
   const desired = _v2.set(A.pos.x - Math.sin(camYaw) * back, A.pos.y + up, A.pos.z - Math.cos(camYaw) * back);
   const dir = _v3.copy(desired).sub(pivot); const full = dir.length(); dir.normalize();
@@ -11298,40 +11298,41 @@ function implChip() {
      Drone: through its own camera (level gimbal, flight readout), and straight down
      Spray drone: its forward camera
      Crop duster: cockpit (rolls with the plane) and a wingtip camera looking back at the boom
+     Everything: a second chase camera, close up behind it
      Everything: cinematic — fixed cameras around the yard that cut as you pass, like GTA
    The chase camera keeps running underneath, so switching back is seamless.
    ================================================================ */
 const VIEWS = {
-  monster: ['chase', 'cab', 'cine'],
-  suv: ['chase', 'cab', 'cine'],
-  ute: ['chase', 'cab', 'cine'],
-  buggy: ['chase', 'cab', 'cine'],
-  trophy: ['chase', 'cab', 'cine'],
-  truck: ['chase', 'cab', 'cine'],
-  bike: ['chase', 'cab', 'cine'],
-  scooter: ['chase', 'cab', 'cine'],
-  flyer: ['chase', 'cockpit', 'cine'],
-  tele: ['chase', 'cab', 'operator', 'bucket', 'cine'],
-  tractor: ['chase', 'cab', 'rear', 'cine'],
-  dozer: ['chase', 'cab', 'cine'],
-  dirtbike: ['chase', 'cab', 'cine'],
-  picker: ['chase', 'cab', 'rear', 'cine'],
-  rx: ['chase', 'cab', 'rear', 'cine'],
-  mack: ['chase', 'cab', 'rear', 'cine'],
-  bmw: ['chase', 'cab', 'cine'],
-  exc: ['chase', 'rear', 'cine'],
-  cx: ['chase', 'rear', 'cine'],
-  drone: ['chase', 'fpv', 'down', 'cine'],
-  spray: ['chase', 'fpv', 'cine'],
-  duster: ['chase', 'cockpit', 'wing', 'cine'],
-  gyro: ['chase', 'cockpit', 'cine'],
-  para: ['chase', 'cockpit', 'cine'],
-  racer: ['fpv', 'chase', 'cine'],
+  monster: ['chase', 'close', 'cab', 'cine'],
+  suv: ['chase', 'close', 'cab', 'cine'],
+  ute: ['chase', 'close', 'cab', 'cine'],
+  buggy: ['chase', 'close', 'cab', 'cine'],
+  trophy: ['chase', 'close', 'cab', 'cine'],
+  truck: ['chase', 'close', 'cab', 'cine'],
+  bike: ['chase', 'close', 'cab', 'cine'],
+  scooter: ['chase', 'close', 'cab', 'cine'],
+  flyer: ['chase', 'close', 'cockpit', 'cine'],
+  tele: ['chase', 'close', 'cab', 'operator', 'bucket', 'cine'],
+  tractor: ['chase', 'close', 'cab', 'rear', 'cine'],
+  dozer: ['chase', 'close', 'cab', 'cine'],
+  dirtbike: ['chase', 'close', 'cab', 'cine'],
+  picker: ['chase', 'close', 'cab', 'rear', 'cine'],
+  rx: ['chase', 'close', 'cab', 'rear', 'cine'],
+  mack: ['chase', 'close', 'cab', 'rear', 'cine'],
+  bmw: ['chase', 'close', 'cab', 'cine'],
+  exc: ['chase', 'close', 'rear', 'cine'],
+  cx: ['chase', 'close', 'rear', 'cine'],
+  drone: ['chase', 'close', 'fpv', 'down', 'cine'],
+  spray: ['chase', 'close', 'fpv', 'cine'],
+  duster: ['chase', 'close', 'cockpit', 'wing', 'cine'],
+  gyro: ['chase', 'close', 'cockpit', 'cine'],
+  para: ['chase', 'close', 'cockpit', 'cine'],
+  racer: ['fpv', 'chase', 'close', 'cine'],
   foot: ['chase'],
 };
-const VIEW_NAMES = { cab: 'Inside', dig: 'Over the bucket', rear: 'Looking back', chase: 'Chase camera', operator: 'Over the bucket', bucket: 'Bucket view', cine: 'Cinematic', fpv: 'Camera view', down: "Bird's-eye", cockpit: 'Cockpit', wing: 'Wingtip camera' };
+const VIEW_NAMES = { close: 'Close chase camera', cab: 'Inside', dig: 'Over the bucket', rear: 'Looking back', chase: 'Chase camera', operator: 'Over the bucket', bucket: 'Bucket view', cine: 'Cinematic', fpv: 'Camera view', down: "Bird's-eye", cockpit: 'Cockpit', wing: 'Wingtip camera' };
 const VIEW = { sel: STORE.get('wfy.views', {}), cur: 'chase', for: '', cine: null, fpvT: 0, battery: 100, baseFov: 58 };
-function viewList(name) { if (EXS[name]) return ['cab', 'chase', 'dig', 'cine']; return VIEWS[name] || ['chase', 'cine']; }      // (the excavator starts in its cab)
+function viewList(name) { if (EXS[name]) return ['cab', 'chase', 'close', 'dig', 'cine']; return VIEWS[name] || ['chase', 'close', 'cine']; }      // (the excavator starts in its cab)
 function currentView() {
   const name = activeName;
   if (VIEW.for !== name) { VIEW.for = name; VIEW.cine = null; const l = viewList(name);
@@ -11399,6 +11400,7 @@ function applyView(dt) {
   DAZZA.root.visible = !(view === 'cockpit' || view === 'cab' || (view === 'fpv' && v && !isRemote(v))) && !(typeof WPN !== 'undefined' && WPN.hidFarmer) && !(activeName === 'foot' && F.fp && !lookSheetOn());
   if (v && v.name === 'racer') v.model.root.visible = view !== 'fpv';
   if (view !== 'operator') VIEW.oPos = null;
+  if (view === 'close' && v) { setFov(closeFov(), dt); setNear(0.2); return; }
   if (view === 'chase' || !v) { const fp = activeName === 'foot' && F.fp; setFov(fp ? 76 : VIEW.baseFov, dt); setNear(fp ? 0.07 : 0.3); return; }
   if (view === 'cine') { cineCam(dt, v); return; }
   if (view === 'rear') {
@@ -11557,6 +11559,29 @@ addEventListener('keydown', e => { if (!e.repeat && e.key?.toLowerCase() === 'q'
    ================================================================ */
 let camInit = false, camYaw = 0;
 const camPos = new THREE.Vector3(), lookAt = new THREE.Vector3(), lookTarget = new THREE.Vector3();
+/* The usual chase camera hangs back, and drops back further the faster you go. The close one sits a few metres off the tail, just over
+   the roof, and gets carried along with the machine, so it stays put however fast that is. It keeps clear of whatever's on the drawbar,
+   and stands off further on a screen that's held upright, so the machine still fits across it. */
+const CLOSE = { on: false, v: '', at: new THREE.Vector3(), spd: 0, back: 0, up: 0, look: 0, lookH: 0 };
+function closeCam(name, p, spd, dt) {
+  const C = CLOSE, was = C.v === name && camInit; C.on = currentView() === 'close';
+  if (C.on && was) { _vK.copy(p).sub(C.at); if (VEH[name].kind === 'ground') _vK.y = 0; camPos.add(_vK); lookAt.add(_vK); }      // (not up and down with every bump)
+  C.v = name; C.at.copy(p); C.spd = was ? C.spd + (spd - C.spd) * (1 - Math.exp(-3 * dt)) : spd; return C.on;
+}
+const closeAir = P => P.plane && !P.gyro ? 0.8 : 0.6;      // (and in the air: this much of the usual distance, the crop duster's long tail allowed for)
+const closeFov = () => 60 + Math.min(8, CLOSE.spd * 0.2);      // (a bit wider as you speed up)
+// how far behind the back axle the thing on the drawbar reaches
+function towLen(name) {
+  if (name === 'truck' && !TIP.free) return 10.7;
+  if (M8.hitch === name) return name === 'mack' ? 20 : 12.7;
+  const I = IMPL.hooked; return I && name === 'tractor' ? 1.45 + I.D.L + I.D.depth * 0.5 : 0;
+}
+function closeFit(name, rc) {      // rc: it's swung round to look back past the nose
+  const C = CLOSE, own = rc ? V.front : V.rear, tow = rc ? 0 : towLen(name), tall = name === 'truck' && !TIP.free, usual = V.camBack - own;      // (tall: the tipper, too high to see over from above it)
+  const gap = Math.min(usual * 0.85, Math.max(usual * 0.45, 2.3, V.halfW * 0.72 * 3 / camera.aspect));
+  C.back = (tow > own ? tall ? tow + 3.8 : Math.min(tow + 3.8, V.camBack * 0.72) : own + gap) + Math.min(0.7, C.spd * 0.025);
+  C.up = Math.min(V.camUp, Math.max(VEH[name].top + 0.4, 1.95, tow > own ? 5.4 : 0)); C.look = V.look + 1.6; C.lookH = V.lookH + 0.1;
+}
 function updateCamera(dt) {
   fmxCamRestore();
   let targetYaw = S.yaw + (EXS[activeName] ? THREE.MathUtils.degToRad(EXS[activeName].slew) : 0);
@@ -11571,23 +11596,24 @@ function updateCamera(dt) {
   let dy = targetYaw - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   camYaw += dy * (1 - Math.exp(-(drift.on ? 3.4 : 2.6) * dt));   // gentle lag on turns
   const cp = activeName === 'monster' ? mtkCamPos() : S.pos;
-  const pivot = tmp.set(cp.x, cp.y + V.camPivot, cp.z);
-  const pc = PCL || { vyaw: 0, vpitch: 0 }; if (PCL) pclVehStep(dt); const cy = camYaw + pc.vyaw, up = V.camUp + pc.vpitch * V.camBack;          // (on a PC, the mouse swings it round the machine)
-  const desired = tmp2.set(cp.x - Math.sin(cy) * V.camBack, cp.y + up, cp.z - Math.cos(cy) * V.camBack);
+  const near = closeCam(activeName, cp, spd, dt); if (near) closeFit(activeName, rc);
+  const pivot = tmp.set(cp.x, cp.y + V.camPivot, cp.z), back = near ? CLOSE.back : V.camBack;
+  const pc = PCL || { vyaw: 0, vpitch: 0 }; if (PCL) pclVehStep(dt); const cy = camYaw + pc.vyaw, up = (near ? CLOSE.up : V.camUp) + pc.vpitch * back;          // (on a PC, the mouse swings it round the machine)
+  const desired = tmp2.set(cp.x - Math.sin(cy) * back, cp.y + up, cp.z - Math.cos(cy) * back);
   // pull in if a shed or tree is between the tractor and the camera
   const dir = desired.clone().sub(pivot); const full = dir.length(); dir.normalize();
   const hit = castHit(pivot, dir, full + 0.6);
-  if (hit) desired.copy(pivot).addScaledVector(dir, Math.max(2.5, hit.distance - 0.8));
-  const g = groundAt(desired.x, desired.z, desired.y + 3, -1e9);
-  if (desired.y < g + 1.5) desired.y = g + 1.5;
+  if (hit) desired.copy(pivot).addScaledVector(dir, Math.max(near ? Math.min(2.5, full * 0.6) : 2.5, hit.distance - (near ? 0.4 : 0.8)));
+  const g = groundAt(desired.x, desired.z, desired.y + 3, -1e9), low = near ? 1 : 1.5;
+  if (desired.y < g + low) desired.y = g + low;
   gsCamClamp(desired, pivot);
   if (!camInit) { camPos.copy(desired); camInit = true; }
   else {
     const k = 1 - Math.exp(-(hit ? 14 : 5) * dt);
     camPos.lerp(desired, k); gsCamClamp(camPos, pivot);
   }
-  const ly = (rc ? S.yaw + Math.PI : S.yaw) + pc.vyaw + (EXS[activeName] ? THREE.MathUtils.degToRad(EXS[activeName].slew) : 0), lk = rc ? V.look + (V.rear || 0) : V.look;
-  lookTarget.set(cp.x + Math.sin(ly) * lk, cp.y + V.lookH, cp.z + Math.cos(ly) * lk);
+  const ly = (rc ? S.yaw + Math.PI : S.yaw) + pc.vyaw + (EXS[activeName] ? THREE.MathUtils.degToRad(EXS[activeName].slew) : 0), lk = (near ? CLOSE.look : V.look) + (rc ? V.rear || 0 : 0);
+  lookTarget.set(cp.x + Math.sin(ly) * lk, cp.y + (near ? CLOSE.lookH : V.lookH), cp.z + Math.cos(ly) * lk);
   lookAt.lerp(lookTarget, 1 - Math.exp(-8 * dt));
   if (lookAt.lengthSq() === 0) lookAt.copy(lookTarget);
   camera.position.copy(camPos);

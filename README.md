@@ -210,7 +210,7 @@ Tilly barks when the alert comes in. Once you're on foot she goes after the near
 
 ## Driving from the cab
 
-Press **Q** or tap the **camera button** to cycle views. In **Inside** view, use the mouse or drag to look around. The game remembers your camera choice for each vehicle.
+Press **Q** or tap the **camera button** to cycle views: the usual chase camera, a close one that stays right behind you however fast you go, inside, and a cinematic one. In **Inside** view, use the mouse or drag to look around. The game remembers your camera choice for each vehicle.
 
 The 4WD, ute, buggy, trophy truck and red truck have 3D interiors with steering wheels, instruments and side mirrors. The dashboard shows your speed, drive direction, revs, time and vehicle condition. Wipers run in the rain on the 4WD, ute and red truck. Both mirrors share a rear camera that updates up to eight times per second on desktop and four on phones.
 
