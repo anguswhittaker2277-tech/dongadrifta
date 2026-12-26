@@ -46,6 +46,8 @@ Each one has three stars: one for getting it done and two for doing it well. If 
 
 It's for one player. If you're in the public yard it takes you out for the mission and puts you back after. If you're in a mate's yard, leave that first. Nothing else in the game waits on the story: it can all still be driven, flown and wrecked whenever you like.
 
+On the cake run the potholes have a pink ring sprayed round them and a witch's hat in them. The blue arrows only come up near the two turn-offs, so they never cover a hole. The blue line stays on the map all the way.
+
 [story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
 
 ## Drive to Warren
@@ -400,6 +402,11 @@ So was everybody in the story (`voices-story-v1.bin`, fetched when you start a m
 The BMW is an E70 X5, from the Sketchfab model ["1999 BMW X5"](https://sketchfab.com/3d-models/1999-bmw-x5-4d504448006b417ba6193d35adbe446d)
 (an E70 despite the name), converted to `e70.glb` with its driver figure and its own wheels taken out. The paint is matched to
 the owner's own car, the interior is mirrored to right-hand drive, and the 20" Style 214 wheels and tyres are made in the game.
+
+## Madman's ute
+
+Madman's HiLux (`ute-v2.glb`) is rebuilt from the owner's 3D scan of the real one. The panels are cut out of a smooth skin fitted through
+the scan, and the lights, bull bar, inside, tray and wheels are built to its measurements. The number plate is made up. See `tools/ute/README.md`.
 
 ## The cotton picker
 

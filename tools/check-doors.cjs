@@ -41,6 +41,22 @@ function installDoorChecks() {
     updateDoors(.55);
     expect(bmw.doors.RR.a===0,'passenger door stayed open');
     const ute=VEH.ute;
+    // Looking down on Madman's cab, it's painted roof from side to side with nothing sat on it, doors open or shut
+    const roof=()=>{
+      const r=ute.model.root, ray=new THREE.Raycaster(), all=[]; r.updateWorldMatrix(true,true);
+      const down=new THREE.Vector3(0,-1,0).transformDirection(r.matrixWorld);
+      r.traverse(o=>{ if(o.isMesh && o.visible) all.push(o); });
+      for(let x=-.5;x<.51;x+=.1) for(let z=.85;z<1.91;z+=.1) {
+        ray.set(r.localToWorld(new THREE.Vector3(x,4,z)),down);
+        const h=ray.intersectObjects(all,false)[0], y=h && r.worldToLocal(h.point.clone()).y;
+        expect(h?.object.material.userData.wet && y>1.75 && y<1.88,'something on the ute’s roof at '+[x,z,y].map(n=>n?.toFixed(2)));
+      }
+    };
+    roof();
+    for(const d of Object.values(ute.doors)) doorTo(ute,true,d);
+    updateDoors(.55); roof();
+    for(const d of Object.values(ute.doors)) doorTo(ute,false,d);
+    updateDoors(.55);
     for (const dir of ['in','out']) {
       startSeqAnim(ute,dir,DOORS.ute[dir==='in'?'inn':'out'](ute));
       seqStep(.55); updateDoors(.52);

@@ -90,10 +90,16 @@ function install() {
     look() { used.clear(); return {hour:WX.hour,mode:WX.mode}; },
     left(was) {
       const out=[], me=plRealPos(); if (/\bsy|twjob/.test(document.documentElement.className)) out.push('the screen’s still in it: '+document.documentElement.className); for (const k of ['run','end','scene','hold','goal','cam','view','G','line']) if (SY[k]) out.push('SY.'+k); if (SY.ppl.size+SY.props.length+SY.btns.length+SY.tags.length) out.push('people, props or buttons');
-      if (TW.target || TW.ui.mark?.visible) out.push('its marker'); if (SY.crew || SY.nodogs || GOLF.bugs.some(w=>w.root.visible)) out.push('crew, dogs or buggies'); 
+      if (TW.target || TW.ui.mark?.visible) out.push('its marker'); if (SY.crew || SY.nodogs || GOLF.bugs.some(w=>w.root.visible)) out.push('crew, dogs or buggies'); if (!VEH.ute.model.box.visible) out.push('no toolbox on the ute');
       for (const k of used) { const v=VEH[k], p=posOf(v), h=k==='bomb' || k==='patrol'?null:HOME[k]; if (v.wrecked || WPN.VD[k]?.wrecked || h && Math.hypot(p.x-h.x,p.z-h.z)>1.5 && Math.hypot(p.x-me.x,p.z-me.z)>50 && !(v.npc && !v.npc.sy)) out.push('the '+k+' at '+Math.round(p.x)+','+Math.round(p.z)); }      // (home, or left where you can get back in it)
       for (const n of NPC.list) if (n.sy) out.push(n.name+' is still in it'); else if (n.pos.y-groundAt(n.pos.x,n.pos.z,n.pos.y+1,n.pos.y)>1.2) out.push(n.name+' is up in the air'); for (const n of ['Madman','Dima','Matt','Angus']) { const q=NPC.list.find(m=>m.name===n); if (!q || q.ko || !insideYard(q.pos.x,q.pos.z)) out.push(n+' isn’t home'); }
       if (Math.abs(WX.hour-was.hour)>.4 || WX.mode!==was.mode) out.push('it’s '+WX.hour+' '+WX.mode); if (F.hp<100 || F.dead || !DAZZA.root.visible && activeName==='foot' && !F.fp || !['walk','seated'].includes(F.mode)) out.push('you’re '+F.mode+' '+F.hp); return out;
+    },
+    // All the way there with the cake: which holes have a blue arrow lying on them, and how many arrows there are for each turn-off
+    arrows() {
+      const W=GD.way, was=GD.at, P=GD.mesh.geometry.attributes.position, hats=SY.props.find(o=>o.isInstancedMesh && o.count>9), M=new THREE.Matrix4(), holes=Array.from({length:hats.count},(_,i)=>{ hats.getMatrixAt(i,M); return [M.elements[12],M.elements[14]]; }), on=new Set(), turns=W.turns.map(()=>0);
+      for (let at=0;at<W.road;at+=16) { GD.at=at; guideDraw(activeVeh()); for (let k=GD.mesh.geometry.drawRange.count/24;k-->0;) { const x=P.getX(k*9+4), z=P.getZ(k*9+4), f=W.find(x,z); if (f.gap>1) continue; holes.forEach((h,i)=>{ if (Math.hypot(x-h[0],z-h[1])<2.2) on.add(i); }); W.turns.forEach((t,i)=>{ if (f.at<t.at && t.at-f.at<60) turns[i]++; }); } }      // (the ones further off the line are the three standing at a corner)
+      GD.at=was; return {holes:holes.length,on:[...on],turns};
     },
     // Anything that's on the screen but doesn't fit on it, or has something else on top of it
     fits(sel) { const out=[]; for (const e of document.querySelectorAll(sel)) { const r=e.getBoundingClientRect(); if (!r.width) continue; if (r.left<-1 || r.top<-1 || r.right>innerWidth+1 || r.bottom>innerHeight+1) out.push((e.id||e.textContent)+' is off the screen'); else if (e.tagName==='BUTTON') { const q=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); if (q && !e.contains(q)) out.push((e.id||e.textContent)+' is under '+(q.id||q.className)); } } return out; },
@@ -130,6 +136,7 @@ async function mission(p,id,start,out) {
     if (i && !last) {      // a couple of seconds of it, the way you'd get there, then the same part again
       s=await play(3,{idle:true}); assert.ok(s.part===i && !s.end && !s.oops,id+' part '+(i+1)+' gets going '+JSON.stringify(s)); if (i%2) assert.match(await p.evaluate(()=>yard.again('r')),/R again/); else { const card=await p.evaluate(()=>yard.again('fail')); assert.match(card,/Mission failed[\s\S]*Only a test/i); await tap('#sySheet [data-sy=again]'); }
       assert.ok(await settle('SY.run && !SY.end && SY.t<1'),id+' part '+(i+1)+' starts again'); assert.equal((await now()).part,i);
+      if (id==='cake' && i===1) { await settle('!!GD.way',6); const a=await p.evaluate(()=>yard.arrows()); assert.ok(a.holes>20 && !a.on.length && a.turns.length>1 && a.turns.every(n=>n>3),'you can see the potholes, and where to turn '+JSON.stringify(a)); assert.equal(await run('VEH.ute.model.box.visible'),false,'the toolbox stays home'); }
     }
     let go=1; for (;;go++) {
       s=await play(last?90:240,{watch:id==='piece' && !i}); assert.equal(s.oops,'',id); if (id==='piece' && !i) assert.ok(s.lines.length>12 && s.shots>5,'the first scene, watched '+JSON.stringify(s)); if (s.end!=='fail') break;

@@ -316,36 +316,20 @@ function cabin(parent,x,base,rear,front,seat,rearSeat) {
   d.finish();
 }
 
-function passengerCar(model,kind) {
+function passengerCar(model) {
   const b=model.body, doors={}, cuts=[];
   for (const s of [-1,1]) {
     const side=s>0?'L':'R';
-    const front=doors['F'+side]=hinge(b,s*(kind==='ute' ? .88 : .985),kind==='ute'?2.61:2.332);
-    const rear=doors['R'+side]=hinge(b,s*(kind==='ute' ? .88 : .985),kind==='ute'?1.565:1.005);
-    if (kind==='ute') {
-      cuts.push(panel(front,s,[[1.62,.541],[2.596,.541],[2.664,1.311],[2.623,1.498],[2.107,1.852],[1.61,1.875]],.53,1.089));
-      cuts.push(panel(rear,s,[[.733,.541],[1.577,.541],[1.569,1.875],[.78,1.894],[.696,1.745]],.53));
-    } else {
-      cuts.push(panel(front,s,[[1.074,.574],[2.328,.574],[2.328,1.244],[1.605,1.764],[1.074,1.764]],.773));
-      cuts.push(panel(rear,s,[[.658,.574],[.981,.574],[.981,1.764],[.083,1.764],[.083,1.091],[.447,.914]],.773));
-    }
+    const front=doors['F'+side]=hinge(b,s*.985,2.332);
+    const rear=doors['R'+side]=hinge(b,s*.985,1.005);
+    cuts.push(panel(front,s,[[1.074,.574],[2.328,.574],[2.328,1.244],[1.605,1.764],[1.074,1.764]],.773));
+    cuts.push(panel(rear,s,[[.658,.574],[.981,.574],[.981,1.764],[.083,1.764],[.083,1.091],[.447,.914]],.773));
   }
   splitCab(b,cuts);
-  if (kind==='ute') cabin(b,.78,.499,.71,2.61,1.824,1.01);
-  else cabin(b,.873,.51,.118,2.32,1.426,.516);
+  cabin(b,.873,.51,.118,2.32,1.426,.516);
   return doors;
 }
 
-const tint=new THREE.MeshPhongMaterial({color:0x536672,transparent:true,opacity:.46,side:THREE.DoubleSide,depthWrite:false});
-function uteWindow(p,s,outline) {
-  // The scan only has a partial outside surface. Line the inside of the
-  // raked window without extending the glass beyond the window rubber.
-  const g=new THREE.BufferGeometry().setFromPoints(outline.map(([x,y,z])=>
-    vec(s*(x-.009),y,z).sub(p.position)));
-  g.setIndex([0,1,2,0,2,3,...(outline.length===5?[0,3,4]:[])]);
-  g.computeVertexNormals();
-  p.add(new THREE.Mesh(g,tint));
-}
 function carTrim(model,kind,doors) {
   for (const [k,p] of Object.entries(doors)) {
     const s=k[1]==='L'?1:-1, front=k[0]==='F';
@@ -353,11 +337,6 @@ function carTrim(model,kind,doors) {
       doorCard(p,s,.843,front?[[1.218,.39],[2.224,.39],[2.249,1.025],[1.214,1.025]]:[[.477,.392],[1.16,.392],[1.16,1.064],[.106,1.064],[.174,.855]],
         front?[[.876,1.04,1.212],[.682,1.569,1.097],[.688,1.568,1.596],[.725,1.495,1.78],[.803,1.30,2.044],[.87,1.04,2.224]]:
           [[.858,1.068,.081],[.691,1.554,.233],[.685,1.565,1.028],[.865,1.068,1.152]]);
-    } else if (kind==='ute') {
-      const outline=front?[[.78,1.247,1.641],[.626,1.83,1.64],[.625,1.814,2.091],[.734,1.475,2.58],[.78,1.247,2.597]]:
-        [[.78,1.247,.75],[.627,1.838,.815],[.627,1.831,1.536],[.78,1.247,1.548]];
-      uteWindow(p,s,outline);
-      doorCard(p,s,.771,front?[[1.64,.575],[2.562,.575],[2.588,1.231],[1.634,1.231]]:[[.75,.575],[1.555,.575],[1.55,1.231],[.737,1.231]],outline);
     } else {
       doorCard(p,s,.929,front?[[1.092,.616],[2.29,.616],[2.29,1.246],[1.092,1.246]]:[[.653,.62],[.96,.62],[.96,1.24],[.136,1.24],[.136,1.116],[.484,.923]]);
       const d=details(p);
@@ -368,18 +347,6 @@ function carTrim(model,kind,doors) {
       d.box(alloy,s*1.028,1.112,a+.223,.038,.049,.191);
       d.finish();
     }
-  }
-  if (kind==='ute') {
-    const group=new THREE.Group(); model.body.add(group);
-    const d=details(group);
-    d.box(trim,0,1.857,1.45,1.29,.06,1.442);
-    for(const s of [-1,1]) {
-      d.bar(trim,.042,vec(s*.755,.55,1.593),vec(s*.765,1.27,1.593));
-      d.bar(trim,.039,vec(s*.765,1.27,1.593),vec(s*.609,1.852,1.593));
-      d.bar(trim,.042,vec(s*.779,1.252,2.636),vec(s*.608,1.853,2.121));
-      d.bar(trim,.043,vec(s*.779,1.252,.717),vec(s*.608,1.853,.793));
-    }
-    d.finish();
   }
   if (kind==='bmw') {
     const group=new THREE.Group();model.body.add(group);
@@ -517,8 +484,9 @@ export function installDoors(v) {
       doors=m.doors;
       carTrim(m,n,doors);
       break;
-    case 'suv': case 'ute':
-      doors=passengerCar(m,n);
+    case 'ute': doors=m.doors; break;      // (made with its own doors, inside and all: tools/ute)
+    case 'suv':
+      doors=passengerCar(m);
       carTrim(m,n,doors);
       break;
     case 'truck': doors=truckCab(m); break;

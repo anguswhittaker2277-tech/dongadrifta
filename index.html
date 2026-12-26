@@ -683,8 +683,8 @@ import { buildRecRoom } from './rec-room.mjs?v=2';
 import { missionHud } from './diesel-hud.mjs';
 import { patrolSiren } from './siren.mjs?v=2';
 import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs';
-import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs';
-import { updateCab, renderMirrors } from './interiors.mjs';
+import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs?v=2';
+import { updateCab, renderMirrors } from './interiors.mjs?v=2';
 import { createPublisher, createReplica, createFleet, createTrail, batches } from './yard-sync.mjs';
 import { openYardLink } from './yard-transport.mjs?v=2';
 import { CARRY, SILENT, SharedClock, Timeline, Track, nextSend, packAircraft, packCar, poseGroups, readCar, readPlace, sampleAt, sendNpcPose, skipSnapshot } from './multiplayer.mjs?v=2';
@@ -2262,7 +2262,7 @@ function makeJakeVoice() {
   return { update(on, rpm, pos) { ramp(s.playbackRate, Math.max(0.3, rpm / 1800), 0.03); ramp(g.gain, on ? 0.55 : 0, on ? 0.04 : 0.12); if (pos) sp.place(pos, 14, 1); } };
 }
 
-/* ---------- a photo-scanned machine (the ute, the buggy): the scan's own texture, unlit; wheel groups that spin and steer ---------- */
+/* ---------- a photo-scanned machine (the buggy): the scan's own texture, unlit; wheel groups that spin and steer ---------- */
 function buildX5(M, GLBSRC) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const wheels = [], steerPivots = [], hosts = { body: { g: body, rest: new THREE.Matrix4() } };
@@ -2282,7 +2282,7 @@ function buildX5(M, GLBSRC) {
         const mat = new THREE.MeshBasicMaterial({ map: o.material.map || null, color: 0xffffff, side: M.ds ? THREE.DoubleSide : THREE.FrontSide }); mat.userData.wet = 1; o.material = mat;
         o.matrix.copy(host.rest.clone().invert().multiply(o.matrixWorld)); o.matrixAutoUpdate = false; o.frustumCulled = true; host.g.add(o);
       }
-      fitVehicleDoors(M===UTE_META?'ute':'buggy'); root.userData.ready = true;
+      fitVehicleDoors('buggy'); root.userData.ready = true;
     }, e => console.warn('X5 model', e))).catch(e => console.warn('model file', e));
   } catch (e) { console.warn('X5 model', e); }
   return { root, body, wheels, steerPivots, halo: null, dome: null, door: null, exhaustTip: null };
@@ -2369,6 +2369,36 @@ function buildE70() {
       sw.onBeforeRender = () => { piv.quaternion.setFromAxisAngle(ax, (steerPivots[0].rotation.y || 0) * 14); }; }
     fitVehicleDoors('bmw'); root.userData.ready = true;
   })).catch(e => console.warn('E70 model', e));
+  return out;
+}
+/* ---------- Madman's ute ----------
+   A clean model measured off the photo scan it used to be (tools/ute has the scripts): a smooth skin fitted through both sides of the
+   scan with the panels cut out of it, and the lights, bull bar, tray, gear and cab built to its measurements. ute-v2.glb is in metres,
+   the origin on the ground under the rear axle, +Z forward, +X left. Its parts are named: body, a door on each hinge (door_FL...), the
+   toolbox (box: it stays home when there's a cake to carry), the steering wheel, and one road wheel that's used four times. How much sky each corner can see is baked into the corner colours. */
+function buildUte() {
+  const root = new THREE.Group(), body = new THREE.Group(), wheels = [], steerPivots = [], doors = {}; root.add(body);
+  for (const k of ['Fp', 'Fn', 'Rp', 'Rn']) {
+    const { X, Z } = UTE_META.wheels[k], rear = k[0] === 'R', spin = new THREE.Group(), at = rear ? spin : new THREE.Group();
+    at.position.set(X, UTE_META.R, Z); root.add(at); if (!rear) { at.add(spin); steerPivots.push(at); }
+    wheels.push({ spin, r: UTE_META.R, rear });
+  }
+  const out = { root, body, wheels, steerPivots, halo: null, dome: null, door: null, doors, exhaustTip: null, box: null };
+  const env = cpEnv(), mat = (roughness, metalness, envMapIntensity, o) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness, envMap: env, envMapIntensity, ...o });
+  const M = { paint: mat(0.32, 0, 0.55), trim: mat(0.66, 0, 0.35), alloy: mat(0.42, 0.6, 0.85), chrome: mat(0.14, 1, 1.15), decal: mat(0.4, 0, 0.35), glass: mat(0.05, 0.2, 1.2, { transparent: true, depthWrite: false }) }; M.paint.userData.wet = 1;
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  fetchLater('ute-v2.glb').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(buf => loader.parse(buf, '', g => {
+    g.scene.updateMatrixWorld(true);
+    const hang = (part, to) => part.traverse(o => { if (!o.isMesh) return; const m = M[o.material.name]; if (o.material.map) { m.map = o.material.map; m.map.anisotropy = 4; }
+      const c = new THREE.Mesh(o.geometry, m); c.matrix.copy(part.matrixWorld).invert().multiply(o.matrixWorld); c.matrixAutoUpdate = false; to.add(c); });
+    for (const part of g.scene.children) {
+      if (part.name === 'wheel') { for (const w of wheels) { const face = new THREE.Group(); if ((w.rear ? w.spin : w.spin.parent).position.x < 0) face.scale.x = -1; hang(part, face); w.spin.add(face); } continue; }      // its face is toward +X: the right-hand ones are mirrored
+      const at = part.name === 'body' ? body : new THREE.Group(); if (at !== body) { at.position.copy(part.position); body.add(at); } hang(part, at);
+      if (part.name.startsWith('door_')) doors[part.name.slice(5)] = at; else if (part.name === 'box') out.box = at;
+      if (part.name === 'steer') { const ax = new THREE.Vector3(0, 0.4191, -0.908); at.children[0].onBeforeRender = () => { at.quaternion.setFromAxisAngle(ax, (steerPivots[0].rotation.y || 0) * 14); }; }      // turns with the front wheels, about its column
+    }
+    fitVehicleDoors('ute'); root.userData.ready = true;
+  })).catch(e => console.warn('ute model', e));
   return out;
 }
 // the Field 6 harvest block + its headlands and the strip across to the yard: ground machines may drive here
@@ -3219,26 +3249,24 @@ SPECS.picker = Object.assign({}, SPECS.tractor, { top: 25 / 3.6, rev: 12 / 3.6, 
 
 
 /* ================================================================
-   MADMAN'S UTE: Angus's photo scan of the Hilux (13 Nov 2026), stood up, levelled on its wheel centres,
-   the ground and the ragged scraps underneath cut away, wheels cut free so they spin and steer, textures
-   packed into one atlas. It drives on the X5's scan-car loader.
-   TO SWAP THE MODEL: replace UTE_META + UTE_GLB (same frame: origin on the ground under the rear axle,
-   +Z forward, +X to the left, metres) and nudge the points in UTE_RIG. Seats, dogs, Madman's lean spot,
-   the shooting window and the hunt logic all read UTE_RIG, so nothing else needs touching.
+   MADMAN'S UTE. Drawn over Angus's photo scan of the real one (13 Nov 2026): the panel shapes, the tray and everything on it
+   were measured off the scan, then made again as clean parts with glass, an inside and doors that open (tools/ute builds
+   ute-v2.glb; buildUte() above puts it together). Its frame: origin on the ground under the rear axle, +Z forward, +X to the
+   left, metres. Seats, dogs, Madman's lean spot, the shooting window and the hunt logic all read UTE_RIG, so if the model
+   changes, nudge the points here and nothing else needs touching.
    ================================================================ */
 const UTE_META = {"wb": 3.1672, "R": 0.3875, "wheels": {"Fp": {"X": -0.7749, "Z": 3.1672}, "Fn": {"X": 0.7749, "Z": 3.1672}, "Rp": {"X": -0.7802, "Z": 0}, "Rn": {"X": 0.7802, "Z": 0}}, "inset": 0};
 const UTE_RIG = {
-  driver:    { x: -0.42, hip: 1.0, z: 1.45, k: 0.8 },        // right-hand drive
-  passenger: { x: 0.42, hip: 1.0, z: 1.45, k: 0.8 },
-  window:    { x: 0.98, y: 1.52, z: 1.6 },                     // passenger window: where shots leave the cab
-  door:      { z: 1.55 },                                      // where you stand to open a front door
-  deck:      1.06,                                             // tray floor height
+  driver:    { x: -0.40, hip: 0.96, z: 1.64, k: 0.8 },       // right-hand drive
+  passenger: { x: 0.40, hip: 0.96, z: 1.64, k: 0.8 },
+  window:    { x: 0.98, y: 1.52, z: 1.85 },                    // passenger window: where shots leave the cab
+  door:      { z: 1.65 },                                      // where you stand to open a front door
+  deck:      1.05,                                             // tray floor height
   dogs: [ { x: 0.52, z: -0.62, yaw: Math.PI }, { x: -0.45, z: -1.02, yaw: -2.0 } ],   // one lies along the left side, one sits behind the toolbox
   lean:      { x: 0.15, z: -1.78 },                            // Madman's backside against the tailgate
   tailgate:  -1.44,
   size:      { front: 4.32, rear: 1.44, halfW: 0.99, top: 2.05 },
 };
-const UTE_GLB = { url: 'ute.glb' };   // (its own file next to this page; it was base64 here until the 14 Dec 2026 speed-up)
 
 const VEHICLES = { bmw: buildE70(), tractor: buildTractor(), suv: buildSuv(), tele: buildTele(), scooter: buildScooter(), bike: buildBike(), dozer: buildDozer(), dirtbike: buildDirtBike(), trophy: buildTrophy(), truck: buildTruck() };
 VEHICLES.picker = cpModel(CP_CFG);
@@ -3246,7 +3274,7 @@ VEHICLES.rx = buildRX();
 VEHICLES.mack = buildMack();
 VEHICLES.exc = buildExc();
 VEHICLES.cx = buildCx();
-VEHICLES.ute = buildX5(UTE_META, UTE_GLB);
+VEHICLES.ute = buildUte();
 /* THE BUGGY: the owner's own youth side-by-side, cut out of their photo scan of it under the carport (buggy-v1.glb, built by
    tools in the session that made it: the buggy boxed out of the scan, the ground and the reflective blob on the roof dropped,
    the 83 photo tiles packed into one 2048 texture). Same frame as the others: origin on the ground under the rear axle,
@@ -7070,8 +7098,8 @@ Object.assign(DOORS, {
     inn: v => ({ end: 1.3, ev: [], keys: [K(0, 1.6, 0, 0.85, -HP), K(0.5, 0.75, 0.55, 0.85, -HP, { climb: 1 }), K(0.9, 0.35, 0.75, 0.85, -1.0, { duck: 0.3 }), seatKey(v, 1.25)] }),
     out: v => ({ end: 1.2, ev: [], keys: [seatKey(v, 0), K(0.35, 0.35, 0.75, 0.85, 1.0, { duck: 0.3 }), K(0.75, 0.75, 0.55, 0.85, HP, { climb: 1 }), K(1.2, 1.7, 0, 0.85, HP)] }) },
   ute: { side: -1, max: 0, bail: [-1.3, 0.75, UTE_RIG.door.z],
-    inn: v => ({ end: 1.7, ev: [], keys: [K(0, -1.6, 0, UTE_RIG.door.z, HP), K(0.3, -1.6, 0, UTE_RIG.door.z, HP, { reach: 1 }), K(0.85, -1.2, 0.18, UTE_RIG.door.z, HP, { duck: 0.45, sit: 0.15, climb: 0.5 }), seatKey(v, 1.4)] }),
-    out: v => ({ end: 1.25, ev: [], keys: [seatKey(v, 0), seatKey(v, 0.3, 0, { reach: 0.7 }), K(0.75, -1.2, 0.18, UTE_RIG.door.z, -HP, { duck: 0.45, sit: 0.15, climb: 0.5 }), K(1.25, -1.65, 0, UTE_RIG.door.z, -2.2)] }) },
+    inn: v => ({ end: 1.7, ev: [], keys: [K(0, -1.6, 0, UTE_RIG.door.z, HP), K(0.3, -1.6, 0, UTE_RIG.door.z, HP, { reach: 1 }), K(0.85, -1.2, 0.18, UTE_RIG.door.z + 0.2, HP, { duck: 0.45, sit: 0.15, climb: 0.5 }), seatKey(v, 1.4)] }),
+    out: v => ({ end: 1.25, ev: [], keys: [seatKey(v, 0), seatKey(v, 0.3, 0, { reach: 0.7 }), K(0.75, -1.2, 0.18, UTE_RIG.door.z + 0.2, -HP, { duck: 0.45, sit: 0.15, climb: 0.5 }), K(1.25, -1.65, 0, UTE_RIG.door.z, -2.2)] }) },
   // the excavator: up onto the track and in the cab door on the left
   exc: { side: 1, max: 0, bail: [1.3, 0.9, 0],
     inn: v => ({ end: 1.9, ev: [], keys: [K(0, 1.5, 0, 0.1, -HP), K(0.35, 1.4, 0, 0.1, -HP, { reach: 1 }), K(0.8, 1.1, 0.45, 0.05, -HP, { climb: 1 }),
@@ -9716,7 +9744,8 @@ function buildPaddocks() {
         else col = mix(vec3(0.47,0.44,0.32), vec3(0.56,0.51,0.37), n);                          // dry pasture and scrub
         // Soften the change from crop rows to broken cover outside Warren.
         // Mute fine detail at grazing angles to avoid shimmering in motion.
-        if (vW.z > 2030.0 && t != 4.0 && t != 5.0) {
+        // (Where two paddocks meet, the map's edge is a mix of both, and a mix can come out as a road or a channel that isn't there.)
+        if (vW.z > 2030.0 && (t != 4.0 && t != 5.0 || abs(mod(L.r * 255.0, 32.0) - 16.0) > 0.6)) {
           float cover = .46*noise(vW.xz*.0035) + .54*n;
           vec3 plain = mix(vec3(.47,.455,.285), vec3(.72,.60,.425), smoothstep(.33,.69,cover));
           float grain = (noise(vW.xz*5.0)-.5)*(1.-smoothstep(.04,.28,fw));
@@ -27999,7 +28028,8 @@ function guideDraw(v) {
   const g = M.geometry, P = g.attributes.position, A = g.attributes.a; let n = 0; const put = (q, a, lit) => { P.array.set(q, n * 27); for (let i = n * 9; i < n * 9 + 9; i++) { A.array[i * 2] = a; A.array[i * 2 + 1] = lit; } n++; };
   // along the road: further when you're going faster, with a bright bit running on ahead
   const far = GD.at + Math.min(GD_N * GD_GAP - 4, 62 + (v ? Math.abs(S.v) : 0) * 1.8), end = Math.min(far, W.road - 3);
-  for (let k = Math.ceil((GD.at + 4) / GD_GAP); k * GD_GAP < end && n < GD_N; k++) { const d = k * GD_GAP, c = d / 56 - GD.t * 0.9, u = c - Math.floor(c); put(GD.laid[k] ||= guideLay(W, d), 0.9 * Math.min(1, (d - GD.at - 4) / 5, (far - d) / 24), Math.max(0, 1 - Math.abs(u - 0.5) * 5)); }
+  const may = SY.run && SY.goal?.arrows;      // (a mission can keep them off a stretch where there's something on the road to look out for)
+  for (let k = Math.ceil((GD.at + 4) / GD_GAP); k * GD_GAP < end && n < GD_N; k++) { const d = k * GD_GAP; if (may && !may(d, W)) continue; const c = d / 56 - GD.t * 0.9, u = c - Math.floor(c); put(GD.laid[k] ||= guideLay(W, d), 0.9 * Math.min(1, (d - GD.at - 4) / 5, (far - d) / 24), Math.max(0, 1 - Math.abs(u - 0.5) * 5)); }
   // at the next corner: three standing up on the far side of it, one lighting up after the other (the yard's checkpoints are easy to see)
   const t = GD.key !== 'trial' && !GD.key.startsWith('fun') && W.turns.find(t => t.at > GD.at), d = t ? t.at - GD.at : 1e9, a = Math.min(1, (135 - d) / 25, (d - 3) / 9);
   if (a > 0) {
@@ -29118,7 +29148,7 @@ async function syStart(id, from = 0) {
   const M = ST.MISSION[id]; if (!M) return; const no = syNo(); if (no) { toast(no, 2.4); return; } if (!SY.book.open(id)) { toast('That one comes later. Do the ones before it first', 2.4); return; }
   SY.busy = true; SY.hold = true; SY.M = M; SY.end = null; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); FUN.ui.hi?.classList.remove('show'); if (!BOOK.m.met) { BOOK.m.met = true; BOOK.keep(); } syShut(); audioInit(); releaseControls();
   const U = syUi(), [a, b, c] = U.black.firstChild.children; a.textContent = `Chapter ${ST.CHAPTER.n} · ${ST.CHAPTER.name}`; b.textContent = M.name; c.textContent = ''; U.black.classList.add('title'); SY.want = 1; const slow = setTimeout(() => { if (SY.busy) c.textContent = 'Getting everybody in place…'; }, 2500), nap = ms => new Promise(ok => setTimeout(ok, ms));
-  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=1'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
+  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=2'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
   SY.busy = false; const late = syAway() || F.dead > 0 || THF.meOn; if (late) { SY.hold = false; SY.want = 0; return; } SY.x = [false, false]; SY.bill = new Map(); syBegin(from);
 }
 // Somewhere near a clean slate, and off it goes. from: the stage to pick it up at, if you're having another crack
@@ -29131,7 +29161,7 @@ function syBegin(from) {
 function syLet(over, home) {
   const R = SY.run, G = SY.G; SY.run = null; if (R) try { R.stop(); } catch (e) { console.warn('story', e); } SY.scene = SY.skip = SY.hold = SY.tune = false; SY.cam = SY.goal = SY.view = null; SY.btns = []; SY.tags = []; SY.said = ''; syTagStep(); syHush(); twMark(null); syMeUp(); SY.ui?.snap.classList.remove('show');
   syCarsHome(over && !home); for (const k of [...SY.ppl.keys()]) syFree(k); for (const o of SY.props) { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.keep) m.geometry.dispose(); }); } SY.props = []; if (SY.crew) { SY.crew = false; TW.crew = false; if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } }
-  if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); SY.ui?.bar.classList.remove('show'); SY.barOn = false; syLow(false); if (GOLF.place) GOLF.place.hold = false; if (over) golfBall(); for (const w of GOLF.bugs) w.root.visible = false; if (SY.shiny) G?.shine(false); G?.pad(false); G?.nose(false); G?.lamp(null); if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
+  if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); if (VEH.ute.model.box) VEH.ute.model.box.visible = true; SY.ui?.bar.classList.remove('show'); SY.barOn = false; syLow(false); if (GOLF.place) GOLF.place.hold = false; if (over) golfBall(); for (const w of GOLF.bugs) w.root.visible = false; if (SY.shiny) G?.shine(false); G?.pad(false); G?.nose(false); G?.lamp(null); if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
   if (over) { const w = SY.was; if (w) { WX.hour = w.hour; WX.cycle = w.cycle; WX.mode = w.mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); SY.was = null; } if (SY.pub) { SY.pub = false; PUB.wanted = true; if (PUB.booted) PUB.retryT = 1; } SY.G = null; } syHud(); actKey = '';
 }
 function syCarsHome(over) {
