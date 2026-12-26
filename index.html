@@ -8151,7 +8151,7 @@ function setActive(name, opts = {}) {
 function nearestVehicle() {
   let best = null, bd = Infinity;
   for (const v of Object.values(VEH)) {
-    let d;
+    let d; if (SY.run && SY.G?.only && v.name !== SY.G.only) continue;
     if (v.npcOnly || (v.kind === 'air' && v.st.crashed) || v.coast || v.mp || v.npc || (v.wrecked && vfixable(v))) continue;      // (a wreck you can fix offers that instead: see vfixNear)
     if (isRemote(v)) { if (v.name === 'spray' && typeof AG !== 'undefined' && AG.mx) continue; d = F.pos.distanceTo(v.st.pos); if (d > v.range) continue; d += 6; }      // a remote control works from a distance (not the spray drone's while you're mixing a batch)
     else {
@@ -16952,7 +16952,7 @@ function npcGoTo(n, tx, tz, sp, dt, tol = 1.5) {
 const beingDriven = name => name === activeName || name === SIM.real?.a;
 // a parked machine one of them can pinch
 function npcPickVehicle(n) {
-  let best = null, bd = 60;
+  if (SY.run || SY.busy) return null; let best = null, bd = 60;
   for (const name of ['bmw', 'tractor', 'suv', 'tele', 'dozer', 'trophy', 'truck']) {
     const v = VEH[name]; if (!v || v.coast || v.mp || v.npc || beingDriven(name) || (WPN.VD[name] && WPN.VD[name].wrecked) || !v.state || !v.state.pos) continue;
     if (name === 'tractor' && typeof IMPL !== 'undefined' && IMPL.hooked) continue;
@@ -17211,7 +17211,7 @@ function npcThink(n, dt) {
     return;
   }
   if (n.st === 'toVeh') {
-    const v = n.veh; if (!v || v.coast || v.mp || v.npc || beingDriven(v.name) || n.t > 30) { n.veh = null; n.st = 'wander'; return; }
+    const v = n.veh; if (!v || v.coast || v.mp || v.npc || beingDriven(v.name) || n.t > 30 || SY.run) { n.veh = null; n.st = 'wander'; return; }
     const o = vehicleOBB(v); if (!o) { n.veh = null; n.st = 'wander'; return; }
     const dx = n.pos.x - o.cx, dz = n.pos.z - o.cz, gap = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
     if (gap < 1.1) { npcEnter(n, v); n.route = null; return; }
@@ -29038,11 +29038,13 @@ function syView(dt) {
 
 /* ---------- cars ---------- */
 // put somewhere, as good as new
+// a backpacker who's out for a drive in it gets out first
+function syEmpty(v) { const n = v.npc; if (n && !n.sy && n.veh === v && n.st === 'drive' && n.pack?.isObject3D && !n.mm && !twWas(n)) { npcEject(n, 'park'); SPK.q = SPK.q.filter(L => L.n !== n); n.bub.time = 0; n.vehT = 40; } v.npc = null; }
 function syCar(name, x, z, yaw) {
-  const v = VEH[name]; SY.cars.add(name); twCarFix(v); v.model.root.visible = true; if (v.model.bar) twBar(v, false); if (name === activeName) { funPut(x, z, yaw); return v; }
-  v.npc = null; const st = v.state; st.car = null; st.pos.set(x, funH(x, z) + .2, z); st.yaw = yaw; st.v = st.vx = st.vz = st.vy = 0; st.r = st.steer = st.pitch = st.roll = 0; st.air = false; for (let k = 0; k < 30; k++) npcDrive(v, 1 / 60, 0, 0); st.v = st.vx = st.vz = 0; return v;
+  const v = VEH[name]; SY.cars.add(name); syEmpty(v); twCarFix(v); v.model.root.visible = true; if (v.model.bar) twBar(v, false); if (name === activeName) { funPut(x, z, yaw); return v; }
+  const st = v.state; st.car = null; st.pos.set(x, funH(x, z) + .2, z); st.yaw = yaw; st.v = st.vx = st.vz = st.vy = 0; st.r = st.steer = st.pitch = st.roll = 0; st.air = false; for (let k = 0; k < 30; k++) npcDrive(v, 1 / 60, 0, 0); st.v = st.vx = st.vz = 0; return v;
 }
-function syInto(name) { SY.cars.add(name); syMeUp(); if (activeName !== name) { if (activeName !== 'foot') funLeave(); VEH[name].npc = null; enterVehicle(name, true); } if (activeName !== name) throw new Error('couldn’t get you into ' + name); camInit = false; }
+function syInto(name) { SY.cars.add(name); syMeUp(); if (activeName !== name) { if (activeName !== 'foot') funLeave(); syEmpty(VEH[name]); enterVehicle(name, true); } if (activeName !== name) throw new Error('couldn’t get you into ' + name); camInit = false; }
 // how far apart two cars are
 function syGap(a, b) {
   let best = 1e9; if (!a || !b) return best; for (const [p, q] of [[a, b], [b, a]]) for (const f of [-1, 0, 1]) for (const l of [-1, 0, 1]) { const x = p.cx + p.fx * p.hl * f + p.lx * p.hw * l - q.cx, z = p.cz + p.fz * p.hl * f + p.lz * p.hw * l - q.cz; best = Math.min(best, Math.hypot(Math.max(0, Math.abs(x * q.fx + z * q.fz) - q.hl), Math.max(0, Math.abs(x * q.lx + z * q.lz) - q.hw))); } return best;
@@ -29083,11 +29085,17 @@ function syTagStep() {
 }
 // bar: [what it's a bar of, how full (0 to 1)]. It hangs off the bottom of the goal, wherever that is on this screen
 function syBarStep(b) {
-  const e = SY.ui?.bar; if (!e) return; if (!b) { if (SY.barOn) { SY.barOn = false; e.classList.remove('show'); document.documentElement.classList.remove('sybar'); } return; } const f = THREE.MathUtils.clamp(b[1](), 0, 1); if (!SY.barOn) { SY.barOn = true; SY.barAt = -1; e.classList.add('show'); e.firstChild.textContent = b[0]; }
-  if (SY.t - SY.barAt > .4 || SY.t < SY.barAt || SY.barAt < 0) { const r = TW.ui.chip?.getBoundingClientRect(); if (r?.width) { SY.barAt = SY.t; e.style.left = r.left + 'px'; e.style.top = r.bottom + 5 + 'px'; e.style.width = Math.min(r.width, 260) + 'px'; const H = document.documentElement; H.style.setProperty('--sybar', Math.round(r.bottom + 27) + 'px'); H.classList.add('sybar'); } } const u = e.lastChild.firstChild; u.style.transform = `scaleX(${f.toFixed(3)})`; e.className = 'ui sy show' + (f > .8 ? ' hot' : f > .55 ? ' warm' : '');
+  const e = SY.ui?.bar; if (!e) return; if (!b) { if (SY.barOn) { SY.barOn = false; e.classList.remove('show'); } return; } const f = THREE.MathUtils.clamp(b[1](), 0, 1); if (!SY.barOn) { SY.barOn = true; SY.lowAt = -1; e.classList.add('show'); e.firstChild.textContent = b[0]; }
+  const u = e.lastChild.firstChild; u.style.transform = `scaleX(${f.toFixed(3)})`; e.className = 'ui sy show' + (f > .8 ? ' hot' : f > .55 ? ' warm' : '');
+}
+// where the goal's got down to, however many lines it's taken: the bar goes under it, and on a phone the buttons and the messages go under that
+function syLow(on) {
+  const H = document.documentElement; if (!on) { if (H.classList.contains('sylow')) H.classList.remove('sylow'); SY.lowAt = -1; return; } if (SY.lowAt >= 0 && SY.t >= SY.lowAt && SY.t - SY.lowAt < .4) return;
+  const r = TW.ui.chip?.getBoundingClientRect(), e = SY.ui?.bar; if (!r?.width) return; SY.lowAt = SY.t; if (SY.barOn) { e.style.left = r.left + 'px'; e.style.top = r.bottom + 5 + 'px'; e.style.width = Math.min(r.width, 260) + 'px'; }
+  H.style.setProperty('--sylow', Math.round(r.bottom + (SY.barOn ? 27 : 0) + 6) + 'px'); H.classList.add('sylow');
 }
 function syGoalStep() {
-  const g = SY.goal; syBarStep(g && !SY.scene && !SY.end && !SY.want ? g.bar : null); if (!g || SY.scene || SY.end || SY.want) { if (TW.target && SY.run) twMark(null); return; } const v = q => typeof q === 'function' ? q() : q, to = v(g.to); twChip(SY.M.name, v(g.text), v(g.small) || '', v(g.right) || '', !!v(g.urgent));
+  const g = SY.goal, on = g && !SY.scene && !SY.end && !SY.want; syBarStep(on ? g.bar : null); if (!on) { syLow(false); if (TW.target && SY.run) twMark(null); return; } const v = q => typeof q === 'function' ? q() : q, to = v(g.to); twChip(SY.M.name, v(g.text), v(g.small) || '', v(g.right) || '', !!v(g.urgent)); syLow(true);
   if (to) twMark([Math.round(to[0] * 4) / 4, Math.round(to[1] * 4) / 4], g.r || 2.4, g.h || 3); else twMark(null);
 }
 function syBtn(label, when, cls = 'warn') { const b = { id: 'sy:b' + ++SY.bn, label, when, cls, hit: false }; SY.btns.push(b); const got = () => { if (!b.hit) return false; SY.btns = SY.btns.filter(q => q !== b); return true; }; got.off = () => { SY.btns = SY.btns.filter(q => q !== b); }; return got; }
@@ -29119,11 +29127,11 @@ function syBegin(from) {
   SY.was ||= { hour: WX.hour, mode: WX.mode, cycle: WX.cycle }; F.dead = 0; F.hp = 100; WPN.calmT = 9; $('wasted').classList.remove('show'); funLeave(); if (WPN.cur) wpnSelect(null); if (STRUCTS.blown) resetStructs(); toastT = 0; $('toast').classList.remove('show'); MM.hostileT = MM.anger = MM.strikes = 0; MM.rage = null;
   SY.x0 = [...SY.x]; SY.bill0 = new Map(SY.bill); Object.assign(SY, { t: 0, scene: false, skip: false, hold: true, end: null, goal: null, btns: [], tags: [], view: null, quitT: 0, quitR: 0 }); SY.G = syHost(); SY.run = new ST.Run(SY.G, SY.acts.ACTS[SY.M.id], from); golfBall(); syHud(); actKey = '';
 }
-// Everybody and everything let go of. over: that's it, not just a retry
-function syLet(over) {
+// Everybody and everything let go of. over: that's it, not just a retry. home: and you're off home, so nothing's left out there for you
+function syLet(over, home) {
   const R = SY.run, G = SY.G; SY.run = null; if (R) try { R.stop(); } catch (e) { console.warn('story', e); } SY.scene = SY.skip = SY.hold = SY.tune = false; SY.cam = SY.goal = SY.view = null; SY.btns = []; SY.tags = []; SY.said = ''; syTagStep(); syHush(); twMark(null); syMeUp(); SY.ui?.snap.classList.remove('show');
-  syCarsHome(over); for (const k of [...SY.ppl.keys()]) syFree(k); for (const o of SY.props) { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.keep) m.geometry.dispose(); }); } SY.props = []; if (SY.crew) { SY.crew = false; TW.crew = false; if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } }
-  if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); SY.ui?.bar.classList.remove('show'); SY.barOn = false; document.documentElement.classList.remove('sybar'); if (GOLF.place) GOLF.place.hold = false; if (over) golfBall(); for (const w of GOLF.bugs) w.root.visible = false; if (SY.shiny) G?.shine(false); G?.pad(false); G?.nose(false); G?.lamp(null); if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
+  syCarsHome(over && !home); for (const k of [...SY.ppl.keys()]) syFree(k); for (const o of SY.props) { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.keep) m.geometry.dispose(); }); } SY.props = []; if (SY.crew) { SY.crew = false; TW.crew = false; if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } }
+  if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); SY.ui?.bar.classList.remove('show'); SY.barOn = false; syLow(false); if (GOLF.place) GOLF.place.hold = false; if (over) golfBall(); for (const w of GOLF.bugs) w.root.visible = false; if (SY.shiny) G?.shine(false); G?.pad(false); G?.nose(false); G?.lamp(null); if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
   if (over) { const w = SY.was; if (w) { WX.hour = w.hour; WX.cycle = w.cycle; WX.mode = w.mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); SY.was = null; } if (SY.pub) { SY.pub = false; PUB.wanted = true; if (PUB.booted) PUB.retryT = 1; } SY.G = null; } syHud(); actKey = '';
 }
 function syCarsHome(over) {
@@ -29142,7 +29150,7 @@ function syFailed(why) { SY.run.stop(); SY.end = { ph: 'fail', t: 0, from: SY.ru
 function syEndStep(dt) {
   const E = SY.end; if (!E) return; E.t += dt; const dark = SY.black >= 1;
   if (E.ph === 'pass') { if (dark && E.t > .5) { syLet(true); SY.end = null; SY.want = 0; syHud(); syCardPass(E); SY.ringT = 10; } } else if (E.ph === 'fail') { if (E.t > 1.9 && !E.up) { E.up = true; syCard(FU.storyFail(SY.M, E.why), 'Mission failed'); } }
-  else if (dark) { const from = E.from; if (E.ph === 'again') { SY.x = [...SY.x0]; SY.bill = new Map(SY.bill0); syBegin(from); } else { syLet(true); SY.end = null; SY.want = 0; if (!E.stay) { const h = startSpot(); if (activeName !== 'foot') funLeave(); standFarmerAt({ x: h.x, y: farmerHomeY(h), z: h.z }, h.yaw); camYawF = h.yaw; camPitchF = .3; camInit = false; } } syHud(); }
+  else if (dark) { const from = E.from; if (E.ph === 'again') { SY.x = [...SY.x0]; SY.bill = new Map(SY.bill0); syBegin(from); } else { syLet(true, !E.stay); SY.end = null; SY.want = 0; if (!E.stay) { const h = startSpot(); if (activeName !== 'foot') funLeave(); standFarmerAt({ x: h.x, y: farmerHomeY(h), z: h.z }, h.yaw); camYawF = h.yaw; camPitchF = .3; camInit = false; } } syHud(); }
 }
 function syCard(html, label) { const s = syUi().sheet; s.innerHTML = html; s.setAttribute('aria-label', label); releaseControls(); s.classList.add('show'); s.firstChild.focus({ preventScroll: true }); }
 function syCardPass(E) { const next = SY.book.next, rank = funRank(true); syCard(FU.storyPass({ M: E.M, x: E.x, stars: SY.book.stars(E.M.id), now: 1 + E.x[0] + E.x[1], bill: E.bill, owe: E.owe, all: SY.book.m.owe, next: next && next !== E.M ? next : null, last: E.M === ST.MISSIONS.at(-1), rank, money: ST.money, chapter: ST.CHAPTER }), 'Mission passed'); }
