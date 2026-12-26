@@ -741,6 +741,7 @@ import { LapBook, joinServer } from './server-link.mjs?v=1';
 import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=1';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { createMachineLod } from './machine-lod.mjs?v=1';
+import { HAND_VS, armsTo, bakeHands, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=1';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
 import { TOWN, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
 import { buildWarren } from './warren.mjs?v=3';
@@ -4671,10 +4672,11 @@ function pplParse(ab, far) {
   // the lighter triangles for people a fair way off go after the usual ones (see pplPart)
   const near = A.index.length, all = new Uint16Array(near + (far ? far.length : 0)); all.set(A.index); if (far) all.set(far, near);
   PPL.near = near; PPL.far = all.length - near;
-  const index = new THREE.Uint16BufferAttribute(all, 1);
+  const index = new THREE.Uint16BufferAttribute(all, 1), bodies = {};
+  for (const g of ['m', 'f']) { const ps = A['pos_' + g], pos = new Float32Array(ps.length); for (let i = 0; i < ps.length; i++) pos[i] = ps[i] * meta.q; bodies[g] = { pos, nrm: A['nrm_' + g], inv: meta.g[g].inv }; }
+  const hands = bakeHands(bodies, A.skinIndex, A.skinWeight); share.aHa = new THREE.Uint16BufferAttribute(hands.ids, 2); PPL.hand = hands.pic;      // (fingers that close, wrists that bend: see hands.mjs)
   for (const g of ['m', 'f']) {
-    const ps = A['pos_' + g], pf = new Float32Array(ps.length); for (let i = 0; i < ps.length; i++) pf[i] = ps[i] * meta.q;
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pf, 3)); geo.setAttribute('normal', new THREE.Int8BufferAttribute(A['nrm_' + g], 3, true));
+    const pf = bodies[g].pos, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pf, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(A['nrm_' + g], 3, true));
     for (const k in share) geo.setAttribute(k, share[k]); geo.setIndex(index);
     geo.morphAttributes.position = morph; geo.morphTargetsRelative = true;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.5);       // (generous: a breaker's body travels about the stand spot)
@@ -4725,10 +4727,11 @@ varying vec3 vR;
 varying vec4 vA0;
 varying vec4 vA1;
 varying vec2 vA2;
-` + PPL_REG;
+` + HAND_VS + PPL_REG;
 const PPL_VS_MAIN = `#include <morphtarget_vertex>
   vR = position; vA0 = a0; vA1 = a1; vA2 = a2;
-  { vec4 rg = pplReg(position, a1, a2, uSt, uFx); transformed += normal * max(max(rg.x * 0.005, rg.y * 0.007), max(rg.z * (abs(uSt.w - 1.0) < 0.5 ? 0.0015 : 0.01), rg.w * uFx.z)); }`;
+  { vec4 rg = pplReg(position, a1, a2, uSt, uFx); transformed += normal * max(max(rg.x * 0.005, rg.y * 0.007), max(rg.z * (abs(uSt.w - 1.0) < 0.5 ? 0.0015 : 0.01), rg.w * uFx.z)); }
+  if (haOn) transformed = haM * (transformed + haD) + haT;`;
 const PPL_FS = `uniform vec3 uSkin;
 uniform vec3 uHair;
 uniform vec3 uScalp;
@@ -4773,15 +4776,15 @@ const PPL_FS_MAIN = `#include <color_fragment>
   }`;
 function pplMat() {
   const C = () => ({ value: new THREE.Color() }), V = () => ({ value: new THREE.Vector4() });
-  const u = { uSkin: C(), uHair: C(), uScalp: C(), uSh: C(), uSh2: C(), uPa: C(), uShoe: C(), uSt: V(), uFx: V(), uPat: V(), uEye: { value: new THREE.Vector3() } };
+  const u = { uSkin: C(), uHair: C(), uScalp: C(), uSh: C(), uSh2: C(), uPa: C(), uShoe: C(), uSt: V(), uFx: V(), uPat: V(), uEye: { value: new THREE.Vector3() }, ...handUniforms() };
   const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PPL_VS).replace('#include <morphtarget_vertex>', PPL_VS_MAIN);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PPL_VS).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  haStart(position, objectNormal);').replace('#include <morphtarget_vertex>', PPL_VS_MAIN);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PPL_FS).replace('#include <color_fragment>', PPL_FS_MAIN)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = pplRo;');
   };
-  m.customProgramCacheKey = () => 'ppl1'; m.userData.u = u; return m;
+  m.customProgramCacheKey = () => 'ppl2'; m.userData.u = u; return m;
 }
 const _pplC = new THREE.Color();
 function pplPaint(P, L) {
@@ -4810,9 +4813,10 @@ function pplAttach(P) {
   mesh.bind(new THREE.Skeleton(bones, PPL.inv[g]), new THREE.Matrix4());
   mesh.boundingSphere = PPL.geo[g].boundingSphere.clone(); mesh.boundingBox = PPL.geo[g].boundingBox.clone();
   mesh.raycast = () => {};            // (nothing picks people by their triangles; skinned picking costs a lot)
-  mesh.onBeforeRender = pplPart; mesh.onBeforeShadow = pplShadow;
+  const u = mat.userData.u; u.uHaE.value.copy(PPL.inv[g][4]); u.uHaW.value = -P.arm.b; u.uHaT.value = PPL.hand[g];
+  mesh.onBeforeRender = function (r, s, cam) { pplPart.call(this, r, s, cam); handShow(u, P); }; mesh.onBeforeShadow = pplShadow;
   mesh.castShadow = mesh.receiveShadow = HIGH; mesh.userData.ppl = mesh.userData.nodent = mesh.userData.noWreck = true;      // (shared body shapes: never dented with a machine)
-  P.root.add(mesh); P.ppl = { mesh, bones, u: mat.userData.u };
+  P.root.add(mesh); P.ppl = { mesh, bones, u };
   pplPaint(P, L); lookScales(P, L);
 }
 function pplDetach(P) {
@@ -4821,7 +4825,7 @@ function pplDetach(P) {
 }
 // a breaking move: the baked clip at time t, onto the pivots (blending in at rate L; 1 sets it outright)
 const _pplQ = new THREE.Quaternion(), _pplQ2 = new THREE.Quaternion();
-const PPL_EXTRA = [['hipL', 'yz'], ['hipR', 'yz'], ['kneeL', 'yz'], ['kneeR', 'yz'], ['shL', 'y'], ['shR', 'y'], ['elL', 'yz'], ['elR', 'yz'], ['torso', 'z'], ['head', 'z']];
+const PPL_EXTRA = [['hipL', 'yz'], ['hipR', 'yz'], ['kneeL', 'yz'], ['kneeR', 'yz'], ['elL', 'yz'], ['elR', 'yz'], ['torso', 'z'], ['head', 'z']];
 function pplMocap(P, id, t, L) {
   const M = PPL.mv && PPL.mv.clips[id]; if (!M) return false;
   const f = ((t * PPL.mv.fps) % M.n + M.n) % M.n, i0 = Math.floor(f), i1 = (i0 + 1) % M.n, w = f - i0, d = M.d, S = 47;
@@ -5101,7 +5105,8 @@ function buildFarmer(look, bare) {
   else if (ht === 'bucket') { pm(new THREE.CylinderGeometry(0.17, 0.185, 0.14, 18), M.hat, 0, 0.35, 0.01, P.hat); pm(new THREE.CylinderGeometry(0.27, 0.19, 0.045, 20), M.hat, 0, 0.285, 0.01, P.hat); }
   else if (ht === 'beret') { const d = pm(new THREE.SphereGeometry(0.2, 16, 10), M.hat, 0.02, 0.37, 0.0, P.hat); d.scale.set(1.12, 0.34, 1.12); d.rotation.z = -0.12; pm(new THREE.CylinderGeometry(0.008, 0.008, 0.04, 5), M.hatDark, 0.02, 0.425, 0, P.hat); }
   // things held: a can (or a gun, a phone...) in the right hand; the drone remote in front of the chest
-  P.can = pivotAt(P.elR, 0, G.hand - 0.075, 0.03);
+  handRig(P, fem ? 'f' : 'm');
+  P.can = pivotAt(P.haR, -P.arm.grip.x, P.arm.grip.y, P.arm.grip.z);      // (right in the hand, its long side across the palm: what's in it lies along z, thumb end up)
   const remote = pivotAt(P.torso, 0, 0.25, 0.35); P.remote = remote; remote.visible = false;
   pm(new THREE.BoxGeometry(0.2, 0.05, 0.1), M.remote, 0, 0, 0, remote);
   for (const s of [-1, 1]) pm(new THREE.CylinderGeometry(0.012, 0.012, 0.04, 6), M.dark, s * 0.06, 0.04, 0, remote);
@@ -5135,7 +5140,7 @@ function lookApply(P, look) {
   }
   for (const k of PPL_BN) P[k].position.copy(N[k].position);           // (a change of body moves the joints)
   P.acc.position.copy(N.acc.position); P.acc.scale.copy(N.acc.scale); P.glasses.position.copy(N.glasses.position); P.glasses.scale.copy(N.glasses.scale);
-  P.can.position.copy(N.can.position); P.remote.position.copy(N.remote.position); P.hipY = N.hipY; P.bz = N.bz; P.hand = N.hand;
+  handRefit(P, L.g === 'f' && !L.cr ? 'f' : 'm'); P.can.position.copy(N.can.position); P.remote.position.copy(N.remote.position); P.hipY = N.hipY; P.bz = N.bz; P.hand = N.hand;
   const swap = (P.look.g === 'f') !== (L.g === 'f'); P.look = L;
   if (swap || L.cr) pplDetach(P);
   if (!L.cr) { if (!P.ppl) pplAttach(P); else pplPaint(P, L); }
@@ -5177,8 +5182,8 @@ function seatedPose(pose) {
 function animateFarmer(dt) {
   const P = DAZZA; F.t += dt;
   const sp = F.speedH, run = THREE.MathUtils.clamp((sp - FOOT.walk) / (FOOT.run - FOOT.walk), 0, 1);
-  let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.05, shRx = 0.05, shLz = 0.32, shRz = -0.32, elL = -0.25, elR = -0.85;
-  let bodyY = 0, bodyRz = 0, bodyX = 0, bodyRy = 0, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bellyK = 1;
+  let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.03, shRx = 0.03, shLz = 0.17, shRz = -0.17, elL = -0.22, elR = -0.26;
+  let bodyY = 0, bodyRz = 0, bodyX = 0, bodyRy = 0, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bellyK = 1, H = null;      // (H: what the hands are doing, when it's more than hanging there: see hands.mjs)
   if (F.mode === 'walk') {
     if (sp > 0.15) {
       const ph0 = F.phase; F.phase += dt * (2.6 + sp * 1.25);
@@ -5246,7 +5251,7 @@ function animateFarmer(dt) {
     bellyK = 1 + Math.sin(F.t * 1.6) * 0.02;
   } else if (F.mode === 'emote' && EM.cur) {
     const q = emotePose(EM.cur.mocap ? 'robot' : EM.cur.id, EM.t);          // (a breaking move, until its motion capture has loaded: the robot)
-    ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, bodyRz, headX, headY, bodyY } = q);
+    ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, bodyRz, headX, headY, bodyY } = H = q);
     bellyK = 1 + Math.sin(F.t * 9) * 0.04;
   } else if (F.mode === 'pilot') {
     shLx = shRx = -0.95; shLz = 0.25; shRz = -0.25; elL = elR = -1.0; headX = -0.12 + Math.sin(F.t * 0.7) * 0.05;
@@ -5261,10 +5266,9 @@ function animateFarmer(dt) {
   if (P.mc) pplSettle(P, L);
   const lerpRot = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
   lerpRot(P.hipL, 'x', hipL); lerpRot(P.hipR, 'x', hipR); lerpRot(P.kneeL, 'x', kneeL); lerpRot(P.kneeR, 'x', kneeR);
-  lerpRot(P.shL, 'x', shLx); lerpRot(P.shR, 'x', shRx); lerpRot(P.shL, 'z', shLz); lerpRot(P.shR, 'z', shRz);
-  lerpRot(P.elL, 'x', elL); lerpRot(P.elR, 'x', elR);
   lerpRot(P.torso, 'x', torsoX); lerpRot(P.torso, 'y', torsoY); lerpRot(P.body, 'z', bodyRz); lerpRot(P.head, 'x', headX); lerpRot(P.head, 'y', headY); lerpRot(P.body, 'x', bodyX); lerpRot(P.body, 'y', bodyRy);
   P.body.position.y += (P.hipY + bodyY - F.squash * 0.25 - P.body.position.y) * L;
+  armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);
   // on the move: the motion-captured walk / run takes over (arms left to whatever they're holding)
   const gOn = !!PPL.gt && F.mode === 'walk' && sp > 0.15 && !legsBusy;      // (a kick or a swing that uses the legs: theirs, not the walk's)
   F.gw += ((gOn ? 1 : 0) - F.gw) * (1 - Math.exp(-(gOn ? 9 : 7) * dt));
@@ -17411,7 +17415,7 @@ function bubPlace(n, B, R) {
 }
 // pose: the same rig as Dazza, driven by simple state rules
 function npcPose(n, dt) {
-  const P = n.P, R = n.root; let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.05, shRx = 0.05, shLz = 0.32, shRz = -0.32, elL = -0.25, elR = -0.85, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78, gOn = false, gArms = true;
+  const P = n.P, R = n.root; let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.03, shRx = 0.03, shLz = 0.17, shRz = -0.17, elL = -0.22, elR = -0.26, torsoX = 0, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78, gOn = false, gArms = true, H = null;
   const seated = n.st === 'drive' || n.st === 'thRide' || n.st === 'cpSeat';
   if (seated || n.st === 'saSit' || n.st === 'saTub') {
     const v = n.veh, q = seatedPose(v && v.npc === n ? v.pose : v && n.st === 'drive' ? v.pose : 'stick'); hipL = q.hipL; hipR = q.hipR; kneeL = q.kneeL; kneeR = q.kneeR; shLx = q.shLx; shRx = q.shRx; shLz = 0.18; shRz = -0.18; elL = q.elL; elR = q.elR; torsoX = q.torso; headX = q.head;
@@ -17434,16 +17438,15 @@ function npcPose(n, dt) {
       shLx = s * (0.45 + run * 0.6); shRx = -s * (0.45 + run * 0.6); elL = elR = -0.3 - run * 0.9; bodyY += Math.abs(c) * (0.035 + run * 0.06); torsoX = 0.05 + run * 0.2; torsoY = -s * 0.12;
     } else { headY = Math.sin(NPC.t * 0.4 + n.ph) * 0.3; }
   }
-  if (n.sy || n.tw || n.mm || n.dima || n.matt || n.angus || n.sniper || n.st.startsWith('bb')) { const Q = { hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY }; (n.sy ? syPoseHook(n, Q, dt) : twWas(n) ? twPoseHook(n, Q) : n.tw ? thfPoseHook(n, Q, dt) : n.st === 'bbWatch' || n.st === 'mmWatch' || n.st === 'dmWatch' ? bbWatchPose(n, Q) : n.mm ? mmPoseHook(n, Q, dt) : n.dima ? dmPoseHook(n, Q) : n.matt ? mtPoseHook(n, Q) : n.angus ? agPoseHook(n, Q) : n.sniper ? snPoseHook(n, Q) : bbPoseHook(n, Q));
+  if (n.sy || n.tw || n.mm || n.dima || n.matt || n.angus || n.sniper || n.st.startsWith('bb')) { const Q = { hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY }; H = Q; (n.sy ? syPoseHook(n, Q, dt) : twWas(n) ? twPoseHook(n, Q) : n.tw ? thfPoseHook(n, Q, dt) : n.st === 'bbWatch' || n.st === 'mmWatch' || n.st === 'dmWatch' ? bbWatchPose(n, Q) : n.mm ? mmPoseHook(n, Q, dt) : n.dima ? dmPoseHook(n, Q) : n.matt ? mtPoseHook(n, Q) : n.angus ? agPoseHook(n, Q) : n.sniper ? snPoseHook(n, Q) : bbPoseHook(n, Q));
     if (gOn && (Q.hipL !== hipL || Q.hipR !== hipR || Q.kneeL !== kneeL || Q.kneeR !== kneeR)) gOn = false;              // (their own leg pose: no walk cycle over it)
-    if (Q.shLx !== shLx || Q.shRx !== shRx || Q.elL !== elL || Q.elR !== elR || Q.torsoX !== torsoX || Q.headX !== headX) gArms = false;   // (arms busy: leave them be)
+    if (Q.L || Q.R || Q.shLx !== shLx || Q.shRx !== shRx || Q.elL !== elL || Q.elR !== elR || Q.torsoX !== torsoX || Q.headX !== headX) gArms = false;   // (arms busy: leave them be)
     ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY } = Q); }
   const L = 1 - Math.exp(-14 * dt), lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
-  lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.shL, 'x', shLx); lr(P.shR, 'x', shRx); lr(P.shL, 'z', shLz); lr(P.shR, 'z', shRz);
-  lr(P.elL, 'x', elL); lr(P.elR, 'x', elR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
-  if (n.tw || n.sy) { const y = n.armY; lr(P.shL, 'y', y ? y[0] : 0); lr(P.shR, 'y', y ? y[1] : 0); }      // (turned in at the shoulder: arms folded, hands on hips)
+  lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
   P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L;
   if (P.mc) pplSettle(P, L);
+  if (!n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);
   n.gw = (n.gw || 0) + ((gOn ? 1 : 0) - (n.gw || 0)) * (1 - Math.exp(-(gOn ? 9 : 7) * dt)); n.gArms = gArms;
   if (n.gw > 0.01 && PPL.gt) pplGait(P, n.gph || 0, n.sp, n.gw, gArms);          // walking / running: the motion-captured cycles
   if (!seated) {
@@ -19156,18 +19159,18 @@ function tkWalk(dt) {   // towards n.tgt; true when there
 }
 function tkPose(dt) {
   const n = TK.n; if (!n || !n.root.visible) return; const P = n.P;
-  let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.05, shRx = 0.05, shLz = 0.25, shRz = -0.25, elL = -0.3, elR = -0.3, torsoX = -0.04, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78, armY = 0;
+  let hipL = 0, hipR = 0, kneeL = 0, kneeR = 0, shLx = 0.05, shRx = 0.05, shLz = 0.25, shRz = -0.25, elL = -0.24, elR = -0.28, torsoX = -0.04, torsoY = 0, headX = 0, headY = 0, bodyY = 0.78, H = null;
   const gOn = !!PPL.gt && n.sp > 0.15; if (gOn) n.gph = (n.gph || 0) + dt * pplGaitRate(P, n.sp);
   if (n.sp > 0.1) { n.ph += dt * (2.6 + n.sp * 1.25); const s = Math.sin(n.ph), c = Math.cos(n.ph);
     hipL = -s * 0.45; hipR = s * 0.45; kneeL = Math.max(0, Math.sin(n.ph - 1.3)) * 0.7; kneeR = Math.max(0, Math.sin(n.ph + Math.PI - 1.3)) * 0.7; shLx = s * 0.4; shRx = -s * 0.4; bodyY += Math.abs(c) * 0.035; torsoY = -s * 0.12; }
   else if (n.bubT > 0) { const w = Math.sin(performance.now() / 160); shRx = -1.2 + w * 0.35; elR = -1.3; shRz = -0.5; headY = Math.sin(performance.now() / 420) * 0.15; }   // waving his arm about while he has a go
-  else { ({ shLx, shRx, shLz, shRz, elL, elR } = TW_FOLD); armY = 1.2; headY = Math.sin(performance.now() / 1300) * 0.35; }            // arms folded, watching
+  else { H = TW_FOLD; headY = Math.sin(performance.now() / 1300) * 0.35; }            // arms folded, watching
   if (n.face && n.sp <= 0.1) n.yaw += faAng(Math.atan2(n.face.x - n.pos.x, n.face.z - n.pos.z) - n.yaw) * (1 - Math.exp(-4 * dt));
   const L = 1 - Math.exp(-14 * dt), lr = (o, ax, v) => { if (o) o.rotation[ax] += (v - o.rotation[ax]) * L; };
-  lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.shL, 'x', shLx); lr(P.shR, 'x', shRx); lr(P.shL, 'z', shLz); lr(P.shR, 'z', shRz);
-  lr(P.elL, 'x', elL); lr(P.elR, 'x', elR); lr(P.shL, 'y', -armY); lr(P.shR, 'y', armY); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
+  lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
   P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L;
   if (P.mc) pplSettle(P, L);
+  armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);
   n.gw = (n.gw || 0) + ((gOn ? 1 : 0) - (n.gw || 0)) * (1 - Math.exp(-(gOn ? 9 : 7) * dt));
   if (n.gw > 0.01 && PPL.gt) pplGait(P, n.gph || 0, n.sp, n.gw, true);
   n.root.position.copy(n.pos); n.root.rotation.set(0, n.yaw, 0);
@@ -27661,23 +27664,23 @@ function twShot(n, d, dmg) {
 }
 
 /* ---------- how they hold themselves ---------- */
-const TW_FOLD = { shLx: -1.2, shRx: -1.05, shLz: -0.8, shRz: 0.75, elL: -1.3, elR: -1.15 }, TW_HIPS = { shLx: 1.08, shRx: 1.08, shLz: 1.03, shRz: -1.03, elL: -1.5, elR: -1.5 };
+const TW_FOLD = { L: 'under', R: 'over' }, TW_HIPS = { L: 'hip', R: 'hip' };
 function twPoseHook(n, Q) {
-  n.armY = null; if (!n.st.startsWith('tw')) return;
+  if (!n.st.startsWith('tw')) return;
   const talk = n.bub.time > 0 && n.st !== 'twIn', w = Math.sin(NPC.t * 7 + n.ph), stand = n.jug ? 'step' : n.tw.stand, post = n.st === 'twPost' || (n.st === 'twTalk' && twSits(n));
   if (n.st === 'twDodge') { Object.assign(Q, { shLx: -2.3, shRx: -2.1, shLz: 0.7, shRz: -0.7, elL: -0.3, elR: -0.3, hipL: -0.9, hipR: 0.25, kneeL: 1.1, kneeR: 0.5, torsoX: -0.2 }); return; }
   if (n.st === 'twMad') { Object.assign(Q, { shRx: -2.5 + Math.sin(NPC.t * 13) * 0.35, shRz: -0.25, elR: -0.9 + Math.sin(NPC.t * 13) * 0.3, shLx: -0.2, torsoX: 0.1, headX: -0.1 }); return; }
   if (n.st === 'twCheer') { const k = Math.sin(NPC.t * 6 + n.ph); Object.assign(Q, { shLx: -2.7 + k * 0.3, shRx: -2.7 - k * 0.3, shLz: 0.4, shRz: -0.4, elL: -0.5, elR: -0.5, headX: -0.1 }); Q.bodyY += Math.abs(k) * 0.05; return; }
   if (n.sp > 0.15) return;
   if (post && (stand === 'bench' || stand === 'couch' || stand === 'step')) { const low = stand === 'step' ? -0.3 : 0; Object.assign(Q, { hipL: -1.5 + low * 0.2, hipR: -1.46 + low * 0.2, kneeL: 1.5 + low, kneeR: 1.42 + low, torsoX: stand === 'couch' ? -0.28 : -0.1, bodyY: stand === 'bench' ? 0.5 : stand === 'couch' ? 0.46 : 0.2, headY: Math.sin(NPC.t * 0.35 + n.ph) * 0.45 });
-    if (stand === 'step') { Object.assign(Q, { shLx: -0.97, shRx: -1.13, shLz: -0.05, shRz: 0.21, elL: -0.64, elR: -0.44, torsoX: 0.22, headX: 0.3 }); n.armY = [-0.95, 0.95]; return; }      // elbows on their knees, feeling sorry for themselves
-    const over = stand === 'couch'; Object.assign(Q, over ? { shLx: -2.1, shLz: 2.26, elL: -0.71 } : { shLx: -0.35, shLz: 0.12, elL: -0.55 }, talk ? { shRx: -0.45 + w * 0.15, shRz: -0.44, elR: -0.95 + w * 0.3 } : { shRx: over ? -0.17 : -0.35, shRz: -0.12, elR: -0.55 }); n.armY = [over ? 0.47 : -0.65, talk ? 0.53 : 0.65]; return; }
-  if (talk) { Object.assign(Q, { shRx: -0.2 + w * 0.14, shRz: -0.28, elR: -1.25 + w * 0.3, shLx: 0, shLz: 0.09, elL: -0.12, headX: Math.sin(NPC.t * 5) * 0.05 }); n.armY = [-0.44, 0.4 + w * 0.12]; return; }
+    if (stand === 'step') { Object.assign(Q, { L: 'slump', R: 'slump', torsoX: 0.3, headX: 0.3 }); return; }      // elbows on their knees, feeling sorry for themselves
+    Q.L = 'thigh'; if (n.tin) Q.R = 'tin'; else if (!talk) Q.R = 'thigh'; else Object.assign(Q, { shRx: -0.45 + w * 0.15, shRy: 0.53, shRz: -0.44, elR: -0.95 + w * 0.3 }); return; }
+  if (talk) { Object.assign(Q, { shRx: -0.2 + w * 0.14, shRz: -0.28, elR: -1.25 + w * 0.3, shRy: 0.4 + w * 0.12, shLx: 0, shLy: -0.3, shLz: 0.1, elL: -0.14, headX: Math.sin(NPC.t * 5) * 0.05 }); return; }
   if (!post) return;
   const look = Math.sin(NPC.t * 0.45 + n.ph) * 0.4;
-  if (stand === 'arms') { Object.assign(Q, TW_FOLD, { headY: look }); n.armY = [-1.2, 1.3]; }
-  else if (stand === 'hips') { Object.assign(Q, TW_HIPS, { headY: look }); n.armY = [-0.9, 0.9]; }
-  else if (stand === 'tinnie') { const sip = Math.sin(NPC.t * 0.33 + n.ph) > 0.86; Object.assign(Q, TW_HIPS, sip ? { shRx: -0.15, shRz: -0.7, elR: -2.25, headX: -0.22 } : { shRx: 0.15, shRz: -0.33, elR: -1.63, headY: look }); n.armY = [-0.9, sip ? 0.95 : 0.52]; }
+  if (stand === 'arms') Object.assign(Q, TW_FOLD, { headY: look });
+  else if (stand === 'hips') Object.assign(Q, TW_HIPS, { headY: look });
+  else if (stand === 'tinnie') { const sip = sstep((Math.sin(NPC.t * 0.33 + n.ph) - 0.8) / 0.1); Q.L = 'hip'; Q.R = ['tin', sip]; Q.headX = -0.2 * sip; Q.headY = look * (1 - sip); }
 }
 
 /* ---------- cars they get into ---------- */
@@ -29033,12 +29036,12 @@ function syNew(D) {
   D.extra?.(THREE, n.P, n); return n;
 }
 function syPut(who, x, z, yaw, pose = '') {
-  const n = syWho(who), s = n.sy; if (n.veh?.npc === n) n.veh.npc = null; thfPlace(n, x, z, yaw, 'sy'); n.gy = n.pos.y = funH(x, z); Object.assign(s, { pose, path: null, face: null, fight: false, low: 0, t: 0, talk: 0 }); n.chaseMove = null; n.armY = null; n.bub.time = 0; n.bub.sp.visible = false; return n;
+  const n = syWho(who), s = n.sy; if (n.veh?.npc === n) n.veh.npc = null; thfPlace(n, x, z, yaw, 'sy'); n.gy = n.pos.y = funH(x, z); Object.assign(s, { pose, path: null, face: null, fight: false, low: 0, t: 0, talk: 0 }); n.chaseMove = null; n.bub.time = 0; n.bub.sp.visible = false; return n;
 }
 // Off on foot, through these places one after the other. What comes back says when they're there
 function syWalk(who, pts, sp = 1.7, o = {}) { const n = syWho(who), s = n.sy; s.path = (Array.isArray(pts[0]) ? pts : [pts]).map(p => [...p]); s.sp = sp; s.thru = !!o.thru; s.t = 0; if (o.pose !== undefined) s.pose = o.pose; return () => !s.path; }
 function syFree(key) {
-  const n = SY.ppl.get(key); if (!n) return; SY.ppl.delete(key); if (n.veh?.npc === n) n.veh.npc = null; n.veh = null; if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); delete n.sy; syPhone(false, n.P); n.armY = null; n.P.shL.rotation.y = n.P.shR.rotation.y = 0; n.chaseMove = null; n.angry = n.ko = false; n.hp = n.max; n.bub.time = 0; n.tilt = 0;
+  const n = SY.ppl.get(key); if (!n) return; SY.ppl.delete(key); if (n.veh?.npc === n) n.veh.npc = null; n.veh = null; if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); delete n.sy; syPhone(false, n.P); n.chaseMove = null; n.angry = n.ko = false; n.hp = n.max; n.bub.time = 0; n.tilt = 0;
   if (n.story) npcRetire([n]); else if (n.mm) mmPlace(); else if (n.matt) mtPlace(); else if (n.angus) agPlace(); else if (n.dima) dmPlace(); else if (n.thief || n.cop) n.st = 'thGone'; else if (NPC.list.includes(n)) twPut(n);
 }
 const SY_DOWN = ['tumble', 'down', 'ko', 'getup', 'stag'];
@@ -29078,7 +29081,7 @@ function sySeat(who, name, which = 0) {
   n.veh = v; n.st = which < 0 ? 'drive' : 'thRide'; if (which < 0) { v.npc = n; v.coast = false; } v.model.body.add(n.root); n.root.position.set(s.x, s.hip - HIPK * s.k, s.z); n.root.quaternion.identity(); n.root.scale.setScalar(n.s * s.k); n.root.visible = true; n.sy.drive = which < 0; return n;
 }
 
-/* ---------- how they hold themselves. Q: where the joints go. k: they're talking. Gives back how far the arms are turned at the shoulder ---------- */
+/* ---------- how they hold themselves. Q: where the joints go, and what the hands are doing (L, R: see HOLDS in hands.mjs). k: they're talking. Gives back how far the arms are turned at the shoulder, if they are ---------- */
 const SY_TALK = [
   (Q, w) => { Object.assign(Q, { shRx: -.2 + w * .14, shRz: -.28, elR: -1.25 + w * .3, shLx: 0, shLz: .12, elL: -.15 }); return [-.3, .4 + w * .12]; },
   (Q, w, v) => { Object.assign(Q, { shLx: -.3 + w * .09, shRx: -.3 - w * .05, shLz: .22, shRz: -.22, elL: -1.2 + v * .22, elR: -1.25 - v * .16 }); return [-.1 - v * .2, .1 + v * .2]; },
@@ -29086,43 +29089,43 @@ const SY_TALK = [
   (Q, w, v) => { Object.assign(Q, { shLx: -.35 + w * .15, shLz: .26, elL: -1.2 + w * .28, shRx: .02, shRz: -.14, elR: -.2 }); return [-.35 - v * .12, .2]; },
 ];
 const SY_POSE = {
-  arms: Q => { Object.assign(Q, TW_FOLD); return [-1.2, 1.3]; }, hips: Q => { Object.assign(Q, TW_HIPS); return [-.9, .9]; },
-  phone: (Q, t, k) => { Object.assign(Q, { shRx: -1.24, shRz: -.36, elR: -2.45, shLx: .04, shLz: .14, elL: -.2, headX: .05 }); if (k) Object.assign(Q, { shLx: -.2, elL: -.9 }); return [0, .08]; },
-  point: Q => { Object.assign(Q, { shRx: -1.5, shRz: -.06, elR: -.06, shLz: .16, elL: -.2 }); return [0, 0]; },
-  up: (Q, t) => { Object.assign(Q, { shLx: -2.7, shRx: -2.7, shLz: .34, shRz: -.34, elL: -.4, elR: -.4 + Math.sin(t * 6) * .05 }); return [0, 0]; },
-  cheer: (Q, t) => { const w = Math.sin(t * 6); Object.assign(Q, { shLx: -2.7 + w * .3, shRx: -2.7 - w * .3, shLz: .4, shRz: -.4, elL: -.5, elR: -.5, headX: -.1 }); Q.bodyY += Math.abs(w) * .05; return [0, 0]; },
-  shrug: Q => { Object.assign(Q, { shLx: -.12, shRx: -.12, shLz: .5, shRz: -.5, elL: -1.35, elR: -1.35, headX: .02 }); return [.75, -.75]; },
-  head: Q => { Object.assign(Q, { shLx: -2.25, shRx: -2.25, shLz: .52, shRz: -.52, elL: -2.2, elR: -2.2, headX: .22, torsoX: .1 }); return [0, 0]; },
-  wild: (Q, t) => { Object.assign(Q, { shRx: -2.5 + Math.sin(t * 13) * .35, shRz: -.25, elR: -.9 + Math.sin(t * 13) * .3, shLx: -.2, elL: -1, torsoX: .1, headX: -.1 }); return [0, 0]; },
-  clip: (Q, t, k) => { Object.assign(Q, { shLx: -.55, shLz: .1, elL: -1.5, shRx: -.6, shRz: -.1, elR: -1.55 + (k ? Math.sin(t * 9) * .08 : 0), headX: k ? 0 : .3 }); return [-.5, .7]; },
-  offer: Q => { Object.assign(Q, { shRx: -1.2, shRz: -.1, elR: -.42, shLx: .1, shLz: .12, elL: -.5 }); return [0, .1]; },
-  wave: (Q, t) => { Object.assign(Q, { shRx: -2.75, shRz: -.3 + Math.sin(t * 9) * .28, elR: -.35, shLz: .14, elL: -.15 }); return [0, 0]; },
-  puffed: (Q, t) => { Object.assign(Q, { torsoX: .75 + Math.sin(t * 4) * .05, hipL: -.35, hipR: -.35, kneeL: .4, kneeR: .4, shLx: -.75, shRx: -.75, shLz: .12, shRz: -.12, elL: -.35, elR: -.35, headX: -.35 }); Q.bodyY -= .06; return [0, 0]; },
-  box: (Q, t) => { Object.assign(Q, { shLx: -1.15, shRx: -1, shLz: .25, shRz: -.25, elL: -1.8, elR: -1.7, torsoX: .12, hipL: -.15, hipR: .15, kneeL: .2, kneeR: .25 }); Q.bodyY += Math.sin(t * 6) * .03; return [0, 0]; },
-  bench: (Q, t, k) => { const w = Math.sin(t * 7); Object.assign(Q, { hipL: -1.5, hipR: -1.46, kneeL: 1.5, kneeR: 1.42, torsoX: -.1, shLx: -.35, shLz: .12, elL: -.55 }, k ? { shRx: -.45 + w * .15, shRz: -.44, elR: -.95 + w * .3 } : { shRx: -.35, shRz: -.12, elR: -.55 }); Q.bodyY -= .28; return [-.65, k ? .53 : .65]; },
-  dodge: Q => { Object.assign(Q, { shLx: -2.3, shRx: -2.1, shLz: .7, shRz: -.7, elL: -.3, elR: -.3, hipL: -.9, hipR: .25, kneeL: 1.1, kneeR: .5, torsoX: -.2 }); return [0, 0]; },
-  sulk: Q => { Object.assign(Q, { shLx: .05, shRx: .05, shLz: .1, shRz: -.1, elL: -.1, elR: -.1, headX: .45, torsoX: .14 }); return [0, 0]; },
+  arms: Q => { Object.assign(Q, TW_FOLD); }, hips: Q => { Object.assign(Q, TW_HIPS); },
+  phone: (Q, t, k) => { Object.assign(Q, { R: 'phone', shLx: .04, shLz: .14, elL: -.2, headX: .05 }); if (k) Object.assign(Q, { shLx: -.2, elL: -.9 + Math.sin(t * 5) * .15 }); },
+  point: Q => { Object.assign(Q, { shRx: -1.5, shRz: -.06, elR: -.06, gR: 'point', shLz: .16, elL: -.2 }); },
+  up: (Q, t) => { Object.assign(Q, { L: 'up', R: ['up', Math.sin(t * 6) * .2] }); },
+  cheer: (Q, t) => { const w = Math.sin(t * 6); Object.assign(Q, { shLx: -2.7 + w * .3, shRx: -2.7 - w * .3, shLz: .4, shRz: -.4, elL: -.5, elR: -.5, gL: 'fist', gR: 'fist', headX: -.1 }); Q.bodyY += Math.abs(w) * .05; },
+  shrug: Q => { Object.assign(Q, { shLx: -.12, shRx: -.12, shLy: .75, shRy: -.75, shLz: .42, shRz: -.42, elL: -1.4, elR: -1.4, haL: [0, 1.35, .25], haR: [0, 1.35, .25], gL: ['flat', .6], gR: ['flat', .6], headX: .02 }); },
+  head: Q => { Object.assign(Q, { L: 'crown', R: 'crown', headX: .22, torsoX: .1 }); },
+  wild: (Q, t) => { Object.assign(Q, { shRx: -2.5 + Math.sin(t * 13) * .35, shRz: -.25, elR: -.9 + Math.sin(t * 13) * .3, gR: 'fist', shLx: -.2, elL: -1, torsoX: .1, headX: -.1 }); },
+  clip: (Q, t, k) => { Object.assign(Q, { L: 'clip', R: ['pen', k ? 0 : Math.sin(t * 9)], headX: k ? 0 : .3 }); },
+  offer: Q => { Object.assign(Q, { R: 'offer', shLx: .1, shLz: .12, elL: -.5 }); },
+  wave: (Q, t) => { Object.assign(Q, { R: ['wave', Math.sin(t * 9)], shLz: .14, elL: -.15 }); },
+  puffed: (Q, t) => { Object.assign(Q, { torsoX: .75 + Math.sin(t * 4) * .05, hipL: -.35, hipR: -.35, kneeL: .4, kneeR: .4, L: 'knee', R: 'knee', headX: -.35 }); Q.bodyY -= .06; },
+  box: (Q, t) => { Object.assign(Q, { shLx: -1.15, shRx: -1, shLz: .25, shRz: -.25, elL: -1.8, elR: -1.7, gL: 'fist', gR: 'fist', torsoX: .12, hipL: -.15, hipR: .15, kneeL: .2, kneeR: .25 }); Q.bodyY += Math.sin(t * 6) * .03; },
+  bench: (Q, t, k) => { const w = Math.sin(t * 7); Object.assign(Q, { hipL: -1.5, hipR: -1.46, kneeL: 1.5, kneeR: 1.42, torsoX: -.1, L: 'thigh' }, k ? { shRx: -.45 + w * .15, shRy: .53, shRz: -.44, elR: -.95 + w * .3 } : { R: 'thigh' }); Q.bodyY -= .28; },
+  dodge: Q => { Object.assign(Q, { shLx: -2.3, shRx: -2.1, shLz: .7, shRz: -.7, elL: -.3, elR: -.3, hipL: -.9, hipR: .25, kneeL: 1.1, kneeR: .5, torsoX: -.2 }); },
+  sulk: Q => { Object.assign(Q, { shLx: .05, shRx: .05, shLz: .1, shRz: -.1, elL: -.1, elR: -.1, headX: .45, torsoX: .14 }); },
 };
 function syPoseSet(Q, m, t) {
   const k = m.talk > 0, w = Math.sin(t * 7), v = Math.sin(t * 3.1), P = SY.acts?.POSES?.[m.pose] || SY_POSE[m.pose]; let y = null; if (P) y = P(Q, t, k, m); else if (k) y = SY_TALK[m.g](Q, w, v); else { Q.shLz = .16; Q.shRz = -.16; Q.elL = -.2; Q.elR = -.24; Q.torsoX = Math.sin(t * 1.4) * .012; }
-  if (k) Q.headX += Math.sin(t * 6.3) * .06 - .02; return y;
+  if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } if (k) Q.headX += Math.sin(t * 6.3) * .06 - .02;
 }
 // heads turn to whoever's talking (and theirs to whoever they're facing)
 function syLook(m, x, z, yaw, key) {
   let to = m.look; if (!to && SY.scene && SY.said && SY.said !== key && (SY.said === 'dazza' || SY.ppl.get(SY.said))) to = SY.said; let a = 0; if (to) { const p = syAt(to); if (p) { a = faAng(Math.atan2(p.x - x, p.z - z) - yaw); a = Math.abs(a) > 2.3 ? 0 : THREE.MathUtils.clamp(a, -1.05, 1.05); } } if (m.pose === 'phone') a = Math.max(a, .08); return m.hy = (m.hy || 0) + (a - (m.hy || 0)) * .09;      // (never face first into the phone)
 }
 function syPoseHook(n, Q, dt) {
-  const s = n.sy; n.armY = null; syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit) { const { bodyY, hipL, hipR, kneeL, kneeR } = Q; n.armY = sit(Q, s.t, s.talk > 0, s); Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else if (s.talk > 0) n.armY = SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); } Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
+  const s = n.sy; syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit || s.talk > 0) { const { bodyY, hipL, hipR, kneeL, kneeR } = Q, y = sit ? sit(Q, s.t, s.talk > 0, s) : SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else Q.L = Q.R = 'thigh'; } Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
   if (SY_DOWN.includes(n.st) || s.fight) { if (n.st === 'sy') SY_POSE.box(Q, s.t); return; } if (n.sp > .15) { if (s.talk > 0) Q.headX += Math.sin(s.t * 6) * .06; if (s.carry) { Object.assign(Q, s.carry); } return; }
-  n.armY = syPoseSet(Q, s, s.t + n.ph); if (!s.low) Q.headY = syLook(s, n.pos.x, n.pos.z, n.yaw, s.key);
+  syPoseSet(Q, s, s.t + n.ph); if (!s.low) Q.headY = syLook(s, n.pos.x, n.pos.z, n.yaw, s.key);
 }
-function syDazPose(p, t) { const m = SY.me; if (!m) return p; m.armY = syPoseSet(p, m, t); p.headY = syLook(m, F.pos.x, F.pos.z, EM.yaw0, 'dazza'); return p; }
+function syDazPose(p, t) { const m = SY.me; if (!m) return p; syPoseSet(p, m, t); p.headY = syLook(m, F.pos.x, F.pos.z, EM.yaw0, 'dazza'); return p; }
 // You: stood here, facing this way, and staying put. x, z left out: right where you are
 function syMe(x, z, yaw, pose = '') {
   if (activeName !== 'foot') funLeave(); if (EM.cur && EM.cur !== SY_EM) endEmote(); const p = { x: x ?? F.pos.x, z: z ?? F.pos.z }; yaw ??= F.yaw; standFarmerAt({ ...p, y: funH(p.x, p.z) }, yaw); if (WPN.cur) wpnSelect(null);
   EM.cur = SY_EM; EM.t = 0; EM.yaw0 = yaw; F.mode = 'emote'; F.vel.set(0, 0, 0); F.speedH = 0; F.hp = 100; DAZZA.can.visible = false; DAZZA.root.visible = true; camYawF = yaw; camPitchF = .2; camInit = false; SY.me = { pose, talk: 0, g: 0 }; safeFoot = null;
 }
-function syMeUp() { if (EM.cur === SY_EM) { EM.cur = null; F.yaw = EM.yaw0; if (F.mode === 'emote') { F.mode = 'walk'; setFarmerProps('walk'); } } DAZZA.shL.rotation.y = DAZZA.shR.rotation.y = 0; syPhone(false); SY.me = null; camInit = false; }
+function syMeUp() { if (EM.cur === SY_EM) { EM.cur = null; F.yaw = EM.yaw0; if (F.mode === 'emote') { F.mode = 'walk'; setFarmerProps('walk'); } } syPhone(false); SY.me = null; camInit = false; }
 
 /* ---------- the camera, while a scene's on. Every shot fits itself to the screen, a phone held upright too ---------- */
 function syHead(who, out) {
@@ -29352,7 +29355,7 @@ function syStep(dt) {
   SY.black = SY.want > SY.black ? Math.min(SY.want, SY.black + dt / .28) : Math.max(SY.want, SY.black - dt / .5); const U = SY.ui; if (U && U.dark !== SY.black) { U.dark = SY.black; U.black.style.opacity = SY.black; U.black.style.display = SY.black ? 'grid' : 'none'; if (!SY.black) U.black.classList.remove('title'); }
   syMarkStep(dt); syRingStep(dt); syBuzz(dt); syEndStep(dt); syTune(); const L = SY.line; if (L && (L.t += dt) >= L.secs) syHush(); if (!SY.run) return;
   SY.t += dt; const lit = SY.scene ? 1.3 : 1; if (FILL.k !== lit) { FILL.k = lit; WX.dirty = true; } if (SY.scene) { F.hp = 100; MM.sayT = Math.max(MM.sayT, .5); syExtras(); }
-  if (SY.me) { const y = SY.me.armY, k = 1 - Math.exp(-14 * dt); SY.me.talk = Math.max(0, SY.me.talk - dt); DAZZA.shL.rotation.y += ((y ? y[0] : 0) - DAZZA.shL.rotation.y) * k; DAZZA.shR.rotation.y += ((y ? y[1] : 0) - DAZZA.shR.rotation.y) * k; syPhone(SY.me.pose === 'phone'); }
+  if (SY.me) { SY.me.talk = Math.max(0, SY.me.talk - dt); syPhone(SY.me.pose === 'phone'); }
   if (SY.end) return; if (F.dead > 0 && !SY.scene) SY.run.fail(SY.G.dead || 'You carked it'); const at = SY.run.i, s = SY.run.step(dt); if (SY.run.i !== at) { SY.x0 = [...SY.x]; SY.bill0 = new Map(SY.bill); }      // (what you've got so far's yours to keep, if you have to do the next bit again)
   syGoalStep(); syTagStep(); if (s === 'passed') syPassed(); else if (s === 'failed') syFailed(SY.run.why);
 }
