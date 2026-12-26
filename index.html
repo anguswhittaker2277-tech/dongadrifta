@@ -7262,7 +7262,7 @@ function updatePins() {
   for (const name in PINS) {
     const s=PINS[name], v=VEH[name];
     s.visible=false;
-    if (!show || SEQ.veh===v || v.st?.crashed || (v.npcOnly && !(name==='bomb' && THF.on && v.model.root.visible))) continue;
+    if (!show || SY.run && name !== SY.G?.only || SEQ.veh===v || v.st?.crashed || (v.npcOnly && !(name==='bomb' && THF.on && v.model.root.visible))) continue;
     const p=vehWorldTop(v);
     if (!p) continue;
     const d=camera.position.distanceTo(p);
@@ -13588,6 +13588,7 @@ async function mpTxServer(code, want, run, ours) {
 }
 async function mpStart(isHost, code, fixed, pub) {
   if (MP.on) mpLeave(true);
+  if (SY.run || SY.end) { SY.pub = false; syStop(); }
   code = (code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (isHost && !fixed) code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
   if (code.length !== 4) { mpStatus('Codes are 4 letters'); return false; }
@@ -14520,7 +14521,7 @@ async function pubBoot() {
 }
 setInterval(() => {
   if (PUB.retryT > 0 && !MP.on && !PUB.busy) { PUB.retryT -= 0.5; if (PUB.retryT <= 0) pubJoin(); }
-  if (PUB.on && !PUB.solo && !PUB.booted && window.__game?.ready && !CRE.on && !pclMenus()) pubBoot();
+  if (PUB.on && !PUB.solo && !PUB.booted && window.__game?.ready && !CRE.on && !SY.busy && !SY.run && !SY.end && !pclMenus()) pubBoot();
 }, 500);
 window.__pub = PUB;
 
@@ -29007,22 +29008,30 @@ const SY_SHOT = {
   group(C, [L, o = {}]) { C.at.set(0, 0, 0); let sx = 0, sz = 0; for (const w of L) { C.at.add(syHead(w, _syA)); const q = syTurn(w); sx += Math.sin(q); sz += Math.cos(q); } C.at.divideScalar(L.length); const q = (o.from ?? Math.atan2(sx, sz)) + C.side * (o.turn ?? .25), px = Math.cos(q), pz = -Math.sin(q); let half = 0, near = 0; for (const w of L) { syHead(w, _syA); const k = sySize(w); half = Math.max(half, Math.abs((_syA.x - C.at.x) * px + (_syA.z - C.at.z) * pz) + .45 * k); near = Math.max(near, (_syA.x - C.at.x) * Math.sin(q) + (_syA.z - C.at.z) * Math.cos(q)); }
     const d = syFit(C, half * 2, o.tall || 1.25, o.fov || 36) + near; C.eye.set(C.at.x + Math.sin(q) * d, C.at.y + (o.up ?? .2), C.at.z + Math.cos(q) * d); C.at.y -= o.down ?? .2; },
   // round something, from further off
-  wide(C, [at, o = {}]) { syHead(at, C.at); C.at.y += o.lift || 0; const q = (o.q ?? 0) + (o.turn ?? .02) * C.t, d = (o.d || 18) * (camera.aspect < 1 ? 1.35 : 1) - (o.push || 0) * C.t; C.fov = o.fov || 44; C.eye.set(C.at.x + Math.sin(q) * d, C.at.y + (o.h ?? 5) + (o.rise || 0) * C.t, C.at.z + Math.cos(q) * d); },
+  wide(C, [at, o = {}]) { syHead(at, C.at); C.at.y += o.lift || 0; const q = (o.q ?? 0) + (o.turn ?? .02) * C.t, tall = camera.aspect < 1, d = (o.d || 18) * (tall ? 1.5 : 1) - (o.push || 0) * C.t; C.fov = tall ? Math.min(70, (o.fov || 44) * 1.3) : o.fov || 44; C.eye.set(C.at.x + Math.sin(q) * d, C.at.y + (o.h ?? 5) + (o.rise || 0) * C.t, C.at.z + Math.cos(q) * d); },
   // from here at that, or going from one to another
-  at(C, [eye, look, o = {}]) { const u = o.to ? THREE.MathUtils.smoothstep(C.t / (o.secs || 5), 0, 1) : 0; C.fov = (o.fov || 46) * (camera.aspect < 1 ? 1.25 : 1); C.eye.set(...eye); C.at.set(...look); if (u) { C.eye.lerp(_syA.set(...o.to[0]), u); C.at.lerp(_syA.set(...o.to[1]), u); } },
+  at(C, [eye, look, o = {}]) { const u = o.to ? THREE.MathUtils.smoothstep(C.t / (o.secs || 5), 0, 1) : 0; C.fov = camera.aspect < 1 ? Math.min(78, (o.fov || 46) * 1.65) : o.fov || 46; C.eye.set(...eye); C.at.set(...look); if (u) { C.eye.lerp(_syA.set(...o.to[0]), u); C.at.lerp(_syA.set(...o.to[1]), u); } },
   // bolted to a car: eye and look are [left, up, ahead] of it
-  car(C, [name, eye, look, o = {}]) { const v = VEH[name], st = v === activeVeh() ? S : v.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), put = (p, out) => out.set(st.pos.x + fz * p[0] + fx * p[2], st.pos.y + p[1], st.pos.z - fx * p[0] + fz * p[2]); C.fov = (o.fov || 46) * (camera.aspect < 1 ? 1.25 : 1); put(eye, C.eye); put(look, C.at); },
+  car(C, [name, eye, look, o = {}]) { const v = VEH[name], st = v === activeVeh() ? S : v.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), put = (p, out) => out.set(st.pos.x + fz * p[0] + fx * p[2], st.pos.y + p[1], st.pos.z - fx * p[0] + fz * p[2]); C.fov = camera.aspect < 1 ? Math.min(78, (o.fov || 46) * 1.55) : o.fov || 46; put(eye, C.eye); put(look, C.at); },
 };
 function syShot(kind, a) { if (!SY_SHOT[kind]) throw new Error('no such shot: ' + kind); return { kind, a, t: 0, side: 1, turn: undefined, fov: 40, eye: new THREE.Vector3(), at: new THREE.Vector3(), set: false }; }
 // is there a wall between them, or somebody else's head? 0 for all clear
 function syMuddle(C) {
   const d = _syC.copy(C.eye).sub(C.at), L = d.length(); if (L < .2) return 0; d.divideScalar(L); const h = castHit(C.at, d, L); let k = h ? 1 + (1 - h.distance / L) * 2 : 0; const on = C.a.flat().filter(w => typeof w === 'string');
   const by = (x, z, r = .42) => { const u = (x - C.at.x) * d.x + (z - C.at.z) * d.z; if (u > .4 && u < L + r && Math.hypot(x - C.at.x - d.x * u, z - C.at.z - d.z * u) < r) k += 1; }; for (const n of NPC.list) if (!on.includes(n.sy?.key) && !n.veh && n.root.visible) by(n.pos.x, n.pos.z, n.s > 1 ? .6 : .42); if (!on.includes('dazza') && F.mode !== 'seated') by(F.pos.x, F.pos.z);
-  if (C.kind === 'two' || C.kind === 'close') for (const w of on) { const q = syTurn(w); if (Math.sin(q) * -d.x + Math.cos(q) * -d.z > .15) k += .8; } return k;      // (and nobody wants to look at their backs)
+  if (C.kind === 'two' || C.kind === 'close') for (const w of on) { const q = syTurn(w); if (Math.sin(q) * -d.x + Math.cos(q) * -d.z > .15) k += .8; }      // (and nobody wants to look at their backs)
+  if (camera.aspect < 1) {      // held upright you're standing further off, so there's more to get in the way: parked cars, and whatever's been put there for the scene
+    const rides = on.map(w => w === 'dazza' ? activeVeh() : NPC.list.find(n => n.sy?.key === w)?.veh); for (const v of Object.values(VEH)) { if (v.kind === 'air' || rides.includes(v) || !v.model?.root.visible) continue; const b = vehicleOBB(v); if (!b || Math.hypot(b.cx - C.at.x, b.cz - C.at.z) > L + 6) continue; for (let u = .5; u < L + .3; u += .3) { const x = C.at.x + d.x * u - b.cx, z = C.at.z + d.z * u - b.cz; if (C.at.y + d.y * u < b.top && Math.abs(x * b.fx + z * b.fz) < b.hl && Math.abs(x * b.lx + z * b.lz) < b.hw) { k += 2 - u / (L + .3); break; } } }
+    const P = SY.props.filter(o => o.visible); if (P.length) { ray.camera = camera; ray.set(C.at, d); ray.far = L + .4; if (ray.intersectObjects(P, true).length) k += 1; }
+  }
+  return k;
 }
+const syTalker = () => SY.line?.key;
 function syView(dt) {
   if (!SY.scene) { if (!SY.view || SY.end) return false; SY.view(dt); return true; } const C = SY.cam; if (!C) return false; C.t += dt; const go = SY_SHOT[C.kind];
-  if (!C.set) { C.set = true; const o = C.a.at(-1), side = o?.side < 0 && C.kind !== 'over' ? -1 : 1, tries = ['close', 'two', 'over', 'group'].includes(C.kind) ? [[side], [-side], ...(C.kind === 'close' ? [[side, .12], [side, .95], [-side, .95]] : [])] : [[side]]; let best = null; for (const [s, turn] of tries) { C.side = s; C.turn = turn; go(C, C.a); const k = syMuddle(C); if (!best || k < best[0] - .01) best = [k, s, turn]; if (!k) break; } [, C.side, C.turn] = best; }
+  if (!C.set) { C.set = true; const o = C.a.at(-1), side = o?.side < 0 && C.kind !== 'over' ? -1 : 1, tries = ['close', 'two', 'over', 'group'].includes(C.kind) ? [[side], [-side], ...(C.kind === 'close' ? [[side, .12], [side, .95], [-side, .95]] : [])] : [[side]]; let best = null; for (const [s, turn] of tries) { C.side = s; C.turn = turn; go(C, C.a); const k = syMuddle(C); if (!best || k < best[0] - .01) best = [k, s, turn]; if (!k) break; } [, C.side, C.turn] = best;
+    if (camera.aspect < 1 && best[0] >= .9 && /two|group/.test(C.kind)) { const on = C.a.flat().filter(w => typeof w === 'string'), w = syTalker(); SY.cam = Object.assign(syShot('close', [on.includes(w) ? w : on.at(-1)]), { on }); return syView(0); } }      // (held upright, there's no room to stand far enough back: whoever's talking, then)
+  if (C.on) { const w = syTalker(); if (w && w !== C.a[0] && C.on.includes(w)) { SY.cam = Object.assign(syShot('close', [w]), { on: C.on }); return syView(0); } }
   go(C, C.a); if (C.kind !== 'at' && C.kind !== 'wide') keepClear(C.at, C.eye, .5); else { const g = groundAt(C.eye.x, C.eye.z, C.eye.y + 2, -1e9); if (C.eye.y < g + .3) C.eye.y = g + .3; }
   const w = C.fov / 1600, t = SY.t; cabGlass(activeVeh(), false); DAZZA.root.visible = true; camera.position.copy(C.eye); camera.lookAt(_syA.set(C.at.x + Math.sin(t * .9) * w, C.at.y + Math.sin(t * 1.3 + 1) * w * .7, C.at.z + Math.cos(t * .7) * w)); setFov(C.fov); setNear(.08); camera.updateMatrixWorld(); camPos.copy(C.eye); lookAt.copy(C.at); camInit = false; return true;
 }
@@ -29074,8 +29083,8 @@ function syTagStep() {
 }
 // bar: [what it's a bar of, how full (0 to 1)]. It hangs off the bottom of the goal, wherever that is on this screen
 function syBarStep(b) {
-  const e = SY.ui?.bar; if (!e) return; if (!b) { if (SY.barOn) { SY.barOn = false; e.classList.remove('show'); } return; } const f = THREE.MathUtils.clamp(b[1](), 0, 1); if (!SY.barOn) { SY.barOn = true; SY.barAt = -1; e.classList.add('show'); e.firstChild.textContent = b[0]; }
-  if (SY.t - SY.barAt > .4 || SY.t < SY.barAt || SY.barAt < 0) { const r = TW.ui.chip?.getBoundingClientRect(); if (r?.width) { SY.barAt = SY.t; e.style.left = r.left + 'px'; e.style.top = r.bottom + 5 + 'px'; e.style.width = Math.min(r.width, 260) + 'px'; } } const u = e.lastChild.firstChild; u.style.transform = `scaleX(${f.toFixed(3)})`; e.className = 'ui sy show' + (f > .8 ? ' hot' : f > .55 ? ' warm' : '');
+  const e = SY.ui?.bar; if (!e) return; if (!b) { if (SY.barOn) { SY.barOn = false; e.classList.remove('show'); document.documentElement.classList.remove('sybar'); } return; } const f = THREE.MathUtils.clamp(b[1](), 0, 1); if (!SY.barOn) { SY.barOn = true; SY.barAt = -1; e.classList.add('show'); e.firstChild.textContent = b[0]; }
+  if (SY.t - SY.barAt > .4 || SY.t < SY.barAt || SY.barAt < 0) { const r = TW.ui.chip?.getBoundingClientRect(); if (r?.width) { SY.barAt = SY.t; e.style.left = r.left + 'px'; e.style.top = r.bottom + 5 + 'px'; e.style.width = Math.min(r.width, 260) + 'px'; const H = document.documentElement; H.style.setProperty('--sybar', Math.round(r.bottom + 27) + 'px'); H.classList.add('sybar'); } } const u = e.lastChild.firstChild; u.style.transform = `scaleX(${f.toFixed(3)})`; e.className = 'ui sy show' + (f > .8 ? ' hot' : f > .55 ? ' warm' : '');
 }
 function syGoalStep() {
   const g = SY.goal; syBarStep(g && !SY.scene && !SY.end && !SY.want ? g.bar : null); if (!g || SY.scene || SY.end || SY.want) { if (TW.target && SY.run) twMark(null); return; } const v = q => typeof q === 'function' ? q() : q, to = v(g.to); twChip(SY.M.name, v(g.text), v(g.small) || '', v(g.right) || '', !!v(g.urgent));
@@ -29095,17 +29104,18 @@ function syAct(id) {
 }
 
 /* ---------- starting one ---------- */
-function syNo() { if (MP.on && !MP.pub && MP.peers.size) return 'The story’s a one-player thing. Leave your mates’ yard first'; if (SY.busy || SY.run) return 'You’re in the middle of one'; return funNo(); }
+const syAway = () => MP.on && !MP.pub && MP.peers.size > 0;      // (in a mates' yard: it's a one-player thing)
+function syNo() { if (syAway()) return 'The story’s a one-player thing. Leave your mates’ yard first'; if (SY.busy || SY.run) return 'You’re in the middle of one'; return funNo(); }
 async function syStart(id, from = 0) {
   const M = ST.MISSION[id]; if (!M) return; const no = syNo(); if (no) { toast(no, 2.4); return; } if (!SY.book.open(id)) { toast('That one comes later. Do the ones before it first', 2.4); return; }
   SY.busy = true; SY.hold = true; SY.M = M; SY.end = null; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); FUN.ui.hi?.classList.remove('show'); if (!BOOK.m.met) { BOOK.m.met = true; BOOK.keep(); } syShut(); audioInit(); releaseControls();
   const U = syUi(), [a, b, c] = U.black.firstChild.children; a.textContent = `Chapter ${ST.CHAPTER.n} · ${ST.CHAPTER.name}`; b.textContent = M.name; c.textContent = ''; U.black.classList.add('title'); SY.want = 1; const slow = setTimeout(() => { if (SY.busy) c.textContent = 'Getting everybody in place…'; }, 2500), nap = ms => new Promise(ok => setTimeout(ok, ms));
   try { const [acts] = await Promise.all([import('./story-acts.mjs?v=1'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
-  SY.busy = false; const late = MP.on && !MP.pub && MP.peers.size || F.dead > 0 || THF.meOn; if (late) { SY.hold = false; SY.want = 0; return; } SY.x = [false, false]; SY.bill = new Map(); syBegin(from);
+  SY.busy = false; const late = syAway() || F.dead > 0 || THF.meOn; if (late) { SY.hold = false; SY.want = 0; return; } SY.x = [false, false]; SY.bill = new Map(); syBegin(from);
 }
 // Somewhere near a clean slate, and off it goes. from: the stage to pick it up at, if you're having another crack
 function syBegin(from) {
-  if (SY.run) syLet(false); if (FUN.g) funEnd(); funWayOff(); if (TR.c) endTrial(); if (TW.job) twJobEnd(); twChaseEnd(); if (MH.mode) mhEnd?.('reset'); if (MP.on) { SY.pub = !!MP.pub; PUB.wanted = false; mpLeave(true); }
+  if (SY.run) syLet(false); if (FUN.g) funEnd(); funWayOff(); if (TR.c) endTrial(); if (TW.job) twJobEnd(); twChaseEnd(); if (MH.mode) mhEnd?.('reset'); if (MP.on || PUB.on && !PUB.solo && PUB.wanted) { SY.pub ||= MP.pub || !MP.on; PUB.wanted = false; mpLeave(true); }      // (out of the public yard, or off the way in there, till it's over)
   SY.was ||= { hour: WX.hour, mode: WX.mode, cycle: WX.cycle }; F.dead = 0; F.hp = 100; WPN.calmT = 9; $('wasted').classList.remove('show'); funLeave(); if (WPN.cur) wpnSelect(null); if (STRUCTS.blown) resetStructs(); toastT = 0; $('toast').classList.remove('show'); MM.hostileT = MM.anger = MM.strikes = 0; MM.rage = null;
   SY.x0 = [...SY.x]; SY.bill0 = new Map(SY.bill); Object.assign(SY, { t: 0, scene: false, skip: false, hold: true, end: null, goal: null, btns: [], tags: [], view: null, quitT: 0, quitR: 0 }); SY.G = syHost(); SY.run = new ST.Run(SY.G, SY.acts.ACTS[SY.M.id], from); golfBall(); syHud(); actKey = '';
 }
@@ -29113,8 +29123,8 @@ function syBegin(from) {
 function syLet(over) {
   const R = SY.run, G = SY.G; SY.run = null; if (R) try { R.stop(); } catch (e) { console.warn('story', e); } SY.scene = SY.skip = SY.hold = SY.tune = false; SY.cam = SY.goal = SY.view = null; SY.btns = []; SY.tags = []; SY.said = ''; syTagStep(); syHush(); twMark(null); syMeUp(); SY.ui?.snap.classList.remove('show');
   syCarsHome(over); for (const k of [...SY.ppl.keys()]) syFree(k); for (const o of SY.props) { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.keep) m.geometry.dispose(); }); } SY.props = []; if (SY.crew) { SY.crew = false; TW.crew = false; if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } }
-  if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); SY.ui?.bar.classList.remove('show'); SY.barOn = false; if (GOLF.place) GOLF.place.hold = false; if (over) golfBall(); for (const w of GOLF.bugs) w.root.visible = false; if (SY.shiny) G?.shine(false); G?.pad(false); G?.nose(false); G?.lamp(null); if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
-  if (over) { const w = SY.was; if (w) { WX.hour = w.hour; WX.cycle = w.cycle; WX.mode = w.mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); SY.was = null; } if (SY.pub) { SY.pub = false; PUB.wanted = true; PUB.retryT = 1; } SY.G = null; } syHud(); actKey = '';
+  if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); SY.ui?.bar.classList.remove('show'); SY.barOn = false; document.documentElement.classList.remove('sybar'); if (GOLF.place) GOLF.place.hold = false; if (over) golfBall(); for (const w of GOLF.bugs) w.root.visible = false; if (SY.shiny) G?.shine(false); G?.pad(false); G?.nose(false); G?.lamp(null); if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
+  if (over) { const w = SY.was; if (w) { WX.hour = w.hour; WX.cycle = w.cycle; WX.mode = w.mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); SY.was = null; } if (SY.pub) { SY.pub = false; PUB.wanted = true; if (PUB.booted) PUB.retryT = 1; } SY.G = null; } syHud(); actKey = '';
 }
 function syCarsHome(over) {
   const me = plRealPos(); for (const name of SY.cars) {
@@ -29151,9 +29161,9 @@ function syPress(a, id) {
 
 /* ---------- the next one: its letter in the world and on the map, and somebody ringing you about it ---------- */
 const syAtOf = M => M.at[0] === 'town' ? townPoint(M.at[1], M.at[2]) : [M.at[1], M.at[2]];
-function sySpot(r) { const M = SY.run || SY.busy || SY.end ? null : SY.book.next, me = plRealPos(); if (!M || FUN.g || TR.c || TW.job || THF.meOn) return null; const [x, z] = syAtOf(M), v = activeVeh(); return Math.hypot(me.x - x, me.z - z) < r + (v ? 2.5 : 0) && (!v || v.kind === 'ground') ? M : null; }
+function sySpot(r) { const M = SY.run || SY.busy || SY.end || syAway() ? null : SY.book.next, me = plRealPos(); if (!M || FUN.g || TR.c || TW.job || THF.meOn) return null; const [x, z] = syAtOf(M), v = activeVeh(); return Math.hypot(me.x - x, me.z - z) < r + (v ? 2.5 : 0) && (!v || v.kind === 'ground') ? M : null; }
 function syMarkStep(dt) {
-  const M = SY.run || SY.busy || SY.end || MP.on && !MP.pub && MP.peers.size ? null : SY.book.next, [x, z] = M ? syAtOf(M) : [0, 0], see = !!M && !FUN.g && !TR.c && Math.hypot(camera.position.x - x, camera.position.z - z) < 260; let G = SY.mark; if (!see) { if (G) G.visible = false; return; }
+  const M = SY.run || SY.busy || SY.end || syAway() ? null : SY.book.next, [x, z] = M ? syAtOf(M) : [0, 0], see = !!M && !FUN.g && !TR.c && Math.hypot(camera.position.x - x, camera.position.z - z) < 260; let G = SY.mark; if (!see) { if (G) G.visible = false; return; }
   if (!G) { twUi(); G = SY.mark = new THREE.Group(); const m = TRM.next, wall = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 1.5, 32, 1, true), m), ring = new THREE.Mesh(new THREE.RingGeometry(1.36, 1.5, 40), m), sp = G.userData.sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); wall.position.y = .75; ring.rotation.x = -Math.PI / 2; ring.position.y = .06; sp.scale.setScalar(1.15); G.add(wall, ring, sp); scene.add(funSeen(G)); }
   if (G.userData.id !== M.id) { G.userData.id = M.id; const c = document.createElement('canvas'); c.width = c.height = 128; syBadge(c.getContext('2d'), 64, 64, 54, M.letter); const s = G.userData.sp.material; s.map?.dispose(); s.map = new THREE.CanvasTexture(c); s.map.colorSpace = THREE.SRGBColorSpace; s.needsUpdate = true; G.position.set(x, funH(x, z), z); }
   G.visible = true; G.userData.sp.position.y = 2.5 + Math.sin(NPC.t * 2) * .1; const u = Math.min(1, Math.max(.8, camera.position.distanceTo(G.position) / 40)); G.userData.sp.scale.setScalar(1.15 * u);
@@ -29162,7 +29172,7 @@ function syBadge(x, a, b, r, t) { x.beginPath(); x.arc(a, b, r, 0, Math.PI * 2);
 function syOnMap(ctx, toScreen, dpr) {
   for (const [x, , z] of SY.tagAt) { const [a, b] = toScreen(x, z); ctx.beginPath(); ctx.arc(a, b, 4.6 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#ff3b2f'; ctx.fill(); ctx.lineWidth = 1.6 * dpr; ctx.strokeStyle = '#fff'; ctx.stroke(); }
   if (SY.run) { const t = !SY.scene && SY.goal && TW.target; if (t) { const [a, b] = toScreen(t[0], t[1]); ctx.beginPath(); ctx.arc(a, b, 7.5 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#ffcb48'; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#141c21'; ctx.stroke(); } return; }
-  const M = SY.busy || THF.meOn || FUN.g ? null : SY.book.next; if (!M) return; const [x, z] = syAtOf(M), [a, b] = toScreen(x, z); syBadge(ctx, a, b, 9 * dpr, M.letter);
+  const M = SY.busy || SY.end || THF.meOn || FUN.g || syAway() ? null : SY.book.next; if (!M) return; const [x, z] = syAtOf(M), [a, b] = toScreen(x, z); syBadge(ctx, a, b, 9 * dpr, M.letter);
 }
 function syRingStep(dt) {
   const M = SY.book.next; if (!M || SY.run || SY.busy || SY.end || SY.ring || SY.book.m.rung === M.id || navigator.webdriver && !SY.test) return; const v = activeVeh(), calm = !FUN.g && !TR.c && !TW.job && !MH.mode && !SEQ.phase && funClear() && !FUN.hello && BOOK.m.met && !(FUN.ui.hi?.classList.contains('show')) && !(v && (v.kind === 'air' && !v.st.landed || Math.abs(S.v) > 14)) && syNo() === '';
@@ -29239,7 +29249,9 @@ function syHost() {
     road: funRoad, local: PL.local, spot: PL.spot, inside: PL.inside, tin: twTin, own: name => syWho(name).P, tspot: twSpot, dogs: syDogs, sealed: sealedAt, kit: () => new FP.Kit(), horn: () => AU.hornOn || SY.hornT > SY.t,
     // an aircraft, kept somewhere else for now. photo: what you'd see from here looking at that, drawn once more just for this. snap: one of those held up for you to see
     plane(name, x, z, yaw) { const v = VEH[name], A = v.st; SY.cars.add(name); if (!SY.homes.has(name)) SY.homes.set(name, { pos: A.home.pos.clone(), yaw: A.home.yaw }); if (activeName === name) setActive('foot'); A.home.pos.set(x, funH(x, z), z); A.home.yaw = yaw; rebuildAircraft(v); return v; }, ditch: name => crashAircraft(VEH[name], 'ball'),
-    photo(eye, at, fov = 40) { const c = document.createElement('canvas'), D = renderer.domElement, W = D.width, H = D.height, w = Math.min(W, H * 4 / 3), h = w * .75, cam = SY.pcam ||= new THREE.PerspectiveCamera(40, 1, .1, camera.far), v = activeVeh(), R = v?.kind === 'air' ? v.model.root : null, on = R?.visible; c.width = 480; c.height = 360; cam.far = camera.far; cam.aspect = W / H; cam.fov = Math.atan(Math.tan(fov * Math.PI / 360) * H / h) * 360 / Math.PI; cam.updateProjectionMatrix(); cam.position.set(...eye); cam.lookAt(...at); cam.updateMatrixWorld(); if (R) R.visible = false; for (const o of [SY.tagM, TW.ui.mark, TW.ui.arrow]) if (o) o.visible = false; renderer.render(scene, cam); c.getContext('2d').drawImage(D, (W - w) / 2, (H - h) / 2, w, h, 0, 0, 480, 360); if (R) R.visible = on; return c; },
+    photo(eye, at, fov = 40) { const c = document.createElement('canvas'), D = renderer.domElement, W = D.width, H = D.height, w = Math.min(W, H * 4 / 3), h = w * .75, cam = SY.pcam ||= new THREE.PerspectiveCamera(40, 1, .1, camera.far), v = activeVeh(), R = v?.kind === 'air' ? v.model.root : null, on = R?.visible; c.width = 480; c.height = 360; cam.far = camera.far; cam.aspect = W / H; cam.fov = Math.atan(Math.tan(fov * Math.PI / 360) * H / h) * 360 / Math.PI; cam.updateProjectionMatrix(); cam.position.set(...eye); cam.lookAt(...at); cam.updateMatrixWorld(); if (R) R.visible = false; for (const o of [SY.tagM, TW.ui.mark, TW.ui.arrow]) if (o) o.visible = false;
+      { const was = _syC.copy(camera.position); camera.position.set(...eye); for (const n of SY.ppl.values()) if (n.sy.out !== false && !n.veh && Math.hypot(n.pos.x - at[0], n.pos.z - at[2]) < 40) { if (n.far) for (let i = 0; i < 24; i++) npcPose(n, .05); n.root.visible = true; } camera.position.copy(was); }      // (anybody a long way from you isn't there, as a rule)
+      renderer.render(scene, cam); c.getContext('2d').drawImage(D, (W - w) / 2, (H - h) / 2, w, h, 0, 0, 480, 360); if (R) R.visible = on; return c; },
     snap(c, text = '', big) { const s = syUi().snap; if (!c) { s.className = 'ui sy'; return; } const b = document.createElement('b'); b.textContent = text; s.replaceChildren(c, b); s.className = 'ui sy'; void s.offsetWidth; s.className = 'ui sy show' + (big ? ' big' : ''); },
     bird: kind => { const b = newBird(kind, null, 0, 0); SY.props.push(b.M.root); b.vel.set(0, 0, 1); return b; }, flap: birdPose, cry: faSay, flash() { const f = syUi().flash; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); },
   };
