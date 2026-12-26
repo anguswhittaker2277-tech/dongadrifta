@@ -3722,8 +3722,8 @@ function castHit(origin, dir, far) {
   return structRay(origin, dir, g ? g.distance : h ? h.distance : far) || g || h;
 }
 // out past the yard, in the fields and on the MX lane, the scan's ragged fringe isn't ground or walls: the paddock surface is
-function scanFringe(x, z) { return ((MX.ready && mxIn(x, z)) || hvIn(x, z) || roadAccess(x, z) || PL.inside(x, z)) && !insideYard(x, z); }
-function insidePoly(x, z) { return insideYard(x, z) || (MX.ready && mxIn(x, z)) || hvIn(x, z) || roadAccess(x, z) || PL.inside(x, z); }
+function scanFringe(x, z) { return ((MX.ready && mxIn(x, z)) || hvIn(x, z) || roadAccess(x, z) || PL.drivable(x, z)) && !insideYard(x, z); }
+function insidePoly(x, z) { return insideYard(x, z) || (MX.ready && mxIn(x, z)) || hvIn(x, z) || roadAccess(x, z) || PL.drivable(x, z); }
 function insideYard(x, z) {
   let c = false;
   for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
@@ -9782,7 +9782,7 @@ function buildWarrenRoad() {
     group.parts.push(part);
     return part;
   }
-  warren = buildWarren(scene,{ height: padHeight, trees: hsTreeGeos(), random:rng(2824), gate:THF_GATE, ground:groundAt, wall, clear:(x,z)=>PL.inside(x,z,5) });
+  warren = buildWarren(scene,{ height: padHeight, trees: hsTreeGeos(), random:rng(2824), gate:THF_GATE, ground:groundAt, wall, clear:(x,z)=>PL.drivable(x,z,5) });
   twCamp(wall);
   golfBuild((x,y,z,w,h,d,a)=>wall(x-TOWN.x,y,z-TOWN.z,w,h,d,a));
   updateFogForHeight();
@@ -28810,7 +28810,7 @@ function golfBuild(wall) {
 // the big ball's up there till you've done something about it (and back up while there's a mission on)
 const golfBall = () => { GOLF.place?.pop(!SY.run && SY.book.stars('launch') > 0); };
 // on the maps: the place itself, and what it's called when there's room to say so
-const golfOnMap = (ctx, me, ppm, dpr) => { if (GOLF.place) PL.drawResort(ctx, me.x, me.z, ppm, dpr, GOLF.place.popped); };
+function golfOnMap(ctx, me, ppm, dpr) { if (GOLF.place) PL.drawResort(ctx, me.x, me.z, ppm, dpr, GOLF.place.popped); }
 function golfLabel(ctx, me, r, dpr, toScreen) {
   const [x, z] = PL.spot(60, -4); if (r > 3600 || Math.hypot(x - me.x, z - me.z) > r * .86) return; const [a, b] = toScreen(x, z), h = r < 260 ? 0 : 13 * dpr + 3; ctx.save(); ctx.font = `800 ${11 * dpr}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const w = ctx.measureText('Dustwater Springs').width + 10 * dpr; ctx.fillStyle = '#1d4a38'; ctx.fillRect(a - w / 2, b - h - 8 * dpr, w, 16 * dpr); ctx.fillStyle = '#fff6db'; ctx.fillText('Dustwater Springs', a, b - h); ctx.restore();
 }
@@ -28845,7 +28845,7 @@ function golfStep(dt) {
    your phone: nothing of it goes out to anybody else.
    ================================================================ */
 const SY = { book: new ST.Book(() => STORE.get('wfy.story', null), m => STORE.set('wfy.story', m)), acts: null, run: null, M: null, G: null, t: 0, busy: false, hold: false, end: null,
-  scene: false, skip: false, cam: null, line: null, said: '', goal: null, gn: 0, btns: [], bn: 0, tags: [], tagAt: [], view: null, raw: { x: 0, y: 0 }, ppl: new Map(), cars: new Set(), homes: new Map(), props: [], me: null, crew: false, x: [false, false], x0: null, bill: new Map(), bill0: null, was: null, pub: false, ui: null, black: 0, want: 0, src: null, ring: null, ringT: 25 };
+  scene: false, skip: false, cam: null, line: null, said: '', goal: null, gn: 0, btns: [], bn: 0, tags: [], tagAt: [], view: null, raw: { x: 0, y: 0 }, ppl: new Map(), cars: new Set(), homes: new Map(), props: [], me: null, crew: false, oops: null, x: [false, false], x0: null, bill: new Map(), bill0: null, was: null, pub: false, ui: null, black: 0, want: 0, src: null, ring: null, ringT: 25 };
 const SY_SEATS = { ute: [UTE_RIG.passenger] };
 const SY_EM = { id: 'sy', hide: 1, lock: 1, work: 1 }, SY_CREW = { jaxon: ['n', 0], brayden: ['n', 1], reid: ['cops', 0], nguyen: ['cops', 1] }, SY_YARD = { madman: () => MM.n, matt: () => MT.n, angus: () => AG.n, dima: () => DM.n };
 const _syA = new THREE.Vector3(), _syB = new THREE.Vector3(), _syC = new THREE.Vector3(), _syD = new THREE.Vector3();
@@ -29189,12 +29189,15 @@ function syStep(dt) {
   syMarkStep(dt); syRingStep(dt); syBuzz(dt); syEndStep(dt); syTune(); const L = SY.line; if (L && (L.t += dt) >= L.secs) syHush(); if (!SY.run) return;
   SY.t += dt; const lit = SY.scene ? 1.3 : 1; if (FILL.k !== lit) { FILL.k = lit; WX.dirty = true; } if (SY.scene) { F.hp = 100; MM.sayT = Math.max(MM.sayT, .5); syExtras(); }
   if (SY.me) { const y = SY.me.armY, k = 1 - Math.exp(-14 * dt); SY.me.talk = Math.max(0, SY.me.talk - dt); DAZZA.shL.rotation.y += ((y ? y[0] : 0) - DAZZA.shL.rotation.y) * k; DAZZA.shR.rotation.y += ((y ? y[1] : 0) - DAZZA.shR.rotation.y) * k; syPhone(SY.me.pose === 'phone'); }
-  if (SY.end) return;
-  try {
-    if (F.dead > 0 && !SY.scene) SY.run.fail(SY.G.dead || 'You carked it'); const at = SY.run.i, s = SY.run.step(dt); if (SY.run.i !== at) { SY.x0 = [...SY.x]; SY.bill0 = new Map(SY.bill); }      // (what you've got so far's yours to keep, if you have to do the next bit again)
-    syGoalStep(); syTagStep(); if (s === 'passed') syPassed(); else if (s === 'failed') syFailed(SY.run.why);
-  } catch (e) { console.error('story', e); window.__storyErr = e; syLet(true); SY.end = null; SY.want = 0; syHud(); toast('The story tripped over its own feet. Have another go', 4); }
+  if (SY.end) return; if (F.dead > 0 && !SY.scene) SY.run.fail(SY.G.dead || 'You carked it'); const at = SY.run.i, s = SY.run.step(dt); if (SY.run.i !== at) { SY.x0 = [...SY.x]; SY.bill0 = new Map(SY.bill); }      // (what you've got so far's yours to keep, if you have to do the next bit again)
+  syGoalStep(); syTagStep(); if (s === 'passed') syPassed(); else if (s === 'failed') syFailed(SY.run.why);
 }
+/* Nothing in here's worth stopping the whole game for. If some of it goes wrong the mission's off, and everything else carries on */
+function syTrip(e) {
+  const on = SY.run || SY.end; window.__storyErr ||= e; SY.oops = null; try { syLet(true); } catch (x) { console.error('story', x); SY.run = SY.goal = SY.view = SY.cam = SY.line = null; SY.scene = SY.hold = false; } SY.end = null; SY.want = 0; syHud(); if (on) toast('The story tripped over its own feet. Have another go', 4);
+}
+const sySafe = (f, back) => { let n = 0; return (a, b, c, d, e) => { if (n < 5) try { return f(a, b, c, d, e); } catch (x) { n++; console.error('story', x); SY.oops ||= x; } return back?.(a); }; }, syStep1 = sySafe(syStep);      // (more than a few times, and that bit's left out)
+syView = sySafe(syView, () => false); syPoseHook = sySafe(syPoseHook); syDazPose = sySafe(syDazPose, p => p); syOnMap = sySafe(syOnMap); golfOnMap = sySafe(golfOnMap); golfStep = sySafe(golfStep); syStep = dt => { syStep1(dt); if (SY.oops) syTrip(SY.oops); };
 // Madman's dogs: along for the ride, or stopping home
 function syDogs(on) { SY.nodogs = !on; for (const d of MM.dogs) { mhDogRelease(d); if (d.mode !== 'tray') mmDogTray(d); d.M.root.visible = on; } }
 // anybody who isn't in the scene keeps out of the shot

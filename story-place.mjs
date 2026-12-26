@@ -14,6 +14,8 @@ export const spot = (a, b) => [G0.x + a * CO + b * SI, G0.z - a * SI + b * CO];
 export const local = (x, z) => { const dx = x - G0.x, dz = z - G0.z; return [dx * CO - dz * SI, dx * SI + dz * CO]; };
 export const facing = q => { const y = G0.yaw + q; return Math.atan2(Math.sin(y), Math.cos(y)); };      // 0: towards Warren. PI / 2: away from the road
 export const inside = (x, z, m = 0) => { const [a, b] = local(x, z); return a > 12 - m && a < 108 + m && b > -70 - m && b < 64 + m; };
+// where you can drive: all of that, and a strip of the paddock over the road, so there's room to turn something big around
+export const drivable = (x, z, m = 0) => { const [a, b] = local(x, z); return a > -58 - m && a < 108 + m && b > -70 - m && b < 64 + m; };
 // How far the middle of the road's wandered off the straight line, b metres along
 const ROAD = route.filter(q => Math.abs(q.distance - G0.distance) < 110).map(q => local(q.x, q.z)), bend = b => { for (let i = 1; i < ROAD.length; i++) { const p = ROAD[i - 1], q = ROAD[i]; if (b <= q[1]) return p[0] + (q[0] - p[0]) * (b - p[1]) / (q[1] - p[1]); } return ROAD.at(-1)[0]; };
 
@@ -169,7 +171,8 @@ export function buildResort({ scene, wall, low, height }) {
   // hedges in tubs down both sides of the drive, a clubhouse clock nobody's set, and buckets of balls on the range
   for (const [a, b] of AT.range) { k.tube(.16, .3, 0x3a5f9a, a + 1.2, .2, b - .4, 0, 0, 0, 10, .19); for (let i = 0; i < 7; i++) k.ball(.045, 0xf7f6f1, a + 1.2 + (r() - .5) * .22, .36, b - .4 + (r() - .5) * .22, 1, 1, 1, 5); }
   // an earth bank round the other three sides, the sort that keeps the water where it's wanted: it's as far as you can drive
-  { const bank = (a, b, len, q) => { const g = new THREE.CylinderGeometry(1.7, 1.7, len, 7, Math.round(len / 5)), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = 1 + Math.sin(y * .37 + a) * .08 + Math.sin(y * 1.13 + b) * .07; p.setXYZ(i, p.getX(i) * t + Math.sin(y * .21) * .16, y, p.getZ(i) * t); } g.computeVertexNormals(); k.add(g, 0x84694a, a, -.12, b, PI / 2, 0, q, 1, 1, .78); }; bank(109.4, -3, 139, 0); bank(61, -71.3, 98, PI / 2); bank(61, 65.3, 98, PI / 2); }
+  { const bank = (a, b, len, q) => { const g = new THREE.CylinderGeometry(1.7, 1.7, len, 7, Math.round(len / 5)), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = 1 + Math.sin(y * .37 + a) * .08 + Math.sin(y * 1.13 + b) * .07; p.setXYZ(i, p.getX(i) * t + Math.sin(y * .21) * .16, y, p.getZ(i) * t); } g.computeVertexNormals(); k.add(g, 0x84694a, a, -.12, b, PI / 2, 0, q, 1, 1, .78); }; bank(109.4, -3, 139, 0); bank(61, -71.3, 98, PI / 2); bank(61, 65.3, 98, PI / 2);
+    bank(-59.4, -3, 139, 0); bank(-39.5, -71.3, 41, PI / 2); bank(-39.5, 65.3, 41, PI / 2); }      // (and round the strip over the road)
   const still = k.mesh(); root.add(still); const sheet = drawSigns(low), sign = new THREE.MeshLambertMaterial({ map: sheet }), board = pictures(pics, sign); root.add(board);
   const lamps = new THREE.Mesh(glow.geometry(), new THREE.MeshBasicMaterial({ color: 0xffe9b8 })); root.add(lamps);
 
