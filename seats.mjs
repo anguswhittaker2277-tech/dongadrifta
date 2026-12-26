@@ -18,7 +18,7 @@ export const SEATS = {
   scooter:  { x: 0, hip: 1.085, z: .42, k: 1, lean: .14, head: -.05, feet: [[.174, .57], [.174, .22]], eye: [1.734, .42], bars: { l: [.21, 1.105, .84], r: [-.21, 1.105, .84], at: [0, .92], tilt: 0 } },
   bike:     { x: 0, hip: 1.05, z: .20, k: 1, lean: .58, head: -.42, pedals: { at: [.33, .42], r: .17 }, eye: [1.86, .26], bars: { l: [.29, 1.105, .86], r: [-.29, 1.105, .86], at: [.9, .98], tilt: 0 } },
   dozer:    { x: 0, hip: 1.811, z: .345, k: .95, floor: [1.375, 1.0], eye: [2.60, .51], sticks: { l: [.27, 2.02, .70], r: [-.27, 2.02, .70] } },
-  dirtbike: { x: 0, hip: 1.085, z: .28, k: 1, lean: .30, head: -.2, pegs: [.375, .47], rise: [.19, .12, .32], eye: [2.08, .68], bars: { l: [.325, 1.279, 1.005], r: [-.325, 1.279, 1.005], at: [1.0, 1.06], tilt: -.4465 } },
+  dirtbike: { x: 0, hip: 1.085, z: .28, k: 1, lean: .44, head: -.32, pegs: [.375, .47], rise: [.19, .12, .32], eye: [2.08, .68], bars: { l: [.325, 1.279, 1.005], r: [-.325, 1.279, 1.005], at: [1.0, 1.06], tilt: -.4465 } },
   bmw:      { x: -.42, hip: .64, z: 1.33, k: .95, lean: -.06, floor: [.46, 2.08], eye: [1.408, 1.31], wheel: [-.432, 1.065, 1.846, .194, 18] },
   buggy:    { x: .35, hip: .871, z: .785, k: .95, floor: [.50, 1.50], eye: [1.575, .79], wheel: [.35, 1.16, 1.24, .165, 28] },
   trophy:   { x: -.42, hip: .907, z: 1.50, k: .9, lean: -.05, floor: [.60, 2.15], eye: [1.60, 1.60], wheel: [-.42, 1.17, 1.95, .165, 20] },
@@ -32,7 +32,7 @@ export const SEATS = {
   bomb:     { x: -.40, hip: .545, z: 1.12, k: .9, lean: -.08, floor: [.34, 1.92], eye: [1.17, 1.2], wheel: [-.40, .84, 1.62, .18, 25] },
   monster:  { x: 0, hip: 1.821, z: 1.838, k: 1, floor: [1.30, 2.42], eye: [2.681, 1.86], wheel: [0, 2.07, 2.27, .186, 27] },
   flyer:    { x: 0, hip: .706, z: -.19, k: 1, lean: -.08, head: .06, floor: [.19, .50], eye: [1.421, 0], sticks: { l: [.3, .77, .135], r: [-.3, .80, .18] } },
-  gyro:     { x: 0, hip: .98, z: .62, k: .9, lean: -.04, floor: [.60, 1.25], eye: [2.024, .91], sticks: { l: [.24, 1.18, .95], r: [0, 1.24, 1.02] } },
+  gyro:     { x: 0, hip: .98, z: .62, k: .9, lean: -.04, floor: [.755, 1.17], eye: [2.024, .91], sticks: { l: [.24, 1.18, .95], r: [0, 1.24, 1.02] } },
   duster:   { x: 0, hip: 2.0, z: -.19, k: .85, floor: [1.5, .45], eye: [2.494, -.06], sticks: { l: [.24, 2.18, .17], r: [0, 2.22, .24] } },
   cart:     { x: .3, hip: .935, z: -.456, k: 1, floor: [.53, .30], eye: [1.62, -.42], wheel: [.3, 1.13, -.01, .15, 54] },      // the resort's golf buggies
   para:     { x: 0, hip: .735, z: .02, k: 1, eye: [1.562, .08] },
@@ -100,10 +100,13 @@ function onStick(P, s, t, { S }) {
   chest(P, s, S, q[0], q[1], q[2], t.at); t.f.set(-.28, -.18, .94); t.p.set(-.95, -.1, -.3); ways(P, s, t); t.e.set(.6, -.75, -.3); t.part = 'bar'; return ['fist', .9];
 }
 
-// the paraglider's brake handles, on their lines. w: how far the wing's up, b: how hard that side's pulled. x out to that side
-export const brakeAt = (w, b, out) => { const u = Math.min(1, w * 1.5); return out.set(.33 - .05 * u + .04 * b, 1.22 + .28 * u - .55 * b, .06 + .07 * u + .05 * b); };
+// How far he's on his own feet under the paraglider (1), rather than sat back in the harness (0)
+export const standing = A => A.landed || A.wing === undefined ? 1 : Math.min(1, A.flare * 1.3);
+// its brake handles, on their lines. w: how far the wing's up, b: how hard that side's pulled, st: how far he's standing. x out to that side
+export const brakeAt = (w, b, st, out) => { const u = Math.min(1, w * 1.5); return out.set(.37 - .09 * u + .04 * b * u, .95 + (.55 + .17 * st - .55 * b) * u, .16 - .03 * u + .05 * b * u); };
 function onBrakes(P, s, t, { S, A }) {
-  const b = Math.min(1, (s > 0 ? A.brkL : A.brkR) || 0); brakeAt(A.wing || 0, b, _a); chest(P, s, S, _a.x * s, _a.y, _a.z, t.at);
+  let b = Math.min(1, (s > 0 ? A.brkL : A.brkR) || 0); brakeAt(A.wing || 0, b, standing(A), _a); b = Math.max(b, 1 - Math.min(1, (A.wing || 0) * 1.5));      // (hanging down by his sides, he holds them like he does pulled)
+  chest(P, s, S, _a.x * s, _a.y, _a.z, t.at);
   t.f.set(0, .93 - .85 * b, .35 + .65 * b); t.p.set(0, -.35 - .65 * b, .93 - .85 * b); ways(P, s, t); t.e.set(.6, -.8 + b, -.2 - .6 * b); t.part = 'bar'; return ['fist', 1];
 }
 
@@ -124,10 +127,10 @@ export function sitIn(P, o, q = {}) {
 }
 // How they hang under the paraglider (A: how it's flying): running the wing up, sat back in the harness with the brakes in their hands, legs down for the flare
 export function hangIn(P, A) {
-  const S = P.seat, up = P.hipY - S.hip / P.root.scale.x, q = { torsoY: 0, headY: 0, bodyZ: 0 };      // (up: from sitting in it to standing on their own feet)
+  const S = P.seat, up = P.hipY - S.hip / P.root.scale.x, f = standing(A), q = { torsoY: 0, headY: 0, bodyZ: 0 };      // (up: from sitting in it to standing on their own feet)
   if (A.landed || A.wing === undefined) {
     const r = Math.min(1, (A.spd || 0) / 4.5), h = A.runPh || 0, n = Math.sin(h);
     Object.assign(q, { hipL: -n * .75 * r - .04, hipR: n * .75 * r - .04, kneeL: .08 + Math.max(0, Math.sin(h - 1.3)) * 1.3 * r, kneeR: .08 + Math.max(0, Math.sin(h + Math.PI - 1.3)) * 1.3 * r, torsoX: .05 + .32 * r, headX: -.12 * r, bodyY: up - .01 });
-  } else { const f = Math.min(1, A.flare * 1.3); q.hipL = q.hipR = -1.3 + 1.05 * f; q.kneeL = q.kneeR = .45 - .2 * f; q.torsoX = .05 - .05 * f; q.headX = .1; q.bodyY = up * f; }
+  } else { q.hipL = q.hipR = -1.3 + 1.05 * f; q.kneeL = q.kneeR = .45 - .2 * f; q.torsoX = .05 - .05 * f; q.headX = .1; q.bodyY = up * f; }
   q.L = q.R = [onBrakes, { S, A }]; q.lock = 1; return q;
 }

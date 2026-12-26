@@ -742,7 +742,7 @@ import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=1';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { createMachineLod } from './machine-lod.mjs?v=1';
 import { GRIPS, HAND_VS, armsTo, bakeHands, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=1';
-import { RIDERS, SEATS, brakeAt, eyeOf, hangIn, offSeat, sitDown, sitIn, swingSeat, swingSeats } from './seats.mjs?v=1';
+import { RIDERS, SEATS, brakeAt, eyeOf, hangIn, offSeat, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=1';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
 import { TOWN, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
 import { buildWarren } from './warren.mjs?v=3';
@@ -2847,6 +2847,7 @@ function buildRX() {
         o.material = m; if (o.isSkinnedMesh) { o.frustumCulled = false; o.userData.nodent = true; } } });
     frame.updateMatrixWorld(true);
     for (const k of ['series9RX830_main_component1', 'series9RX830_crawlerFrontLeft_component3', 'series9RX830_crawlerFrontRight_component4']) if (C.nodes[k]) pivot.attach(C.nodes[k]);
+    if (C.nodes.SteeringROT_1) C.nodes.SteeringROT_1.rotation.x += 0.846;      // (the column comes stowed up out of the way: swing it back to where he can reach it)
     C.ready = true; fitVehicleDoors('rx'); root.userData.ready = true;
   }, e => console.warn('9RX model', e))).catch(e => console.warn('9RX file', e));
   return C;
@@ -5655,7 +5656,7 @@ function buildFlyer() {
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.6), AMAT.dark); pack.position.set(0, 0.34, -0.02); seat.add(pack);
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.22, 8), AMAT.black); stick.position.set(-0.3, 0.72, 0.18); seat.add(stick);
   const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.2, 8), AMAT.black); lever.position.set(0.3, 0.69, 0.1); lever.rotation.x = 0.4; seat.add(lever);
-  for (const s of [-1, 1]) tube(seat, V3(s * 0.2, 0.44, 0.62), V3(s * 0.2, 0.17, 0.66), 0.016, AMAT.black); tube(seat, V3(-0.24, 0.17, 0.66), V3(0.24, 0.17, 0.66), 0.02, AMAT.black);      // a bar for his feet
+  for (const s of [-1, 1]) tube(seat, V3(s * 0.2, 0.44, 0.6), V3(s * 0.2, 0.165, 0.52), 0.016, AMAT.black); tube(seat, V3(-0.24, 0.165, 0.52), V3(0.24, 0.165, 0.52), 0.02, AMAT.black);      // a bar for his feet
   // four pods: coaxial motor pair, two props each, guard ring
   const pods = [[0.78, 1.0, 1], [-0.78, 1.0, -1], [0.78, -1.0, -1], [-0.78, -1.0, 1]];
   for (const [x, z, d] of pods) {
@@ -5947,14 +5948,14 @@ function paraWingMesh() {
   return { mesh, lines, brakes, U, T, Sd, L, key: '' };
 }
 const _pw = [0, 0, 0];
-function paraWingShape(W, w, bL, bR) {
-  const key = w.toFixed(3) + bL.toFixed(2) + bR.toFixed(2); if (key === W.key) return; W.key = key;
+function paraWingShape(W, w, bL, bR, st = 1) {
+  const key = w.toFixed(3) + bL.toFixed(2) + bR.toFixed(2) + st.toFixed(2); if (key === W.key) return; W.key = key;
   const e = w * w * (3 - 2 * w), a = -(Math.PI / 2 - 0.05) * (1 - e);
   const p = W.mesh.geometry.attributes.position, A = p.array;
   for (let i = 0; i < W.U.length; i++) { paraWingPoint(W.U[i], W.T[i], W.Sd[i], a, bL, bR, _pw); A[i * 3] = _pw[0]; A[i * 3 + 1] = _pw[1]; A[i * 3 + 2] = _pw[2]; }
   p.needsUpdate = true; W.mesh.geometry.computeVertexNormals();
   const q = W.lines.geometry.attributes.position, B = q.array;
-  W.brakes.forEach((h, i) => { brakeAt(w, i ? bR : bL, h.position); if (i) h.position.x *= -1; h.position.y -= PARA_H; });
+  W.brakes.forEach((h, i) => { brakeAt(w, i ? bR : bL, st, h.position); if (i) h.position.x *= -1; h.position.y -= PARA_H; });
   W.L.forEach(([u, t], i) => { paraWingPoint(u, t, -1, a, bL, bR, _pw); const o = i * 6, s = u > 0 ? 1 : -1, h = W.brakes[s > 0 ? 0 : 1].position;      // (the brake lines come down to the handles, the rest to the carabiners)
     B[o] = t < 1 ? s * 0.22 : h.x; B[o + 1] = t < 1 ? 0 : h.y; B[o + 2] = t < 1 ? 0.04 : h.z; B[o + 3] = _pw[0]; B[o + 4] = _pw[1]; B[o + 5] = _pw[2]; });
   q.needsUpdate = true;
@@ -5982,9 +5983,11 @@ function buildPara() {
     b.add(SDMAT.steel, paraTube([s * 0.3, 1.1, -0.26], [s * 0.22, PARA_H, 0.0], 0.018));
     b.add(SDMAT.black, new THREE.TorusGeometry(0.035, 0.01, 5, 10), s * 0.22, PARA_H - 0.03, 0.02);     // carabiner
   }
-  b.add(SDMAT.black, box(0.44, 0.05, 0.4), 0, 0.62, -0.06);                      // harness seat plate
-  b.add(SDMAT.orange, box(0.46, 0.5, 0.06), 0, 0.92, -0.24);                     // back pad
+  b.add(SDMAT.orange, box(0.46, 0.5, 0.07), 0, 0.92, -0.14);                     // back pad
+  for (const [y, z] of [[1.08, -0.2], [0.76, -0.2]]) b.add(SDMAT.black, box(0.3, 0.05, 0.1), 0, y, z);      // and what holds it to the motor
   b.build(unit);
+  const plate = new THREE.Mesh(box(0.44, 0.05, 0.4), SDMAT.black); plate.geometry.translate(0, 0, 0.2); plate.position.set(0, 0.62, -0.2); unit.add(plate);      // the harness's seat: it hangs down behind his legs till he's off the ground
+
   const pg = new THREE.Group(); pg.position.set(0, 1.1, -0.58); pg.rotation.x = Math.PI / 2; unit.add(pg);
   rotors.push(rotor(pg, 0, 0, 0, 0.6, 0.09, SDMAT.blade, 1));
   const led = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), AMAT.ledR); led.position.set(0, 1.78, -0.62); unit.add(led); leds.push(led);
@@ -5996,7 +5999,7 @@ function buildPara() {
   // its shadow on the ground: the one thing that tells you how high you really are
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 28), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   shadow.rotation.x = -Math.PI / 2; shadow.scale.set(4.4, 1.15, 1); shadow.visible = false; scene.add(shadow);
-  return { root, tilt, parts, rotors, leds, wing, wingG, shadow };
+  return { root, tilt, parts, rotors, leds, wing, wingG, shadow, plate };
 }
 
 /* ---------- flying it ---------- */
@@ -6122,7 +6125,8 @@ function paraPose(ac) {
   if (ac.mp) { const want = !A.landed || A.motor > 0.3 ? 1 : 0; A.wing += (want - A.wing) * 0.04; A.brkL = Math.max(0, -A.roll) * 1.4; A.brkR = Math.max(0, A.roll) * 1.4; }
   _pe.set(A.pitch, 0, A.roll, 'XYZ'); _pv.set(0, PARA_H, 0).applyEuler(_pe);
   M.tilt.position.set(-_pv.x, PARA_H - _pv.y, -_pv.z);           // swing about the hang points, not his feet
-  paraWingShape(M.wing, A.wing, Math.min(1, A.brkL), Math.min(1, A.brkR));
+  M.plate.rotation.x = 1.35 * standing(A);
+  paraWingShape(M.wing, A.wing, Math.min(1, A.brkL), Math.min(1, A.brkR), standing(A));
   // the shadow, straight down under the middle of the wing
   const S = M.shadow, up = A.wing > 0.5 && !A.crashed;
   S.visible = up;
@@ -17858,12 +17862,12 @@ function fmxReset() { S.fmxA = false; FMX.slowOn = false; FMX.tq = null; FMX.cin
 // Each one: d, how far the hips go from the seat, r, how the body's tipped about them, and q, where the legs, the back and the head go. (Feet that aren't mentioned
 // stay on the pegs.) Hands stay on the bars the whole way through, so it can only take him as far as his arms are long
 const FMX_POSE = {
-  back:  { d: [0, 0.02, -0.02], r: [-0.15, 0, 0], q: {} },
+  back:  { d: [0, 0.02, 0.1], r: [-0.15, 0, 0], q: { torsoX: 0.44 } },
   up:    { d: [0, 0.27, -0.2], r: [1.35, 0, 0], q: { hipL: 0.12, hipR: 0.12, kneeL: 0.1, kneeR: 0.1, torsoX: -0.1, headX: -0.75 } },
-  left:  { d: [0.14, 0.16, -0.06], r: [0.12, -0.2, -0.2], q: { hipR: 0.6, hipRz: 0.8, kneeR: 0.35, torsoX: 0.45 } },
-  right: { d: [0, 0.24, -0.12], r: [-0.2, 0, 0], q: { hipL: -2.05, hipR: -2.05, hipLz: 0.42, hipRz: -0.42, kneeL: 0.8, kneeR: 0.8, torsoX: 0.45 } },
-  bl:    { d: [0.1, 0.2, -0.06], r: [0.1, 0, -0.5], q: { hipL: 0.35, hipR: 0.35, hipLz: 0.7, hipRz: 0.6, kneeL: 0.9, kneeR: 0.9, torsoX: 0.4 } },
-  br:    { d: [-0.05, 0.12, -0.02], r: [0.1, 0, 0.4], q: { hipL: 0.3, hipR: 0.3, kneeL: 1.2, kneeR: 1.2, torsoX: 0.45 } },
+  left:  { d: [0.14, 0.05, 0.06], r: [0.12, -0.2, -0.2], q: { hipR: 0.6, hipRz: 0.8, kneeR: 0.35, torsoX: 0.58 } },
+  right: { d: [0, 0.12, 0.06], r: [-0.2, 0, 0], q: { hipL: -2.05, hipR: -2.05, hipLz: 0.42, hipRz: -0.42, kneeL: 0.8, kneeR: 0.8, torsoX: 0.7 } },
+  bl:    { d: [0.1, 0.14, 0.06], r: [0.1, 0, -0.5], q: { hipL: 0.35, hipR: 0.35, hipLz: 0.7, hipRz: 0.6, kneeL: 0.9, kneeR: 0.9, torsoX: 0.88, headX: -0.45 } },
+  br:    { d: [-0.05, 0.06, 0.1], r: [0.1, 0, 0.4], q: { hipL: 0.3, hipR: 0.3, kneeL: 1.2, kneeR: 1.2, torsoX: 0.58 } },
 };
 let fmxPosed = false;
 const fmxTrick = () => FMX.cur && S.air && F.mode === 'seated' && V.moto && VEH.dirtbike && DAZZA.root.parent === VEH.dirtbike.model.body ? FMX.cur : null;
