@@ -59,12 +59,17 @@ function install() {
       return {none,slow};
     },
     // Machines left right where it's about to be played go home, with whatever they're towing. Then another car for the same go: it isn't
-    // put down on top of the last one, and it drives off.
+    // put down on top of the last one, and it drives off. And with Madman's ute shoved across the buggy's spot, the buggy goes out in front
+    // of it. Everything starts at home, and the backpackers keep out of the cars: on a joyride they knock the parked ones about.
     inTheWay() {
+      const pinch=npcPickVehicle; npcPickVehicle=()=>null; resetAll();
       const st=n=>VEH[n].kind==='air'?VEH[n].st:n===activeName?S:VEH[n].state, off=n=>Math.hypot(st(n).pos.x-HOME[n].x,st(n).pos.z-HOME[n].z), I=IMPL.list[0]; if (activeName!=='foot') setActive('foot'); standFarmerAt({x:150,y:funH(150,40),z:40},0);
       IMPL.hooked=I; vehFix(VEH.buggy,SEND.x+3,SEND.z,1,true); vehFix(VEH.tractor,20,SEND.z,1,true); const A=VEH.gyro.st; A.pos.set(45,funH(45,SEND.z),SEND.z); A.landed=true; placeAircraft(VEH.gyro); this.step(.8); const before=['buggy','tractor','gyro'].map(off).every(d=>d>9);
       FUN.upAt=0; funPlay('send',{car:'bmw'}); this.step(.3); const home=['buggy','tractor','gyro'].map(off), tow=Math.hypot(I.hitch.x-VEH.tractor.state.pos.x,I.hitch.z-VEH.tractor.state.pos.z)+Math.abs(wrap(I.yaw-VEH.tractor.state.yaw));
-      funAct('fun:car'); this.step(.3); const car=FUN.car, last=off('bmw'), x=S.pos.x; STB.on=false; input.gas=true; input.gasAmt=1; this.step(1.5); this.let(); STB.on=true; const went=S.pos.x-x; funEnd(); S.v=0; setActive('foot'); resetImplements(); this.step(.3); return {before,home:Math.max(...home),tow,car,last,went};
+      funAct('fun:car'); this.step(.3); const car=FUN.car, last=off('bmw'), x=S.pos.x; STB.on=false; input.gas=true; input.gasAmt=1; this.step(1.5); this.let(); STB.on=true; const went=S.pos.x-x; funEnd(); S.v=0; setActive('foot'); resetImplements(); this.step(.3);
+      const h=HOME.buggy; vehFix(VEH.ute,h.x+.6,h.z-.9,h.yaw-.35,true); vehFix(VEH.buggy,SEND.x+3,SEND.z,1,true); FUN.upAt=0; funPlay('send',{car:'bmw'}); this.step(.1); const p=st('buggy').pos, out=[p.x-h.x,p.z-h.z].map(v=>Math.round(v*10)/10+0), a=vehicleOBB(VEH.buggy), b=vehicleOBB(VEH.ute);
+      const over=[[a,b],[b,a]].some(([p,q])=>[-1,-.5,0,.5,1].some(i=>[-1,0,1].some(j=>{ const x=p.cx+p.fx*p.hl*i+p.lx*p.hw*j-q.cx, z=p.cz+p.fz*p.hl*i+p.lz*p.hw*j-q.cz; return Math.abs(x*q.fx+z*q.fz)<q.hl && Math.abs(x*q.lx+z*q.lz)<q.hw; })));
+      funEnd(); S.v=0; setActive('foot'); mmParkHome(); npcPickVehicle=pinch; this.step(.3); return {before,home:Math.max(...home),tow,car,last,went,out,over};
     },
     // A big skid that ends in a spin: it's worth nothing, it isn't your best one, and the card says what you lost.
     lostSkid() {
@@ -148,7 +153,7 @@ async function awkward(p) {
   const r=await p.evaluate(()=>yard.awkward()), {reset,...R}=r; assert.equal(R.dead[0],''); assert.match(R.dead[1],/dead/i); assert.deepEqual([R.nonsense[0],reset.game,reset.on,reset.mode],['','','foot','walk']);
   for (const [k,car] of [['flying','bmw'],['dancing','bmw'],['mid-lap','monster'],['mid-game','bmw'],['in a wreck','bmw'],['towing','tractor']]) assert.equal(R[k][1],car,k+' '+R[k]); for (const k of ['drone up','armed']) assert.equal(R[k][0],'cricket',k+' '+R[k]); for (const k of ['in the tub','on a silo']) assert.ok(R[k][0] || R[k][1],k+' says why not'); return R;
 }
-async function inTheWay(p) { const r=await p.evaluate(()=>yard.inTheWay()); assert.ok(r.before && r.home<.1 && r.tow<2 && r.car!=='bmw' && r.last<.1 && r.went>5,'cars left in the way '+JSON.stringify(r)); }
+async function inTheWay(p) { const r=await p.evaluate(()=>yard.inTheWay()); assert.ok(r.before && r.home<.1 && r.tow<2 && r.car!=='bmw' && r.last<.1 && r.went>5,'cars left in the way '+JSON.stringify(r)); assert.deepEqual([r.out,r.over],[[-6,0],false],'and out in front if its spot’s taken '+JSON.stringify(r)); }
 async function lostSkid(p) { const r=await p.evaluate(()=>yard.lostSkid()); assert.ok(r.lost>19000 && r.top>=800 && r.top<1500 && r.told && +r.row.replace(/,/g,'')<2500 && +r.big.replace(/,/g,'')<2500,'a skid that’s lost '+JSON.stringify(r)); }
 async function mates(browser,errors) {
   const c=await browser.newContext({viewport:{width:640,height:360}}), [a,b]=await Promise.all([0,1].map(()=>open(c,errors,'?solo=1&mp=local'))), on=(p,code)=>p.evaluate(c=>yard.run(c),code), until=async (p,code,what)=>{ for (let i=0;i<150;i++) { if (await on(p,code)) return; await wait(80); } assert.fail(what); };

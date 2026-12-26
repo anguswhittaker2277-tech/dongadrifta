@@ -6,7 +6,7 @@ import { RoundedBoxGeometry, mergeGeometries } from './vendor/loaders.mjs';
 // relative to eye height and seat station, with +X on the driver's left.
 const profiles = {
   suv:    { name:'4WD',   width:1.84, roof:.32, hood:0x151b25, leather:0x282d31, trim:0xbabdbc, glow:'#87dbff', scale:220 },
-  ute:    { name:'UTE',   width:1.85, roof:.28, hood:0xddd9ce, leather:0x393633, trim:0xa29c91, glow:'#ffb757', scale:180 },
+  ute:    { name:'UTE',   width:1.85, roof:.28, hood:0xc4ccd6, leather:0x393633, trim:0xa29c91, glow:'#ffb757', scale:180 },
   buggy:  { name:'SXS',   width:1.60, roof:.32, hood:0x495338, leather:0x202523, trim:0xd48736, glow:'#ffbb52', scale:240, cage:true },
   trophy: { name:'RACE',  width:1.70, roof:.26, hood:0xe9ebed, leather:0x181d25, trim:0x2764c4, glow:'#8ee7ff', scale:260, cage:true },
   truck:  { name:'DIESEL',width:2.34, roof:.58, hood:0xa3221b, leather:0x392620, trim:0x986042, glow:'#fcca76', scale:140 }
