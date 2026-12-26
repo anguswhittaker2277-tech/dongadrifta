@@ -161,10 +161,10 @@ export class FunBook {
   get days() { return Object.keys(this.m.days).length; }
 }
 
-// All your stars: each game and job's, one for everything ticked off and one for every day's go. stars: id -> 0 to 3.
-export function tally(stars, book) {
+// All your stars: each game and job's, one for everything ticked off and one for every day's go. stars: id -> 0 to 3. story: how many you've got from that.
+export function tally(stars, book, story = 0) {
   const got = ACTS.reduce((n, a) => n + Math.min(3, stars[a.id] || 0), 0), ticks = Object.keys(book.m.did).length;
-  return { got, of: ACTS.length * 3, ticks, list: LIST.length, days: book.days, all: got + ticks + book.days };
+  return { got, of: ACTS.length * 3, ticks, list: LIST.length, days: book.days, story, all: got + ticks + book.days + story };
 }
 
 /* ---------- something to have a go at next ----------

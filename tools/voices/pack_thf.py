@@ -1,4 +1,4 @@
-# pack the rendered thieves' and cops' clips, or the Warren people's: [u32 header length][JSON {who: {line: [offset, length, seconds]}}][mp3 bytes...]
+# pack the rendered thieves' and cops' clips, the Warren people's or the story's: [u32 header length][JSON {who: {line: [offset, length, seconds]}}][mp3 bytes...]
 import json, struct, sys, os, subprocess, concurrent.futures as cf
 TRIM = "silenceremove=start_periods=1:start_threshold=-48dB,areverse,silenceremove=start_periods=1:start_threshold=-48dB,areverse"
 FX = {
@@ -25,12 +25,25 @@ FX = {
   # the urea truckie, as in fx.py
   'nugget': TRIM + ",asetrate=24000*1.03,aresample=24000,atempo=0.97,equalizer=f=1350:t=q:w=1.1:g=5,equalizer=f=220:t=q:w=1:g=2.5,equalizer=f=3800:t=q:w=1.4:g=2,acompressor=threshold=0.1:ratio=4:attack=4:release=60,volume=2.4,asoftclip=type=tanh",
 }
-FX.update({'Jaxon': FX['th1'], 'Brayden': FX['th2'], 'Sgt Reid': FX['c1'], 'Const. Nguyen': FX['c2']})
+FX.update({'Jaxon': FX['th1'], 'Brayden': FX['th2'], 'Sgt Reid': FX['c1'], 'Const. Nguyen': FX['c2'], 'jaxon': FX['th1'], 'brayden': FX['th2'], 'reid': FX['c1'], 'nguyen': FX['c2']})
+from fx import FX as FX0
+FX.update({
+  'madman': FX0['mm'], 'dima': FX0['dm'],
+  # the Boss: getting on, all chest, always on the phone (the game puts the phone on)
+  'boss': TRIM + ",asetrate=24000*0.93,aresample=24000,atempo=1.05,equalizer=f=150:t=q:w=0.9:g=3,equalizer=f=1500:t=q:w=1.1:g=4,tremolo=f=22:d=0.1,acompressor=threshold=0.12:ratio=3:attack=5:release=80,volume=2.4,asoftclip=type=tanh",
+  # Dazza: nothing on it. There's not much of it, either
+  'dazza': TRIM + ",asetrate=24000*0.96,aresample=24000,atempo=1.03,equalizer=f=170:t=q:w=1:g=2,acompressor=threshold=0.14:ratio=3:attack=6:release=90,volume=2", 'dazzaf': TRIM + ",asetrate=24000*0.97,aresample=24000,atempo=1.02,equalizer=f=2200:t=q:w=1.2:g=2,acompressor=threshold=0.14:ratio=3:attack=6:release=90,volume=2",
+  # Crispin and Mummy: clean, close and expensive
+  'crispin': TRIM + ",highpass=f=90,equalizer=f=3000:t=q:w=1.1:g=3,equalizer=f=7000:t=q:w=1:g=2,acompressor=threshold=0.14:ratio=3:attack=5:release=90,volume=2", 'mummy': TRIM + ",asetrate=24000*0.9,aresample=24000,atempo=1.08,equalizer=f=2600:t=q:w=1.1:g=3,acompressor=threshold=0.14:ratio=3:attack=6:release=90,volume=2",
+  # Big Steve, who isn't, and Little Steve, who isn't either
+  'bigsteve': TRIM + ",asetrate=24000*1.14,aresample=24000,atempo=0.9,highpass=f=150,equalizer=f=1900:t=q:w=1.1:g=4,acompressor=threshold=0.1:ratio=4:attack=4:release=60,volume=2.4,asoftclip=type=tanh", 'lilsteve': TRIM + ",asetrate=24000*0.8,aresample=24000,atempo=1.16,equalizer=f=100:t=q:w=0.9:g=5,equalizer=f=2400:t=q:w=1.2:g=2,acompressor=threshold=0.14:ratio=2.5:attack=6:release=90,volume=1.9,lowpass=f=7000",
+  'steve0': TRIM + ",equalizer=f=1600:t=q:w=1.1:g=3,acompressor=threshold=0.12:ratio=3:attack=4:release=70,volume=2.2", 'steve1': TRIM + ",asetrate=24000*0.95,aresample=24000,atempo=1.04,equalizer=f=150:t=q:w=1:g=3,acompressor=threshold=0.12:ratio=3:attack=4:release=70,volume=2.2", 'steve2': TRIM + ",asetrate=24000*1.04,aresample=24000,atempo=0.98,equalizer=f=1300:t=q:w=1.1:g=4,acompressor=threshold=0.12:ratio=3:attack=4:release=70,volume=2.2",
+})
 src, out = sys.argv[1], sys.argv[2]; idx = json.load(open(os.path.join(src, 'index.json')))
 jobs = [(who, text, os.path.join(src, f), os.path.join(src, f[:-4] + '.mp3')) for who, m in idx.items() for text, f in m.items()]
 def enc(j):
     who, text, a, b = j
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', a, '-af', FX[who] + ',loudnorm=I=-17:TP=-1.5:LRA=11', '-ar', '24000', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '32k', b], check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', a, '-af', (FX.get(os.path.basename(a).split('_')[0]) or FX[who]) + ',loudnorm=I=-17:TP=-1.5:LRA=11', '-ar', '24000', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '32k', b], check=True)
     return float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', b]).decode().strip())
 with cf.ThreadPoolExecutor(4) as ex: durs = list(ex.map(enc, jobs))
 head = {w: {} for w in idx}; blob = bytearray()

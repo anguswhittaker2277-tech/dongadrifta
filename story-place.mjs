@@ -55,6 +55,15 @@ function drawSigns(half) {
     text('Stage Two: The Back Nine', X + W / 2, Y + 24, 22, W - 40, F1, '#24465a'); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
+// The place on a map: straight into the map's canvas, the same way round as the road (see drawWarrenMap). popped: there's no ball any more
+export function drawResort(ctx, x, z, ppm, dpr, popped) {
+  const r = ctx.canvas.width / (2 * ppm), [a, b] = local(x, z), px = dpr / ppm; if (a + r < 12 || a - r > 108 || b + r < -70 || b - r > 64) return; const ring = (u, v, ra, rb = ra) => { ctx.beginPath(); ctx.ellipse(u, v, ra, rb, 0, 0, Math.PI * 2); ctx.fill(); }, box = (c, u, v, w, h) => { ctx.fillStyle = c; ctx.fillRect(u, v, w, h); };
+  ctx.save(); ctx.scale(ppm, ppm); ctx.translate(PLACE.x - x, PLACE.z - z); ctx.transform(CO, -SI, SI, CO, 0, 0);
+  box('#4f8f3e', 13, -66, 93, 127.5); ctx.fillStyle = '#7cc95c'; ring(...AT.green, 11, 8); ctx.fillStyle = '#5f9fb8'; ring(...AT.pond, 13.4, 8.6); ctx.fillStyle = '#e0d8c4'; ring(54, 0, 11.5); box('#e0d8c4', 5, -3.8, 42, 7.6); box('#e0d8c4', 20.5, -14.4, 18, 10.7); box('#e0d8c4', 21.4, 3.7, 13.8, 10.5); box('#e0d8c4', 55.5, 9.4, 9, 11.6); box('#2f7f3a', 40, -62, 17, 2);
+  box('#f5f2ea', AT.tent[0] - 6, -8.4, 12, 16.8); box('#1d4a38', AT.office[0] - 1.5, AT.office[1] - 3.5, 3, 7);
+  if (!popped) { ctx.fillStyle = '#ffffff'; ring(...AT.ball, Math.max(BALL.r, 3.2 * px)); ctx.strokeStyle = '#1d4a38'; ctx.lineWidth = Math.max(.7, 1.3 * px); ctx.stroke(); } else { ctx.fillStyle = '#c8321f'; ring(...AT.ball, Math.max(3.4, 2 * px)); }
+  ctx.restore();
+}
 // Flat pictures out of that sheet. list: [{ id, w, h, m }], m puts it where it goes: facing +z, middle at the origin. part: which bit of it, for the farm names.
 function pictures(list, mat) {
   const pos = [], nor = [], uv = [], idx = [], P = new THREE.Vector3(), N = new THREE.Matrix3();
@@ -128,7 +137,7 @@ export function buildResort({ scene, wall, low, height }) {
   // the gate, and the name either side of it so you can read it whichever way you're coming
   for (const s of [-1, 1]) { const b = s * 6.4; k.box(1.3, 4.7, 1.3, C.white, 13, 2.35, b).box(1.6, .2, 1.6, C.off, 13, 4.8, b).box(1.5, .3, 1.5, C.off, 13, .15, b).ball(.56, 0xf7f6f1, 13, 5.42, b, 1, 1, 1, 16); solid(13, 2.4, b, 1.3, 4.8, 1.3); bulb(12.2, 3.2, b, .1);
     const q = s * .62 - PI / 2, w = 7.4, a = 16, c = s * 12.4; const M = put(a, 0, c, q); k.add(new THREE.BoxGeometry(w + .5, 2.9, .4).applyMatrix4(M), C.white, 0, 1.45, 0).add(new THREE.BoxGeometry(w + .8, .16, .6).applyMatrix4(M), C.off, 0, 2.96, 0); solid(a, 1.5, c, w + .5, 3, .4, q); pics.push({ id: 'name', w, h: 2.6, m: put(a, 1.5, c, q).multiply(put(0, 0, .21)) }, { id: 'name', w, h: 2.6, m: put(a, 1.5, c, q).multiply(put(0, 0, -.21, PI)) }); }
-  k.tube(.04, 11.6, C.gold, 13, 4.62, 0, PI / 2, 0, 0, 8); pics.push({ id: 'soon', w: 6.4, h: .8, m: put(13, 4.18, 0, -PI / 2), both: true });
+  k.tube(.04, 11.6, C.gold, 13, 4.62, 0, PI / 2, 0, 0, 8); pics.push({ id: 'soon', w: 6.4, h: .8, m: put(13, 4.18, 0, -PI / 2), both: true }); k.box(.05, 1.26, 1.02, C.white, 12.33, 2, 6.4); pics.push({ id: 'tractor', w: .94, h: 1.18, m: put(12.3, 2, 6.4, -PI / 2) });
 
   // the marquee: two peaks, open at the front. The canvas and the poles are a piece of their own (kt), because they come down
   const kt = new Kit(), glowT = new Kit(), picT = [], [ta] = AT.tent, HW = 6, HL = 8.4, EV = 3.3; for (const s of [-1, 1]) { const g = new THREE.PlaneGeometry(HW * 2, HL, 16, 12).rotateX(-PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = Math.abs(p.getX(i)) / HW, v = Math.abs(p.getZ(i)) / (HL / 2), m = Math.max(u, v); p.setY(i, EV + 3.1 * Math.pow(1 - m, 1.75)); } g.computeVertexNormals(); kt.add(g, v => Math.floor((v.x + 60) / 1.5) % 2 ? C.white : 0xe9efe6, ta, 0, s * HL / 2); kt.tube(.05, 6.5, C.gold, ta, 3.25, s * HL / 2, 0, 0, 0, 8).ball(.16, C.gold, ta, 6.6, s * HL / 2, 1, 1, 1, 10);
@@ -159,6 +168,8 @@ export function buildResort({ scene, wall, low, height }) {
   { const [a, b] = AT.pipe; for (let i = 0; i < 7; i++) k.tube(.16, 2.7, C.blue, a - 1 + i * 2.6, .2 + Math.sin(i * 1.7) * .03, b - 1 - i * 1.4, PI / 2, PI / 2 + .5, 0, 10); k.box(1.1, .8, .8, 0xb8482f, a + 1.8, .5, b - 3.6, 0, .5).tube(.24, .7, C.steel, a + 1.8, 1, b - 3.6, PI / 2, .5, 0, 12).tube(.2, .3, 0x1c1d1f, a - 2.2, .24, b - .3, PI / 2, PI / 2 + .5, 0, 10); solid(a + 1.8, .5, b - 3.6, 1.1, 1, .8, .5); for (let i = 0; i < 16; i++) { const t = r() * 6.283, x = AT.pond[0] + Math.cos(t) * 13, z = AT.pond[1] + Math.sin(t) * 8.6; for (let j = 0; j < 4; j++) k.box(.03, .5 + r() * .5, .05, j % 2 ? 0x6f8f3f : 0x5c7c36, x + r() * .5, .35, z + r() * .5, r() * .3, r() * 3, r() * .3); } for (let i = 0; i < 11; i++) { const t = i * .571 + .3; k.ball(.4 + r() * .35, i % 2 ? 0xb8b2a6 : 0xa39d92, AT.pond[0] + Math.cos(t) * 13.9, .1, AT.pond[1] + Math.sin(t) * 9, 1.2, .6, 1, 7); } }
   // hedges in tubs down both sides of the drive, a clubhouse clock nobody's set, and buckets of balls on the range
   for (const [a, b] of AT.range) { k.tube(.16, .3, 0x3a5f9a, a + 1.2, .2, b - .4, 0, 0, 0, 10, .19); for (let i = 0; i < 7; i++) k.ball(.045, 0xf7f6f1, a + 1.2 + (r() - .5) * .22, .36, b - .4 + (r() - .5) * .22, 1, 1, 1, 5); }
+  // an earth bank round the other three sides, the sort that keeps the water where it's wanted: it's as far as you can drive
+  { const bank = (a, b, len, q) => { const g = new THREE.CylinderGeometry(1.7, 1.7, len, 7, Math.round(len / 5)), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = 1 + Math.sin(y * .37 + a) * .08 + Math.sin(y * 1.13 + b) * .07; p.setXYZ(i, p.getX(i) * t + Math.sin(y * .21) * .16, y, p.getZ(i) * t); } g.computeVertexNormals(); k.add(g, 0x84694a, a, -.12, b, PI / 2, 0, q, 1, 1, .78); }; bank(109.4, -3, 139, 0); bank(61, -71.3, 98, PI / 2); bank(61, 65.3, 98, PI / 2); }
   const still = k.mesh(); root.add(still); const sheet = drawSigns(low), sign = new THREE.MeshLambertMaterial({ map: sheet }), board = pictures(pics, sign); root.add(board);
   const lamps = new THREE.Mesh(glow.geometry(), new THREE.MeshBasicMaterial({ color: 0xffe9b8 })); root.add(lamps);
 
@@ -192,13 +203,17 @@ export function buildResort({ scene, wall, low, height }) {
   kind('buggy', buggyKit().geometry(), { r: .85, h: 1.9, heavy: .8, sound: 'metal' }); for (const [a, b, q] of AT.buggies) add('buggy', a, b, q);
   for (let b = -64; b < 61; b += 3) { const m = b + 1.5; if (Math.abs(m) < 17.6) continue; const a = 13 + bend(m), q = Math.atan2(bend(b + 3) - bend(b), 3); add('rail', a, m, q); } for (const s of [-1, 1]) for (let a = 15; a < 105; a += 3) add('rail', a, s < 0 ? -66 : 61.5, PI / 2);
   for (const s of [-1, 1]) { for (let i = 0; i < 6; i++) if (i !== 0) add('lamp', 14.5 + i * 5.4, s * 4.4, 0); for (const a of [17.6, 38.4]) add('palm', a, s * 5.4, r() * 6); add('palm', 66.4, s * 9.4, r() * 6); add('palm', 48, s * 10.4, r() * 6); }
+  // his other signs, each a board on two legs with a picture of its own. (Width along b before it's turned, like the fence: q's which way it's facing)
+  { const legs = (w, h, y) => { const s = new Kit().box(.05, h + .1, w + .1, C.dark, -.035, y, 0); for (const e of [-.36, .36]) s.tube(.03, y, C.steel, -.05, y / 2, w * e, 0, 0, 0, 6); return s.geometry(); }, o = { thin: .2, heavy: .2, sound: 'metal' }; kind('sign', legs(1.5, 1, 1.3), { r: .8, h: 1.8, ...o }); kind('long', legs(2, .75, 1.15), { r: 1.05, h: 1.5, ...o });
+    for (const [id, a, b, q] of [['hire', 36.4, 8.4, PI + .6], ['valet', 54.4, 13, PI + .5], ['range', 38.2, -57.6, -.2], ['pond', 68.4, -32.2, -.5]]) { const wide = id === 'range' || id === 'pond'; add(wide ? 'long' : 'sign', a, b, q - PI / 2, { pic: { id, w: wide ? 2 : 1.5, h: wide ? .75 : 1, y: wide ? 1.15 : 1.3 } }); } }
   for (const [a, b] of [[71.6, -5.6], [72.2, 5.4]]) { add('table', a, b, 0); for (let i = 0; i < 4; i++) { const t = i * 1.571 + .5; add('chair', a + Math.sin(t) * 1.15, b + Math.cos(t) * 1.15, t + PI + (r() - .5) * .3); } }
   { const [a, b] = AT.loot; for (let i = 0; i < 11; i++) { const row = i < 7 ? 0 : 1; add('drum', a + 1.6 + (i - (row ? 7 : 0)) % 4 * .64 + (row ? .32 : 0), b - 1.2 + Math.floor((i - (row ? 7 : 0)) / 4) * .66 + (row ? .3 : 0), r() * 6, { y: row * .895 }); } }
   const paint = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
   for (const n in kinds) { const K = kinds[n]; K.mesh = new THREE.InstancedMesh(K.geo, paint, K.n); K.mesh.castShadow = K.mesh.receiveShadow = true; K.mesh.frustumCulled = false; root.add(K.mesh); }
   // his name's on the drums: three of the front ones have the stencil facing out
   { const [a, b] = AT.loot, L = []; for (const i of [0, 1, 2, 3]) L.push({ id: 'boss', w: .36, h: .18, m: put(a + 1.6 + i * .64, .45, b - 1.2, PI).multiply(put(0, 0, .3)) }); const t = pictures(L, sign); t.name = 'stencil'; root.add(t); kinds.drum.tag = t; }
-  const draw = L => { E.set(L.rx || 0, L.q, L.rz || 0, 'YXZ'); L.K.mesh.setMatrixAt(L.i, M.compose(P.set(L.a, L.y, L.b), Q.setFromEuler(E), ONE)); L.K.mesh.instanceMatrix.needsUpdate = true; };
+  for (const L of loose) if (L.pic) { const { id, w, h, y } = L.pic; L.pic = pictures([{ id, w, h, m: put(.012, y, 0, PI / 2) }], sign); L.pic.matrixAutoUpdate = false; root.add(L.pic); }
+  const draw = L => { E.set(L.rx || 0, L.q, L.rz || 0, 'YXZ'); L.K.mesh.setMatrixAt(L.i, M.compose(P.set(L.a, L.y, L.b), Q.setFromEuler(E), ONE)); L.K.mesh.instanceMatrix.needsUpdate = true; if (L.pic) { L.pic.matrix.copy(M); L.pic.matrixWorldNeedsUpdate = true; } };
   for (const L of loose) { draw(L); const h = L.K.h; L.part = solid(L.a, L.y + h / 2, L.b, L.K.thin || L.K.r * 1.7, h, L.K.thin ? L.K.r * 2 : L.K.r * 1.7, L.q); L.part.soft = true; }
 
   /* whatever's driving through: anything loose in its way goes flying. sound(kind, x, z, hard) makes the noise. Gives back how many went. */
