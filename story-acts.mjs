@@ -15,7 +15,16 @@ const over = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /* ---------- who's only in the story ---------- */
 // An earpiece and a curly wire for the Steves. A white suit's lapels, a cravat and a panama for him. (P: their joints, see buildFarmer)
 const bits = (T, par, list) => { const k = new FP.Kit(); list(k); const m = k.mesh(false); par.add(m); return m; };
-const wire = (T, P) => bits(T, P.head, k => { k.ball(.022, 0xe9e2d0, -.128, .02, .01, 1, 1, 1, 8); for (let i = 0; i < 7; i++) k.ball(.0085, 0xe9e2d0, -.13 - Math.sin(i * 1.9) * .008, -.01 - i * .021, -.025 - i * .009, 1, 1, 1, 6); });
+// (the earpiece is in their right ear and the wire goes down behind it into the collar: their ear's 8 cm out from the middle of their head and 13 cm up it. One of them does for all the Steves)
+let WIRE = null;
+const wire = (T, P) => {
+  if (!WIRE) {
+    const V = (...a) => new T.Vector3(...a), way = new T.CatmullRomCurve3([V(-.082, .124, .043), V(-.088, .098, .030), V(-.078, .066, .010), V(-.076, .036, -.010), V(-.094, .010, -.022), V(-.112, -.018, -.026)]), pts = [], n = 96;
+    for (let i = 0; i <= n; i++) { const u = i / n, p = way.getPoint(u), r = .0052 * Math.sin(PI * clamp((u - .08) * 1.25, 0, 1)) ** .5, a = u * 13 * PI * 2; pts.push(p.add(V(Math.cos(a) * r, 0, Math.sin(a) * r))); }
+    const bud = new T.SphereGeometry(.0095, 10, 8); bud.scale(.8, 1.1, 1); bud.translate(-.081, .13, .046); WIRE = [new T.TubeGeometry(new T.CatmullRomCurve3(pts), 150, .0019, 4), bud, new T.MeshLambertMaterial({ color: 0xe9e2d0 })];
+  }
+  for (const g of WIRE.slice(0, 2)) P.head.add(new T.Mesh(g, WIRE[2]));
+};
 const suit = (T, P) => {
   const W = 0xe9e4d6, D = 0xcfc8b4, TEAL = 0x2f7f77;
   // a cravat down the V of it, the lapels either side, two buttons, a hanky, and the skirt of the jacket

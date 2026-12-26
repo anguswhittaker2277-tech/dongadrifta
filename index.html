@@ -21192,13 +21192,23 @@ function mtPartsBuild() {
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([255, 190, 90], true), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); halo.scale.set(1.6, 1.6, 1); halo.position.y = 0.4; g.add(halo);
     g.visible = false; MT.partG.push({ g, it, halo, x, z, y }); }
 }
+// ---- his ear muffs, hung round his neck, and the tape measure on his hip ----
+// Both are placed off measurements of his body, in the joint's own metres: his neck's about 6 cm round the middle at (0, .065), his collarbones are 12 cm forward
+// and his hip's 16 cm out. The band goes round the back of his neck and the cups sit on his collarbones, pads in against him.
+function mtWears(P) {
+  const M = mtMats(), V = (...a) => new THREE.Vector3(...a), dark = [], yellow = [], N = 32, edge = [[1, 0], [.8, 1], [-.8, 1], [-1, 0], [-.8, -1], [.8, -1]], pos = [], ix = [], half = [[.079, .505, .148], [.092, .518, .122], [.0965, .533, .082], [.082, .547, .034], [.046, .553, -.001]];
+  const way = new THREE.CatmullRomCurve3([...half.map(p => V(...p)), V(0, .555, -.011), ...half.slice().reverse().map(p => V(-p[0], p[1], p[2]))]);
+  for (let i = 0; i <= N; i++) { const p = way.getPointAt(i / N), t = way.getTangentAt(i / N), out = V(p.x, 0, p.z - .065); out.addScaledVector(t, -out.dot(t)).normalize(); const up = V().crossVectors(t, out); for (const [a, b] of edge) pos.push(...p.clone().addScaledVector(up, a * .011).addScaledVector(out, b * .0038).toArray()); if (i) for (let k = 0; k < 6; k++) { const a = i * 6 - 6 + k, b = i * 6 - 6 + (k + 1) % 6; ix.push(a, a + 6, b, b, a + 6, b + 6); } }
+  const band = new THREE.BufferGeometry(); band.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); band.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); band.setIndex(ix); band.computeVertexNormals(); dark.push(band);
+  for (const s of [-1, 1]) { const at = V(s * .076, .464, .116), z = V(s * .40, .30, .87).normalize(), y = V(s * .003, .041, -.0).addScaledVector(z, -.012).normalize(), x = V().crossVectors(y, z).normalize(); y.crossVectors(z, x); const m = new THREE.Matrix4().makeBasis(x, y, z).setPosition(at), put = (l, g, f = 0, u = 0) => l.push(g.translate(0, u, f).applyMatrix4(m)), oval = (r, h, n) => new THREE.CylinderGeometry(r, r, h, n).rotateX(Math.PI / 2).scale(.82, 1, 1);
+    put(dark, oval(.039, .02, 22), .006); put(yellow, oval(.042, .008, 22), .019); put(yellow, new THREE.SphereGeometry(.042, 22, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(.82, 1, .5), .022); put(dark, new THREE.BoxGeometry(.016, .03, .006).rotateX(-.42), .040, .026); }
+  for (const [l, m] of [[dark, M.black], [yellow, M.yellow]]) (P.torso || P.body).add(new THREE.Mesh(mergeGeometries(l), m));
+  const tape = new THREE.Group(), a = 1.12; tape.position.set(Math.sin(a) * .178, .02, .02 + Math.cos(a) * .178); tape.rotation.y = a; tape.add(new THREE.Mesh(trRB(.066, .064, .034, .014, 3), M.yellow), new THREE.Mesh(mergeGeometries([new THREE.CylinderGeometry(.021, .021, .004, 18).rotateX(Math.PI / 2).translate(0, .004, .0175), new THREE.BoxGeometry(.02, .05, .006).translate(0, .012, -.02)]), M.black)); (P.body || P.root).add(tape);
+}
 // ---- Matt himself ----
 function mtBuild() {
   MT.ready = true; const L = lookFix(MATT_LOOK), P = buildFarmer(L), s = 0.9 * lookH(L); scene.add(P.root); 
-  // ear muffs round his neck and a tape measure on his belt
-  const M = mtMats(); const muff = new THREE.Group(); for (const d of [-1, 1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12), M.yellow); c.rotation.z = Math.PI / 2; c.position.set(d * 0.12, 0, 0.02); muff.add(c); }
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.012, 6, 14, Math.PI), M.dark); band.rotation.x = Math.PI / 2 + 0.6; band.position.z = -0.02; muff.add(band); muff.position.set(0, 0.5, 0.02); (P.torso || P.body).add(muff);
-  const tape = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.035), M.yellow); tape.position.set(0.19, 0.05, 0.02); (P.body || P.root).add(tape);
+  mtWears(P);
   const n = { npc: true, matt: true, name: 'Matt', P, root: P.root, pack: new THREE.Group(), look: L, s, pos: new THREE.Vector3(), yaw: 0, vel: new THREE.Vector3(), sp: 0, st: 'home', t: 0, hp: 110, max: 110, tilt: 0, gy: 0, gT: 0, ph: 0, side: 1, stuck: 0, tgt: null,
     veh: null, vehT: 1e9, driveT: 1e9, mode: 'zig', modeT: 0, atk: 0, atkPh: '', hitsDone: 0, sayT: 0, downT: 0, aware: 0, farT: 0, wpt: null, lookH: 0, angry: false };
   npcBubble(n); n.chaseMove = mtChaseMove; MT.n = n; NPC.list.push(n); mtPlace();
@@ -29174,7 +29184,7 @@ async function syStart(id, from = 0) {
   const M = ST.MISSION[id]; if (!M) return; const no = syNo(); if (no) { toast(no, 2.4); return; } if (!SY.book.open(id)) { toast('That one comes later. Do the ones before it first', 2.4); return; }
   SY.busy = true; SY.hold = true; SY.M = M; SY.end = null; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); FUN.ui.hi?.classList.remove('show'); if (!BOOK.m.met) { BOOK.m.met = true; BOOK.keep(); } syShut(); audioInit(); releaseControls();
   const U = syUi(), [a, b, c] = U.black.firstChild.children; a.textContent = `Chapter ${ST.CHAPTER.n} · ${ST.CHAPTER.name}`; b.textContent = M.name; c.textContent = ''; U.black.classList.add('title'); SY.want = 1; const slow = setTimeout(() => { if (SY.busy) c.textContent = 'Getting everybody in place…'; }, 2500), nap = ms => new Promise(ok => setTimeout(ok, ms));
-  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=2'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
+  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=3'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
   SY.busy = false; const late = syAway() || F.dead > 0 || THF.meOn; if (late) { SY.hold = false; SY.want = 0; return; } SY.x = [false, false]; SY.bill = new Map(); syBegin(from);
 }
 // Somewhere near a clean slate, and off it goes. from: the stage to pick it up at, if you're having another crack
