@@ -34,6 +34,25 @@ async function check() {
           const inner = v.model.root.getObjectByName('Cab '+v.name);
           return [currentView(), !!inner?.visible, !!v.model.body?.visible, DAZZA.root.visible];
         };
+        // The two chase cameras behind something, stood still and then going flat out down the open paddock: how far back they sit, whether
+        // the close one can see over the roof, and whether the whole back of it fits on the screen (a phone held upright too).
+        window.haveClose = () => Object.values(VEH).filter(v=>!v.npcOnly && viewList(v.name).includes('close')).map(v=>v.name);
+        window.behind = (name, view, aspect) => {
+          resetAll(); __game.enterNow(name); VIEW.sel[name]=view; VIEW.for=''; const was=camera.aspect; if (aspect) { camera.aspect=aspect; camera.updateProjectionMatrix(); }
+          const v=activeVeh(), air=v.kind==='air', A=v.st, out={view:'',at:[]}, at=()=>air ? A.pos : name==='monster' ? mtkCamPos() : S.pos, x=-180, z=-110, y=padHeight(x,z);
+          for (const sp of [0, air ? 20 : Math.min(30, V.top||30)]) {
+            camInit=false; let near=1e9, far=0;
+            for (let i=0;i<70;i++) {
+              if (air) { A.pos.set(x+sp*i/30,y+60,z); A.vel.set(sp,0,0); A.spd=sp; A.yaw=Math.PI/2; A.landed=A.crashed=false; (v.P.plane ? planeCam : airCam)(1/30,v); }
+              else { S.pos.set(x+sp*i/30,y,z); S.yaw=Math.PI/2; S.v=S.vx=sp; S.vz=S.r=0; if (name==='monster') { const p=MTK.sim.p; p[0]=S.pos.x+MGEO.com[2]; p[1]=y+MGEO.com[1]; p[2]=z; } updateCamera(1/30); }
+              applyView(1/30); const d=Math.hypot(camera.position.x-at().x,camera.position.z-at().z); if (i>50) { near=Math.min(near,d); far=Math.max(far,d); }
+            }
+            out.at.push([near,far]);
+          }
+          out.view=VIEW.cur; out.over=camera.position.y-at().y-v.top; camera.updateMatrixWorld();
+          if (!air) { const q=new THREE.Vector3(); out.wide=Math.max(...[-1,1].map(s=>Math.abs(q.set(at().x-V.rear,at().y+.8,at().z+s*V.halfW).project(camera).x))); out.tail=out.at[0][0]-V.rear; }
+          camera.aspect=was; camera.updateProjectionMatrix(); return out;
+        };
         window.wallTest = () => {
           resetAll();
           __game.enterNow('suv');
@@ -153,6 +172,7 @@ async function check() {
     };
     for (const name of ['suv','ute','truck','trophy','buggy','bike','scooter','flyer']) {
       await page.evaluate(n => { __game.reset(); __game.enterNow(n); checkCamera(); }, name);
+      assert.deepEqual(await cycle(), ['close',false,name!=='flyer',true], name);
       const [mode, inside, body, driver] = await cycle(name==='suv');
       assert.equal(mode, name==='flyer'?'cockpit':'cab', name);
       assert.equal(driver,false);
@@ -165,6 +185,18 @@ async function check() {
         assert.deepEqual((await cycle()).slice(0,3), ['cine',false,true]);
       } else assert.equal((await cycle())[0], 'cine');
       assert.equal((await cycle())[0], 'chase');
+    }
+    // The close chase camera: nearer than the usual one behind everything you can drive or fly, and it stays there however fast you go.
+    const all = await page.evaluate(() => haveClose());
+    assert.equal(all.length, 25, all.join());
+    for (const name of all) {
+      const [usual, near, upright] = await page.evaluate(n => [behind(n,'chase'), behind(n,'close'), behind(n,'close',390/844)], name), say = name+' '+JSON.stringify({usual,near,upright});
+      assert.deepEqual([usual.view,near.view],['chase','close'],say);
+      assert.ok(near.at[0][1]<usual.at[0][0]*.9 && near.at[1][1]<usual.at[1][0]*.75, 'closer: '+say);
+      assert.ok(near.at[1][1]-near.at[0][0]<1.1 && near.at[1][1]-near.at[1][0]<.1, 'stays put: '+say);
+      if (near.tail===undefined) continue;
+      assert.ok(near.over>.3 && near.tail>1.5, 'sees over it: '+say);
+      assert.ok(near.wide<.8 && upright.wide<1, 'fits: '+say);
     }
     const wall = await page.evaluate(() => wallTest());
     assert.ok(wall.panels && wall.cracked && wall.restored, JSON.stringify(wall));
@@ -191,7 +223,7 @@ async function check() {
     const fixed = await page.evaluate(() => { __game.reset(); return __game.VEH.suv.wrecked; });
     assert.ok(!fixed);
     assert.deepEqual(errors,[]);
-    console.log('Cameras, shell restoration, ground collisions, cars on fire, being killed in one and repairs passed on',mobile?'touch':'keyboard');
+    console.log('Cameras (the close one behind '+all.length+' things), shell restoration, ground collisions, cars on fire, being killed in one and repairs passed on',mobile?'touch':'keyboard');
   } finally { await browser.close(); }
 }
 check().catch(e => { console.error(e); process.exitCode=1; });
