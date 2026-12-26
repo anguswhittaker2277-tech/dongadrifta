@@ -6854,7 +6854,7 @@ function buildBomb(cop) {
 }
 VEHICLES.bomb = buildBomb(false); VEHICLES.bomb.root.visible = false; scene.add(VEHICLES.bomb.root);
 VEH.bomb = { name: 'bomb', kind: 'ground', npcOnly: true, label: 'the thieves\u2019 car', model: VEHICLES.bomb, spec: SPECS.bomb, state: null, pose: 'wheel', coast: false,
-  seat: { x: -0.38, hip: 0.48, z: 1.2, k: 0.82 }, exit: [[-1.8, 1.2], [1.8, 1.2], [0, -2.4]], range: 3.0, top: 1.45, icon: ['T', '#b3261e'] };
+  seat: SEATS.bomb, exit: [[-1.8, 1.2], [1.8, 1.2], [0, -2.4]], range: 3.0, top: 1.45, icon: ['T', '#b3261e'] };
 GROUND.push('bomb');
 VEHICLES.patrol = buildBomb(true); VEHICLES.patrol.root.visible = false; scene.add(VEHICLES.patrol.root);
 VEH.patrol = Object.assign({}, VEH.bomb, { name: 'patrol', label: 'the police car', model: VEHICLES.patrol, spec: SPECS.patrol, state: null, top: 1.6, icon: ['P', '#1d4fa3'] });
@@ -28728,7 +28728,7 @@ FUN_G.fish = {
     this.after(dt); this.bar(); if (FUN.ph === 'go') twChip('Fishing', A.st === 'fight' ? 'Something’s on' : A.st === 'aim' ? Math.round(CAST.near + (CAST.far - CAST.near) * A.out) + ' m' : 'The dam', '', funBestLine('fish'));
   },
   landed({ f, kg }) {
-    const r = BOOK.land(f, kg), n = BOOK.kinds; this.got = funSeen(FP.catchModel(f, kg)); { const b = new THREE.Box3().setFromObject(this.got); Object.assign(this.got.userData, { mid: -(b.min.y + b.max.y) / 2, half: (b.max.y - b.min.y) / 2, low: b.max.z }); } DAM.root.add(this.got); EM.yaw0 = DAM.yaw + Math.PI; sfx('fa_splash', F.pos, .8, 1, 14); funSay(f.name, 'good'); if (n >= 3) funTick('fish3');
+    const r = BOOK.land(f, kg), n = BOOK.kinds; this.got = funSeen(FP.catchModel(f, kg)); { const b = new THREE.Box3().setFromObject(this.got), up = { boot: 'z', gnome: 'x' }[f.id], k = up || 'y'; Object.assign(this.got.userData, { up, mid: -(b.min[k] + b.max[k]) / 2, half: (b.max[k] - b.min[k]) / 2, low: up ? -b.min.y : b.max.z }); } DAM.root.add(this.got); EM.yaw0 = DAM.yaw + Math.PI; sfx('fa_splash', F.pos, .8, 1, 14); funSay(f.name, 'good'); if (n >= 3) funTick('fish3');
     const rows = [[f.name, FN.ACT.fish.say(kg)], ['Kinds caught', n + ' of ' + FN.FISH.filter(q => !q.junk).length]]; if (!f.junk && r.big && !r.fresh) rows.push(['', 'Your biggest ' + f.name.toLowerCase()]); funOver(f.junk ? null : kg, { wait: 1.6, rows, notes: [r.fresh && !f.junk ? 'That’s a new one. ' + f.note : f.note] }); if (f.junk && FUN.res) FUN.res.big = f.name;
   },
   after(dt) {
@@ -28739,9 +28739,9 @@ FUN_G.fish = {
     const p = K.float.position; if (near || st === 'landed' || st === 'lost' && A.t > .5) { const hang = .75; p.set(tip.x, tip.y - hang + Math.sin(FUN.t * 2.1) * .012, tip.z); } else { const k = st === 'cast' ? Math.min(1, Math.max(0, A.t - .12) / .8) : 1, d = A.d * k, x = F.pos.x + s * d + c * this.side, z = F.pos.z + c * d - s * this.side, g = funH(x, z); p.set(x, g + .04 - A.dip * .1 * Math.max(2.4, d / 2.4) + Math.sin(FUN.t * 2.6) * .015, z); if (st === 'cast') p.y = g + (tip.y - g) * (1 - k) + 4 * k * (1 - k) * 2.6; if (st === 'fight') p.y = g - .1; }
     // (the float's life size in your hand, and bigger the further out it is, or you'd never see it go under)
     K.float.visible = st !== 'fight' && st !== 'landed'; K.float.scale.setScalar(near || st === 'lost' && A.t > .5 ? .45 : THREE.MathUtils.lerp(.45, Math.max(1, p.distanceTo(camera.position) / 5), Math.min(1, Math.hypot(p.x - F.pos.x, p.z - F.pos.z) / 6))); K.float.rotation.x = st === 'wait' || st === 'bite' ? Math.sin(FUN.t * 1.7) * .16 : 0; K.rod.visible = DAM.line.visible = st !== 'landed';
-    if (this.got) {      // across both hands, belly down, facing the camera
-      DAZZA.torso.updateWorldMatrix(true, false); _fA.set(0, .182, .43).applyMatrix4(DAZZA.torso.matrixWorld); const g = this.got, { mid, low } = g.userData, flop = Math.sin(FUN.t * 13) * .16 * Math.exp(-A.t * 1.1);
-      _fB.set(-s, 0, -c); _fC.set(c, flop, -s).normalize(); _fS.set(0, -1, 0); _fM.makeBasis(_fB, _fC, _fS); g.quaternion.setFromRotationMatrix(_fM); g.position.copy(_fA).addScaledVector(_fC, mid); g.position.y += low;
+    if (this.got) {      // across both hands, belly down, facing the camera (a boot or a gnome the right way up on them)
+      DAZZA.torso.updateWorldMatrix(true, false); _fA.set(0, .182, .43).applyMatrix4(DAZZA.torso.matrixWorld); const g = this.got, { mid, low, up } = g.userData, flop = up ? 0 : Math.sin(FUN.t * 13) * .16 * Math.exp(-A.t * 1.1);
+      _fB.set(-s, 0, -c); _fC.set(c, flop, -s).normalize(); _fS.set(0, up ? 1 : -1, 0); if (up === 'x') _fM.makeBasis(_fC.negate(), _fS, _fB); else if (up) _fM.makeBasis(_fB, _fS, _fC); else _fM.makeBasis(_fB, _fC, _fS); g.quaternion.setFromRotationMatrix(_fM); g.position.copy(_fA).addScaledVector(_fC, mid); g.position.y += low;
     }
     const a = DAM.line.geometry.attributes.position, sag = st === 'fight' ? .04 * (1 - Math.min(1, A.line)) : st === 'landed' || near ? 0 : .026, L = tip.distanceTo(p); for (let i = 0; i < 20; i++) { const k = i / 19, y = tip.y + (p.y - tip.y) * k - 4 * sag * L * k * (1 - k); a.setXYZ(i, tip.x + (p.x - tip.x) * k, Math.max(y, Math.min(tip.y, p.y) + (st === 'landed' || near ? 0 : .02)), tip.z + (p.z - tip.z) * k); } a.needsUpdate = true;
     for (const r of DAM.rip) { const t = r.userData.t += dt; if (t > 1.5) { r.visible = false; continue; } r.scale.setScalar((.12 + t * .75) * r.userData.big); r.material.opacity = .55 * (1 - t / 1.5); }
@@ -29192,7 +29192,7 @@ function syLook(m, x, z, yaw, key) {
   let to = m.look; if (!to && SY.scene && SY.said && SY.said !== key && (SY.said === 'dazza' || SY.ppl.get(SY.said))) to = SY.said; let a = 0; if (to) { const p = syAt(to); if (p) { a = faAng(Math.atan2(p.x - x, p.z - z) - yaw); a = Math.abs(a) > 2.3 ? 0 : THREE.MathUtils.clamp(a, -1.05, 1.05); } } if (m.pose === 'phone') a = Math.max(a, .08); return m.hy = (m.hy || 0) + (a - (m.hy || 0)) * .09;      // (never face first into the phone)
 }
 function syPoseHook(n, Q, dt) {
-  const s = n.sy; syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit || s.talk > 0) { const { bodyY, hipL, hipR, kneeL, kneeR } = Q, y = sit ? sit(Q, s.t, s.talk > 0, s, n) : SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else Q.L = Q.R = 'thigh'; } syHolds(Q, s, n.P); Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
+  const s = n.sy; syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit || s.talk > 0) { Q.L = Q.R = null; Q.lock = 0; const { bodyY, hipL, hipR, kneeL, kneeR } = Q, y = sit ? sit(Q, s.t, s.talk > 0, s, n) : SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else Q.L = Q.R = 'thigh'; } syHolds(Q, s, n.P); Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
   if (SY_DOWN.includes(n.st) || s.fight) { if (n.st === 'sy') SY_POSE.box(Q, s.t); return; } if (n.sp > .15) { if (s.talk > 0) Q.headX += Math.sin(s.t * 6) * .06; if (s.carry) { Object.assign(Q, s.carry); } if (s.pose === 'haul') Q.L = Q.R = 'haul'; syHolds(Q, s, n.P); return; }
   syPoseSet(Q, s, s.t + n.ph, n); syHolds(Q, s, n.P); if (!s.low) Q.headY = syLook(s, n.pos.x, n.pos.z, n.yaw, s.key);
 }
