@@ -20902,7 +20902,7 @@ function mtWorkshop() {
 }
 // Both the host and the other players already have the current job.
 function mtLaunchGear() {
-  const deployed = MT.q?.kind === 'launch';
+  const deployed = MT.q?.kind === 'launch' || !!SY.pad;
   if (!MT.launchGear || MT.launchGear.visible === deployed) return;
   MT.launchGear.visible = deployed;
   for (const part of MT.launchParts) part.alive = deployed;
@@ -28844,7 +28844,7 @@ const _syA = new THREE.Vector3(), _syB = new THREE.Vector3(), _syC = new THREE.V
 /* ---------- on the screen ---------- */
 function syUi() {
   if (SY.ui) return SY.ui; const mk = (id, tag, html, at = {}) => { const e = document.createElement(tag); e.id = id; e.className = 'ui sy'; e.innerHTML = html; for (const k in at) e.setAttribute(k, at[k]); document.body.appendChild(e); return e; };
-  const U = SY.ui = { bars: mk('syBars', 'div', '<i></i><i></i>', { 'aria-hidden': 'true' }), sub: mk('sySub', 'div', '<b></b> <span></span>', { role: 'status' }), black: mk('syBlack', 'div', '<div><small></small><b></b><span></span></div>'), skip: mk('sySkip', 'button', 'Skip', { type: 'button' }), big: mk('syBig', 'div', ''), sheet: mk('sySheet', 'div', '', { role: 'dialog', 'aria-modal': 'true' }), call: mk('syCall', 'div', '', { role: 'dialog' }), snap: mk('sySnap', 'div', ''), bar: mk('syBar', 'div', '<b></b><i><u></u></i>', { 'aria-hidden': 'true' }), flash: mk('syFlash', 'div', '', { 'aria-hidden': 'true' }) };
+  const U = SY.ui = { bars: mk('syBars', 'div', '<i></i><i></i>', { 'aria-hidden': 'true' }), sub: mk('sySub', 'div', '<b></b> <span></span>', { role: 'status' }), black: mk('syBlack', 'div', '<div><small></small><b></b><span></span></div>'), skip: mk('sySkip', 'button', 'Skip', { type: 'button' }), big: mk('syBig', 'div', ''), sheet: mk('sySheet', 'div', '', { role: 'dialog', 'aria-modal': 'true' }), call: mk('syCall', 'div', '', { role: 'dialog' }), snap: mk('sySnap', 'div', ''), bar: mk('syBar', 'div', '<b></b><i><u></u></i>', { 'aria-hidden': 'true' }), flash: mk('syFlash', 'div', '', { 'aria-hidden': 'true' }), nose: mk('syNose', 'div', '<svg viewBox="-60 -60 120 120"><circle r="30"/><path d="M-46 0h22M24 0h22M0-46v22M0 24v22"/><circle r="1.6"/></svg><i></i><b>Nose cam</b>', { 'aria-hidden': 'true' }) };
   U.sheet.className = 'ui sy yardOverlay'; U.skip.addEventListener('click', e => { e.stopPropagation(); syCut(); });
   for (const e of [U.sheet, U.call]) e.addEventListener('click', ev => { const a = ev.target.closest('[data-sy]')?.dataset; if (a) syPress(a.sy, a.id); });
   return U;
@@ -28872,7 +28872,7 @@ function syLine(who, text, o = {}) {
   const U = syUi().sub, [name, col] = ST.CAST[who]; U.firstChild.textContent = name + ':'; U.firstChild.style.color = col; U.lastChild.textContent = text; U.classList.add('show');
   const n = who === 'dazza' ? SY.me : SY.ppl.get(L.key)?.sy; if (n) { n.talk = L.secs; n.g = [...text].reduce((a, c) => a + c.charCodeAt(0), 0) % 4; }
   if (C) C.p.then(b => { if (!b || SY.line !== L || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; g.gain.value = o.vol ?? .95; let q = s;
-    if (o.phone) for (const [type, f] of [['highpass', 480], ['lowpass', 3100]]) { const k = AU.ctx.createBiquadFilter(); k.type = type; k.frequency.value = f; q.connect(k); q = k; }      // (down a phone, or over the two-way)
+    if (o.phone || o.tin) for (const [type, f] of o.tin ? [['lowpass', 900], ['peaking', 340]] : [['highpass', 480], ['lowpass', 3100]]) { const k = AU.ctx.createBiquadFilter(); k.type = type; k.frequency.value = f; if (type === 'peaking') k.gain.value = 9; q.connect(k); q = k; }      // (down a phone, or over the two-way)
     q.connect(g); g.connect(AU.master); s.start(0, L.t > .25 ? L.t : 0); SY.src = s; s.onended = () => { if (SY.src === s) SY.src = null; }; });
 }
 function syHush() { const L = SY.line; if (SY.src) { try { SY.src.stop(); } catch (_) {} SY.src = null; } if (!L) return; SY.line = null; const n = L.who === 'dazza' ? SY.me : SY.ppl.get(L.key)?.sy; if (n) n.talk = 0; SY.ui?.sub.classList.remove('show'); }
@@ -28942,7 +28942,7 @@ const SY_TALK = [
 ];
 const SY_POSE = {
   arms: Q => { Object.assign(Q, TW_FOLD); return [-1.2, 1.3]; }, hips: Q => { Object.assign(Q, TW_HIPS); return [-.9, .9]; },
-  phone: (Q, t, k) => { Object.assign(Q, { shRx: -.95, shRz: -.5, elR: -2.5, shLx: .04, shLz: .14, elL: -.2, headX: .05 }); if (k) Object.assign(Q, { shLx: -.2, elL: -.9 }); return [0, .3]; },
+  phone: (Q, t, k) => { Object.assign(Q, { shRx: -1.24, shRz: -.36, elR: -2.45, shLx: .04, shLz: .14, elL: -.2, headX: .05 }); if (k) Object.assign(Q, { shLx: -.2, elL: -.9 }); return [0, .08]; },
   point: Q => { Object.assign(Q, { shRx: -1.5, shRz: -.06, elR: -.06, shLz: .16, elL: -.2 }); return [0, 0]; },
   up: (Q, t) => { Object.assign(Q, { shLx: -2.7, shRx: -2.7, shLz: .34, shRz: -.34, elL: -.4, elR: -.4 + Math.sin(t * 6) * .05 }); return [0, 0]; },
   cheer: (Q, t) => { const w = Math.sin(t * 6); Object.assign(Q, { shLx: -2.7 + w * .3, shRx: -2.7 - w * .3, shLz: .4, shRz: -.4, elL: -.5, elR: -.5, headX: -.1 }); Q.bodyY += Math.abs(w) * .05; return [0, 0]; },
@@ -28964,7 +28964,7 @@ function syPoseSet(Q, m, t) {
 }
 // heads turn to whoever's talking (and theirs to whoever they're facing)
 function syLook(m, x, z, yaw, key) {
-  let to = m.look; if (!to && SY.scene && SY.said && SY.said !== key && (SY.said === 'dazza' || SY.ppl.get(SY.said))) to = SY.said; let a = 0; if (to) { const p = syAt(to); if (p) { a = faAng(Math.atan2(p.x - x, p.z - z) - yaw); a = Math.abs(a) > 2.3 ? 0 : THREE.MathUtils.clamp(a, -1.05, 1.05); } } return m.hy = (m.hy || 0) + (a - (m.hy || 0)) * .09;
+  let to = m.look; if (!to && SY.scene && SY.said && SY.said !== key && (SY.said === 'dazza' || SY.ppl.get(SY.said))) to = SY.said; let a = 0; if (to) { const p = syAt(to); if (p) { a = faAng(Math.atan2(p.x - x, p.z - z) - yaw); a = Math.abs(a) > 2.3 ? 0 : THREE.MathUtils.clamp(a, -1.05, 1.05); } } if (m.pose === 'phone') a = Math.max(a, .08); return m.hy = (m.hy || 0) + (a - (m.hy || 0)) * .09;      // (never face first into the phone)
 }
 function syPoseHook(n, Q, dt) {
   const s = n.sy; n.armY = null; syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit) { const { bodyY, hipL, hipR, kneeL, kneeR } = Q; n.armY = sit(Q, s.t, s.talk > 0, s); Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else if (s.talk > 0) n.armY = SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); } Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
@@ -29105,7 +29105,7 @@ function syBegin(from) {
 function syLet(over) {
   const R = SY.run, G = SY.G; SY.run = null; if (R) try { R.stop(); } catch (e) { console.warn('story', e); } SY.scene = SY.skip = SY.hold = false; SY.cam = SY.goal = SY.view = null; SY.btns = []; SY.tags = []; SY.said = ''; syTagStep(); syHush(); twMark(null); syMeUp(); SY.ui?.snap.classList.remove('show');
   syCarsHome(over); for (const k of [...SY.ppl.keys()]) syFree(k); for (const o of SY.props) { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.keep) m.geometry.dispose(); }); } SY.props = []; if (SY.crew) { SY.crew = false; TW.crew = false; if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } }
-  if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); SY.ui?.bar.classList.remove('show'); SY.barOn = false; if (GOLF.place) GOLF.place.hold = false; for (const w of GOLF.bugs) w.root.visible = false; if (SY.shiny) G?.shine(false); if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
+  if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); SY.ui?.bar.classList.remove('show'); SY.barOn = false; if (GOLF.place) GOLF.place.hold = false; for (const w of GOLF.bugs) w.root.visible = false; if (SY.shiny) G?.shine(false); G?.pad(false); G?.nose(false); G?.lamp(null); if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
   if (over) { const w = SY.was; if (w) { WX.hour = w.hour; WX.cycle = w.cycle; WX.mode = w.mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); SY.was = null; } if (SY.pub) { SY.pub = false; PUB.wanted = true; PUB.retryT = 1; } SY.G = null; } syHud(); actKey = '';
 }
 function syCarsHome(over) {
@@ -29177,7 +29177,7 @@ function syDogs(on) { SY.nodogs = !on; for (const d of MM.dogs) { mhDogRelease(d
 // anybody who isn't in the scene keeps out of the shot
 function syExtras() { const at = [F.pos, camera.position, ...[...SY.ppl.values()].filter(n => !n.veh).map(n => n.pos)]; for (const n of NPC.list) if (!n.sy && at.some(p => Math.abs(p.x - n.pos.x) < 13 && Math.abs(p.z - n.pos.z) < 13)) n.root.visible = false; }
 // the phone in your hand, while you're on it
-function syPhone(on, P = DAZZA) { let p = P.tel; if (!p) { if (!on) return; p = P.tel = new THREE.Mesh(new THREE.BoxGeometry(.074, .158, .014), new THREE.MeshLambertMaterial({ color: 0x15181c })); p.position.set(.03, -.42, .045); p.rotation.set(.2, 0, .1); P.elR.add(p); } p.visible = on; }
+function syPhone(on, P = DAZZA) { let p = P.tel; if (!p) { if (!on) return; p = P.tel = new THREE.Mesh(new THREE.BoxGeometry(.082, .17, .018), new THREE.MeshLambertMaterial({ color: 0xe06a2c })); p.position.set(.042, -.415, .04); p.rotation.set(.15, .5, .12); P.elR.add(p); } p.visible = on; }
 const sySfx = (k, pos, vol = .9, rate = 1, ref = 20) => sfx('sy_' + k, pos || camera.position, vol, rate, ref);
 // (real recordings, CC0 from Freesound: see README. They're fetched the first time you start a mission)
 function sySounds() { return Promise.resolve(); }
@@ -29200,6 +29200,10 @@ function syHost() {
     // Madman's ute, washed; and a glint off something clean
     shine(on) { VEH.ute.model.root.traverse(o => { const m = o.material; if (!o.isMesh || !m?.color || m.transparent) return; if (on) { m.userData.was ??= m.color.clone(); m.color.copy(m.userData.was).multiplyScalar(1.32); } else if (m.userData.was) m.color.copy(m.userData.was); }); SY.shiny = on; },
     glint(p) { if (!SY.star) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 64; for (const [w, h] of [[3.4, 30], [30, 3.4], [8, 8]]) { const g = x.createRadialGradient(32, 32, 0, 32, 32, 30); g.addColorStop(0, '#fff'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.beginPath(); x.ellipse(32, 32, w, h, 0, 0, 7); x.fill(); } SY.star = new THREE.CanvasTexture(c); SY.star.colorSpace = THREE.SRGBColorSpace; } const s = G.prop(new THREE.Sprite(new THREE.SpriteMaterial({ map: SY.star, transparent: true, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending }))); s.position.set(...p); s.scale.setScalar(.001); SY.run.also((function* () { for (let t = 0; t < .7;) { yield; t += 1 / 60; s.scale.setScalar(Math.max(.001, Math.sin(t / .7 * Math.PI) * .55)); s.material.rotation = t * 1.4; } s.visible = false; })()); },
+    // look from here at that, for G.cam. pad: Matt's rocket and its stand are out. nose: what you see out of the front of it
+    eye(p, q, fov = 50, roll = 0, near = .1) { camera.position.copy(p); camera.lookAt(q); if (roll) camera.rotateZ(roll); setFov(fov); setNear(near); camera.updateMatrixWorld(); camPos.copy(p); lookAt.copy(q); camInit = false; }, pad(on) { if (!!SY.pad === !!on) return; SY.pad = on; if (!on) mtRocketHome(); }, nose(on) { document.documentElement.classList.toggle('synose', !!on); syUi(); },
+    // a light on somebody's face after dark (it's the guns' flash, standing still: another light would mean building every paint again)
+    lamp(at, k = 5, color = 0xffdfae) { const L = WPN.flash; if (!L) return; if (!at) { if (SY.lamp) { L.intensity = 0; L.color.setHex(0xffc070); } SY.lamp = false; return; } SY.lamp = true; L.position.set(...at); L.color.setHex(color); L.intensity = k; },
     // somebody has a go at you: hp how much they can take, pace how fast they come (else as fast as anybody), pow how hard they hit, solid can't be knocked over. calm: that's enough. drop: out cold, thrown that way
     fight(w, o = {}) { const n = syWho(w), s = n.sy; Object.assign(s, { pace: 0, pow: 1, solid: false, pose: '', path: null, face: null }, o, { fight: true }); n.hp = n.max = o.hp || 60; n.angry = true; n.ko = false; n.st = 'chase'; n.t = 0; n.hitsDone = 0; n.atkPh = ''; return n; }, calm(w) { const n = syWho(w); n.sy.fight = false; n.angry = false; if (!SY_DOWN.includes(n.st)) n.st = 'sy'; n.atkPh = ''; },
     drop(w, dx, dz, k = 1) { const n = syWho(w); n.hp = 0; n.ko = true; n.sy.fight = false; n.sy.pose = ''; n.sy.path = null; n.vel.set(dx * 2.8 * k, 2.2 + k * .7, dz * 2.8 * k); n.st = 'tumble'; n.spinT = 6; n.t = 0; }, down: w => syWho(w).ko, get fell() { return F.mode === 'tumble' || F.mode === 'down' || F.mode === 'getup'; },
