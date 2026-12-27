@@ -3,7 +3,7 @@
 // waits by yielding (see Run in story.mjs). fresh: you're starting here, after a fail, so it has to put everything in place itself.
 //
 // Forward is (sin yaw, cos yaw) and somebody's left is (cos yaw, -sin yaw), like everywhere else in the yard.
-import { voice, shot, must, play, chat, Quips } from './story.mjs?v=1';
+import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=2';
 import * as PL from './story-place.mjs?v=2';
 import * as FP from './fun-props.mjs?v=3';
 
@@ -44,6 +44,7 @@ export const PEOPLE = {
   crispin: { name: 'Crispin', paint: { top: 0xf4f1e7, legs: 0xf1ede1, shoe: 0xb07a43, sleeve: .97 }, extra: suit, look: { h: .72, w: .3, m: .05, skin: 0, hair: 'crop', hc: 4, hat: 'akubra', shirt: 'drill', sc: 5, legs: 'long', lc: 4, shoes: 'boots', shc: 2, gl: 'none', fh: 2 } },
   bigsteve: steveOf({ h: .12, w: .35, m: .3, hair: 'buzz', hc: 2, hat: 'none', fh: 1 }, .84), lilsteve: steveOf({ h: 1, w: 1, m: .9, skin: 2, hair: 'bald', hat: 'none', gl: 'none' }, 1.22),
   steve1: steveOf({ h: .55, skin: 0, hc: 3, fh: 3 }), steve2: steveOf({ h: .7, w: .4, skin: 3, hc: 2 }), steve3: steveOf({ h: .4, w: .7, m: .7, skin: 1, hair: 'mullet', hc: 1 }), steve4: steveOf({ h: .62, w: .6, skin: 4, hc: 2, hair: 'buzz', hat: 'none' }), steve5: steveOf({ h: .5, w: .3, m: .2, skin: 0, hc: 0, fh: 2 }), steve6: steveOf({ h: .8, w: .5, skin: 2, hc: 4 }), steve7: steveOf({ h: .3, w: .8, m: .4, skin: 1, hair: 'curls', hc: 2, hat: 'none', fh: 1 }),
+  steve8: steveOf({ h: .45, w: .4, skin: 2, hc: 1, fh: 2 }), steve9: steveOf({ h: .75, w: .7, m: .6, skin: 0, hair: 'buzz', hc: 3, hat: 'none' }), steve10: steveOf({ h: .35, w: .5, skin: 4, hc: 0 }), steve11: steveOf({ h: .6, w: .9, m: .3, skin: 1, hair: 'bald', hat: 'none', fh: 3, hc: 2 }), steve12: steveOf({ h: .85, w: .35, skin: 3, hc: 0, hat: 'none' }), steve13: steveOf({ h: .5, w: .6, m: .8, skin: 0, hair: 'mullet', hc: 4 }),
 };
 export const POSES = {
   welcome: Q => { Object.assign(Q, { shLx: -.5, shRx: -.5, shLz: 1.05, shRz: -1.05, elL: -.5, elR: -.5, haL: [0, 1.1, .15], haR: [0, 1.1, .15], gL: ['flat', .5], gR: ['flat', .5], headX: -.08, torsoX: -.06 }); return [.5, -.5]; },
@@ -532,23 +533,39 @@ function* valetEnd(G, fresh) {
    6. LAUNCH DAY. He's brought bulldozers. They're ours.
    ================================================================ */
 const mummy = phone('mummy'), dunny = (text, o) => ({ ...dima(text, o), tin: true });
-const L_DUN = [190.5, 39.5], L_PAD = [-3.5, -31.4], L_BOX = [-14.4, -38.5];
+const L_DUN = [190.6, 39.3], L_PAD = [-3.5, -31.4], L_BOX = [-14.4, -38.5];
 const L_OPEN = [crispin('Good morning! I have here a contract, signed by the landowner.', { gap: .3 }), madman('That says ‘The Boss’. In crayon.', { gap: .3 }), crispin('He’s an eccentric man.', { gap: .5 }), crispin('By lunchtime, this will be a wellness precinct. Starting with the ninth hole.', { gap: .5 }), madman('You’ve put a flag on the dunny.', { gap: .4 }), crispin('Steve! Bring up the bulldozers!', { gap: .4 }),
   bigsteve('Couldn’t get bulldozers, sir. It’s Sunday. So we borrowed some.', { gap: .4 }), crispin('From whom?', { gap: .5 }), bigsteve('…Them.', { gap: .5 }), madman('That’s me dozer.', { gap: .4 }), crispin('The dunny, Steve. If you please.', { gap: .4 }), dunny('Is occupied!', { gap: .3 }), madman('Dima’s in there!', { gap: .3 }), dazza('…Nah.')];
-/* Six ways in, one each, and nobody's in anybody's way till they've been stopped there. The first one's the tractor, straight down from where they were
-   all lined up. The rest have gone off round the sides, and they're waiting a hundred metres or more out, or behind something: the telehandler down the road,
-   to come round the back of the dongas, the truck along the track behind the big bank of dirt, the dozer the other side of the big tree, the 9RX further down
-   the road again, and the picker off the top one. They come in fast and slow right down for the last bit. */
+/* Six machines, each with its own way in, and a mob of golf buggies. The first one's the tractor, straight down from where they were all lined up. The rest
+   have gone off round the sides, and they're waiting a hundred metres or more out, or behind something: the telehandler down the road, to come round the back
+   of the dongas, the truck along the track behind the big bank of dirt, the dozer the other side of the big tree, the 9RX further down the road again, and
+   the picker off the top one. */
 const L_DRIVE = { tele: 'steve2', tractor: 'steve1', dozer: 'steve4', truck: 'steve3' }, L_ROW = { tele: [171.5, 92], tractor: [177.5, 91], dozer: [183.8, 90], truck: [189, 89] }, L_LANE = {
   tractor: [[177.5, 91], [183, 80], [188, 69], [191.8, 58], [191.4, 45]], tele: [[80, 1], [104, 8], [126, 17], [150, 20], [170, 20], [182, 22.5], [186.6, 29], [186.9, 35], [188.4, 38.8]],
   truck: [[176, 148], [190, 128], [200, 110], [203, 92], [202, 76], [197, 66], [191.8, 56], [191.3, 45]], dozer: [[136, -4], [148, -3], [158, -2], [170, 1], [181, 8], [186.4, 18], [186.5, 29], [186.7, 35], [188.4, 38.8]],
   rx: [[60, -8], [84, 3], [126, 16.5], [150, 20.5], [166, 16.5], [178, 14], [184.4, 18], [186, 26], [186.2, 33], [188.2, 38.8]], picker: [[110, 142], [120, 118], [134, 97], [150, 84], [170, 76], [185, 67], [191.6, 56], [191.3, 46]] };
-// what's coming, when (seconds), how fast (m/s) to start with and for the last 45 metres, who's driving it, and who shouts about it
-const L_WAVE = [['tractor', 0, 7, 1.65, 'steve1', madman('Tractor! Coming in from the north!')], ['tele', 13, 8, 2.1, 'steve2', madman('Telehandler! Round the back of the dongas!')], ['truck', 30, 9, 2.5, 'steve3', madman('Truck! By the big dirt pile!')], ['dozer', 37, 3.4, 1.6, 'steve4', madman('Oi! Get out of me dozer!')], ['rx', 58, 8, 2.4, 'steve5', madman('The big tractor! The really big one!')], ['picker', 64, 7, 2.1, 'bigsteve', bigsteve('Stand aside! I’ve got a cotton picker!')]];
-// what's still lying about the place afterwards (well clear of where he makes a run for it). The rest have been taken home
-const L_LEFT = { tractor: [186.5, 71, 2.2], picker: [178, 84, 2.6], dozer: [195, 63.4, -2.6] };
-function mess(G) { G.cars(Object.keys(L_LANE).map(k => L_LEFT[k] ? [k, ...L_LEFT[k]] : [k, G.HOME[k].x, G.HOME[k].z, G.HOME[k].yaw])); }
-const L_OUT = [steve('I was told there’d be lunch!'), steve('How do you even stop it?!'), steve('Thank you. I’ve been trying to get out for ages.'), steve('I’ve got a licence! …It’s a library card.'), steve('Yeah. That’s fair.'), bigsteve('Unhand me! I’ve got a clipboard!')];
+/* What's coming. half: the first lot, or the second (you can start again from there). at: how many seconds into it. fast, cap: metres a second to start with, and
+   for the last 45 metres. hits: how many rockets it takes. up, roll: how high it goes, and how far round it is by the time it's down (PI's on its roof). cost: what the Boss paid for it */
+const L_WAVE = [
+  { name: 'tractor', half: 0, at: 0, fast: 5.5, cap: 3, hits: 1, who: 'steve1', call: madman('Tractor! Coming in from the north!'), what: 'Tractor', cost: 95000, up: 5.5, roll: 3 * PI },
+  { name: 'tele', half: 0, at: 9, fast: 10, cap: 4, hits: 2, who: 'steve2', call: madman('Telehandler! Round the back of the dongas!'), what: 'Telehandler', cost: 140000, up: 4.4, roll: 2.5 * PI },
+  { name: 'truck', half: 0, at: 22, fast: 11, cap: 4.4, hits: 2, who: 'steve3', call: madman('Truck! By the big dirt pile!'), what: 'Truck', cost: 380000, up: 3.4, roll: 1.5 * PI },
+  { name: 'dozer', half: 1, at: 0, fast: 4.4, cap: 2.6, hits: 1, who: 'steve4', call: madman('Oi! Get out of me dozer!'), what: 'Dozer', cost: 620000, up: 3.4, roll: PI },
+  { name: 'rx', half: 1, at: 11, fast: 10, cap: 3.6, hits: 3, who: 'steve5', call: madman('The big tractor! The really big one!'), what: 'Big tractor', cost: 980000, up: 3.6, roll: 2.5 * PI },
+  { name: 'picker', half: 1, at: 27, fast: 8.5, cap: 3, hits: 4, who: 'bigsteve', call: bigsteve('Stand aside! I’ve got a cotton picker!'), what: 'Cotton picker', cost: 1150000, up: 4.6, roll: 2.5 * PI },
+];
+// the buggies' ways in, and when there's a few of them: [half, seconds, how many, which way (the first of these where you wouldn't see them turn up)]
+const L_CART = {
+  nw: [[108, 146], [120, 118], [134, 97], [150, 84], [164, 76], [177, 69], [187.5, 61], [191.8, 52], [191.4, 45]], mid: [[140, 150], [150, 128], [158, 108], [168, 92], [178, 78], [187, 66], [192, 54], [191.4, 45]],
+  west: [[60, -8], [84, 3], [126, 17], [150, 20], [168, 22], [181, 23], [186.2, 30], [187, 36]], south: [[128, -14], [150, -4], [166, 0], [178, 8], [184.5, 18], [186.2, 27], [187, 35]], east: [[300, 78], [262, 62], [232, 52], [222, 48], [212, 44], [202, 41.4], [195, 40]] };
+const L_PACK = [[0, 2, 3, ['nw', 'mid']], [0, 13, 3, ['south', 'mid']], [0, 22, 4, ['mid', 'nw']], [0, 33, 4, ['west', 'south', 'nw']], [1, 2, 4, ['mid', 'nw']], [1, 13, 3, ['east', 'nw']], [1, 21, 4, ['nw', 'mid']], [1, 31, 4, ['south', 'west']], [1, 41, 4, ['mid', 'west', 'nw']]];
+const L_TRY = [0, 0];      // (how many goes you've had at each half. It lets up a bit after the first)
+// fuel drums. Ours, from when we got them back: near enough to where they come past, and not so near that you'd run one over
+const L_DRUM = [[181, 74.4], [202.8, 67.5], [163, 24.8], [174, 9.8], [161, 85.4]], L_CRIS = [178.5, 62.5], L_MATE = [186.4, 43.4], L_ENOUGH = 4;      // (L_ENOUGH: how many buggies the dunny can take)
+// how it all looks afterwards: six wrecks, well clear of where he makes a run for it. [x, z, facing, how far over]
+const L_LEFT = { tractor: [186.5, 71, 2.2, PI], picker: [177.5, 87, 2.6, HP], dozer: [195, 64, -2.6, PI], tele: [168.5, 92, .7, -HP], rx: [190.5, 85, -.5, HP], truck: [157, 98, 1.9, HP] };
+function mess(G) { G.cars(Object.entries(L_LEFT).map(([k, [x, z, q]]) => [k, x, z, q])); for (const [k, [, , , roll]] of Object.entries(L_LEFT)) G.blow(k, { roll, lean: .06 }, true); }
+const L_OUT = [steve('I was told there’d be lunch!'), steve('How do you even stop it?!'), steve('Thank you. I’ve been trying to get out for ages.'), steve('I’ve got a licence! …It’s a library card.'), steve('Yeah. That’s fair.')];
 const L_MEAN = [dunny('What is noise?'), crispin('Left a bit, Steve! No! Steve’s left!'), dunny('Ground is shaking. Is normal?'), crispin('It’s a toilet! How hard can it be?!'), dunny('Nobody come in!'), crispin('I’m paying you by the hour! Why am I paying you by the hour?!')], L_PAPER = dunny('Dazza. There is no paper.');
 const L_BALL = [crispin('It doesn’t matter! I’ve still got my ball! You can see that ball from space!', { gap: .5 }), madman('Can ya.', { gap: .6 })];
 const L_PLAN = [matt('I’ve run the numbers three times. It’ll fly.', { gap: .4 }), madman('How far’s it go?', { gap: .3 }), matt('It’s a rocket. Well, it will be. A hundred and fifty metres, if my sums are right.', { gap: .4 }), madman('And how far’s the golf ball?', { gap: .3 }), dima('One thousand, four hundred metres.', { gap: 1.1 }), matt('Right. Glasses off. Science time.', { gap: .4 }), madman('Angus stuck his camera on the front. Dazza, you steer.', { gap: .3 }), dazza('Yeah.', { gap: .3 })], L_RAIL = matt('She’s on the rail. Go to the control box and hit the big red button when you’re ready.');
@@ -560,6 +577,14 @@ const L_END = [crispin('You can’t prove a thing! He never says anything!', { g
 const L_JOB = [lilsteve('Excuse me. Where do you want this?', { gap: .7 }), madman('…Who carries a tractor wheel?', { gap: .4 }), lilsteve('Can I work here?', { gap: .6 }), dima('…I like him.', { gap: .4 })];
 const L_BOSS = [boss('Dazza! Everything all right?', { gap: .3 }), dazza('Yeah.', { gap: .3 }), boss('Place still in one piece?', { gap: .5 }), dazza('…Yeah, nah.', { gap: .4 }), boss('Good lad. Oh, and if a bloke in a hat turns up, I might’ve signed something.', { gap: .3 }), boss('Couldn’t find a pen.', { gap: 1.4 })];
 const L_MUM = [crispin('Mummy? They’ve let me have one call.', { gap: .4 }), mummy('Eleven thousand dollars, Crispin? For a whole farm?', { gap: .4 }), crispin('I thought it was rather good.', { gap: .4 }), mummy('I’d have stolen it.', { gap: .6 }), mummy('Have you still got the contract?', { gap: .3 }), crispin('It’s in crayon, Mummy.', { gap: .5 }), mummy('Crayon is binding, darling.', { gap: .7 }), mummy('Put the kettle on. Mummy’s coming to Warren.', { gap: .8 })];
+
+// what's new since they got hold of a rocket launcher
+const L_GEAR = [madman('Here. Don’t tell the Boss.', { gap: .5 }), madman('Matt’s been at the rockets. They’ll chase anything with an engine in it.', { gap: .4 }), bigsteve('…Sir? He’s got a rocket launcher, sir.', { gap: .4 }), crispin('Where did he get that?!', { gap: .2 })];
+const L_BUGS = madman('Buggies! Heaps of ’em!'), L_BACK = madman('More of ’em! Behind ya!'), L_SEND = crispin('Send the buggies! All of them!'), L_DRUMS = madman('Them red drums are full, by the way.'), L_BLADE = madman('It’s bouncing off the blade! Get it with the drums!');
+const L_GONE = { tractor: madman('That was the Boss’s good tractor!'), truck: crispin('Those are your tractors, you lunatic!'), dozer: madman('…That was me dozer.'), rx: madman('We hadn’t finished paying that one off!') };
+const L_CLIP = bigsteve('My clipboard!'), L_SUIT = [crispin('Not me! Shoot the Steves!'), crispin('This suit is linen!')], L_LEAN = [dunny('Is leaning. Why is leaning?'), dunny('Who is exploding?'), dunny('Dunny is now open plan.')];
+const L_AGAIN = madman('Again! Do it again!'), L_NOT = steve('Not again!'), L_FLY = [steve('I can see my house from here!'), steve('That was a rental!'), steve('I quit! …Do I still get paid?'), steve('Is my hair on fire?'), steve('This wasn’t in the job ad!')];
+const L_YOURS = madman('Here. You left this.', { gap: .3 }), L_GUARD = crispin('Steves! Protect me! In formation!', { gap: .2 }), L_WET = [crispin('I can’t swim! I can’t…', { gap: .7 }), crispin('Oh. It’s shallow.', { gap: .5 })];
 
 // the morning after: what's left of the resort, the flag on the dunny, everything else where it lives
 function* launchSet(G, after) {
@@ -574,7 +599,7 @@ function contract(x, w, h) {
   x.strokeStyle = '#3a78c8'; x.lineWidth = 7; x.beginPath(); x.arc(w - 48, 470, 24, 0, 7); x.moveTo(w - 57, 463); x.lineTo(w - 57, 464); x.moveTo(w - 39, 463); x.lineTo(w - 39, 464); x.moveTo(w - 60, 475); x.quadraticCurveTo(w - 48, 488, w - 36, 475); x.stroke();
 }
 function* launchOpen(G) {
-  yield* launchSet(G); const h = (x, z) => G.h(x, z); G.me0(186.4, 42.9, .15, ''); G.put('madman', 188.3, 42.5, -.1, 'hips'); G.put('crispin', 187.5, 46.2, PI, 'offer'); G.put('bigsteve', 189.2, 47.1, -2.8, 'clip'); list(G); G.put('steve1', 192.2, 49.2, -2.7, 'arms'); G.put('steve6', 193.4, 46.6, -2.1, 'arms'); G.put('dima', 262, -60, 0); const g0 = h(188.5, 41.5);
+  L_TRY.fill(0); yield* launchSet(G); const h = (x, z) => G.h(x, z); G.me0(186.4, 42.9, .15, ''); G.put('madman', 188.3, 42.5, -.1, 'hips'); G.put('crispin', 187.5, 46.2, PI, 'offer'); G.put('bigsteve', 189.2, 47.1, -2.8, 'clip'); list(G); G.put('steve1', 192.2, 49.2, -2.7, 'arms'); G.put('steve6', 193.4, 46.6, -2.1, 'arms'); G.put('dima', 262, -60, 0); const g0 = h(188.5, 41.5);
   const deed = paper(G, .3, .42, contract), big = paper(G, .3, .42, contract); G.give('crispin', 'R', 'offer', deed, [-1.05, 0, 0], [0, .06, .13]); big.position.set(187.45, h(187.5, 45) + 1.45, 45.3); big.rotation.y = PI; big.visible = false;
   const row = Object.entries(L_ROW); G.clear([[[188, 45], [184, 60], [180, 92]]], 5); G.cars(row.map(([n, at]) => [n, ...at, PI])); for (const [n] of row) G.seat(L_DRIVE[n], n, -1); yield .3;
   yield* play(G, [shot('at', [194.6, h(194, 52) + 2.7, 53.4], [188.6, h(188, 43) + 1.15, 42], { to: [[193.8, h(194, 52) + 2.2, 52], [188.4, h(188, 43) + 1.2, 42]], secs: 5, fov: 44 }), L_OPEN[0], G => { big.visible = true; deed.visible = false; }, shot('at', [187.36, h(187.5, 45) + 1.48, 44.5], [187.45, h(187.5, 45) + 1.455, 45.3], { to: [[187.47, h(187.5, 45) + 1.4, 44.66], [187.45, h(187.5, 45) + 1.4, 45.3]], secs: 3.4, fov: 42 }), .8, L_OPEN[1], G => { big.visible = false; deed.visible = true; }, shot('close', 'crispin'), L_OPEN[2], G => { G.pose('crispin', 'point'); deed.visible = false; }, L_OPEN[3],
@@ -583,32 +608,162 @@ function* launchOpen(G) {
     // the tractor straight at it, and the others off round the sides
     G => { const off = { tele: [[164, 86], [146, 82]], tractor: [[180, 82], [188, 69]], dozer: [[184.6, 82], [190, 70]], truck: [[195, 85], [206, 86]] }; for (const [n, at] of row) { const D = G.driver(n, [at, ...off[n]], { cap: n === 'dozer' ? 3 : n === 'tractor' ? .6 : 4.4 }); G.also((function* () { for (;;) { const dt = yield* tick(); if (!dt || !G.S0.scene) return; D.step(dt); G.smoke(G.VEH[n], dt * .5, 1.8); } })()); } G.sfx('crankDiesel', G.VEH.tractor.state.pos, .9, .8, 40); G.sfx('airhiss', G.VEH.truck.state.pos, .8, 1, 40); }, shot('at', [178.6, h(180, 70) + 1.5, 69.4], [180.4, h(180, 90) + 1.5, 88], { to: [[178.2, h(180, 70) + 1.7, 68.6], [181, h(180, 88) + 1.4, 85]], secs: 2.8, fov: 58 }), 2.7,
     shot('at', [186.6, g0 + 1.35, 41.2], [190.3, g0 + 1.25, 39.6], { fov: 42 }), .3, L_OPEN[11], G => { G.pose('madman', 'wild'); G.face('madman', 'dazza'); }, shot('two', 'madman', 'dazza'), L_OPEN[12], shot('close', 'dazza'), L_OPEN[13]]);
-  yield* G.shut();
+  yield* G.shut(); deed.visible = big.visible = false;
 }
 // anything standing in its way in the next few metres?
 const ahead2 = (G, v, far) => { const p = v.state.pos, fx = Math.sin(v.state.yaw), fz = Math.cos(v.state.yaw); return Object.values(G.VEH).some(q => { if (q === v || q.kind !== 'ground' || !q.state || !q.model.root.visible) return false; const dx = q.state.pos.x - p.x, dz = q.state.pos.z - p.z, on = dx * fx + dz * fz; return on > 2 && on < far && Math.abs(dx * fz - dz * fx) < v.spec.halfW + q.spec.halfW + 1.5; }); };
 // how far it is from the edge of that machine to here
 const edge = (o, x, z) => { const dx = x - o.cx, dz = z - o.cz; return Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw)); };
-function* launchDunny(G, fresh) {
-  if (fresh) yield* launchSet(G); const W = L_WAVE.map(([name, at, fast, cap, who, call]) => ({ name, R: L_LANE[name], at, fast, cap, who, call, ph: 'wait', v: G.VEH[name] })); let n = 0, best = 99, bike;
-  yield* G.black(function* () {
-    G.meUp(); for (const k of ['steve1', 'steve2', 'steve3', 'steve4', 'steve5', 'steve6', 'bigsteve']) G.free(k); G.stand(186.8, 44.6, 0); G.put('madman', 189.2, 42.6, -.4); G.put('crispin', 176.4, 58.6, PI * .75, 'wild'); G.put('dima', 262, -60, 0); bike = G.home('dirtbike', 183.4, 45.6, .5);
-    G.clear([[[188, 46]], ...W.map(w => w.R)], 4); G.cars(W.map(w => [w.name, ...w.R[0], face(...w.R)])); for (const w of W) { G.seat(w.who, w.name, -1); w.D = G.driver(w.name, w.R, { cap: w.cap, near: .5 }); } yield .4;
-  });
-  const me = () => G.me, on = w => w.ph === 'go' || w.ph === 'wait', reach = () => { if (G.in !== 'foot' || G.fell) return null; let b = null, d = 1.9; for (const w of W) if (on(w)) { const q = edge(G.obb(w.v), me().x, me().z); if (q < d) { d = q; b = w; } } return b; };
-  G.wave = W; G.goal('Save the dunny', { small: () => n + '/' + W.length, right: () => best > 98 ? '' : Math.max(0, Math.round(best)) + ' m', urgent: () => best < 25 }); G.tags(W.map(w => () => { if (!on(w) || G.t0 < w.at) return null; const o = G.obb(w.v); return [o.cx, o.top + .8, o.cz]; })); G.toast('Get to each machine and drag him out. The dirt bike’s there if you want it', 6); G.t0 = 0;
-  G.also((function* () { for (;;) { yield G.btn('Drag him out', () => !!reach()); const w = reach(); if (!w) continue; w.ph = 'out'; w.stop = 0; n++; const o = G.obb(w.v), s = (me().x - o.cx) * o.lx + (me().z - o.cz) * o.lz < 0 ? -1 : 1, L = L_OUT[W.indexOf(w)]; G.sfx('cabOpen', w.v.state.pos, .9, 1, 14); G.sfx('m_swish', w.v.state.pos, .9, .9, 12); G.eject(w.who, o.lx * s * 3.6, 3.4, o.lz * s * 3.6); G.shake(.25); G.pop(n < W.length ? n + ' of ' + W.length : 'That’s all of them!', 'good'); G.hush(); G.line(L.who, L.text, { as: w.who }); G.also(leg(G, w.who)); yield .3; } })());
-  G.also((function* () { for (const l of L_MEAN) { yield 7; yield () => !G.talking(); G.line(l.who, l.text, l); } })());
-  for (;;) {
-    const dt = yield* tick(), next = W.find(w => w.ph === 'wait'); G.t0 += dt; if (next && !W.some(w => w.ph === 'go')) G.t0 = Math.max(G.t0, next.at - 2.5); best = 99;      // (nobody coming? then the next one doesn't hang about)
-    for (const w of W) {
-      if (w.ph === 'wait' && G.t0 >= w.at) { w.ph = 'go'; w.D.halt = false; G.hush(); G.line(w.call.who, w.call.text, w.call); G.sfx('crankDiesel', w.v.state.pos, .9, .95, 60); }
-      if (w.ph === 'wait') continue; if (w.ph === 'out') { w.D.halt = true; if ((w.stop += dt) < 2.6) w.D.step(dt); continue; } w.D.cap = w.D.left() > 45 && !ahead2(G, w.v, 26) ? w.fast : w.cap; w.D.step(dt); const d = edge(G.obb(w.v), ...L_DUN) - .9; best = Math.min(best, d); if (d < 25) W.close = true;
-      if (d < .9) { G.sfx('crash', w.v.state.pos, 1, .9, 30); G.fail('They got the dunny. And Dima'); }
+/* A golf buggy, going somewhere: tx, tz is where to, and sp how fast. It keeps away from whatever's in L ([x, z, how big]), it leans when it turns, and it comes off
+   the ground over a bump. w.y: how high up it is, w.air: how long it's been off the ground */
+function kart(G, w, dt, tx, tz, sp, L = [], walls = false) {
+  const st = w.st, p = st.pos; let gx = tx - p.x, gz = tz - p.z; const g = Math.hypot(gx, gz) || 1; gx /= g; gz /= g; w.y ??= G.h(p.x, p.z); w.vy ||= 0; w.air ||= 0; w.tip ||= 0; w.over ||= 0;
+  // something in the road? Round it, whichever side there's room
+  if (walls) { const no = (a, d) => { const q = st.yaw + a; return !G.room(p.x + Math.sin(q) * d, p.z + Math.cos(q) * d, .8); }, d = 2 + Math.max(0, st.v) * .45; w.round = (w.round || 0) - dt; if (w.round <= 0 && no(0, d)) { w.side = no(1, d) ? -1 : no(-1, d) ? 1 : w.side || 1; w.round = .8; } if (w.round > 0) { const q = Math.atan2(gx, gz) + w.side * 1.5; gx = Math.sin(q); gz = Math.cos(q); sp = Math.min(sp, 6); if (no(0, 1.3)) st.v = Math.min(st.v, 0); } }
+  for (const [x, z, r] of L) { const ex = p.x - x, ez = p.z - z, q = Math.hypot(ex, ez) || 1, k = clamp((r + 4.5 - q) / 4.5, 0, 1.4); if (!k || gx * ex + gz * ez > r) continue; const s = gx * ez - gz * ex > 0 ? 1 : -1; gx += (ex / q * 1.1 + ez / q * s * .9) * k; gz += (ez / q * 1.1 - ex / q * s * .9) * k; }
+  const up = w.air > .06, e = wrap(Math.atan2(gx, gz) - st.yaw), turn = up ? 0 : clamp(e * 3, -2.4, 2.4) * clamp(Math.abs(st.v) / 4, .35, 1); st.yaw += turn * dt; if (!up) st.v += clamp(sp * (1 - Math.min(.55, Math.abs(e) * .42)) - st.v, -10 * dt, 6 * dt);
+  const s = Math.sin(st.yaw), c = Math.cos(st.yaw); st.vx = s * st.v; st.vz = c * st.v; p.x += st.vx * dt; p.z += st.vz * dt; const a = G.h(p.x + s, p.z + c), b = G.h(p.x - s, p.z - c), y = (a + b) / 2;
+  w.vy -= 9.8 * dt; let ny = w.y + w.vy * dt; if (ny <= y) { if (w.vy < -3 && w.air > .15) { G.sfx('thud', p, .8, 1.3, 14); G.dust(p.x, y + .2, p.z, 3, .8); } w.vy = clamp((y - w.y) / dt, 0, 5); ny = y; w.air = 0; } else w.air += dt;
+  if (walls && !G.room(p.x, p.z, .35)) { p.x -= st.vx * dt; p.z -= st.vz * dt; st.v *= -.3; }
+  w.y = ny; w.tip += ((up ? w.tip + .25 * dt : -Math.atan2(a - b, 2)) - w.tip) * Math.min(1, 10 * dt); w.over += (turn * st.v * .008 - w.over) * Math.min(1, 6 * dt); p.y = ny; w.root.rotation.set(w.tip + Math.sin(G.t * 21 + (w.seed || 0)) * .008 * Math.min(1, Math.abs(st.v) / 5), st.yaw, w.over, 'YXZ');
+}
+// one of them going up, with what's in it. to: where he comes down
+function kaboom(G, w, to, up) {
+  const st = w.st, p = st.pos, x = p.x, y = w.y ?? p.y, z = p.z, s = Math.random() < .5 ? -1 : 1, on = [x + st.vx * .4, z + st.vz * .4], roll = s * PI * [1, 1.5, 2.5, 3][Math.floor(Math.random() * 4)], n = G.fling(w.who, to, up);
+  G.boom(x, y + .7, z, 4.5); w.body.material.color.setHex(0x3a332d); p.y = y; const H = G.toss(w.v, { up: 1.8 + Math.random() * 1.8, roll, to: on }); G.bangs.chunks(new G.T.Vector3(x, y + .9, z), 5, { k: .8, size: .45, paint: [0xf1ede1, 0x1f2124, 0xd8c7a2] }); w.y = w.vy = undefined; w.air = w.tip = w.over = 0;
+  G.also((function* () { yield H.T; G.burn(on[0], G.h(...on), on[1], 6 + Math.random() * 3, 1.1); })()); return n;
+}
+/* The fight for the dunny. You're up on the roof of it with Matt's rocket launcher (see syArm in index.html for the aiming), and this is everybody else.
+   W: the machines, see L_WAVE. K: the buggies: one rocket does it, and one that gets through takes a quarter of the dunny with it. D: the fuel drums: shoot them, and
+   whatever's going past cops it twice as hard. men: the Steves who've come out of something, and what's become of them. step(dt) runs the lot. */
+function raid(G) {
+  const R = { t: 0, half: 0, on: false, n: 0, bugs: 0, hurt: 0, cost: 0, W: [], K: [], D: [], men: [], got: null, last: null }, Q = [], late = [], ease = [Math.min(3, L_TRY[0]), Math.min(3, L_TRY[1])], packs = L_PACK.map(([h, t, n, w]) => [h, t, Math.max(2, n - Math.ceil(ease[h] / 2)), w]), V = new G.T.Vector3(), O = new G.T.Quaternion(), UPV = new G.T.Vector3(0, 1, 0), hit0 = new G.T.Vector3();
+  R.up = true; let combo = 0, comboAt = -9, crisp = 0, crispUp = false, lean = [0, 0], wob = 0, mean = 0, meanT = 6, look = 0, drums = false, fly = 0;
+  const xz = p => [p.x, p.z], tell = (l, as) => { G.hush(); G.line(l.who, l.text, as ? { ...l, as } : l); }, quiet = (l, as) => { if (G.talking()) return false; tell(l, as); return true; }, later = (s, f) => late.push([R.t + s, f]), alive = w => w.ph === 'go';
+  // how far that is from a way in
+  const gap = (L, x, z) => { let b = 99; for (let i = 0; i < L.length - 1; i++) { const [ax, az] = L[i], dx = L[i + 1][0] - ax, dz = L[i + 1][1] - az, u = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); b = Math.min(b, Math.hypot(ax + dx * u - x, az + dz * u - z)); } return b; };
+  const ways = not => [...R.W.filter(w => w !== not && w.ph !== 'gone').map(w => w.R), ...(packs.some(p => p[0] >= R.half) ? [L_CART.nw, L_CART.mid] : [])];
+  // somewhere for one of them to come down: about that way from there, a to b metres off, with room for him
+  const land = (x, z, q, a, b) => { for (let i = 0; i < 36; i++) { const k = q + (i % 2 ? -1 : 1) * i * .17, d = a + Math.random() * (b - a), u = x + Math.sin(k) * d, v = z + Math.cos(k) * d; if (G.room(u, v, .8) && over([u, v], L_DUN) > 5 && Math.abs(G.h(u, v) - G.h(x, z)) < 2.2) return [u, v]; } return [x, z]; };
+  // and somewhere for a machine to: not far, out of everybody else's way, and not on top of anything
+  const lie = (w, o) => {
+    const p = w.v.state.pos, q0 = w.v.state.yaw, big = Math.max(o.hw, o.top - o.bottom), W = ways(w); let best = null, b = 1e9;
+    for (let k = 0; k < 44; k++) { const a = k * 2.4, d = k * .2, x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d, q = q0 + (Math.random() - .5) * 1.6; let s = d * .3 + Math.max(0, 12 + o.hl - over([x, z], L_DUN)) * 3 + Math.max(0, 6 + o.hw - over([x, z], L_CRIS)) * 2; for (const L of W) s += Math.max(0, big + 3 - gap(L, x, z)) * .8; if (s < b && G.fits(w.v, x, z, q)) { b = s; best = [x, z, q]; if (s < d * .3 + .1) break; } }
+    return best || [p.x, p.z, q0];
+  };
+  const tally = () => { combo = R.t - comboAt < 1.15 ? combo + 1 : 1; comboAt = R.t; if (combo > 1) { G.pop(['Double!', 'Triple!', 'Four at once!', 'Carnage!'][Math.min(3, combo - 2)], 'good'); if (combo === 3) later(.8, () => quiet(L_AGAIN)); } return combo > 1; };
+  // somebody's on his way up. l: what he's got to say for himself once he's down
+  const gone = (k, l) => { const m = { k, l, ph: 'up', t: 0 }; R.men = R.men.filter(q => q.k !== k); R.men.push(m); const n = G.who(k); n.sy.solid = true; n.sy.ow = (_, d, hard) => { if (!hard || m.ph !== 'off') return; m.ph = 'up'; m.l = null; m.t = 0; G.fling(k, land(n.pos.x, n.pos.z, Math.random() * 6.28, 5, 9), 6); quiet(L_NOT, k); }; G.sySfx('scream', n.pos, .9, .92 + Math.random() * .2, 26); return m; };
+  const burst = w => {
+    const o = G.obb(w.v), at = [o.cx, o.cz], y = (o.top + o.bottom) / 2, L = lie(w, o); w.ph = 'gone'; w.at = R.t; R.n++; R.cost += w.cost; const all = R.n >= L_WAVE.length;
+    G.fling(w.who, land(...at, face(L_DUN, at) + (Math.random() - .5) * 1.4, 9, 15), 12 + Math.random() * 4, { smoke: 2.6 }); gone(w.who, w.name === 'picker' ? null : L_OUT[L_WAVE.indexOf(w.W)]); const H = G.blow(w.name, { up: w.W.up, roll: (Math.random() < .5 ? -1 : 1) * w.W.roll, to: [L[0], L[1]], yaw: L[2], lean: (Math.random() - .5) * .16 });
+    if (w.name === 'picker') { G.bangs.fluff(V.set(o.cx, y + 1, o.cz), undefined, 15); later(.5, () => tell(L_CLIP)); } G.slow(all ? .9 : .45); if (!tally()) G.pop(`${w.W.what}! ${money(w.cost)}`, 'good'); const l = L_GONE[w.name]; if (l) later(1.5, () => quiet(l)); if (all) R.last = H;
+  };
+  const cart = w => { const p = w.st.pos; w.ph = 'gone'; w.at = R.t; R.bugs++; kaboom(G, w, land(p.x, p.z, face(L_DUN, xz(p)) + (Math.random() - .5) * 2, 6, 11), 6 + Math.random() * 4); gone(w.who, Math.random() < .5 ? L_FLY[fly++ % L_FLY.length] : null); tally(); };
+  const drum = d => { d.m.visible = false; G.boom(d.x, d.y + .6, d.z, 13); G.bangs.chunks(V.set(d.x, d.y + .7, d.z), 6, { k: 1.1, size: .7, paint: [0xb3261e, 0xb3261e, 0x2a2623] }); G.burn(d.x, d.y, d.z, 12, 2); };
+  // what a bang there does to everybody, if it's r big
+  const blast = (P, r) => {
+    const big = r > 12 ? 2 : r > 6 ? 1 : .5;
+    for (const w of R.W) {
+      if (!alive(w)) continue; const o = G.obb(w.v), d = Math.hypot(edge(o, P.x, P.z), Math.max(0, P.y - o.top, o.bottom - P.y)); let k = d < r * .24 ? big : d < r * .55 ? big / 2 : 0; if (!k) continue;
+      if (w.name === 'dozer' && r < 12 && (P.x - o.cx) * o.fx + (P.z - o.cz) * o.fz > o.hl * .45) { k *= .26; G.sySfx('clang', w.v.state.pos, 1, .8, 30); if (!w.told) { w.told = true; later(.5, () => alive(w) && tell(L_BLADE)); } }
+      w.left -= k; w.stun = .55; if (w.left <= .02) burst(w); else { for (let i = 0; i < 18; i++) G.part('spark', P.x, P.y + .3, P.z, .3 + Math.random() * .5, (Math.random() - .5) * 9, 2 + Math.random() * 6, (Math.random() - .5) * 9); G.vd(w.name).hp = G.vd(w.name).max * (.17 + .83 * w.left / w.hits); }
     }
-    if (n >= W.length) break;
+    for (const w of R.K) if (alive(w)) { const p = w.st.pos; if (Math.hypot(P.x - p.x, P.y - p.y - .8, P.z - p.z) < 1 + r * .36) cart(w); }
+    for (const d of R.D) if (d.on && Math.hypot(P.x - d.x, P.z - d.z) < 1 + r * .42) { d.on = false; later(.08 + Math.random() * .12, () => drum(d)); }
+  };
+  // one of them's got through
+  const bump = w => {
+    const p = w.st.pos, q = w.st.yaw, x = p.x, z = p.z; w.ph = 'gone'; w.at = R.t; R.hurt++; G.fling(w.who, land(...L_DUN, q, 5, 9), 4.6, { smoke: 0 }); gone(w.who, L_OUT[(fly++ + 2) % L_OUT.length]); G.toss(w.v, { up: 1, roll: (Math.random() < .5 ? -1 : 1) * HP, to: [x - Math.sin(q) * 1.6, z - Math.cos(q) * 1.6], yaw: q + (Math.random() - .5) }); w.y = w.vy = undefined;
+    lean = [lean[0] + Math.sin(q) * .035, lean[1] + Math.cos(q) * .035]; wob = 1; G.sfx('crash', p, 1, .9, 30); G.sfx('mk_crunch', p, 1, 1, 24); G.shake(1); G.dust(x, p.y + .5, z, 9, 1.3); if (R.hurt < L_ENOUGH) G.pop('Dunny hit!', 'bad'); const l = L_LEAN[R.hurt - 1]; if (l) later(.7, () => tell(l));
+  };
+  const sit = (k = 0) => { const a = Math.hypot(...lean) + k, w = wob * .07 * Math.sin(R.t * 19); V.set(lean[1], 0, -lean[0]); if (V.lengthSq() < 1e-6) V.set(1, 0, 0); G.DN.root.quaternion.setFromAxisAngle(V.normalize(), a + w).multiply(O.setFromAxisAngle(UPV, G.DN.yaw)); };
+  // the nearest place along a way in, 80 metres out or more, where nobody'd see one turn up. [x, z, facing, the next bend], or nothing
+  const out = L => { const D = [0]; for (let i = L.length - 1; i > 0; i--) D.unshift(D[0] + over(L[i], L[i - 1])); for (let d = Math.min(80, D[0]); d <= D[0]; d += 6) { let i = 1; while (i < L.length - 1 && D[i] > d) i++; const a = L[i - 1], b = L[i], k = clamp((D[i - 1] - d) / (D[i - 1] - D[i]), 0, 1), q = face(a, b), p = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; if (G.hidden(...p, 105) && G.hidden(...ahead(p, q, 0, 5), 105) && G.hidden(...ahead(p, q, 0, -5), 105)) return [...p, q, i]; } return null; };
+  // a few buggies. They set off from somewhere you're not looking
+  const send = ([, , n, ways]) => {
+    let key = ways[0], at = null, i = 0; for (const k of ways) if (at = out(L_CART[k])) { key = k; break; } const L = L_CART[key], [X, Z, q, bend] = at || [...L[0], face(L[0], L[1]), 1], f = G.camera.getWorldDirection(V), back = f.x * (X - L_DUN[0]) + f.z * (Z - L_DUN[1]) < 0;
+    for (const w of R.K) { if (i >= n) break; if (w.ph === 'go' || w.ph === 'gone' && !(R.t - w.at > 6 && G.hidden(w.st.pos.x, w.st.pos.z, 60))) continue; const who = L_CREW.find(k => !R.K.some(q => q.ph === 'go' && q.who === k) && !R.men.some(m => m.k === k)); if (!who) break;
+      const s = (i - (n - 1) / 2) * 2.6, b = i % 2 * 3; G.mend(w); w.st.pos.set(X + Math.cos(q) * s - Math.sin(q) * b, 0, Z - Math.sin(q) * s - Math.cos(q) * b); w.st.yaw = q; w.y = G.h(w.st.pos.x, w.st.pos.z); w.vy = w.air = w.tip = w.over = 0; w.st.pos.y = w.y; Object.assign(w, { ph: 'go', R: L, i: bend, who, seed: i * 2 + R.t, k: .92 + Math.random() * .2, squash: false }); const N = G.seat(who, w.v, -1); Object.assign(N.sy, { solid: true, out: true, ow: null }); w.root.rotation.set(0, q, 0, 'YXZ'); i++; }
+    if (i < n) packs.push([R.half, R.clock + 2.5, n - i, ways]); if (i > 1 && R.t - (R.said || -99) > 6) { R.said = R.t; tell(back && R.t - (R.back || -99) > 20 ? (R.back = R.t, L_BACK) : L_BUGS); }      // (none to spare? The rest are along in a second)
+  };
+  R.done = () => R.on && !R.W.some(w => w.half === R.half && w.ph !== 'gone') && (R.n >= L_WAVE.length || !packs.some(p => p[0] === R.half) && !R.K.some(alive));
+  R.step = dt => {
+    if (!dt) return; R.t += dt; for (const [P, r] of Q.splice(0)) blast(P, r); for (const l of [...late]) if (R.t >= l[0]) { late.splice(late.indexOf(l), 1); l[1](); }
+    const me = G.perched(true), wrecks = R.W.filter(w => w.ph === 'gone').map(w => { const o = G.obb(w.v); return [o.cx, o.cz, Math.hypot(o.hl, o.hw) * .8]; }), inway = [...wrecks, ...R.D.filter(d => d.on).map(d => [d.x, d.z, 1.3]), [...L_MATE, 1]]; let near = null, nd = 1e9;
+    // Nobody coming? Then the next lot don't hang about
+    if (R.on && !R.W.some(alive) && !R.K.some(alive)) { const next = Math.min(...R.W.filter(w => w.ph === 'wait' && w.half === R.half).map(w => w.W.at), ...packs.filter(p => p[0] === R.half).map(p => p[1])); if (next < 1e9) R.clock = Math.max(R.clock, next - 1.4); } if (R.on) R.clock += dt;
+    for (const p of [...packs]) if (R.on && p[0] === R.half && R.clock >= p[1]) { packs.splice(packs.indexOf(p), 1); send(p); if (!drums && R.half + p[1] > 10) { drums = true; later(3.4, () => quiet(L_DRUMS)); } }
+    for (const w of R.W) {
+      if (w.ph === 'wait' && R.on && w.half === R.half && R.clock >= w.W.at) { w.ph = 'go'; tell(w.W.call); G.sfx('crankDiesel', w.v.state.pos, .9, .95, 60); } if (!alive(w)) continue; if (w.v.wrecked) { burst(w); continue; }
+      w.stun -= dt; w.D.halt = w.stun > 0; w.D.cap = w.D.left() > 45 && !ahead2(G, w.v, 26) ? w.W.fast : w.W.cap * (1 - .07 * ease[R.half]); w.D.step(dt); if (w.left < w.hits) G.smoke(w.v, dt * .7, 2.6, 0); const o = G.obb(w.v), d = edge(o, ...L_DUN) - .9; for (const c of R.K) if (c.ph === 'gone' && !c.squash && edge(o, ...xz(c.st.pos)) < .1) { c.squash = true; G.squash(c); G.sfx('mk_crunch', c.st.pos, 1, 1, 24); }
+      if (d < nd) { nd = d; near = [o.cx, o.cz]; } if (d < .9) R.got = w;
+    }
+    const live = R.K.filter(alive); for (const w of live) {
+      const p = w.st.pos, L = over(xz(p), L_DUN), home = R.n >= L_WAVE.length; if (home) { kart(G, w, dt, p.x + (p.x - L_DUN[0]), p.z + (p.z - L_DUN[1]), 9, inway); if (L > 60 && G.hidden(p.x, p.z, 90)) { w.ph = 'off'; w.root.visible = false; } continue; }      // (that's enough for them)
+      while (w.i < w.R.length - 1 && over(xz(p), w.R[w.i]) < 5) w.i++; let [tx, tz] = L < 11 ? L_DUN : w.R[w.i]; if (L > 14) { const q = face(xz(p), [tx, tz]), s = Math.sin(R.t * 1.8 + w.seed) * clamp(L / 22, .6, 2.4); tx += Math.cos(q) * s; tz -= Math.sin(q) * s; }
+      for (const m of live) if (m !== w) { const ex = p.x - m.st.pos.x, ez = p.z - m.st.pos.z, q = Math.hypot(ex, ez); if (q < 2.4 && q > .01) { p.x += ex / q * (2.4 - q) * .08; p.z += ez / q * (2.4 - q) * .08; } }
+      kart(G, w, dt, tx, tz, (L > 65 ? 12.5 : L < 13 ? 10 : 7.8) * w.k, inway); if (L < nd) { nd = L; near = xz(p); } if (L < 2.1) bump(w);
+    }
+    for (const m of [...R.men]) {
+      const n = G.who(m.k), s = n.sy; m.t += dt; if (m.ph === 'up') { if (n.st !== 'tumble') { m.ph = 'down'; G.dust(n.pos.x, n.pos.y + .2, n.pos.z, 4, .8); } } else if (m.ph === 'down') { if (n.st !== 'sy' && n.st !== 'wander') continue; n.st = 'sy'; m.ph = 'off'; m.t = 0; m.from = xz(n.pos); if (m.l) quiet(m.l, m.k); G.walk(m.k, n.pos.z > 44 ? [150, 122] : [206, -16], 5.4); }
+      else if (over(xz(n.pos), m.from) > 16 && G.hidden(n.pos.x, n.pos.z, 90) || !s.path) { R.men.splice(R.men.indexOf(m), 1); s.path = null; s.out = false; n.root.visible = false; }
+    }
+    // Madman points at whoever's nearest, and Crispin puts his oar in
+    if ((look -= dt) < 0) { look = .4; if (near) { G.pose('madman', 'point'); G.face('madman', near); } else G.pose('madman', 'hips'); } if ((meanT -= dt) < 0 && mean < L_MEAN.length && quiet(L_MEAN[mean])) { mean++; meanT = 9; }
+    const c = G.who('crispin'); if (crispUp && (c.st === 'sy' || c.st === 'wander')) { c.st = 'sy'; crispUp = false; G.walk('crispin', L_CRIS, 2.6); } if (!crispUp && !c.sy.path && c.st === 'sy' && c.sy.pose !== 'wild') { G.pose('crispin', 'wild'); G.face('crispin', L_DUN); }
+    if (wob > .001) wob *= Math.exp(-3.4 * dt); sit(); R.up = me;
+  };
+  // the end of the dunny
+  R.fall = function* () {
+    if (R.got) { const q = R.got.v.state.yaw; lean = [lean[0] + Math.sin(q) * .05, lean[1] + Math.cos(q) * .05]; } const q = Math.atan2(...lean), top = new G.T.Vector3(L_DUN[0], G.DN.gy + 1.5, L_DUN[1]), eye = new G.T.Vector3(); for (const k of [1.4, -1.4, 1, -1, 1.8, -1.8, .6, -.6, 2.2, -2.2, .2, 2.7]) { const [x, z] = ahead(L_DUN, q, Math.cos(k) * 9, Math.sin(k) * 9); eye.set(x, G.h(x, z) + 2.3, z); if (G.room(x, z, 1.4) && G.los(eye, top) && [-2, 2].every(s => G.los(eye, top.clone().add(new G.T.Vector3(Math.cos(q + k) * s, .8, -Math.sin(q + k) * s))))) break; }
+    const see = () => G.eye(eye, top, 54); see.keep = true; G.cam(see, true); G.hold(true); G.sfx('crash', V.set(L_DUN[0], G.DN.gy + 1, L_DUN[1]), 1, .8, 40); G.sfx('crack', V, 1, .8, 30); G.shake(1.2); if (R.up) G.knock((lean[0] || .6) * 9, 4, (lean[1] || .4) * 9, 0); for (let t = 0; t < .7;) { const dt = yield* tick(); t += dt; R.step(dt); sit(Math.min(1, t / .6) ** 2 * 1.38 - Math.hypot(...lean) * Math.min(1, t / .6)); } G.dust(L_DUN[0] + Math.sin(q) * 1.6, G.DN.gy + .4, L_DUN[1] + Math.cos(q) * 1.6, 14, 1.6); G.sfx('thud', top, 1, .7, 40); yield .5;
+  };
+  // everything there is to shoot at (see syArm)
+  const T = []; R.gun = { load: .9, soft: .3, far: 55, targets: () => T, boom: (P, r) => { Q.push([P.clone(), r]); }, mine: v => R.W.some(w => w.v === v && w.ph !== 'gone') };
+  R.aim = () => {
+    T.length = 0; for (const w of R.W) T.push({ on: () => alive(w), hot: () => true, r: 1.9, get st() { return w.v.state; }, at: v => { const o = G.obb(w.v); return v.set(o.cx, (o.bottom + o.top) / 2, o.cz); } }); for (const w of R.K) T.push({ on: () => alive(w), hot: () => over(xz(w.st.pos), L_DUN) < 85, r: 1.1, hit: 1.5, st: w.st, at: v => v.copy(w.st.pos).setY(w.st.pos.y + .95) });
+    for (const d of R.D) T.push({ on: () => d.on, only: true, r: 1, hit: 1.2, at: v => v.set(d.x, d.y + .6, d.z) }); const c = G.who('crispin'); T.push({ on: () => !crispUp, only: true, last: true, r: .8, hit: .9, at: v => v.copy(c.pos).setY(c.pos.y + 1) });
+    c.sy.solid = true; c.sy.ow = (_, d, hard) => { if (!hard || crispUp) return; crispUp = true; G.fling('crispin', land(...xz(c.pos), Math.random() * 6.28, 3, 7), 5, { smoke: .8 }); tell(L_SUIT[crisp++ % 2]); };
+  };
+  R.tags = () => [...R.W, ...R.K].map(w => () => { if (!alive(w)) return null; if (w.v.name[0] !== '#') { const o = G.obb(w.v); return [o.cx, o.top + .8, o.cz]; } const p = w.st.pos; return over(xz(p), L_DUN) < 85 ? [p.x, p.y + 2.2, p.z] : null; });
+  R.dead = () => R.got || R.hurt >= L_ENOUGH; R.clock = 0; return R;
+}
+const L_CREW = ['steve6', 'steve7', 'steve8', 'steve9', 'steve10', 'steve11', 'steve12', 'steve13'];
+// everybody in their places. half: which half of it you're starting
+function* raidSet(G, half) {
+  const R = G.raid = raid(G); R.half = half; for (const k of ['steve1', 'steve2', 'steve3', 'steve4', 'steve5', 'bigsteve']) G.free(k); G.put('madman', ...L_MATE, -.4); G.put('crispin', ...L_CRIS, face(L_CRIS, L_DUN), 'wild'); G.put('dima', 262, -60, 0); G.flag.position.set(189.2, G.h(189.2, 37.6) + .03, 37.6); G.flag.rotation.set(HP, 0, .7);      // (he's chucked the flag off. It'd be right in your eye)
+  R.W = L_WAVE.map(W => ({ W, name: W.name, half: W.half, who: W.who, cost: W.cost, hits: W.hits, left: W.hits, R: L_LANE[W.name], v: G.VEH[W.name], ph: W.half < half ? 'gone' : 'wait', stun: 0 })); const on = R.W.filter(w => w.ph === 'wait'); R.n = 6 - on.length; R.cost = R.W.reduce((n, w) => n + (w.ph === 'gone' ? w.cost : 0), 0);
+  G.clear([[[188, 46]], ...on.map(w => w.R)], 4); G.cars(R.W.map(w => w.ph === 'gone' ? [w.name, ...L_LEFT[w.name].slice(0, 3)] : [w.name, ...w.R[0], face(...w.R)])); for (const w of R.W) { if (w.ph === 'gone') { G.blow(w.name, { roll: L_LEFT[w.name][3], lean: .06 }, true); continue; } G.seat(w.who, w.name, -1); w.D = G.driver(w.name, w.R, { cap: w.W.cap, near: .5 }); w.D.halt = true; }
+  const can = new FP.Kit(), rnd = [[0, 0], [.64, .1], [.28, .58], [-.42, .52]]; for (const [x, z] of rnd) can.tube(.29, .86, 0xb3261e, x, .43, z, 0, 0, 0, 14).tube(.3, .03, 0x7d1712, x, .3, z, 0, 0, 0, 14).tube(.3, .03, 0x7d1712, x, .58, z, 0, 0, 0, 14).tube(.27, .02, 0x55100c, x, .865, z, 0, 0, 0, 14); can.tube(.29, .86, 0xb3261e, -.7, .29, -.35, HP, 0, .5, 14); const g = can.mesh();
+  R.D = L_DRUM.map(([x, z], i) => { const m = i ? new G.T.Mesh(g.geometry, g.material) : g, y = G.h(x, z); m.castShadow = true; G.prop(m); m.position.set(x, y, z); m.rotation.y = i * 1.3; return { x, y, z, m, on: true }; });
+  yield; for (const k of L_CREW) { const n = G.who(k); n.sy.out = false; n.root.visible = false; yield; } R.K = G.bugs(L_CREW.length); for (const w of R.K) { w.root.visible = false; w.ph = 'off'; w.root.userData.noWreck = true; } R.aim(); yield .3; return R;
+}
+// and off it goes, till this half of it's over (or the dunny is)
+function* fight(G, R, start) {
+  if (start) { G.arm(R.gun); G.perch(R.half ? -.5 : 0, .16); } G.hold(false); G.music(true); G.goal('Save the dunny', { small: () => R.n + '/6', right: () => R.cost ? money(R.cost) : '', urgent: () => R.hurt > 1, bar: ['Damage', () => R.hurt / L_ENOUGH] }); G.tags(R.tags()); R.on = true; R.clock = 0;
+  G.also((function* () { for (;;) { yield G.btn('Back on the roof', () => G.in === 'foot' && !R.up && !G.fell && G.near(...L_DUN, 14)); yield* hopUp(G); } })());
+  for (;;) { const dt = yield* tick(); R.step(dt); if (R.dead()) { L_TRY[R.half]++; yield* R.fall(); G.fail('They got the dunny. And Dima'); return; } if (R.last && !R.shown) { R.shown = true; yield* lastShot(G, R); } if (R.done()) { L_TRY[R.half] = 0; return; } }
+}
+// up you go again, with a flip
+function* hopUp(G) { const F = G.F, a = F.pos.clone(), y = G.top() + .1; G.sfx('m_swish', F.pos, .9, .8, 8); for (let t = 0; t < .7;) { const dt = yield* tick(); t += dt; const u = Math.min(1, t / .7), k = u * u * (3 - 2 * u); F.mode = 'air'; F.onGround = false; F.vel.set(0, 2, 0); F.flipT = .01 + u * .6; F.pos.set(a.x + (G.DN.x - a.x) * k, a.y + (y - a.y) * u + 6 * u * (1 - u), a.z + (G.DN.z - a.z) * k); } G.perch(); }
+// the last of them, from close up. (R.last: where it's got to, see wpnToss in index.html)
+function* lastShot(G, R) {
+  const at = R.last.c.clone(), eye = at.clone(), q0 = face([at.x, at.z], L_DUN), put = q => { const x = R.last.x0 + Math.sin(q) * 15, z = R.last.z0 + Math.cos(q) * 15; eye.set(x, G.h(x, z) + 2.4, z); }; let q = q0; for (const k of [.5, -.5, 1, -1, 0, 1.6, -1.6, 2.4]) { put(q0 + k); if (G.los(eye, at)) { q = q0 + k; break; } }
+  G.hold(true); G.cam(() => G.eye(eye, at, 58), true); yield* idle(G, R, 1.5, dt => { put(q += dt * .12); at.lerp(R.last.c, Math.min(1, dt * 5)); }); G.cam(null); G.hold(false);
+}
+function* idle(G, R, secs, f) { for (let t = 0; t < secs;) { const dt = yield* tick(); t += dt; R.step(dt); f?.(dt); } }
+function* launchDunny(G, fresh) {
+  if (fresh) yield* launchSet(G); let R; yield* G.black(function* () { G.meUp(); G.hold(true); R = yield* raidSet(G, 0); if (!fresh) { G.me0(187.6, 42.2, face([187.6, 42.2], L_MATE)); G.put('madman', ...L_MATE, face(L_MATE, [187.6, 42.2]), 'offer'); } yield .2; });
+  if (!fresh) {
+    const gun = G.prop(G.gun('rpg')); G.give('madman', 'R', 'offer', gun, [0, HP, 0], [0, -.02, .02]); const y = G.top();
+    yield* play(G, [shot('close', 'madman', { wide: 1.5, tall: 1.05, up: -.1 }), .3, L_GEAR[0], shot('two', 'madman', 'dazza'), L_GEAR[1], G => { gun.visible = false; G.pose('madman', 'hips'); G.arm(R.gun); G.perch(-.62, -.04); }, shot('at', [187.2, y - 1.3, 44.6], [190.5, y + 1.15, 39.4], { to: [[186.9, y - .9, 43.9], [190.5, y + 1.2, 39.4]], secs: 4, fov: 42 }), .9, L_GEAR[2], shot('close', 'crispin'), L_GEAR[3]]); gun.visible = false; G.pose('madman', 'hips');
   }
-  G.star(0, !W.close); G.tags(); G.goal(null); yield 1.2; yield () => !G.talking(); G.line(L_PAPER.who, L_PAPER.text, L_PAPER); yield () => !G.talking(); yield .5;
+  G.toast(G.pc ? 'Aim with the mouse. Hold the left button (or F) to fire' : 'Drag to aim, and hold FIRE. The rockets do the chasing', 6); yield* fight(G, R, true); G.star(0, !R.hurt); yield* idle(G, R, 1.2);
+}
+function* launchLast(G, fresh) {
+  let R = G.raid; const clean = G.S0.x[0]; if (fresh) { yield* launchSet(G); yield* G.black(function* () { G.meUp(); G.hold(true); R = yield* raidSet(G, 1); }); } R.half = 1; G.hush(); G.line(L_SEND.who, L_SEND.text, L_SEND); yield* fight(G, R, fresh); G.star(0, clean && !R.hurt); G.count = R.bugs; G.shots = G.armed?.shots || 0;
+  yield* idle(G, R, 2); G.pop('That’s all of them!', 'good'); G.tags(); G.goal(null); G.music(false); let said = false; for (let t = 0; t < 9;) { const dt = yield* tick(); t += dt; R.step(dt); if (!said && !G.talking() && t > .8) { said = true; G.line(L_PAPER.who, L_PAPER.text, L_PAPER); } else if (said && !G.talking()) break; } yield .4;
 }
 // up he gets, and off home: round whatever's in his way, and he's gone once nobody's looking
 function* leg(G, k) { const n = G.who(k); yield () => n.st === 'sy' || n.st === 'wander'; n.st = 'sy'; n.sy.solid = true; const x = n.pos.x, z = n.pos.z; G.walk(k, z > 44 ? [150, 120] : [205, -16], 5); yield () => over([n.pos.x, n.pos.z], [x, z]) > 24 && G.hidden(n.pos.x, n.pos.z); G.free(k); }
@@ -621,8 +776,8 @@ function* padSet(G) {
 }
 function* launchPad(G, fresh) {
   if (fresh) yield* launchSet(G, true);
-  else { yield* G.black(function* () { G.goal(null); G.hold(true); for (let i = 1; i < 6; i++) G.free('steve' + i); G.clear([[[178.4, 60.4], [182.8, 56.6], [184.4, 54.4]]], 4, true); G.put('crispin', 178.4, 60.4, PI * .8); G.put('bigsteve', 180.2, 61, PI * .85, 'puffed'); G.put('madman', 181.2, 56, -.5, 'hips'); G.me0(182.8, 56.6, -.6); yield .2; }); yield* play(G, [shot('at', [184.4, G.h(184, 54) + 1.9, 54.4], [179, G.h(179, 60) + 1.2, 60.2], { fov: 40 }), G => { G.pose('crispin', 'wild'); }, .3, L_BALL[0], shot('close', 'madman'), L_BALL[1]]); }
-  yield* G.black(function* () { yield* padSet(G); G.me0(-12.6, -39.8, face(L_BOX, L_PAD), ''); if (!fresh) mess(G); yield .3; }); const y = G.h(...L_PAD);
+  else { yield* G.black(function* () { G.goal(null); G.tags(); G.hold(true); G.disarm(); G.cam(null); for (let i = 1; i < 14; i++) G.free('steve' + i); G.bugs(0); for (const d of G.raid?.D || []) d.m.visible = false; Object.assign(G.who('crispin').sy, { solid: false, ow: null }); mess(G); G.clear([[[178.4, 60.4], [182.8, 56.6], [184.4, 54.4]]], 4, true); G.put('crispin', 178.4, 60.4, PI * .8); G.put('bigsteve', 180.2, 61, PI * .85, 'puffed'); G.put('madman', 181.2, 56, -.5, 'hips'); G.me0(182.8, 56.6, -.6); yield .2; }); yield* play(G, [shot('at', [184.4, G.h(184, 54) + 1.9, 54.4], [179, G.h(179, 60) + 1.2, 60.2], { fov: 40 }), G => { G.pose('crispin', 'wild'); }, .3, L_BALL[0], shot('close', 'madman'), L_BALL[1]]); }
+  yield* G.black(function* () { yield* padSet(G); G.me0(-12.6, -39.8, face(L_BOX, L_PAD), ''); yield .3; }); const y = G.h(...L_PAD);
   yield* play(G, [shot('at', [-.6, y + .45, -26.6], [-3.5, y + 1.5, -31.4], { to: [[-1.4, y + .5, -27.4], [-3.5, y + 2.7, -31.4]], secs: 4.5, fov: 50 }), 1, L_PLAN[0], G => { G.face('madman', 'matt'); G.face('matt', 'madman'); G.pose('matt', ''); }, shot('over', 'matt', 'madman'), L_PLAN[1], shot('close', 'matt'), L_PLAN[2], shot('close', 'madman', { side: -1 }), L_PLAN[3], shot('close', 'dima'), L_PLAN[4], shot('two', 'matt', 'madman'), .5, shot('close', 'matt', { side: -1 }), L_PLAN[5], G => { G.face('madman', 'dazza'); }, shot('close', 'madman'), L_PLAN[6], shot('close', 'dazza'), L_PLAN[7]]);
   G.meUp(); G.stand(-9.4, -40.6, -1.1); const near = () => G.in === 'foot' && G.near(...L_BOX, 2.4); G.goal('Hit the big red button', { to: L_BOX, r: 1.1, h: 1.4 }); G.line(L_RAIL.who, L_RAIL.text); yield G.btn('Big red button', near); G.sfx('beep', null, .8, .8); G.goal(null); yield* countdown(G);
 }
@@ -669,37 +824,74 @@ function* launchPop(G) {
     shot('two', 'crispin', 'bigsteve'), G => { fly = null; skin.visible = false; G.pose('crispin', 'head'); }, L_POP[0], G => { G.pose('matt', 'cheer'); G.pose('madman', 'cheer'); }, shot('group', ['matt', 'madman', 'dima'], { tall: 2.4 }), L_POP[1], G => { G.pose('crispin', ''); G.face('crispin', 'bigsteve'); }, shot('close', 'bigsteve'), L_POP[2], G => { skin.visible = true; home(); }, shot('at', [186.4, y + 1.2, 54.6], [180, y + 5.4, 60.6], { to: [[186.2, y + 1.3, 54.8], [179, y + 1.6, 60.6]], secs: 2.4, fov: 56 }), L_POP[3], function* () { yield () => t > 2.55 || G.skipped(); }, G => { fly = null; skin.visible = false; rag.visible = true; G.who('crispin').root.visible = false; G.who('crispin').sy.out = false; G.sySfx('flop', null, 1); G.twSfx('para', null, .8, .8, 20); G.dust(yard[0], y + .3, yard[1], 14, 1.4); G.shake(.3); t = 0; fly = () => { rag.scale.set(1, 1 + Math.sin(t * 13) * .035 * (t > 1.4 ? 1 : .3), 1); rag.rotation.y = Math.sin(t * 5) * .02; }; }, .9, L_UNDER[0], shot('at', [181.8, y + 1.5, 56.6], [178.4, y + 1, 60.4], { fov: 46 }), L_UNDER[1]]);
   run?.stop?.(); fly = null; G.rag = rag; G.who('crispin').root.visible = true; G.who('crispin').sy.out = true; skin.visible = false; P.pop(true);
 }
-const L_WAY = [[176.6, 63.4], [168, 73], [152, 81], [139, 96], [135, 118], [133, 142], [131.5, 166]];
+/* He's off, at walking pace, with four Steves in golf buggies round him like he's the prime minister. They get between you and him, and they take turns to run
+   you over, so it's them first. Then him: his club, his hat, his buggy's puff, and up he goes, all the way into the dam. */
+const L_WAY = [[176.6, 63.4], [168, 73], [152, 81], [139, 96], [135, 118], [133, 142], [131.5, 166]], L_DAM = [130.4, 61.5], L_GUARDS = ['steve2', 'steve3', 'steve4', 'steve5', 'steve7', 'steve8', 'steve9', 'steve10'];      // (four with him, and four more when he's in trouble)
 function* launchChase(G, fresh) {
-  if (fresh) { yield* launchSet(G, true); G.time(11.5); G.GOLF.place.pop(true); const r = G.rag = G.prop(PL.drape()); r.position.set(178.4, G.h(178.4, 60.4), 60.4); } else yield* launchPop(G); G.dead = 'Run over by a golf buggy'; let w, club;
-  const L = [0]; for (let i = 1; i < L_WAY.length; i++) L[i] = L[i - 1] + over(L_WAY[i - 1], L_WAY[i]); const at = d => { let i = 1; while (i < L.length - 1 && L[i] < d) i++; const k = clamp((d - L[i - 1]) / (L[i] - L[i - 1]), 0, 1), a = L_WAY[i - 1], b = L_WAY[i]; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, face(a, b)]; };
-  yield* G.black(function* () { G.pad(false); G.rag.scale.set(1, .22, 1); for (const k of ['matt', 'dima', 'steve1', 'steve6']) G.free(k); w = G.bugs(1)[0]; const [x, z, q] = at(0); w.st.pos.set(x, G.h(x, z), z); w.st.yaw = w.root.rotation.y = q; G.put('bigsteve', 181.2, 62, -2.4); G.seat('crispin', w.v, -1); G.pose('crispin', 'up'); G.who('crispin').sy.solid = true; club = G.prop(new FP.Kit().tube(.01, .95, 0xc9ced3, 0, .42, 0, 0, 0, 0, 6).box(.05, .07, .12, 0x9aa1a8, 0, .9, .05).mesh()); G.give('crispin', 'L', [shake, G.who('crispin').sy], club); G.meUp(); G.stand(184.6, 57.4, -1); G.put('madman', 186.4, 59.3, -1.1, 'hips'); yield .3; });
-  yield* play(G, [shot('at', [at(5)[0] + .4, G.h(172, 68) + 1.25, at(5)[1] + 1.4], [w.st.pos.x, w.st.pos.y + 1.25, w.st.pos.z], { fov: 38 }), .3, L_ALIVE, G => { G.sfx('beep', w.st.pos, .7, 1.4, 14); }, .35]);
-  let n = 0, d = 0, v = 0, sp = 2.2, by = 0, told = 0, late = false, zoom = 0, flat = 0, dead = false, got = false; const near = () => over([G.me.x, G.me.z], [w.st.pos.x, w.st.pos.z]), hat = G.own('crispin').hat; G.goal('Catch Crispin', { right: () => Math.round(near()) + ' m' }); G.tags([() => [w.st.pos.x, w.st.pos.y + 2.2, w.st.pos.z]]); G.music(true);
-  G.also((function* () { while (!got) { yield G.btn(n < 2 ? 'Grab him' : 'Pull him out', () => G.in === 'foot' && !G.fell && near() < 2.5 && (n ? n < 2 && zoom <= 0 || dead : told)); G.sfx('m_swish', w.st.pos, .9, 1, 10); G.shake(.15); G.hush(); n++; if (n === 1) { club.visible = false; G.pose('crispin', ''); G.pop('Got his club!', 'good'); G.line(L_CLUB.who, L_CLUB.text); sp = 3.6; zoom = 2.8; } else if (n === 2) { if (hat) hat.visible = false; G.pop('Got his hat!', 'good'); G.line(L_HAT.who, L_HAT.text); sp = 4; zoom = 3.4; } else got = true; yield .8; } })());
+  if (fresh) { yield* launchSet(G, true); G.time(11.5); G.GOLF.place.pop(true); const r = G.rag = G.prop(PL.drape()); r.position.set(178.4, G.h(178.4, 60.4), 60.4); } else yield* launchPop(G); G.dead = 'Run over by a golf buggy'; let w, club, K, gun;
+  const L = [0]; for (let i = 1; i < L_WAY.length; i++) L[i] = L[i - 1] + over(L_WAY[i - 1], L_WAY[i]); const at = d => { let i = 1; while (i < L.length - 1 && L[i] < d) i++; const k = clamp((d - L[i - 1]) / (L[i] - L[i - 1]), 0, 1), a = L_WAY[i - 1], b = L_WAY[i]; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, face(a, b)]; }, V = new G.T.Vector3(), xz = p => [p.x, p.z];
+  yield* G.black(function* () {
+    G.pad(false); G.rag.scale.set(1, .22, 1); for (const k of ['matt', 'dima', 'steve1', 'steve6']) G.free(k); for (const k of L_GUARDS) { G.who(k); yield; } K = G.bugs(9); w = K.shift(); const [x, z, q] = at(0); w.st.pos.set(x, G.h(x, z), z); w.st.yaw = w.root.rotation.y = q; w.y = undefined; G.put('bigsteve', 181.2, 62, -2.4); G.seat('crispin', w.v, -1); G.pose('crispin', 'up'); G.who('crispin').sy.solid = true;
+    K.forEach((g, i) => { g.who = L_GUARDS[i]; if (i > 3) { g.ph = 'off'; g.root.visible = false; const n = G.who(g.who); n.sy.out = false; n.root.visible = false; return; } const [a, b] = ahead([x, z], q, .6 + (i % 2) * 5, i < 2 ? 3.6 : -3.6); g.st.pos.set(a, G.h(a, b), b); g.st.yaw = g.root.rotation.y = q; Object.assign(g, { ph: 'by', t: 2.4 + i * 1.3, y: undefined, seed: i * 2 }); const n = G.seat(g.who, g.v, -1); Object.assign(n.sy, { solid: true, ow: null, out: true }); });
+    club = G.prop(new FP.Kit().tube(.01, .95, 0xc9ced3, 0, .42, 0, 0, 0, 0, 6).box(.05, .07, .12, 0x9aa1a8, 0, .9, .05).mesh()); G.give('crispin', 'L', [shake, G.who('crispin').sy], club); G.me0(184.6, 57.4, -1); G.put('madman', 186.2, 58.6, face([186.2, 58.6], [184.6, 57.4]), 'offer'); gun = G.prop(G.gun('rpg')); G.give('madman', 'R', 'offer', gun, [0, HP, 0], [0, -.02, .02]); yield .3;
+  });
+  yield* play(G, [shot('at', [at(5)[0] + .4, G.h(172, 68) + 1.25, at(5)[1] + 1.4], [w.st.pos.x, w.st.pos.y + 1.25, w.st.pos.z], { fov: 38 }), .3, L_ALIVE, shot('at', [at(9)[0] + 2, G.h(170, 70) + 2.1, at(9)[1] + 2.4], [w.st.pos.x, w.st.pos.y + .9, w.st.pos.z], { fov: 52 }), L_GUARD, G => { G.sfx('beep', w.st.pos, .7, 1.4, 14); }, shot('two', 'madman', 'dazza'), L_YOURS]);
+  gun.visible = false; G.pose('madman', 'point'); G.face('madman', 'crispin'); G.stand(184.6, 57.4, -1); const Q = [], T = [], men = [], me = G.me, hat = G.own('crispin').hat, left = () => K.slice(0, 4).filter(g => g.ph !== 'gone').length, up = g => g.ph !== 'gone' && g.ph !== 'off'; let n = 0, d = 0, v = 0, sp = 1.7, t = 0, zoom = 0, safe = 0, told = 0, late = false, said = 0, dead = false, got = false, px = me.x, pz = me.z, vx = 0, vz = 0;
+  const from = () => over(xz(G.me), xz(w.st.pos)), tell = (l, as) => { G.hush(); G.line(l.who, l.text, as ? { ...l, as } : l); }, inway = [...Object.values(L_LEFT).map(([x, z]) => [x, z, 4]), [186.2, 58.6, 1], [181.2, 62, 1]], land = (x, z, q) => { for (let i = 0; i < 30; i++) { const k = q + (i % 2 ? -1 : 1) * i * .2, r = 6 + Math.random() * 5, a = x + Math.sin(k) * r, b = z + Math.cos(k) * r; if (G.room(a, b, .8) && Math.abs(G.h(a, b) - G.h(x, z)) < 2) return [a, b]; } return [x, z]; };
+  for (const g of K) T.push({ on: () => up(g), hot: () => g.ph === 'go', r: 1.1, hit: 1.5, st: g.st, at: p => p.copy(g.st.pos).setY(g.st.pos.y + .95) }); T.push({ on: () => !left() && safe <= 0 && !got, r: 1.2, hit: 1.6, st: w.st, at: p => p.copy(w.st.pos).setY(w.st.pos.y + .95) });
+  G.arm({ load: .9, soft: .3, far: 46, targets: () => T, boom: (P, r) => { Q.push([P.clone(), r]); } }); G.goal('Blow up his bodyguards', { small: () => 4 - left() + '/4', right: () => Math.round(from()) + ' m' }); G.tags([...K.map(g => () => !up(g) ? null : [g.st.pos.x, g.st.pos.y + 2.2, g.st.pos.z]), () => left() ? null : [w.st.pos.x, w.st.pos.y + 2.2, w.st.pos.z]]); G.music(true);
+  // two more of them, from somewhere you can't see: up ahead if there's anywhere
+  const more = i => { const q0 = face(xz(G.me), xz(w.st.pos)); for (const g of [K[i], K[i + 1]]) for (let k = 0; k < 60; k++) { const q = q0 + (k % 2 ? -1 : 1) * k * .055, r = 34 + k * 7 % 22, x = G.me.x + Math.sin(q) * r, z = G.me.z + Math.cos(q) * r; if (!G.room(x, z, 2) || !G.hidden(x, z, 60) || K.some(o => up(o) && over(xz(o.st.pos), [x, z]) < 4)) continue; G.mend(g); g.st.pos.set(x, G.h(x, z), z); g.st.yaw = g.root.rotation.y = face([x, z], xz(G.me)); Object.assign(g, { ph: 'go', t: 12, y: undefined }); Object.assign(G.seat(g.who, g.v, -1).sy, { solid: true, ow: null, out: true }); break; } G.sfx('beep', w.st.pos, .8, 1.5, 30); };
+  // what each one that hits him knocks off
+  const cop = () => {
+    n++; safe = 1.9; zoom = 1.7; w.vy = 4.6; G.hush(); G.shake(.4); const p = w.st.pos, off = (paint, k) => G.bangs.chunks(V.set(p.x, p.y + 1.6, p.z), k, { k: .9, size: .4, paint }); for (let i = 0; i < 16; i++) G.part('spark', p.x, p.y + 1, p.z, .3 + Math.random() * .5, (Math.random() - .5) * 8, 2 + Math.random() * 5, (Math.random() - .5) * 8);
+    if (n === 1) { club.visible = false; G.pose('crispin', ''); off([0xc9ced3], 3); G.pop('There goes his club!', 'good'); G.line(L_CLUB.who, L_CLUB.text); sp = 2.6; more(4); } else if (n === 2) { if (hat) hat.visible = false; off([0xf3e9cd, 0x23262b], 3); G.pop('There goes his hat!', 'good'); G.line(L_HAT.who, L_HAT.text); sp = 3; more(6); }
+    else if (n === 3) { dead = true; zoom = 0; safe = 1.5; off([0xf1ede1, 0x1f2124], 6); G.sfx('beep', p, .8, .7, 20); G.line(L_FLATB.who, L_FLATB.text); G.goal('Finish it off'); } else got = true;
+  };
   while (!got) {
-    const dt = yield* tick(); zoom -= dt; v += ((dead ? 0 : zoom > 0 ? 8.4 : sp) - v) * Math.min(1, dt * (zoom > 0 ? 2.6 : 1.4)); d += v * dt;      // (it finds a bit more when he's had a fright)
-     const [x, z, q] = at(d); w.st.pos.set(x, G.h(x, z), z); w.st.v = v; w.st.yaw += wrap(q - w.st.yaw) * Math.min(1, dt * 2); w.root.rotation.y = w.st.yaw; w.root.rotation.x = Math.sin(G.t * 21) * .006 * v / 3;
-    by = near() < 3 ? by + dt : 0; if (by > 1.3 && !told) { told = 1; G.hush(); G.line(L_SLOW.who, L_SLOW.text); } if (!late && !G.talking() && (n === 1 && zoom < 0 || d > 40)) { late = true; const l = L_RUN[n ? 1 : 0]; G.line(l.who, l.text); }
-    if (n >= 2 && !dead && ((flat += dt) > 6.5 || d > L.at(-1) - 12)) { dead = true; G.sfx('beep', w.st.pos, .8, .7, 20); G.hush(); G.line(L_FLATB.who, L_FLATB.text); G.goal('Pull him out', { right: () => Math.round(near()) + ' m' }); }
+    const dt = yield* tick(); if (!dt) continue; t += dt; safe -= dt; zoom -= dt; const m = G.me, mx = m.x, mz = m.z; vx += ((mx - px) / dt - vx) * Math.min(1, dt * 6); vz += ((mz - pz) / dt - vz) * Math.min(1, dt * 6); px = mx; pz = mz;
+    for (const [P, r] of Q.splice(0)) { for (const g of K) if (up(g) && P.distanceTo(V.copy(g.st.pos).setY(g.st.pos.y + .8)) < 1 + r * .36) { g.ph = 'gone'; const p = g.st.pos; kaboom(G, g, land(p.x, p.z, face([mx, mz], xz(p)) + (Math.random() - .5) * 2), 6 + Math.random() * 4); G.sySfx('scream', p, .9, .92 + Math.random() * .2, 26); men.push(g.who); if (K.indexOf(g) < 4) G.pop(left() ? 4 - left() + ' of 4' : 'Now for him!', 'good'); if (said < 4) tell([L_NOT, ...L_FLY.slice(2)][said++], g.who); if (!left() && K.indexOf(g) < 4) G.goal('Now stop him', { small: () => n + '/3', right: () => Math.round(from()) + ' m' }); }
+      if (!left() && safe <= 0 && P.distanceTo(V.copy(w.st.pos).setY(w.st.pos.y + .8)) < 1.2 + r * .36) cop(); }
+    if (got) break;
+    // him: it finds a bit more when he's had a fright
+    v += ((dead ? 0 : zoom > 0 ? 7.6 : sp) - v) * Math.min(1, dt * (zoom > 0 ? 2.6 : 1.4)); d += v * dt; const [x, z, q] = at(d), gy = G.h(x, z); w.y ??= gy; w.vy = (w.vy || 0) - 9.8 * dt; w.y += w.vy * dt; if (w.y <= gy) { if (w.vy < -2.5) { G.sfx('thud', w.st.pos, .9, 1.1, 16); G.dust(x, gy + .2, z, 4, .8); } w.y = gy; w.vy = 0; } w.st.pos.set(x, w.y, z); w.st.v = v; w.st.vx = Math.sin(q) * v; w.st.vz = Math.cos(q) * v; w.st.yaw += wrap(q - w.st.yaw) * Math.min(1, dt * 2); w.root.rotation.set(clamp(-w.vy * .05, -.3, .3) * (w.y > gy ? 1 : 0) + Math.sin(G.t * 21) * .006 * v / 3, w.st.yaw, 0, 'YXZ'); if (n) G.smoke(w.v, dt * n * .4, 2.4, -.6);
+    // them. by: next to him, on the side you're on. go: having a run at you
+    const side = Math.atan2(mx - x, mz - z); let going = K.filter(g => g.ph === 'go').length, i = 0;
+    for (const g of K) {
+      if (!up(g)) continue; const p = g.st.pos, j = i++; g.t -= dt; for (const o of K) if (o !== g && up(o)) { const ex = p.x - o.st.pos.x, ez = p.z - o.st.pos.z, r = Math.hypot(ex, ez), R = 4.6; if (r < R && r > .01) { const k = (r < 2.4 ? .09 : .02) * (R - r) / r; p.x += ex * k; p.z += ez * k; } }
+      if (g.ph === 'go') { const r = over(xz(p), [mx, mz]); kart(G, g, dt, mx + vx * Math.min(.5, r / 14), mz + vz * Math.min(.5, r / 14), 10.5, inway, true); if (r < 1.75 && G.in === 'foot' && !G.fell && m.y - p.y < 1.3) { G.knock(g.st.vx * .6, 5.4, g.st.vz * .6, 26); G.sfx('mk_crunch', p, .8, 1.3, 14); g.ph = 'by'; g.t = 3 + Math.random() * 2; } else if (g.t <= 0 || r < 4 && (mx - p.x) * g.st.vx + (mz - p.z) * g.st.vz < 0) { g.ph = 'by'; g.t = 2 + Math.random() * 2; } continue; }
+      const a = side + (j - (left() - 1) / 2) * .8, r = 5 + j % 2 * 3, tx = x + Math.sin(a) * r, tz = z + Math.cos(a) * r, far = over(xz(p), [tx, tz]); kart(G, g, dt, tx + w.st.vx * .8, tz + w.st.vz * .8, clamp(far * 1.3, .4, 8.6), [...inway, [x, z, .8]], true); if (g.t <= 0 && going < 2 && over(xz(p), [mx, mz]) < 40) { g.ph = 'go'; g.t = 5; going++; G.sfx('beep', p, .5, 1.5, 14); }
+    }
+    for (const k of [...men]) { const o = G.who(k); if (o.st !== 'sy' && o.st !== 'wander') continue; men.splice(men.indexOf(k), 1); G.also(leg(G, k)); }
+    if (!told && left() && t > 9 && !G.talking()) { told = 1; const l = L_RUN[0]; G.line(l.who, l.text); } if (!late && n === 2 && zoom < 0 && !G.talking()) { late = true; const l = L_RUN[1]; G.line(l.who, l.text); }
     if (d > L.at(-1) - 1 && !dead) G.fail('He got away. At eight kilometres an hour');
   }
-  G.goal(null); G.tags(); G.hold(true); G.music(false); G.pop('Gotcha!', 'good'); G.eject('crispin', 1.6, 3, -1.8); yield 1.5;
+  // and that's him: up, over, and in
+  G.goal(null); G.tags(); G.music(false); G.hush(); const c = G.who('crispin'), p = w.st.pos.clone(), y0 = G.h(...L_DAM), eye = new G.T.Vector3(), look = new G.T.Vector3(); w.who = 'crispin'; w.y = p.y; G.shots = (G.shots || 0) + (G.armed?.shots || 0); G.hold(true); kaboom(G, w, L_DAM, 15 + over(xz(p), L_DAM) * .06); G.disarm(); c.sy.whirl.smoke = 9; G.slow(.8); G.shake(.8); G.sySfx('scream', p, 1, 1, 40);
+  const back = face(xz(p), xz(G.me)), a = [p.x + Math.sin(back) * 10, p.z + Math.cos(back) * 10], b = ahead(L_DAM, face(L_DAM, xz(p)) + PI, 11, 5); t = 0; look.copy(p).setY(p.y + 1.5); G.cam(() => { if (t < 1.5) eye.set(a[0], G.h(...a) + 1.5, a[1]); else eye.set(b[0], y0 + 2.6, b[1]); look.lerp(V.copy(c.pos).setY(c.pos.y + 1), t < .02 || t > 1.5 && t < 1.54 ? 1 : .2); G.eye(eye, look, t < 1.5 ? 56 : 48); }, true);
+  while (c.st === 'tumble' && !(t > 1 && c.pos.y < y0 + .25) && t < 7) t += yield* tick(); G.sfx('fa_splash', c.pos, 1, .7, 40); G.sfx('fa_splash', c.pos, 1, 1.05, 40); G.spray(c.pos.x, y0 + .1, c.pos.z, 1.25); G.shake(.4); const at2 = xz(c.pos); G.put('crispin', ...at2, face(at2, b)); c.root.visible = false; c.sy.out = false; G.pop('Gotcha!', 'good'); G.also(rings(G, at2[0], y0 + .05, at2[1])); yield 1.5;
+  c.sy.out = true; c.root.visible = true; c.sy.sink = .98; c.pos.y = y0 - .98; swum(G); G.cam(null);
+  yield* play(G, [G => { G.pose('crispin', 'wild'); G.sfx('tub_paddle', c.pos, 1, .9, 20); }, shot('at', [b[0], y0 + 1.5, b[1]], [at2[0], y0 + .6, at2[1]], { to: [up3(ahead(at2, face(at2, b), 4.2, .8), y0 + 1.05), [at2[0], y0 + .62, at2[1]]], secs: 2.2, fov: 40 }), L_WET[0], G => { G.pose('crispin', 'sulk'); }, L_WET[1], .4]);
 }
+const up3 = ([x, z], y) => [x, y, z];
+// how he looks after that: dripping, no hat, and something out of the bottom of the dam on his head
+function swum(G) { const P = G.own('crispin'); G.soak('crispin'); if (P.hat) P.hat.visible = false; P.head.add(G.prop(new FP.Kit().ball(.06, 0x4c5a2a, .02, .3, .03, 1.7, .35, 1.4, 8).tube(.012, .3, 0x4c5a2a, .1, .2, .08, .3, 0, .5, 6).tube(.012, .24, 0x5b6a30, -.08, .2, .1, .2, 0, -.4, 6).mesh())); }
+// rings going out across the water
+function* rings(G, x, y, z) { const T = G.T, g = new T.RingGeometry(.86, 1, 36).rotateX(-HP); for (let i = 0; i < 4; i++) { const m = G.prop(new T.Mesh(g, new T.MeshBasicMaterial({ color: 0xf2f7f7, transparent: true, depthWrite: false }))); m.position.set(x, y + i * .01, z); m.renderOrder = 3; G.also((function* () { for (let t = 0; t < 2.4;) { const dt = yield* tick(); t += dt; m.scale.setScalar(.6 + t * 2.6); m.material.opacity = Math.max(0, .7 - t * .3); } m.visible = false; })()); yield .5; } }
 function* launchEnd(G, fresh) {
   if (fresh) yield* launchSet(G, true); let car, wheel;
   yield* G.black(function* () {
     G.goal(null); G.time(12); G.pad(false); G.GOLF.place.pop(true); G.bugs(0); G.free('bigsteve'); const y = G.h(188, 47); car = G.car('patrol', 194.4, 53.6, -2.5); G.home('dirtbike'); if (G.rag) G.rag.visible = false; const r = G.prop(PL.drape(7, 1.1)); r.position.set(186, G.h(186, 58), 58.6);
-    G.put('crispin', 188.6, 46.8, PI, 'head'); const c = G.who('crispin'); if (c.P.hat) c.P.hat.visible = false; G.put('reid', 187.3, 48.1, 2.9, 'hips'); G.put('nguyen', 190, 48, -2.8); G.me0(188.3, 43.6, .05); G.put('madman', 186.3, 43.3, .5); G.put('dima', 190.3, 43.1, -.4, 'arms'); G.put('matt', 191.8, 44.4, -.9); G.put('lilsteve', 214, 40, -HP); G.pose('crispin', ''); wheel = G.prop(new G.T.Mesh(new G.T.TorusGeometry(.62, .24, 12, 26), new G.T.MeshLambertMaterial({ color: 0x1d1d1f }))); const hub = new FP.Kit().tube(.4, .16, 0xe2b52a, 0, 0, 0, HP, 0, 0, 18).mesh(); wheel.add(hub); G.who('lilsteve').root.add(wheel); wheel.position.set(0, 2.92, .06); wheel.rotation.x = .3; yield .4;
+    G.put('crispin', 188.6, 46.8, PI, 'head'); swum(G); G.put('reid', 187.3, 48.1, 2.9, 'hips'); G.put('nguyen', 190, 48, -2.8); G.me0(188.3, 43.6, .05); G.put('madman', 186.3, 43.3, .5); G.put('dima', 190.3, 43.1, -.4, 'arms'); G.put('matt', 191.8, 44.4, -.9); G.put('lilsteve', 214, 40, -HP); G.pose('crispin', ''); wheel = G.prop(new G.T.Mesh(new G.T.TorusGeometry(.62, .24, 12, 26), new G.T.MeshLambertMaterial({ color: 0x1d1d1f }))); const hub = new FP.Kit().tube(.4, .16, 0xe2b52a, 0, 0, 0, HP, 0, 0, 18).mesh(); wheel.add(hub); G.who('lilsteve').root.add(wheel); wheel.position.set(0, 2.92, .06); wheel.rotation.x = .3; yield .4;
   });
-  G.also((function* () { for (;;) { const dt = yield* tick(); G.smoke(G.VEH.tractor, dt * .6, 1.8); G.smoke(G.VEH.dozer, dt * .5, 1.8); } })()); const h = G.h(188, 45), look = k => G => { for (const w of ['madman', 'dima', 'matt', 'reid', 'nguyen', 'crispin']) if (w !== k) G.mind(w, k); };
+  const h = G.h(188, 45), look = k => G => { for (const w of ['madman', 'dima', 'matt', 'reid', 'nguyen', 'crispin']) if (w !== k) G.mind(w, k); };
   yield* play(G, [shot('at', [183.2, h + 1.9, 40.6], [189, h + 1.15, 47.5], { to: [[184, h + 1.7, 41.4], [188.8, h + 1.15, 47]], secs: 4, fov: 46 }), .7, G => { G.pose('crispin', 'point'); look('crispin')(G); }, L_END[0], look('dazza'), shot('group', ['madman', 'dima', 'matt'], { from: 0, tall: 2.3 }), .9, shot('close', 'dazza'), L_END[1], L_END[2], shot('close', 'crispin', { side: -1 }), G => { G.pose('crispin', ''); }, .6, shot('close', 'dazza', { side: -1 }), L_END[3], shot('two', 'crispin', 'reid'), .8, shot('close', 'madman'), L_END[4], shot('close', 'dima'), G => { G.pose('dima', 'head'); }, L_END[5], shot('close', 'reid'), L_END[6], shot('close', 'nguyen'), L_END[7],
     must(G => { G.pose('dima', ''); G.put('lilsteve', 200, 44.5, -HP, 'haul'); G.walk('lilsteve', [193.6, 44.6], 1.5, { thru: true, pose: 'haul' }); G.face('lilsteve', 'madman'); for (const k of ['madman', 'dima', 'matt']) { G.mind(k, 'lilsteve'); G.face(k, 'lilsteve'); } }), shot('at', [190.9, h + 1.35, 47.4], [195.2, h + 1.75, 44.3], { to: [[190.9, h + 1.35, 47.2], [193.8, h + 1.75, 44.5]], secs: 2.4, fov: 50 }), 1.6, L_JOB[0], shot('close', 'madman', { side: -1 }), L_JOB[1], shot('at', [190.4, h + 1.5, 47], [193.6, h + 2.3, 44.6], { to: [[190.7, h + 1.5, 46.8], [193.6, h + 2.3, 44.6]], secs: 3, fov: 54 }), L_JOB[2], shot('close', 'dima'), L_JOB[3],
     G => { G.twSfx('buzz', null, .8, 1, 20); }, .9, G => { G.pose('dazza', 'phone'); }, shot('close', 'dazza'), L_BOSS[0], shot('at', [203, h + 6.4, 39], [187.5, h + .8, 51], { to: [[205, h + 8.4, 37], [186.5, h + .6, 53]], secs: 3.4, fov: 52 }), 1.6, shot('close', 'dazza'), L_BOSS[1], L_BOSS[2], G => { G.sySfx('clang', null, .9); G.sfx('tin2', null, .9, .7); if (G.flag) { G.flag.rotation.z = -1.35; } }, .7, L_BOSS[3], shot('close', 'dazza', { side: -1 }), L_BOSS[4], L_BOSS[5]]);
   // and in the cells
   yield* G.black(function* () { G.meUp(); for (const k of ['madman', 'dima', 'matt', 'reid', 'nguyen', 'lilsteve']) G.free(k); G.time(18.95); G.stand(...G.townPoint(258, -10), 0); yield G.town(); const [x, z, q] = G.tspot([277.7, -24.4, 0, 1]); G.put('crispin', x, z, q, 'phone'); G.mind('crispin', null); G.lamp(T3(G, 278.6, -22.4, 2.3), 5); yield .5; });
   yield* play(G, [shot('at', T3(G, 277.7, -14.6, 2.1), T3(G, 277.7, -24.4, 1.75), { to: [T3(G, 277.7, -18, 1.8), T3(G, 277.7, -24.4, 1.5)], secs: 6.5, fov: 40 }), .8, L_MUM[0], L_MUM[1], shot('close', 'crispin'), L_MUM[2], L_MUM[3], L_MUM[4], shot('close', 'crispin', { side: -1 }), L_MUM[5], L_MUM[6], shot('close', 'crispin', { turn: .1 }), L_MUM[7]]);
-  G.bill('One rocket' + (G.go ? ' (and ' + G.go + ' more)' : ''), 1900 * (1 + (G.go || 0))); G.bill('Dunny paper, 48 pack', 24); G.bill('One genuine panama hat', 380);
+  const bugs = (G.count ?? 14) + 5, shots = (G.shots || 40) + 1 + (G.go || 0); G.bill('Six machines (ours)', L_WAVE.reduce((n, w) => n + w.cost, 0)); G.bill(bugs + ' golf buggies', bugs * 4200); G.bill(shots + ' rockets', shots * 190); G.bill('Dunny paper, 48 pack', 24); G.bill('One genuine panama hat', 380);
 }
 
-export const ACTS = { piece: [pieceOpen, pieceChase, pieceEnd], cake: [cakeOpen, cakeDrive, cakeEnd], eye: [eyeOpen, eyeFly, eyeEnd], royal: [royalOpen, royalFight, royalPie, royalEnd], valet: [valetOpen, valetDrive, valetCars, valetBugs, valetEnd], launch: [launchOpen, launchDunny, launchPad, launchFly, launchChase, launchEnd] };
+export const ACTS = { piece: [pieceOpen, pieceChase, pieceEnd], cake: [cakeOpen, cakeDrive, cakeEnd], eye: [eyeOpen, eyeFly, eyeEnd], royal: [royalOpen, royalFight, royalPie, royalEnd], valet: [valetOpen, valetDrive, valetCars, valetBugs, valetEnd], launch: [launchOpen, launchDunny, launchLast, launchPad, launchFly, launchChase, launchEnd] };
