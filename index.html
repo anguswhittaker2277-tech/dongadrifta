@@ -6527,13 +6527,14 @@ function updateDebris(ac, dt) {
   if (ac.P.remote && activeName === ac.name && A.crashT > 1.8) setActive('foot', { quiet: true });
   if (A.crashT > 6) rebuildAircraft(ac);
 }
-function rebuildAircraft(ac) {
+// Back on its pad, good as new. If there's something parked on that, next to it (unless it's got to be just there)
+function rebuildAircraft(ac, exact) {
   const A = ac.st, M = ac.model;
   for (const part of M.parts) { M.tilt.add(part); part.position.copy(part.userData.home.pos); part.quaternion.copy(part.userData.home.q); }
   ac.debris = [];
   A.crashed = false; A.landed = true; A.motor = 0; A.autoLand = A.autoTO = false; A.vel.set(0, 0, 0); A.yawRate = 0; A.pitch = A.roll = 0;
   A.spd = A.ng = A.thr = 0; A.tank = ac.P.tank || 0; A.spraying = A.hold = false; if (ac.P.plane) A.pitch = -0.15;
-  A.pos.copy(A.home.pos); A.yaw = A.home.yaw;
+  const h = A.home.pos, [x, z] = exact ? [h.x, h.z] : vehRoom(ac, h.x, h.z, A.home.yaw); A.pos.set(x, x === h.x && z === h.z ? h.y : homeY(x, z), z); A.yaw = A.home.yaw;
   if (typeof WPN !== 'undefined' && WPN.VD[ac.name]) { wpnUnwreck(ac.name); delete WPN.VD[ac.name]; }      // (shot down: it kept smoking at home, and couldn't be hit again)
   placeAircraft(ac);
 }
@@ -8061,10 +8062,13 @@ const solidOBB = veh => veh.gone ? null : vehicleOBB(veh);
 /* Room for a vehicle that's about to be put down somewhere. Two that are already touching never push each other apart (see below), so one
    put down inside another would stay like that for good: whatever puts one down asks here first. */
 // the ground it'd cover, stood there, with that much to spare all round
-function vehSpan(v, x, z, yaw, gap = 0) { const sp = v.spec, fx = Math.sin(yaw), fz = Math.cos(yaw), mid = (sp.front - sp.rear) / 2; return { cx: x + fx * mid, cz: z + fz * mid, fx, fz, lx: fz, lz: -fx, hl: (sp.front + sp.rear) / 2 + gap, hw: sp.halfW + gap }; }
+function vehSpan(v, x, z, yaw, gap = 0) {
+  const sp = v.spec, o = !sp && (v.P.obb || (v.P.r < .6 ? [v.P.r, v.P.r] : [1.42, 1.2])), fx = Math.sin(yaw), fz = Math.cos(yaw), mid = sp ? (sp.front - sp.rear) / 2 : v.P.plane ? -1.5 : 0;
+  return { cx: x + fx * mid, cz: z + fz * mid, fx, fz, lx: fz, lz: -fx, hl: (sp ? (sp.front + sp.rear) / 2 : o[0]) + gap, hw: (sp ? sp.halfW : o[1]) + gap };
+}
 // what's parked there already
 function vehInWay(v, x, z, yaw, gap = 0.4) {
-  const a = vehSpan(v, x, z, yaw, gap), y = homeY(x, z); return Object.values(VEH).filter(q => { if (q === v || !q.model.root.visible || Math.abs((vehSt(q) || q.st).pos.x - x) > 25) return false; const b = solidOBB(q); return !!b && y < b.top && y + 3 > b.bottom && !!vehicleContact(a, b); });
+  const a = vehSpan(v, x, z, yaw, gap), y = homeY(x, z); return Object.values(VEH).filter(q => { if (q === v || !q.model.root.visible || Math.abs((vehSt(q) || q.st).pos.x - x) > 25) return false; const A = q.st, b = solidOBB(q) || (q.kind === 'air' && !q.gone && A.landed && !A.crashed ? { ...vehSpan(q, A.pos.x, A.pos.z, A.yaw), bottom: A.pos.y, top: A.pos.y + .4 } : null); return !!b && y < b.top && y + 3 > b.bottom && !!vehicleContact(a, b); });
 }
 // Nothing solid from the middle of it out to its edges, and it's all on the one bit of ground
 function vehFits(v, x, z, yaw) {
@@ -17203,7 +17207,7 @@ function npcPickVehicle(n) {
   for (const name of ['bmw', 'tractor', 'suv', 'tele', 'dozer', 'trophy', 'truck']) {
     const v = VEH[name]; if (!v || v.coast || v.mp || v.npc || (DV.st && DV.v === v) || beingDriven(name) || (WPN.VD[name] && WPN.VD[name].wrecked) || !v.state || !v.state.pos) continue;
     if (name === 'tractor' && typeof IMPL !== 'undefined' && IMPL.hooked) continue;
-    if (name === 'bmw' && !(n.grudgeT > NPC.t)) continue;                 // the BMW's yours: they leave it alone unless you've had a go at them
+    if ((name === 'bmw' || v.yours > NPC.t) && !(n.grudgeT > NPC.t)) continue;                 // the BMW's yours, and so's whatever Spud's just brought you: they leave it alone unless you've had a go at them
     const d = Math.hypot(v.state.pos.x - n.pos.x, v.state.pos.z - n.pos.z); if (name === 'bmw' && d < 60) return v;          // ...and then it's the first thing they go for
     if (d < bd) { bd = d; best = v; }
   }
@@ -19189,7 +19193,7 @@ function tkVehW(lx, lz) { const st = VEH.mack.state, fx = Math.sin(st.yaw), fz =
 // Home: the servo on the way in to Warren. That's where he is, and his truck, whenever he's not bringing you a load
 function tkHide() {
   const v = VEH.mack; if (!v || !v.state || activeName === 'mack') return; if (thfHost()) twCarFix(v); v.npc = TK; TK.veh = v; TK.st = 'away'; v.model.root.visible = true;
-  const st = v.state, [x, z, yaw] = twSpot(TWN.TRUCK_HOME), n = tkBuild(); if (v.mp !== '#npc') { st.pos.set(x, groundAt(x, z, padHeight(x, z) + 3, padHeight(x, z)) + 0.2, z); st.yaw = yaw; st.v = st.vx = st.vz = 0; if (st.r !== undefined) st.r = 0; for (let k = 0; k < 20; k++) npcDrive(v, 1 / 60, 0, 0); st.v = st.vx = st.vz = 0; }
+  const st = v.state, [tx, tz, yaw] = twSpot(TWN.TRUCK_HOME), n = tkBuild(); if (v.mp !== '#npc') { const [x, z] = vehRoom(v, tx, tz, yaw); st.pos.set(x, groundAt(x, z, padHeight(x, z) + 3, padHeight(x, z)) + 0.2, z); st.yaw = yaw; st.v = st.vx = st.vz = 0; if (st.r !== undefined) st.r = 0; for (let k = 0; k < 20; k++) npcDrive(v, 1 / 60, 0, 0); st.v = st.vx = st.vz = 0; }
   const [a, b, c] = twSpot(TWN.TRUCKIE_AT); n.pos.set(a, standY(a, b), b); n.yaw = n.homeYaw = c; n.sp = 0; n.tgt = n.route = n.face = null; n.root.visible = false;
 }
 function tkReset() { UJ.stackV = 0; if (GS.root) ujStackBuild(true); UJ.st = 'idle'; UJ.showT = 0; tkHide(); TK.veh = null; }      // (a reset goes on to park everything at the yard: he heads home again after that)
@@ -23357,6 +23361,7 @@ function mmUteW(lx, lz, out) { const st = mmUteSt(), fx = Math.sin(st.yaw), fz =
 function mmHomeW(lx, lz) { const h = HOME.ute, fx = Math.sin(h.yaw), fz = Math.cos(h.yaw); return [h.x + fz * lx + fx * lz, h.z - fx * lx + fz * lz]; }
 // his spot behind the tailgate, wherever the ute actually is (it counts as parked anywhere near its bay, and a bump or a blast can leave it a metre off)
 function mmLeanXZ() { const st = mmUteSt(); if (st && st.pos && Math.hypot(st.pos.x - HOME.ute.x, st.pos.z - HOME.ute.z) < 3) { const p = mmUteW(UTE_RIG.lean.x, UTE_RIG.lean.z, _w4); return [p.x, p.z]; } return mmHomeW(UTE_RIG.lean.x, UTE_RIG.lean.z); }
+const mmBayFree = () => !vehInWay(VEH.ute, HOME.ute.x, HOME.ute.z, HOME.ute.yaw, 0.05).length;      // (somebody might have left something in it)
 function mmUteHome() { const st = mmUteSt(), h = HOME.ute; if (!st || !h) return false; return Math.hypot(st.pos.x - h.x, st.pos.z - h.z) < 1.2 && Math.abs(faAng(st.yaw - h.yaw)) < 0.25; }
 
 /* ---------- build ---------- */
@@ -23827,6 +23832,7 @@ function mmPark(dt) {
   }
   if (P.ph === 'in') {      // stop, and the last few centimetres square
     mmDrive(dt, sp < -0.2 ? 0.6 : sp > 0.2 ? -0.6 : 0, 0); P.inT = (P.inT || 0) + dt;
+    if ((Math.abs(sp) < 0.2 || P.inT > 1.5) && !mmBayFree()) { MM.pk = null; return 'done'; }      // (it'll do there, then)
     if (Math.abs(sp) < 0.2 || P.inT > 1.5) { const S2 = v.state, k = Math.min(1, dt * 5); S2.pos.x += (h.x - S2.pos.x) * k; S2.pos.z += (h.z - S2.pos.z) * k; S2.yaw += faAng(h.yaw - S2.yaw) * k; S2.v *= 0.7; S2.vx *= 0.7; S2.vz *= 0.7; P.sqT = (P.sqT || 0) + dt; }
     if (P.sqT > 0.7) { const S2 = v.state; S2.pos.x = h.x; S2.pos.z = h.z; S2.yaw = h.yaw; S2.v = S2.vx = S2.vz = 0; MM.pk = null; return 'done'; }
     return 'go';
@@ -23859,15 +23865,15 @@ function mmDriveThink(n, dt) {
   if (!st || v.wrecked) { MM.pk = null; mmLeaveUte(false); return; }
   if (MM.parkPh === 'go') {
     const r = mmPark(dt); if (r === 'go') return;
-    if (r === 'done') { engineOff(v); mmLeaveUte(false); return; }
-    // couldn't: a shuffle if it's nearly there, a hop home if nobody's looking, otherwise he leaves it where it is for a while
-    MM.pk = null; MH.nav = null; const d = Math.hypot(h.x - st.pos.x, h.z - st.pos.z);
+    if (r === 'done') { if (!mmUteHome()) MM.parkCD = 45; engineOff(v); mmLeaveUte(false); return; }
+    // couldn't: a shuffle if it's nearly there, a hop home if nobody's looking, otherwise (or if his bay's been taken) he leaves it where it is for a while
+    MM.pk = null; MH.nav = null; const free = mmBayFree(), d = free ? Math.hypot(h.x - st.pos.x, h.z - st.pos.z) : 1e9;
     if (d < 4) { MM.parkPh = 'settle'; MM.parkT = 0; return; }
-    if (faCamD(st.pos) > 60 && plMinD(st.pos.x, st.pos.z) > 45) { st.pos.x = h.x; st.pos.z = h.z; st.pos.y = groundAt(h.x, h.z, 30, st.pos.y) + 0.05; st.yaw = h.yaw; st.v = st.vx = st.vz = 0; engineOff(v); mmLeaveUte(false); return; }
+    if (free && faCamD(st.pos) > 60 && plMinD(st.pos.x, st.pos.z) > 45) { st.pos.x = h.x; st.pos.z = h.z; st.pos.y = groundAt(h.x, h.z, 30, st.pos.y) + 0.05; st.yaw = h.yaw; st.v = st.vx = st.vz = 0; engineOff(v); mmLeaveUte(false); return; }
     MM.parkCD = 45; mmDrive(dt, 0, 0); engineOff(v); mmLeaveUte(false); return;
   }
   if (MM.parkPh === 'settle') {
-    mmDrive(dt, 0, 0); const S2 = v.state, k = Math.min(1, dt * 1.6);
+    mmDrive(dt, 0, 0); if (!mmBayFree()) { MM.parkCD = 45; mmLeaveUte(false); engineOff(v); return; } const S2 = v.state, k = Math.min(1, dt * 1.6);
     S2.pos.x += (h.x - S2.pos.x) * k; S2.pos.z += (h.z - S2.pos.z) * k; S2.yaw += faAng(h.yaw - S2.yaw) * k; S2.v *= 0.8; S2.vx *= 0.8; S2.vz *= 0.8;
     if (MM.parkT > 2.2) { S2.pos.x = h.x; S2.pos.z = h.z; S2.yaw = h.yaw; S2.v = S2.vx = S2.vz = 0; mmLeaveUte(false); engineOff(v); }
   }
@@ -25445,12 +25451,12 @@ function mhDriveThink(n, dt) {
       MM.pk = null; MH.nav = null;
       { MH.ph = 'park'; MH.t = 0; MM.parkPh = 'settle'; MM.parkT = 0;
         // couldn't get there: a quick fade and he's home (better than a ute sliding across the paddock)
-        if (Math.hypot(home.x - st.pos.x, home.z - st.pos.z) > 14) { if (MH.pax || faCamD(st.pos) < 120) { MH.fadeT = 0.7; if (MH.fade) MH.fade.style.opacity = '1'; } st.pos.x = home.x; st.pos.z = home.z; st.yaw = home.yaw; st.v = st.vx = st.vz = 0; } }
+        if (Math.hypot(home.x - st.pos.x, home.z - st.pos.z) > 14) { if (MH.pax || faCamD(st.pos) < 120) { MH.fadeT = 0.7; if (MH.fade) MH.fade.style.opacity = '1'; } [st.pos.x, st.pos.z] = vehRoom(v, home.x, home.z, home.yaw); st.yaw = home.yaw; st.v = st.vx = st.vz = 0; } }
       return;
     }
     case 'park': {
       // the same shuffle-in as the re-park, then out he gets
-      mmDrive(dt, 0, 0); const S2 = v.state, k = Math.min(1, dt * 1.4);
+      mmDrive(dt, 0, 0); if (!mmBayFree()) { if (MH.t > 1) { MM.parkCD = 45; engineOff(v); mhFinish(); } return; } const S2 = v.state, k = Math.min(1, dt * 1.4);
       S2.pos.x += (home.x - S2.pos.x) * k; S2.pos.z += (home.z - S2.pos.z) * k; S2.yaw += faAng(home.yaw - S2.yaw) * k; S2.v *= 0.8; S2.vx *= 0.8; S2.vz *= 0.8;
       if (MH.t > 2.4) { S2.pos.x = home.x; S2.pos.z = home.z; S2.yaw = home.yaw; S2.v = S2.vx = S2.vz = 0; engineOff(v); mhFinish(); }
       return;
@@ -26973,7 +26979,7 @@ function thfCarHide() {
 }
 function thfCarPlace() {
   const v = VEH.bomb, st = v.state, C = THF_CAR0; v.npc = THF; v.model.root.visible = true; v.coast = false;
-  st.pos.set(C.x, groundAt(C.x, C.z, 30, 0) + 0.3, C.z); st.yaw = C.yaw; st.v = st.vx = st.vz = 0; if (st.r !== undefined) st.r = 0;
+  const [x, z] = vehRoom(v, C.x, C.z, C.yaw); st.pos.set(x, groundAt(x, z, 30, 0) + 0.3, z); st.yaw = C.yaw; st.v = st.vx = st.vz = 0; if (st.r !== undefined) st.r = 0;
   for (let k = 0; k < 30; k++) npcDrive(v, 1 / 60, 0, 0); st.v = st.vx = st.vz = 0;
   v.model.boot.rotation.x = -1.15;
 }
@@ -29208,7 +29214,9 @@ function dvRound(P, v, w) {
 }
 // P[lo] to P[hi] is where he can start turning in. The first of those there's room to do it from, going back; or if that'd have him driving round in circles, whichever's the least driving
 function* dvNose(v, P, lo, hi, head, [px, pz]) {
-  const sp = v.spec, y = new Map(), ground = (x, z) => { const k = walkKey(x, z); let h = y.get(k); if (h === undefined) y.set(k, h = funH(Math.floor(x) + .5, Math.floor(z) + .5)); return h; };
+  const sp = v.spec, y = new Map(), beside = [[1, 0], [-1, 0], [0, 1], [0, -1]], ground = (x, z) => {      // (up on top of a fence or a chopping block isn't the ground: anywhere that's a step from the squares round it gets a better look)
+    const k = walkKey(x, z); let h = y.get(k); if (h !== undefined) return h; const X = Math.floor(x) + .5, Z = Math.floor(z) + .5; h = funH(X, Z);
+    if (!beside.some(([a, b]) => Math.abs((y.get(walkKey(X + a, Z + b)) ?? 1e9) - h) < .25)) for (const a of [-.35, .35]) for (const b of [-.35, .35]) h = Math.min(h, funH(X + a, Z + b)); y.set(k, h); return h; };
   const about = Object.values(VEH).filter(q => q !== v && q.model.root.visible && dvStill(q)).map(q => solidOBB(q)).filter(o => o && Math.hypot(o.cx - px, o.cz - pz) < 75);
   const clear = (x, z, r) => WALLS.at(x, z, ground(x, z), .3, .66).gap >= Math.min(1.4, r) && !dvPot(x, z, r) && !dvLow(v, x, z) && !about.some(o => { const a = x - o.cx, b = z - o.cz; return Math.hypot(Math.max(0, Math.abs(a * o.fx + b * o.fz) - o.hl), Math.max(0, Math.abs(a * o.lx + b * o.lz) - o.hw)) < r + .15; });
   let best = null, bc = 1e9; for (let i = hi; i >= lo; i -= 4) {
@@ -29219,8 +29227,8 @@ function* dvNose(v, P, lo, hi, head, [px, pz]) {
 }
 // how fast he takes it, all the way along. tight, out: from there on, and up to there, he's in among things, so he goes right along the line
 function* dvWay(v, w, pts, x, z, yaw, px, pz, gap, back, tight = 1e9, out = 0) {
-  const last = pts.length - 1;
-  const cap = [], [, slow, dirt, seal] = DL.FLEET[v.name], top = i => { const p = pts[i], tarred = sealedAt(...p); return funHome(p) && !tarred ? slow : tarred ? Math.min(seal, funInTown(p) ? 13 : 99) : dirt; }; let was = slow; for (let i = 0; i <= last; i++) { cap[i] = Math.min(i % 4 ? was : was = top(i), i > tight || i < out ? 4 : 99); if (i % 400 === 399) yield; }
+  const last = pts.length - 1, bend = i => { if (i < 1 || i >= last) return 4; const [ax, az] = pts[i - 1], [bx, bz] = pts[i], [cx, cz] = pts[i + 1]; return Math.min(4, Math.sqrt(4.6 / Math.max(.01, Math.abs(faAng(Math.atan2(cx - bx, cz - bz) - Math.atan2(bx - ax, bz - az)))))); };
+  const cap = [], [, slow, dirt, seal] = DL.FLEET[v.name], top = i => { const p = pts[i], tarred = sealedAt(...p); return funHome(p) && !tarred ? slow : tarred ? Math.min(seal, funInTown(p) ? 13 : 99) : dirt; }; let was = slow; for (let i = 0; i <= last; i++) { cap[i] = Math.min(i % 4 ? was : was = top(i), i > tight || i < out ? bend(i) : 99); if (i % 400 === 399) yield; }
   const V = DL.speeds(pts, 2, i => cap[i], last * 2, { grip: w.long ? 1.6 : 2.4, brake: w.long ? 1.3 : 2 }); for (let e = 1; e < 9; e++) pts.push([x + Math.sin(yaw) * 2 * e, z + Math.cos(yaw) * 2 * e]);      // (and straight on a bit, so he's not turning as he pulls up)
   return { pts, last, V, tight, out, x, z, yaw, px, pz, gap, back, len: last * 2, cap: cap[Math.max(0, last - 30)] };
 }
@@ -29319,7 +29327,7 @@ function dvBoard() {
 }
 // off he goes, on foot: in at the nearest door if he's in town, else out of the way
 function dvGo(n) {
-  n.st = 'dvOff'; n.t = 0; n.route = n.way = null; n.dest = null; n.lookT = 0; if (!TW.on || !warren?.doors || !funInTown([n.pos.x, n.pos.z])) return;
+  n.st = 'dvOff'; n.t = 0; n.route = n.way = null; n.dest = n.nope = n.spot = null; n.lookT = 0; if (!TW.on || !warren?.doors || !funInTown([n.pos.x, n.pos.z])) return;
   const [u, w] = TWN.toStreet(n.pos.x, n.pos.z); let best = null, bd = 110; for (const d of TWN.DOORS) { const c = Math.hypot(d.u - u, d.v - w) + (d.side * w < 0 ? 12 : 0); if (c < bd) { bd = c; best = d; } } if (best) { n.st = 'dvIn'; n.door = best; twRoute(n, best.u, best.v, best); }
 }
 const DV_KNOCK = new Set(['tumble', 'down', 'ko', 'getup', 'stag', 'chase', 'fight', 'flee', 'wander', 'toVeh']);
@@ -29345,17 +29353,18 @@ function dvThink(n, dt) {
   n.gone = n.t > 2.5 && (n.lookT -= dt) <= 0 ? (n.lookT = .3, dvHid(n.pos.x, n.pos.z)) ? n.gone + 1 : 0 : n.gone || 0; if (n.gone > 2 || (n.t > 100 && plMinD(n.pos.x, n.pos.z) > 45)) { dvAway(n); return; }
   const hurry = DV.st === 'wait' ? 2.3 : 1;      // (there's another one to get)
   if (n.st === 'dvIn') { if (twFollow(n, 1.7 * hurry, dt)) { n.sp = 0; if (twDoorShut(n.door) || (n.lateT = (n.lateT || 0) + dt) > 4) { n.lateT = 0; n.thru = false; dvAway(n); } } return; }
-  if (!n.dest || (n.dest.far && n.t > n.dest.far)) n.dest = dvExit(n); const D = n.dest, r = dvStride(n, D.x, D.z, (n.t > 14 ? 2.4 : 1.7) * hurry, dt); if (r !== 'go') { n.dest = null; n.route = null; }
+  if (!n.dest || (n.dest.far && n.t > n.dest.far)) n.dest = dvExit(n); const D = n.dest, W = n.spot ||= [n.pos.x, n.pos.z, n.t]; let r = dvStride(n, D.x, D.z, (n.t > 14 ? 2.4 : 1.7) * hurry, dt);
+  if (n.t - W[2] > 3) { if (Math.hypot(n.pos.x - W[0], n.pos.z - W[1]) < .8) r = 'fail'; n.spot = null; } if (r !== 'go') { if (r === 'fail') (n.nope ||= []).push(D); n.dest = n.route = n.spot = null; }      // (can't get there: somewhere else, then)
 }
 // towards a spot, by whatever way there is
 function dvStride(n, x, z, sp, dt) {
-  if (funHome([n.pos.x, n.pos.z]) && funHome([x, z])) return npcGoTo(n, x, z, sp, dt); const dx = x - n.pos.x, dz = z - n.pos.z, d = Math.hypot(dx, dz); if (d < 1) return 'done'; const x0 = n.pos.x, z0 = n.pos.z, h = Math.atan2(dx, dz) + (n.dodge > 0 ? n.side * 1.15 : 0); n.dodge = Math.max(0, (n.dodge || 0) - dt);
+  if (funHome([n.pos.x, n.pos.z]) && funHome([x, z]) && faWalk(n.pos.x, n.pos.z)) return npcGoTo(n, x, z, sp, dt); const dx = x - n.pos.x, dz = z - n.pos.z, d = Math.hypot(dx, dz); if (d < 1) return 'done'; const x0 = n.pos.x, z0 = n.pos.z, h = Math.atan2(dx, dz) + (n.dodge > 0 ? n.side * 1.15 : 0); n.dodge = Math.max(0, (n.dodge || 0) - dt);
   npcWalk(n, h, sp, dt); if (TW.grid && funInTown([n.pos.x, n.pos.z])) twWalls(n); if (Math.hypot(n.pos.x - x0, n.pos.z - z0) < sp * dt * .25) { n.jam = (n.jam || 0) + dt; if (n.jam > .4) { n.jam = 0; n.dodge = .9; n.side = -(n.side || 1); if (++n.jams > 8) { n.jams = 0; return 'fail'; } } } else n.jam = 0; return 'go';
 }
 function dvExit(n) {
-  const p = plNearest(n.pos.x, n.pos.z), away = p ? Math.atan2(n.pos.x - p.pos.x, n.pos.z - p.pos.z) : 0, home = funHome([n.pos.x, n.pos.z]);
-  for (const r of [14, 22, 32, 46, 62]) for (let k = 0; k < 12; k++) { const a = away + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * .5236, x = n.pos.x + Math.sin(a) * r, z = n.pos.z + Math.cos(a) * r; if ((home ? faFree(x, z, .5) : true) && dvHid(x, z) && (!home || plMinD(x, z) > 9)) return { x, z }; }
-  for (let k = 0; k < 9; k++) { const a = away + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * .35, x = n.pos.x + Math.sin(a) * 40, z = n.pos.z + Math.cos(a) * 40; if (!home || faFree(x, z, .5)) return { x, z, far: n.t + 9 }; } return { x: n.pos.x + Math.sin(away) * 25, z: n.pos.z + Math.cos(away) * 25, far: n.t + 6 };
+  const p = plNearest(n.pos.x, n.pos.z), away = p ? Math.atan2(n.pos.x - p.pos.x, n.pos.z - p.pos.z) : 0, home = funHome([n.pos.x, n.pos.z]), nope = (x, z) => n.nope?.some(q => Math.hypot(q.x - x, q.z - z) < 4);
+  for (const r of [14, 22, 32, 46, 62]) for (let k = 0; k < 12; k++) { const a = away + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * .5236, x = n.pos.x + Math.sin(a) * r, z = n.pos.z + Math.cos(a) * r; if ((home ? faFree(x, z, .5) : true) && !nope(x, z) && dvHid(x, z) && (!home || plMinD(x, z) > 9)) return { x, z }; }
+  for (let k = 0; k < 9; k++) { const a = away + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * .35, x = n.pos.x + Math.sin(a) * 40, z = n.pos.z + Math.cos(a) * 40; if ((!home || faFree(x, z, .5)) && !nope(x, z)) return { x, z, far: n.t + 9 }; } return { x: n.pos.x + Math.sin(away) * 25, z: n.pos.z + Math.cos(away) * 25, far: n.t + 6 };
 }
 // the drone's too small to be in anybody's way, so it's got no box of its own
 function dvBox(v) { const p = dvPos(v), yaw = dvYaw(v), fx = Math.sin(yaw), fz = Math.cos(yaw); return { cx: p.x, cz: p.z, fx, fz, lx: fz, lz: -fx, hl: .4, hw: .4, bottom: p.y, top: p.y + 1 }; }
@@ -29373,7 +29382,7 @@ function dvStep(dt) {
   if (!q) { if (DV.st === 'drive' || DV.st === 'walk') { DV.st = DV.st === 'walk' ? '' : 'halt'; if (!DV.st) { dvGo(n); dvDone(); } } else if (DV.st !== 'halt' && DV.st !== 'fly') dvDone(); if (!DV.st) return; }      // (whoever rang has gone home)
   if (DV.find) { let r = null; if (v.kind === 'ground' && !funHome([DV.px, DV.pz])) syncWalls(DV.px, DV.pz); const t0 = performance.now(); do r = DV.find.next(); while (!r.done && performance.now() - t0 < 2); if (r.done) { DV.find = null; dvPlanned(r.value); } }
   if (DV.st === 'walk' && n.st !== 'dvWalk' && !DV_KNOCK.has(n.st)) { dvDone(); return; }      // (he never got to it: flattened on the way over, or somebody beat him to it)
-  if (DV.st === 'wait') dvWait(dt, v); else if (DV.st === 'drive' || DV.st === 'halt') dvDrive(dt, v, n, q); else if (DV.st === 'fly') { dvClock(DV.air, dt); if (DV.air.t >= DV.air.F.secs) dvLanded(v, n); else if (v.st.crashed) { dvAway(n); dvPhone('boom'); dvDone(); } }
+  if (DV.st === 'wait') dvWait(dt, v); else if (DV.st === 'drive' || DV.st === 'halt') dvDrive(dt, v, n, q); else if (DV.st === 'fly') { const G = DV.air; dvClock(G, dt); if (G.plan[0] !== 'away' && G.F.secs - G.t < 9 && (DV.look -= dt) <= 0) { DV.look = .5; G.off = dvAside(G, v); } if (G.t >= G.F.secs) dvLanded(v, n); else if (v.st.crashed) { dvAway(n); dvPhone('boom'); dvDone(); } }
 }
 function dvPlanned(R) {
   const v = DV.v; if (DV.st !== 'plan') { if (R) { if (Math.hypot(R.px - DV.way.px, R.pz - DV.way.pz) > 13) DV.plans = 0; DV.way = R; DV.at = DV.best = 0; DV.prog = 0; } else DV.plans++; return; }                     // (a new way there, on the way there)
@@ -29418,12 +29427,12 @@ function dvDrive(dt, v, n, q) {
   if (at > DV.best + .5) { DV.best = at; DV.prog = 0; } else DV.prog += dt;
   let thr = sp > want + 3 ? -.9 : sp > want + .5 ? -.35 : sp < want - .1 ? THREE.MathUtils.clamp((want - sp) * .7 + want / w.top, .3, 1) : Math.max(.12, want / w.top * .8); if (want < .2) thr = sp > .3 ? -.7 : 0; if (st.v < -.3 && thr > 0) thr = 1;
   // pointing the wrong way, or up against something: back, with the wheels the other way, and have another go
-  if (DV.rev > 0) { DV.rev -= dt; thr = -.7; str = -str; if (Math.abs(st.v) < .15 && DV.rev < 1) DV.rev = 0; } else if (!DV.turned && DV.t < 1.5 && Math.abs(e) > 1.2 && !DV.long) { DV.turned = true; DV.rev = 3; }
+  if (DV.rev > 0) { DV.rev -= dt; thr = -.7; str = -str; if (Math.abs(st.v) < .15 && DV.rev < 1) DV.rev = 0; } else if (!DV.turned && !R.out && DV.t < 1.5 && Math.abs(e) > 1.2 && !DV.long) { DV.turned = true; DV.rev = 3; }
   else if (DV.prog > (DL.FLEET[v.name][3] < 4 ? 8 : 3.5) && want > .6) { DV.prog = 0; DV.rev = 1.6; if (++DV.stuck > 1) { DV.stuck = 0; const [x, z] = P[Math.min(R.last, Math.floor(at + (v.spec.front + 2) / 2))]; if (funHome([x, z])) { const [i, j] = drvIJ(x, z); DV.shut.add(j * DRV.NX + i); } if (dvLost(v, left, q)) return; } }
   dvPush(v, dt, thr, str);
 }
 function dvAim(v, P, at) {
-  const st = v.state, w = v.spec, j = Math.min(P.length - 1.01, at + 1 + Math.abs(st.v) * .22), i = Math.floor(j), k = j - i, x = P[i][0] + (P[i + 1][0] - P[i][0]) * k - st.pos.x, z = P[i][1] + (P[i + 1][1] - P[i][1]) * k - st.pos.z, e = faAng(Math.atan2(x, z) - st.yaw);
+  const st = v.state, w = v.spec, j = Math.min(P.length - 1.01, at + Math.min(1, Math.max(.5, w.wb * .4)) + Math.abs(st.v) * .22), i = Math.floor(j), k = j - i, x = P[i][0] + (P[i + 1][0] - P[i][0]) * k - st.pos.x, z = P[i][1] + (P[i + 1][1] - P[i][1]) * k - st.pos.z, e = faAng(Math.atan2(x, z) - st.yaw);
   return { fast: 99, str: w.skid ? THREE.MathUtils.clamp(-e * 2.2, -1, 1) : THREE.MathUtils.clamp(-Math.atan(2 * w.wb * Math.sin(THREE.MathUtils.clamp(e, -1.57, 1.57)) / Math.max(1.5, Math.hypot(x, z))) / w.steer, -1, 1) };
 }
 // the pedals and the wheel. (A dirt bike's got a twist grip, and what's the throttle on everything else is his weight on that)
@@ -29453,7 +29462,7 @@ function dvRoll(v, x, z, yaw, V) {
 
 /* ---------- here you go ---------- */
 function dvGive(cat) {
-  const v = DV.v, n = DV.p, q = dvWho(), st = v.state; st.v *= .3; st.vx *= .3; st.vz *= .3; npcEject(n, 'park'); dvStand(n, v, vehicleOBB(v), cat); if (v.name === 'ute') MM.parkCD = 300; if (q?.local && cat !== 'off') funTick('ring');
+  const v = DV.v, n = DV.p, q = dvWho(), st = v.state; st.v *= .3; st.vx *= .3; st.vz *= .3; npcEject(n, 'park'); dvStand(n, v, vehicleOBB(v), cat); if (cat !== 'off') v.yours = NPC.t + 240; if (v.name === 'ute') MM.parkCD = 300; if (q?.local && cat !== 'off') funTick('ring');
   if (q && cat !== 'off' && Math.hypot(q.pos.x - n.pos.x, q.pos.z - n.pos.z) > 24) plWith(q, () => toast(v.label[0].toUpperCase() + v.label.slice(1) + '’s here', 2.6)); dvDone();
 }
 // out, and on his feet beside it. (If there's a wall on the driver's side, out the other)
@@ -29514,12 +29523,18 @@ function dvClock(G, dt) { if (MP.on && MP.now) { G.s0 ||= MP.now - G.t * 1000; G
 const dvAirOf = ac => mpwCli() ? DV.net?.air?.v === ac ? DV.net.air : null : DV.st === 'fly' && DV.air?.v === ac ? DV.air : null;
 // where the time says it is, and how it's sitting
 function dvFlyAt(G, ac, dt) {
-  const A = ac.st, P = ac.P, away = G.plan[0] === 'away', o = G.F.at(away ? G.F.secs - G.t : G.t), y0 = A.pos.y, up = G.plan[0] === 'lift' ? o.y : o.roll ? groundAt(o.x, o.z, G.y + 3, G.y) : G.y + o.h, yaw = o.yaw + (away ? Math.PI : 0), k = 1 - Math.exp(-6 * dt);
-  A.pos.set(o.x, up, o.z); A.yaw = yaw; A.landed = !!o.roll; A.autoLand = A.autoTO = A.hold = false; A.spd = o.v; A.vel.set(Math.sin(yaw) * o.v, dt > 0 && G.t > .1 ? THREE.MathUtils.clamp((up - y0) / dt, -9, 9) : 0, Math.cos(yaw) * o.v); A.roll += (0 - A.roll) * k; A.idleT = 0;
+  const A = ac.st, P = ac.P, away = G.plan[0] === 'away', o = G.F.at(away ? G.F.secs - G.t : G.t), q = G.side ||= [0, 0]; if (G.off) for (const i of [0, 1]) q[i] += THREE.MathUtils.clamp(G.off[i] - q[i], -1.3 * dt, 1.3 * dt);
+  const x = o.x + q[0], z = o.z + q[1], y0 = A.pos.y, up = G.plan[0] === 'lift' ? o.y : o.roll ? groundAt(x, z, G.y + 3, G.y) : G.y + o.h, yaw = o.yaw + (away ? Math.PI : 0), k = 1 - Math.exp(-6 * dt);
+  A.pos.set(x, up, z); A.yaw = yaw; A.landed = !!o.roll; A.autoLand = A.autoTO = A.hold = false; A.spd = o.v; A.vel.set(Math.sin(yaw) * o.v, dt > 0 && G.t > .1 ? THREE.MathUtils.clamp((up - y0) / dt, -9, 9) : 0, Math.cos(yaw) * o.v); A.roll += (0 - A.roll) * k; A.idleT = 0;
   if (G.plan[0] === 'lift') { A.motor = Math.min(1, (A.motor || 0) + dt * 1.6); A.pitch += (THREE.MathUtils.clamp(o.lean, -(P.tiltMax || .5), P.tiltMax || .5) - A.pitch) * k; if (ac.name === 'racer') A.thr = .5; }
   else if (P.para) { A.wing = o.roll && o.v < 1.4 ? Math.max(0, (A.wing ?? 1) - .45 * dt) : Math.min(1, (A.wing ?? 0) + (away ? .5 : 9) * dt); A.flare = away ? 0 : o.roll ? Math.max(0, (A.flare || 0) - 2 * dt) : o.flare; A.brkL = A.brkR = A.flare; A.thr = away ? .9 : .1; A.motor = away ? 1 : .35; A.pitch += (0 - A.pitch) * k; if (o.roll) A.runPh = (A.runPh || 0) + dt * (3 + o.v * 1.25); }
   else { A.ng = away ? 1 : .66; A.motor = 1; A.thr = away ? 1 : .3; A.pitch += ((o.roll ? P.gyro ? 0 : o.v > 16 ? -.03 : -.15 : away ? -o.fall * 1.1 : o.fall * .55 - o.flare * .13) - A.pitch) * k; if (P.gyro) { A.rotor = Math.max(A.rotor || 0, o.roll ? Math.min(.9, .3 + o.v / 20) : .85); ac.model.mainRotor.rotation.y += A.rotor * 40 * dt; } }
   if (P.para && !mpwCli()) dvBump(A, .5); else if (o.roll && !mpwCli()) dvBump(A, P.gyro ? 1.3 : 4); placeAircraft(ac);
+}
+// Somebody's parked where it's coming down, since he set off? The last bit of it goes across to one side, then
+function dvAside(G, ac) {
+  const T = G.F.secs, L = []; for (let t = Math.max(G.t, T - 9); t < T + .4; t += .5) { const o = G.F.at(t); if (o.roll || (o.h ?? o.y - funH(o.x, o.z)) < 2.5) L.push(o); }
+  const E = G.F.at(T), lx = Math.cos(E.yaw), lz = -Math.sin(E.yaw); for (const s of [0, 1, -1, 2, -2, 3, -3, 4.5, -4.5, 6, -6]) if (L.every(o => !vehInWay(ac, o.x + lx * s, o.z + lz * s, o.yaw, .25).length && (!s || vehFits(ac, o.x + lx * s, o.z + lz * s, o.yaw)))) return [lx * s, lz * s]; return G.off || [0, 0];
 }
 // on the wheels and somebody's in front of it: over they go
 function dvBump(A, w) { if (A.spd < 3 || !A.landed) return; const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw); for (const q of plList()) { if (q.veh || q.mode === 'tumble') continue; const dx = q.pos.x - A.pos.x, dz = q.pos.z - A.pos.z, f = dx * fx + dz * fz, l = dx * fz - dz * fx; if (f > 0 && f < 3 && Math.abs(l) < w && Math.abs(q.pos.y - A.pos.y) < 2) plWith(q, () => startTumble(new THREE.Vector3(fx * A.spd * .5 + fz * Math.sign(l) * 2, 3, fz * A.spd * .5 - fx * Math.sign(l) * 2))); } }
@@ -29531,14 +29546,14 @@ function dvLanded(v, n) {
 
 /* ---------- online: what the rest of them need to know ---------- */
 // [the order, what it's up to, what it is, whose it is, how far off, whether he's about, and the flight if it's in the air]
-function dvNetOut() { const G = DV.st === 'fly' && DV.air, him = DV.p && NPC.list.includes(DV.p); return DV.st || him ? [DV.n, DV.st, DV.v?.name || '', DV.by, Math.round(dvLeft() / 10) * 10, him ? 1 : 0, G ? [G.plan, Math.round(G.s0 || 0), mpR(G.y)] : 0] : null; }
+function dvNetOut() { const G = DV.st === 'fly' && DV.air, him = DV.p && NPC.list.includes(DV.p); return DV.st || him ? [DV.n, DV.st, DV.v?.name || '', DV.by, Math.round(dvLeft() / 10) * 10, him ? 1 : 0, G ? [G.plan, Math.round(G.s0 || 0), mpR(G.y), ...(G.off || []).map(mpR)] : 0] : null; }
 function dvNetIn(o) {
   if (!Array.isArray(o)) { if (DV.net) { dvNetAir(null); if (DV.p) npcRetire([DV.p]); } DV.net = null; return; } const [n, st, name, by, left, him, G] = o, v = VEH[name] || null, was = DV.net; if (was?.by === MP.me && was.n === n && /drive|fly/.test(was.st) && !st) funTick('ring'); DV.net = { n, st, v, by, left: +left || 0, air: DV.net?.air || null };
-  if (him) { DV.p ||= thfMakeNpc(DL.SPUD, { brings: true, slipR: 7 }); if (!NPC.list.includes(DV.p)) NPC.list.push(DV.p); twVoxLoad(DV_VOX); } else if (DV.p && NPC.list.includes(DV.p)) npcRetire([DV.p]); dvNetAir(v?.kind === 'air' && Array.isArray(G) && Array.isArray(G[0]) && G[0].slice(1).every(Number.isFinite) && G[1] ? { v, plan: G[0], s0: G[1], y: +G[2] || 0 } : null);
+  if (him) { DV.p ||= thfMakeNpc(DL.SPUD, { brings: true, slipR: 7 }); if (!NPC.list.includes(DV.p)) NPC.list.push(DV.p); twVoxLoad(DV_VOX); } else if (DV.p && NPC.list.includes(DV.p)) npcRetire([DV.p]); dvNetAir(v?.kind === 'air' && Array.isArray(G) && Array.isArray(G[0]) && G[0].slice(1).every(Number.isFinite) && G[1] ? { v, plan: G[0], s0: G[1], y: +G[2] || 0, off: [+G[3] || 0, +G[4] || 0] } : null);
 }
 function dvNetAir(G) {
   const was = DV.net?.air; if (was && (!G || was.v !== G.v)) { if (was.v.npc === DV) was.v.npc = null; const A = was.v.st; if (!A.crashed) { A.landed = true; A.spd = 0; A.vel.set(0, 0, 0); } } if (!DV.net) return; if (!G) { DV.net.air = null; return; }
-  if (was && was.v === G.v && was.s0 === G.s0) return; if (G.v.st.crashed) rebuildAircraft(G.v); DV.net.air = { ...G, F: DL.flight(G.plan), t: 0 }; G.v.npc ||= DV;
+  if (was && was.v === G.v && was.s0 === G.s0) { was.off = G.off; return; } if (G.v.st.crashed) rebuildAircraft(G.v); DV.net.air = { ...G, F: DL.flight(G.plan), t: 0 }; G.v.npc ||= DV;
 }
 
 /* ---------- the button, and the list ---------- */
@@ -30059,7 +30074,7 @@ function syHost() {
     give(w, J, how, o, r, at, use) { const me = w === 'dazza', P = me ? DAZZA : syWho(w).P, m = me ? SY : syWho(w).sy; giveTo(P, J, how, o, r, at); if (!use) (m.has ||= {})[J] = { o, how }; return o; },
     road: funRoad, local: PL.local, spot: PL.spot, inside: PL.inside, tin: twTin, own: name => syWho(name).P, tspot: twSpot, dogs: syDogs, sealed: sealedAt, kit: () => new FP.Kit(), horn: () => AU.hornOn || SY.hornT > SY.t,
     // an aircraft, kept somewhere else for now. photo: what you'd see from here looking at that, drawn once more just for this. snap: one of those held up for you to see
-    plane(name, x, z, yaw) { const v = VEH[name], A = v.st; SY.cars.add(name); if (!SY.homes.has(name)) SY.homes.set(name, { pos: A.home.pos.clone(), yaw: A.home.yaw }); if (activeName === name) setActive('foot'); A.home.pos.set(x, funH(x, z), z); A.home.yaw = yaw; rebuildAircraft(v); return v; }, ditch: name => crashAircraft(VEH[name], 'ball'),
+    plane(name, x, z, yaw) { const v = VEH[name], A = v.st; SY.cars.add(name); if (!SY.homes.has(name)) SY.homes.set(name, { pos: A.home.pos.clone(), yaw: A.home.yaw }); if (activeName === name) setActive('foot'); A.home.pos.set(x, funH(x, z), z); A.home.yaw = yaw; for (const q of vehInWay(v, x, z, yaw, .1)) syShoo(q); rebuildAircraft(v, true); return v; }, ditch: name => crashAircraft(VEH[name], 'ball'),
     photo(eye, at, fov = 40) { const c = document.createElement('canvas'), D = renderer.domElement, W = D.width, H = D.height, w = Math.min(W, H * 4 / 3), h = w * .75, cam = SY.pcam ||= new THREE.PerspectiveCamera(40, 1, .1, camera.far), v = activeVeh(), R = v?.kind === 'air' ? v.model.root : null, on = R?.visible; c.width = 480; c.height = 360; cam.far = camera.far; cam.aspect = W / H; cam.fov = Math.atan(Math.tan(fov * Math.PI / 360) * H / h) * 360 / Math.PI; cam.updateProjectionMatrix(); cam.position.set(...eye); cam.lookAt(...at); cam.updateMatrixWorld(); if (R) R.visible = false; for (const o of [SY.tagM, TW.ui.mark, TW.ui.arrow]) if (o) o.visible = false;
       { const was = _syC.copy(camera.position); camera.position.set(...eye); for (const n of SY.ppl.values()) if (n.sy.out !== false && !n.veh && Math.hypot(n.pos.x - at[0], n.pos.z - at[2]) < 40) { if (n.far) for (let i = 0; i < 24; i++) npcPose(n, .05); n.root.visible = true; } camera.position.copy(was); }      // (anybody a long way from you isn't there, as a rule)
       renderer.render(scene, cam); c.getContext('2d').drawImage(D, (W - w) / 2, (H - h) / 2, w, h, 0, 0, 480, 360); if (R) R.visible = on; return c; },
