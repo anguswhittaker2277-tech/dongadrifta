@@ -68,14 +68,14 @@ export function* nose({ from: [x0, z0, yaw0], to: [px, pz], front, rear, half, t
         const I = i + a, J = j + b; if (!a && !b || I < 0 || J < 0 || I >= W || J >= H) continue; const k = J * W + I; if (done[k]) continue; can[k] ||= ok(X0 + I + .5, Z0 + J + .5) && clear(X0 + I + .5, Z0 + J + .5, Math.min(disc, 1.1)) ? 1 : 2;
         const d = D[c] + (a && b ? 1.414 : 1) * (can[k] > 1 ? 6 : 1); if (d < D[k]) { D[k] = d; Q.put(d, k); }
       }
-      if (++n % 120 === 0) yield;
+      if (++n % 40 === 0) yield;
     } }
   const F = []; for (let f = -rear + Math.min(.75, disc * .7), e = front - Math.min(.75, disc * .7), m = Math.max(1, Math.ceil((e - f) / 1.4)), i = 0; i <= m; i++) F.push(f + (e - f) * i / m); const S = side < .05 ? [0] : side < disc ? [-side, side] : [-side, 0, side];
   const free = (x, z, yaw) => { const fx = Math.sin(yaw), fz = Math.cos(yaw); for (const f of F) for (const l of S) if (!clear(x + fx * f + fz * l, z + fz * f - fx * l, disc)) return false; return true; };
   const at = (x, z, yaw) => D[cell(x + Math.sin(yaw) * mid, z + Math.cos(yaw) * mid)] ?? Infinity, key = (x, z, yaw) => cell(x, z) * 24 + (Math.round(yaw * 24 / 6.283185) % 24 + 24) % 24, near = half + 1.6;
   const N = [[x0, z0, yaw0, 0, 0, -1]], Q = heap(), done = new Set(), cost = new Map(); let best = -1, bd = at(x0, z0, yaw0) - 1.5, n = 0, end = -1; Q.put(0, 0);
   while (Q.size() && n++ < most) {
-    const q = Q.pop(), [x, z, yaw, g, k0, was] = N[q], s = key(x, z, yaw); if (done.has(s)) continue; done.add(s); if (n % 40 === 0) yield;
+    const q = Q.pop(), [x, z, yaw, g, k0, was] = N[q], s = key(x, z, yaw); if (done.has(s)) continue; done.add(s); if (n % 12 === 0) yield;
     if (was >= 0) { const d = at(x, z, yaw); if (d < near + 5 || d < bd - .8) { const o = gap(x, z, yaw); if (o >= 1.1 && (d < bd - .5 || o < 2.5) && fits(x, z, yaw)) { if (o < 2.5) { end = q; break; } bd = d; best = q; } } }
     for (const k of [0, -.5, .5, -1, 1]) {
       const dy = k * 2 / turn, a = yaw + dy / 2, b = yaw + dy, X = x + Math.sin(a) * 2, Z = z + Math.cos(a) * 2, t = cell(X, Z); if (t < 0 || !ok(X + Math.sin(b) * mid, Z + Math.cos(b) * mid)) continue; const e = key(X, Z, b); if (done.has(e)) continue;

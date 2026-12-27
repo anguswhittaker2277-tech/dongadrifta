@@ -4122,12 +4122,12 @@ const WALLS = new Walls({
     return lo - base <= 1.4 && hi - base >= 0.3;
   },
 });
-function syncWalls() {
+function syncWalls(x, z) {      // x, z: somewhere else in town that wants looking at as well
   const groups = STRUCTS.groups.concat(CAR_GROUPS);
   // Two cars in different parts of town (the police and you) share the one list, so keep what either was near in the last second.
-  const now = performance.now(), here = S.pos.z>TOWN.z-2850 || PL.inside(S.pos.x,S.pos.z,100); if (here) syncWalls.at = now;
+  const now = performance.now(), here = S.pos.z>TOWN.z-2850 || PL.inside(S.pos.x,S.pos.z,100); if (here || z !== undefined) syncWalls.at = now;
   if (now-(syncWalls.at ?? -1e9) < 1000) for (const g of townCells) {
-    if (here && g.ctr.distanceToSquared(S.pos) < (g.rad+100)**2) g.near = now;
+    if ((here && g.ctr.distanceToSquared(S.pos) < (g.rad+100)**2) || (z !== undefined && Math.hypot(g.ctr.x-x,g.ctr.z-z) < g.rad+90)) g.near = now;
     if (now-(g.near ?? -1e9) < 1000) groups.push(g);
   }
   WALLS.sync(groups);
@@ -28949,16 +28949,17 @@ const funHome = p => Math.abs(p[0]) < 330 && p[1] > -330 && p[1] < 160;
 const FUN_IN = new Map();      // something parked in a shed: which side of it you can get to, once that's been worked out (null: there's no way)
 const FUN_HWY = [[1046, 2466], [1002, 2587], [979, 2667], [910, 2906], [859, 3039]], funInTown = p => p[1] > 3000 && Math.hypot(p[0] - TOWN.x, p[1] - TOWN.z) < 2600;      // (from where the farm road's sealed bit ends to where the streets' own map starts)
 function funRoad(me, to) {
-  const from = [me.x, me.z], over = (p, q) => {
-    const key = Math.round(q[0]) + ',' + Math.round(q[1]), D = FUN_IN.get(key); if (D === null || drvLOS(...p, ...q)) return [p, q];
-    for (const [a, b] of D ? [D] : [[0, 0], [0, 9], [0, -9], [9, 0], [-9, 0]]) { const L = drvPath(...p, q[0] + a, q[1] + b); if (L) { FUN_IN.set(key, [a, b]); return a || b ? [...L, q] : L; } } if (D) FUN_IN.delete(key); else FUN_IN.set(key, null); return [p, q];
-  };
-  if (funHome(from) && funHome(to)) return new TWN.Way(over(from, to));
+  let lost = false; const from = [me.x, me.z], over = (p, q) => {      // (lost: there's no way round, so it's just a straight line)
+    const key = Math.round(q[0]) + ',' + Math.round(q[1]), D = FUN_IN.get(key); if (drvLOS(...p, ...q)) return [p, q]; if (D === null) { lost = true; return [p, q]; }
+    for (const [a, b] of D ? [D] : [[0, 0], [0, 9], [0, -9], [9, 0], [-9, 0]]) { const L = drvPath(...p, q[0] + a, q[1] + b); if (L) { FUN_IN.set(key, [a, b]); return a || b ? [...L, q] : L; } } if (D) FUN_IN.delete(key); else FUN_IN.set(key, null); lost = true; return [p, q];
+  }, way = pts => Object.assign(new TWN.Way(pts), { lost });
+  if (funHome(from) && funHome(to)) return way(over(from, to));
   const R = FUN.road ||= [...THF_ROUTE.slice(3).map(p => [p[0], p[1]]), ...farmRoad.filter((p, i) => i % 3 === 0 && p.distance > 40).map(p => [p.x, p.z]), ...FUN_HWY], near = p => { let d = 1e9, at = 0; R.forEach((q, i) => { const e = Math.hypot(q[0] - p[0], q[1] - p[1]); if (e < d) { d = e; at = i; } }); return at; };
   const join = p => { let best = 0, d = 1e9; for (let k = 0; k < 5; k++) { let e = Math.hypot(p[0] - R[k][0], p[1] - R[k][1]); for (let q = k; q < 4; q++) e += Math.hypot(R[q + 1][0] - R[q][0], R[q + 1][1] - R[q][1]); if (e < d) { d = e; best = k; } } return best; };      // (onto the track out wherever's quickest)
   const end = R.at(-1), A = funInTown(from), B = funInTown(to); if (A && B) { const W = TWN.wayThere(...from, ...to); if (W) return W; } const inn = A && TWN.wayThere(...from, ...end)?.pts, out = B && TWN.wayThere(...end, ...to)?.pts;
-  const i = A ? R.length - 1 : funHome(from) ? join(from) : near(from), j = B ? R.length - 1 : funHome(to) ? join(to) : near(to), mid = i <= j ? R.slice(i, j + 1) : R.slice(j, i + 1).reverse();
-  return new TWN.Way([...(inn ? inn.slice(0, -1) : funHome(from) ? over(from, mid[0]).slice(0, -1) : [from]), ...mid, ...(out ? out.slice(1) : funHome(to) ? over(mid.at(-1), to).slice(1) : [to])]);
+  const C = PL.inside(...from), D = PL.inside(...to), G = p => { const [a, b] = PL.local(...p); return Math.abs(b) > 8 || a > 50 ? [PL.spot(24, 0), PL.spot(43, 0)] : [PL.spot(24, 0)]; }; if (C && D) return new TWN.Way([from, to]);      // (Dustwater Springs has a fence round it, so it's in and out by the gate, and past the cars parked inside it)
+  const i = A ? R.length - 1 : funHome(from) ? join(from) : near(C ? PL.spot(0, 0) : from), j = B ? R.length - 1 : funHome(to) ? join(to) : near(D ? PL.spot(0, 0) : to), mid = i <= j ? R.slice(i, j + 1) : R.slice(j, i + 1).reverse();
+  return way([...(inn ? inn.slice(0, -1) : funHome(from) ? over(from, mid[0]).slice(0, -1) : C ? [from, ...G(from).reverse()] : [from]), ...mid, ...(out ? out.slice(1) : funHome(to) ? over(mid.at(-1), to).slice(1) : D ? [...G(to), to] : [to])]);
 }
 /* ---------- the list ticks itself off ---------- */
 const FUN_T = { t: 0, up: 0, dig: 0, hi: 0, slow: 0 };
@@ -29129,13 +29130,23 @@ function dvRoom(w, x, z, yaw, gap = .6) {
   for (const q of plList()) if (!q.veh && dvGap(w, x, z, yaw, q.pos.x, q.pos.z) < 1) return false;
   for (const n of NPC.list) if (n.root.visible && !n.veh && n !== DV.p && dvGap(w, x, z, yaw, n.pos.x, n.pos.z) < 1) return false; return true;
 }
+// The lights, palms and rails at Dustwater Springs get knocked flat, so they're no wall. He goes round them all the same, unless he's towing something
+function dvPots(px, pz) {
+  const M = DV.pots = new Map(); if (!GOLF.place || !PL.inside(px, pz, 60)) return;
+  for (const L of GOLF.place.loose) if (!L.st) for (const e of L.K.thin ? [-1, -.33, .33, 1] : [0]) { const [x, z] = PL.spot(L.a + Math.sin(L.q) * e * L.K.r, L.b + Math.cos(L.q) * e * L.K.r), q = [x, z, L.K.thin ? .3 : L.K.r]; for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) { const k = walkKey(x + i, z + j); if (M.has(k)) M.get(k).push(q); else M.set(k, [q]); } }
+}
+const dvPot = (x, z, r) => DV.pots?.size ? DV.pots.get(walkKey(x, z))?.find(q => Math.hypot(q[0] - x, q[1] - z) < q[2] + r) : undefined;
+// a roof it's too tall to go under (the big gear, at the servo)
+function dvLow(v, x, z) {
+  if (v.top < 2.6) return false; if (DV.low?.v !== v.name) DV.low = { v: v.name, at: new Map() }; const k = walkKey(x, z), M = DV.low.at; let r = M.get(k); if (r === undefined) M.set(k, r = !!castHit(_dvA.set(Math.floor(x) + .5, funH(Math.floor(x) + .5, Math.floor(z) + .5) + 1.5, Math.floor(z) + .5), _dvB.set(0, 1, 0), v.top - 1.4)); return r;
+}
 // the first thing it'd hit going straight from there to there, or anywhere it's too steep. Nothing, if it's a clear run
-function dvStop(w, ax, az, bx, bz) {
-  const L = Math.hypot(bx - ax, bz - az) || 1, fx = (bx - ax) / L, fz = (bz - az) / L, hw = Math.max(1.05, w.spec.halfW + .3); let y = funH(ax, az);
-  if (funHome([ax, az])) {      // (in the yard there's all sorts lying about, so it goes by the walls the cars bump into)
+function dvStop(w, ax, az, bx, bz, room = .3) {
+  const L = Math.hypot(bx - ax, bz - az) || 1, fx = (bx - ax) / L, fz = (bz - az) / L, hw = Math.max(1.05, w.spec.halfW + room); let y = funH(ax, az);
+  if (funHome([ax, az]) || Math.hypot(ax - DV.px, az - DV.pz) < 70) {      // (in the yard, and round where you are, there's all sorts to run into, so it goes by the walls the cars bump into)
     const side = Math.max(0, hw - 1.35), m = side ? Math.ceil(side / 1.2) : 0; for (let d = 0; d < L + w.spec.front - .5; d += .8) {
       const x = ax + fx * d, z = az + fz * d, y1 = funH(x, z); if (d && Math.abs(y1 - y) > .55) return [x, z]; y = y1;
-      for (let i = 0; i <= m; i++) { const l = m ? side * (2 * i / m - 1) : 0, X = x + fz * l, Z = z - fx * l, g = WALLS.at(X, Z, y, .3, .66), s = Math.hypot(g.nx, g.nz) || 1; if (g.gap < Math.min(1.35, hw)) return [X - g.nx / s * g.gap, Z - g.nz / s * g.gap]; }
+      for (let i = 0; i <= m; i++) { const l = m ? side * (2 * i / m - 1) : 0, X = x + fz * l, Z = z - fx * l, g = WALLS.at(X, Z, y, .3, .66), s = Math.hypot(g.nx, g.nz) || 1; if (g.gap < Math.min(1.35, hw)) return [X - g.nx / s * g.gap, Z - g.nz / s * g.gap]; const q = !w.long && dvPot(X, Z, w.spec.halfW); if (q) return [q[0], q[1]]; if (dvLow(w, X, Z)) return [X, Z]; }
     }
     return null;
   }
@@ -29149,29 +29160,30 @@ const dvRun = (w, ax, az, bx, bz) => !(funHome([ax, az]) && funHome([bx, bz]) &&
 const dvStill = q => !q.npc && !q.coast && q.name !== activeName && !(MP.on && beingDriven(q.name));
 /* Out of where it's parked, straight ahead if it can and straight back if it can't, till it's clear of whatever it's in among: [how far, and which
    way]. Nose in to a wall between two others it has to back out. Out of the shed it's straight on through the front of it */
-function dvOutOf(v, w, to) {
-  const p = dvPos(v), yaw = dvYaw(v), fx = Math.sin(yaw), fz = Math.cos(yaw), sp = v.spec, turn = Math.abs(faAng(Math.atan2(to[0] - p.x, to[1] - p.z) - yaw)), home = funHome([p.x, p.z]), n = sp.front + sp.rear; let best = null, bc = 1e9, near = null, nc = 1e9;
-  for (const s of [1, -1]) {
+function dvOutOf(v, w, to, only) {
+  syncWalls(); const p = dvPos(v), yaw = dvYaw(v), fx = Math.sin(yaw), fz = Math.cos(yaw), sp = v.spec, turn = Math.abs(faAng(Math.atan2(to[0] - p.x, to[1] - p.z) - yaw)), home = funHome([p.x, p.z]), n = sp.front + sp.rear; let best = null, bc = 1e9, near = null, nc = 1e9;
+  for (const s of only ? [only] : [1, -1]) {
     let y = funH(p.x, p.z); for (let d = 2; d <= 26; d += 2) {
       const x = p.x + fx * d * s, z = p.z + fz * d * s, y1 = funH(x, z), tip = s > 0 ? sp.front : sp.rear; if (Math.abs(y1 - y) > .9) break; y = y1; let bad = false;
-      for (const l of [-sp.halfW + .1, 0, sp.halfW - .1]) if (castHit(_dvA.set(p.x + fz * l, y + .9, p.z - fx * l), _dvB.set(fx * s, 0, fz * s), d + tip)) { bad = true; break; } if (bad || vehInWay(v, x, z, yaw, .1).some(q => q !== v)) break;
+      for (const l of [-sp.halfW + .1, 0, sp.halfW - .1]) if (castHit(_dvA.set(p.x + fz * l, y + .9, p.z - fx * l), _dvB.set(fx * s, 0, fz * s), d + tip)) { bad = true; break; } if (home && !bad) for (const e of [1, 0]) for (const l of [-1, -.5, 0, .5, 1]) if (WALLS.at(x + fx * (tip - e) * s + fz * l * sp.halfW, z + fz * (tip - e) * s - fx * l * sp.halfW, y1, .3, .66).gap < .3) bad = true; if (bad || vehInWay(v, x, z, yaw, .1).some(q => q !== v)) break;
       const free = !home || drvOut(...drvIJ(x, z)); if (!free) continue; const tight = [-1, 1].some(l => vehInWay(v, x + fz * l * 1.6, z - fx * l * 1.6, yaw, .1).some(q => q !== v)); if (tight) continue;
       const c = d * (s > 0 ? 1 : 1.6) + (s > 0 ? Math.max(0, turn - 1.2) * 12 : 5 + Math.max(0, Math.PI - turn - 1.6) * 6), at = [Math.max(d, s < 0 ? Math.min(n, 5) : 2), s];
-      if (home && [sp.front - .3, .5, -sp.rear].some(f => [-1, 1].some(l => castHit(_dvA.set(x + fx * f, y + .9, z + fz * f), _dvB.set(fz * l, 0, -fx * l), sp.halfW + 1.9)))) { if (c < nc) { nc = c; near = at; } continue; }      // (a wall or a post beside him: he'd clip it, turning here)
+      let by = false; if (home) for (let f = -sp.rear; f < sp.front && !by; f += .8) for (const l of [-1, 1]) if (WALLS.at(x + fx * f + fz * l * (sp.halfW + 1), z + fz * f - fx * l * (sp.halfW + 1), y, .3, .66).gap < .9) by = true;
+      if (by) { if (c < nc) { nc = c; near = at; } continue; }      // (a wall or a post beside him: he'd clip it, turning here)
       if (c < bc) { bc = c; best = at; } break;
     }
   }
-  return best || near || [0, 1];
+  return best || near || (only ? null : [0, 1]);
 }
 // The way there for something this wide: any corner it'd clip, and anything parked, is marked as shut, and it looks for another way
 function* dvPath(v, w, from, to, skip) {
   const shut = new Set(DV.shut), cell = (x, z) => { const [i, j] = drvIJ(x, z); return j * DRV.NX + i; }, me = cell(...to), own = cell(from.x, from.z); drvInit();
   for (const q of Object.values(VEH)) { if (q === v || !q.model.root.visible || !dvStill(q)) continue; const o = solidOBB(q); if (o && funHome([o.cx, o.cz])) for (let f = -o.hl; f <= o.hl; f += 1.5) for (let l = -o.hw; l <= o.hw; l += 1) { const k = cell(o.cx + o.fx * f + o.lx * l, o.cz + o.fz * f + o.lz * l); if (k !== me && k !== own) shut.add(k); } }
   const look = () => { const keep = [...FUN_IN], mine = [...shut].filter(k => !DRVX.has(k)); for (const k of mine) DRVX.add(k); try { return funRoad(from, to); } finally { for (const k of mine) DRVX.delete(k); FUN_IN.clear(); for (const [k, q] of keep) FUN_IN.set(k, q); } };
-  let R = look(), n = 0; syncWalls(); yield; const lost = P => { for (let i = 6; i < P.length - 8; i += 2) if (funHome(P[i]) && !drvOkXZ(...P[i])) return true; return false; }; if (shut.size && lost(R.pts)) { shut.clear(); R = look(); yield; }
+  let R = look(), n = 0; syncWalls(); yield; const lost = R => { if (R.lost) return true; const P = R.pts; for (let i = 6; i < P.length - 8; i += 2) if (funHome(P[i]) && !drvOkXZ(...P[i])) return true; return false; }; if (shut.size && lost(R)) { shut.clear(); R = look(); yield; }
   for (let go = 0; go < 9; go++) {
     const P = R.pts; let bad = null; for (let i = Math.ceil(skip / 2); i < P.length - 5 && !bad; i += 2) { if (!funHome(P[i]) || !funHome(P[i + 2])) continue; const h = dvStop(w, ...P[i], ...P[i + 2]); if (h) bad = [h, P[i + 2]]; if (++n % 2 === 0) yield; } if (!bad) break;
-    let k = cell(...bad[0]); if (!drvOkXZ(...bad[0]) || shut.has(k)) k = cell(...bad[1]); if (k === me || k === own || shut.has(k)) break; shut.add(k); const T = look(); yield; if (lost(T.pts)) break; R = T;
+    let k = cell(...bad[0]); if (!drvOkXZ(...bad[0]) || shut.has(k)) k = cell(...bad[1]); if (k === me || k === own || shut.has(k)) break; shut.add(k); const T = look(); yield; if (lost(T)) break; R = T;
   }
   return R;
 }
@@ -29194,16 +29206,16 @@ function dvRound(P, v, w) {
   }
   return P;
 }
-// P[lo] to P[hi] is where he can start turning in. The first of those there's room to do it from, going back
+// P[lo] to P[hi] is where he can start turning in. The first of those there's room to do it from, going back; or if that'd have him driving round in circles, whichever's the least driving
 function* dvNose(v, P, lo, hi, head, [px, pz]) {
   const sp = v.spec, y = new Map(), ground = (x, z) => { const k = walkKey(x, z); let h = y.get(k); if (h === undefined) y.set(k, h = funH(Math.floor(x) + .5, Math.floor(z) + .5)); return h; };
   const about = Object.values(VEH).filter(q => q !== v && q.model.root.visible && dvStill(q)).map(q => solidOBB(q)).filter(o => o && Math.hypot(o.cx - px, o.cz - pz) < 75);
-  const clear = (x, z, r) => WALLS.at(x, z, ground(x, z), .3, .66).gap >= Math.min(1.4, r) && !about.some(o => { const a = x - o.cx, b = z - o.cz; return Math.hypot(Math.max(0, Math.abs(a * o.fx + b * o.fz) - o.hl), Math.max(0, Math.abs(a * o.lx + b * o.lz) - o.hw)) < r + .15; });
-  for (let i = hi; i >= lo; i -= 4) {
-    const T = yield* DL.nose({ from: [...P[i], head(i)], to: [px, pz], front: sp.front, rear: sp.rear, half: sp.halfW, turn: sp.skid ? 3 : Math.max(2.6, sp.wb / Math.tan(sp.steer) * 1.3), clear, ok: drvOkXZ, flat: (a, b, c, d) => Math.abs(ground(c, d) - ground(a, b)) < .8, gap: (x, z, yaw) => dvGap(v, x, z, yaw, px, pz), fits: (x, z, yaw) => dvRoom(v, x, z, yaw, .4) });
-    yield; if (T && T.pts.length > 1) return { ...T, i, pts: [...dvRound(P.slice(0, i + 1), v, v), ...T.pts] };
+  const clear = (x, z, r) => WALLS.at(x, z, ground(x, z), .3, .66).gap >= Math.min(1.4, r) && !dvPot(x, z, r) && !dvLow(v, x, z) && !about.some(o => { const a = x - o.cx, b = z - o.cz; return Math.hypot(Math.max(0, Math.abs(a * o.fx + b * o.fz) - o.hl), Math.max(0, Math.abs(a * o.lx + b * o.lz) - o.hw)) < r + .15; });
+  let best = null, bc = 1e9; for (let i = hi; i >= lo; i -= 4) {
+    const T = yield* DL.nose({ from: [...P[i], head(i)], to: [px, pz], front: sp.front, rear: sp.rear, half: sp.halfW, turn: sp.skid ? 3 : Math.max(2.6, sp.wb / Math.tan(sp.steer) * 1.3), clear, ok: (x, z) => funHome([x, z]) ? drvOkXZ(x, z) : insidePoly(x, z), flat: (a, b, c, d) => Math.abs(ground(c, d) - ground(a, b)) < .8, gap: (x, z, yaw) => dvGap(v, x, z, yaw, px, pz), fits: (x, z, yaw) => dvRoom(v, x, z, yaw, .4) });
+    yield; if (!T || T.pts.length < 2) continue; const n = T.pts.length, c = i + n + Math.max(0, dvGap(v, T.x, T.z, T.yaw, px, pz) - 2.5) * 2; if (c < bc) { bc = c; best = { ...T, i }; } if (n < Math.hypot(P[i][0] - T.x, P[i][1] - T.z) * .75 + 5) break;
   }
-  return null;
+  return best && { ...best, pts: [...dvRound(P.slice(0, best.i + 1), v, v), ...best.pts] };
 }
 // how fast he takes it, all the way along. tight, out: from there on, and up to there, he's in among things, so he goes right along the line
 function* dvWay(v, w, pts, x, z, yaw, px, pz, gap, back, tight = 1e9, out = 0) {
@@ -29214,8 +29226,10 @@ function* dvWay(v, w, pts, x, z, yaw, px, pz, gap, back, tight = 1e9, out = 0) {
 }
 /* A bit of this at a time (it's a lot of looking), till there's an answer: the way there and how it's standing at the end of it, or nothing if
    there's no getting it to you. It's got to be somewhere it fits, that it can be driven straight into, as near to you as it goes. */
-function* dvFind(v, q) {
-  const w = dvLong(v), px = q.pos.x, pz = q.pos.z, hw = v.spec.halfW, me = [px, pz], p0 = dvPos(v), going = DV.st !== 'plan', R0 = going ? null : funRoad(p0, me); yield; const [out, dir] = going ? [0, 1] : dvOutOf(v, w, R0.spot(Math.min(16, R0.len))); yield;
+// (one way out of where it's parked, and if there's no getting to you like that, the other)
+function* dvFind(v, q) { const fresh = DV.st === 'plan', R = yield* dvFindBy(v, q, 0); return R || !fresh ? R : yield* dvFindBy(v, q, -DV.side); }
+function* dvFindBy(v, q, only) {
+  dvPots(q.pos.x, q.pos.z); const w = dvLong(v), px = DV.px = q.pos.x, pz = DV.pz = q.pos.z, hw = v.spec.halfW, me = [px, pz], p0 = dvPos(v), going = DV.st !== 'plan', R0 = going ? null : funRoad(p0, me); yield; const O = going ? [0, 1] : dvOutOf(v, w, R0.spot(Math.min(16, R0.len)), only); if (!O) return null; const [out, dir] = O; DV.side = dir; yield;
   const from = { x: p0.x + Math.sin(dvYaw(v)) * out * dir, z: p0.z + Math.cos(dvYaw(v)) * out * dir }, R = yield* dvPath(v, w, from, me, 3); let P = dvLane(dir > 0 && out ? new TWN.Way([[p0.x, p0.z], ...R.pts]).pts : R.pts), end = P.length - 1, tar = false; yield;
   const leave = going || !funHome([p0.x, p0.z]) ? 0 : dir > 0 ? out / 2 + 7 : 6, head = i => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; return Math.atan2(b[0] - a[0], b[1] - a[1]); };
   if (funHome(me)) while (end > 6 && !drvOkXZ(...P[end])) end--;                                   // (as far as you can drive)
@@ -29235,7 +29249,9 @@ function* dvFind(v, q) {
     for (let i = Math.max(4, end - 14); i < end; i += 2) if (dvStop(w, ...P[i], ...P[Math.min(end, i + 2)])) { end = Math.max(4, i - 1); break; }      // (something in the way at the very end of it)
     yield;
   }
-  const C = []; for (let i = end; i > Math.max(2, end - 60); i--) { const [x, z] = P[i], yaw = head(i), g = dvGap(w, x, z, yaw, px, pz); if (g > 1.1) C.push([Math.abs(g - 1.6) + (tar ? 0 : 1.2), i, x, z, yaw, 0]); }      // on the way itself
+  let cut = false; if (!w.long && !funHome(me)) for (let i = Math.max(3, end - 34); i < end - 1; i += 2) { if (dvStop(w, ...P[i], ...P[Math.min(end, i + 2)], .05)) { cut = true; end = Math.max(3, i - 3); break; } if (i % 8 < 2) yield; }      // (as far as it goes without clipping anything)
+  const C = []; let by = 1e9; for (let i = end; i > Math.max(2, end - 60); i--) { const [x, z] = P[i], yaw = head(i), g = dvGap(w, x, z, yaw, px, pz); if (g > 1.1) { C.push([Math.abs(g - 1.6) + (tar ? 0 : 1.2), i, x, z, yaw, 0]); if (g < by && dvRoom(w, x, z, yaw)) by = g; } }      // on the way itself
+  if (by > 4.5 && !w.long && !funHome(me)) { yield; const hi = Math.max(3, cut ? end : end - 8), T = yield* dvNose(v, P, Math.max(3, hi - 28), hi, head, me), g = T && dvGap(w, T.x, T.z, T.yaw, px, pz); if (T && g < by - 1) return yield* dvWay(v, w, T.pts, T.x, T.z, T.yaw, px, pz, g, dir < 0 ? out : 0, T.i, leave); yield; }      // (you're a bit off the road: he comes in to you)
   for (const back of [5, 8, 12, 17]) { const i = end - back; if (i < 2) continue; const [ax, az] = P[i], h = head(i);                                                // or off it, wherever there's room beside you
     for (let r = hw + 1.3; r < 27; r += r < 12 ? 1.4 : 3) for (let k = 0, m = Math.round(8 + r); k < m; k++) {
       const a = k * 6.2832 / m, x = px + Math.sin(a) * r, z = pz + Math.cos(a) * r, dx = x - ax, dz = z - az, L = Math.hypot(dx, dz); if (L < 8) continue; const yaw = Math.atan2(dx, dz), turn = Math.abs(faAng(yaw - h)), g = dvGap(w, x, z, yaw, px, pz); if (turn > 1.4 || g < 1.1) continue;
@@ -29244,7 +29260,7 @@ function* dvFind(v, q) {
   for (const [, i, x, z, yaw, L] of C) {
     if (k > 700) break; if (!dvRoom(w, x, z, yaw) || (L && !dvRun(w, ...P[i], x, z))) { if (++k % 3 === 0) yield; continue; }
     const pts = dvRound(L ? new TWN.Way([...P.slice(0, i + 1), [x, z]]).pts : P.slice(0, i + 1), v, w), gap = dvGap(w, x, z, yaw, px, pz); if (gap > 70) break; yield;
-    return yield* dvWay(v, w, pts, x, z, yaw, px, pz, gap, dir < 0 ? out : 0, 1e9, leave);
+    return yield* dvWay(v, w, pts, x, z, yaw, px, pz, gap, dir < 0 ? out : 0, w.long || funHome(me) ? 1e9 : Math.max(3, pts.length - 14), leave);
   }
   return null;
 }
@@ -29355,7 +29371,7 @@ function dvPose(n, Q) { if (n.st !== 'dvHand') return; if (n.t < 2 && n.word !==
 function dvStep(dt) {
   if (mpwCli()) { if (DV.net?.air) dvClock(DV.net.air, dt); return; } if (!DV.st) return; const q = dvWho(), v = DV.v, n = DV.p; DV.t += dt;
   if (!q) { if (DV.st === 'drive' || DV.st === 'walk') { DV.st = DV.st === 'walk' ? '' : 'halt'; if (!DV.st) { dvGo(n); dvDone(); } } else if (DV.st !== 'halt' && DV.st !== 'fly') dvDone(); if (!DV.st) return; }      // (whoever rang has gone home)
-  if (DV.find) { let r = null; for (let k = 0; k < 2 && !r?.done; k++) r = DV.find.next(); if (r.done) { DV.find = null; dvPlanned(r.value); } }
+  if (DV.find) { let r = null; if (v.kind === 'ground' && !funHome([DV.px, DV.pz])) syncWalls(DV.px, DV.pz); const t0 = performance.now(); do r = DV.find.next(); while (!r.done && performance.now() - t0 < 2); if (r.done) { DV.find = null; dvPlanned(r.value); } }
   if (DV.st === 'walk' && n.st !== 'dvWalk' && !DV_KNOCK.has(n.st)) { dvDone(); return; }      // (he never got to it: flattened on the way over, or somebody beat him to it)
   if (DV.st === 'wait') dvWait(dt, v); else if (DV.st === 'drive' || DV.st === 'halt') dvDrive(dt, v, n, q); else if (DV.st === 'fly') { dvClock(DV.air, dt); if (DV.air.t >= DV.air.F.secs) dvLanded(v, n); else if (v.st.crashed) { dvAway(n); dvPhone('boom'); dvDone(); } }
 }
@@ -29585,6 +29601,7 @@ function golfGave(v) { const w = SCRAP.get(v.name), C = MTK.crushed[v.name]; if 
 const golfNoise = (kind, x, z, hard) => { const p = new THREE.Vector3(x, .8, z); if (kind === 'metal') sfx('mk_crunch', p, .5 * hard, 1 + Math.random() * .3, 16); else if (kind === 'glass') sfx('mk_glass', p, .5 * hard, 1 + Math.random() * .3, 14); else sfx(kind === 'wood' ? 'crack' : 'thud', p, .8 * hard, .9 + Math.random() * .3, 14); };
 function golfStep(dt) {
   const P = GOLF.place; if (!P) return; P.step(dt, camera.position, scene.fog.far, SKY.daylight.value); const see = P.root.visible; for (const w of GOLF.cars) w.root.visible = see; if (!see) { if (GOLF.messed && !P.hold) golfCarsHome(); return; }
+  if (DV.st === 'drive') { const s = DV.v.state, k = DV.v.spec; P.plough(s.pos.x, s.pos.z, s.yaw, Math.sin(s.yaw) * s.v, Math.cos(s.yaw) * s.v, { front: k.front, rear: k.rear, half: k.halfW }, golfNoise); }      // (somebody bringing you something)
   const v = activeVeh(), big = activeName === 'monster'; for (const w of GOLF.cars) { w.part.alive = !big && !w.messed; const s = Math.hypot(w.st.vx, w.st.vz); if (s > .02) { const k = Math.max(0, 1 - 7 * dt / s), p = w.root.position; w.st.vx *= k; w.st.vz *= k; p.x += w.st.vx * dt; p.z += w.st.vz * dt; w.messed = GOLF.messed = true; } }
   if (v?.kind !== 'ground') return; P.plough(S.pos.x, S.pos.z, S.yaw, S.vx, S.vz, { front: V.front, rear: V.rear, half: V.halfW }, golfNoise);
   // the marquee: canvas won't stop anything heavy
