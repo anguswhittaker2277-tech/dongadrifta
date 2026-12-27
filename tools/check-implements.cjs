@@ -1,0 +1,235 @@
+// Serve the game on localhost:3000. Use --mobile for taps instead of clicks.
+// Only the starting poses and clock are controlled. Coupling, hydraulics,
+// ground coverage, crop state and towing run through the real game.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const mobile=process.argv.includes('--mobile');
+function install() {
+  const wait=seconds=>{ for(let i=Math.round(seconds*30);i-->0;) updateWorld(1/30); };
+  window.farm={
+    wait,
+    reset() {
+      // Leave the last implement across the first bay while the tiller is away.
+      const rig=IMPL.list.find(I=>I.D.id==='gasRig');
+      const [x,z]=lotParking.tiller.hitch;
+      rig.hitch.set(x,.13,z+1);
+      rig.yaw=0;
+      implSync(rig);
+      resetAll();
+    },
+    ready() { return CF.ready && VEHICLES.rx.ready; },
+    lot() {
+      // Probe the permanent terrain under and between the moveable models.
+      // Normal ground queries would pick up the parked tools themselves.
+      const ray=new THREE.Raycaster();
+      ray.firstHitOnly=true;
+      const oldTools=[[50,6],[56,11],[60,18],[62,29],[64,35],[75,50],[75,55],
+        [71,-3],[79,0],[88,6],[97,11],[106,17]];
+      for (const [cx,cz] of oldTools) {
+        for (let x=cx-1.5;x<=cx+1.5;x+=.5) for (let z=cz-1.5;z<=cz+1.5;z+=.5) {
+          ray.set(new THREE.Vector3(x,6,z),DOWN);
+          const y=ray.intersectObject(collider,false)[0]?.point.y;
+          if (!(y>=-.06 && y<.3)) return {x,z,y};
+        }
+      }
+      // The adjacent ripper must clear the tiller even as its discs swing out.
+      const tiller=IMPL.list.find(i=>i.D.id==='tiller'), ripper=IMPL.list.find(i=>i.D.id==='ripper');
+      const gap=ripper.hitch.clone().sub(tiller.hitch);
+      const side=gap.x*Math.cos(tiller.yaw)-gap.z*Math.sin(tiller.yaw);
+      const reach=Math.max(...[0,.2,.4,.6,.8,1].map(fold=>implWidth({D:tiller.D,fold})))/2;
+      if (side<=reach+ripper.D.width/2 || gap.length()>9 || ripper.yaw!==tiller.yaw)
+        return {side,reach,offset:gap.toArray()};
+      // Now include the solid equipment and check the approach lanes.
+      const tank=IMPL.tank;
+      for (const {hitch,yaw} of [...IMPL.list,{hitch:tank.pos,yaw:tank.yaw+Math.PI}]) {
+        if (!(hitch.y>-.06 && hitch.y<.3)) return hitch.toArray();
+        for (let d=1.5;d<=8;d+=.5) for (let w=-1.8;w<=1.8;w+=.6) {
+          const x=hitch.x+d*Math.sin(yaw)+w*Math.cos(yaw);
+          const z=hitch.z+d*Math.cos(yaw)-w*Math.sin(yaw);
+          const y=groundAt(x,z,6,-99);
+          if (!(y>-.3 && y<.45)) return {x,z,y};
+        }
+      }
+      return null;
+    },
+    position([name,index]) {
+      resetAll();
+      enterVehicle(name,true);
+      const I=IMPL.list[index], d=drawbarBack(name)+1.1;
+      funPut(I.hitch.x+Math.sin(I.yaw)*d,I.hitch.z+Math.cos(I.yaw)*d,I.yaw);
+      wait(.4);
+      return implNear()?.D.id;
+    },
+    nose() {
+      const A=IMPL.tank, d=tankOffset+1.08;
+      funPut(A.pos.x-Math.sin(A.yaw)*d,A.pos.z-Math.cos(A.yaw)*d,A.yaw);
+      wait(.25);
+      return {near:tankNear(),tank:A.pos.toArray(),nose:tankNose().toArray()};
+    },
+    line() {
+      const I=implOn(activeName);
+      funPut(-148,-117,0);
+      I.hitch.copy(drawbarPos(S,activeName)); I.yaw=0; I.last=null;
+      wait(.3);
+    },
+    harvest() {
+      for (let i=0;i<10;i++) for(let j=0;j<25;j++) cfPick(j*CF.rows+i);
+    },
+    stop() { S.v=S.vx=S.vz=0; wait(.2); },
+    report() {
+      const I=implOn(activeName);
+      const k=cfCellAt(-148,-121), [,b,n]=CF.where[k], m=new THREE.Matrix4();
+      b.getMatrixAt(n,m);
+      const tool=I?.M, wheel=tool?.root.getObjectByName('Dual compactor wheels') || tool?.root.getObjectByName('Transport wheels') || tool?.root.getObjectByName('Gauge wheels');
+      const discs=['Front discs','Rear discs'].map(name=>tool?.root.getObjectByName(name)?.rotation.x);
+      const rollers=[], wings=[];
+      const blades=[],sections=[];
+      tool?.root.updateMatrixWorld(true);
+      tool?.root.traverse(o=>{
+        if (o.name==='Cage roller') rollers.push(o.rotation.x);
+        if (o.name==='Speedtiller wing') wings.push(o.rotation.z);
+        if (o.name==='Speedtiller blades') blades.push(o.count);
+        if (o.name==='Speedtiller section') {
+          const mid=tool.root.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
+          sections.push(Math.round(mid.x*100)/100);
+        }
+      });
+      const tank=IMPL.tank;
+      const strip=CULT.mesh.geometry.attributes.position;
+      const swath=CULT.used && Math.hypot(strip.getX(0)-strip.getX(CULT.seg),strip.getZ(0)-strip.getZ(CULT.seg));
+      return {swath,hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible,
+        parked:!tank.on && tank.root.parent===scene && tank.legs.visible,front:SPECS.tractor.front,
+        wheel:wheel?.rotation.x,discs,rollers,wings,blades,sections,span:I && implWidth(I),id:I?.D.id,low:I?.low,fold:I?.fold,lower:I?.lowered,area:IMPL.ground.area,
+        crop:CF.total-CF.left,cleared:m.elements[0]===0,strip:CULT.used,speed:Math.hypot(S.vx,S.vz)*3.6,
+        hud:document.getElementById('cultchip').innerText};
+    }
+  };
+}
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']});
+  const viewport=mobile?{width:844,height:390}:{width:1200,height:720};
+  const page=await browser.newPage({viewport,screen:viewport,isMobile:mobile,hasTouch:mobile});
+  const url='http://127.0.0.1:3000/?solo=1', errors=[];
+  page.on('pageerror',e=>errors.push(String(e.stack||e).slice(0,350)));
+  try {
+    await page.addInitScript(()=>{ localStorage.setItem('wfy.sound','0'); localStorage.setItem('wfy.gfx','low'); });
+    await page.route(url,async route=>{
+      const response=await route.fetch();
+      const body=(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();');
+      await route.fulfill({response,body});
+    });
+    await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
+    await page.waitForFunction(()=>window.__game?.ready,null,{timeout:150000});
+    const wait=t=>page.evaluate(t=>farm.wait(t),t);
+    for(let i=0;i<300 && !await page.evaluate(()=>farm.ready());i++) { await wait(.1); await page.waitForTimeout(60); }
+    assert.ok(await page.evaluate(()=>farm.ready()));
+    assert.equal(await page.evaluate(()=>farm.lot()),null,'equipment terrain and access lanes');
+    const report=()=>page.evaluate(()=>farm.report());
+    const touch=mobile && await page.context().newCDPSession(page);
+    async function drive(name,seconds,back=false) {
+      if (!mobile) {
+        const key=back?'s':'w';
+        await page.keyboard.down(key);
+        await wait(seconds);
+        await page.keyboard.up(key);
+        return;
+      }
+      // The 9RX uses pedals. The wheeled tractor reverses on the same stick it drives with.
+      const control=name==='rx' ? (back?'#brake':'#gas') : '#stick';
+      const b=await page.locator(control).boundingBox();
+      const y=b.y+b.height*(name==='rx' ? .4 : back ? .93 : .07);
+      await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y,id:1}]});
+      await wait(seconds);
+      await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }
+    const act=async(id,t=.15)=>{
+      const b=page.locator('#act [data-id="'+id+'"]');
+      await b[mobile?'tap':'click']({timeout:5000});
+      await wait(t);
+    };
+    assert.equal(await page.evaluate(()=>farm.position(['rx',3])),undefined,'gas rig is for the little tractor');
+    for(const [name,i,id,speed] of [['tractor',3,'gasRig',10],['rx',2,'ripper',7],['tractor',1,'disc',9],['rx',0,'tiller',14],['tractor',2,'ripper',7],['rx',1,'disc',9],['tractor',0,'tiller',14]]) {
+      assert.equal(await page.evaluate(a=>farm.position(a),[name,i]),id);
+      await act('hook');
+      const coupled=await report();
+      assert.equal(coupled.id,id);
+      await drive(name,2.5);
+      await page.evaluate(()=>farm.stop());
+      const {hitch}=await report();
+      assert.ok(Math.hypot(hitch[0]-coupled.hitch[0],hitch[2]-coupled.hitch[2])>2,
+        name+' tows '+id+' out of its bay');
+      if (i===0) {
+        assert.equal(await page.locator('#act [data-id=lower]').count(),0);
+        const folded=await report();
+        assert.deepEqual(folded.wings,[-Math.PI/2,Math.PI/2]);
+        assert.ok(Math.abs(folded.span-5.11)<.01);
+        assert.deepEqual(folded.sections.sort((a,b)=>a-b),[-1.6,0,1.6]);
+        await act('fold',6.3);
+        assert.equal((await report()).fold,0);
+      } else assert.equal(await page.locator('#act [data-id=fold]').count(),0,'rigid frame');
+      if (i===3) {
+        await act('lower',1.4);
+        assert.equal((await report()).low,0,'no application without tank');
+        const front=await page.evaluate(()=>farm.nose());
+        assert.ok(front.near,JSON.stringify(front));
+        await act('fitTank');
+        const mounted=await report();
+        assert.ok(mounted.mounted && mounted.front>6 && mounted.id===id,'front and rear together');
+      }
+      await page.evaluate(()=>farm.line());
+      await act('lower',1.5);
+      const first=await report();
+      assert.ok(!first.lower && !first.crop && !first.strip,'standing crop protected');
+      await page.evaluate(()=>farm.harvest());
+      await act('lower',1.4);
+      await drive(name,7);
+      const r=await report();
+      assert.equal(r.crop,250,'no extra cotton picked');
+      assert.ok(r.strip>4 && r.area[i]>25 && r.low===1,JSON.stringify(r));
+      assert.ok(Math.abs(r.speed-speed)<.8,JSON.stringify(r));
+      assert.ok(await page.locator('#cultchip').isVisible() && r.hud.includes('m²'));
+      if (i===3) {
+        assert.ok(r.hud.includes('BIG N') && /fertilised/i.test(r.hud),r.hud);
+        assert.equal(r.cleared,false,'gas slots retain stalks');
+      } else assert.ok(r.cleared,'no stalks left behind the tool');
+      assert.ok(r.wheel>5,'support wheels rotate');
+      if (i===0) {
+        assert.equal(r.span,9);
+        assert.ok(Math.abs(r.swath-9)<.01,'the soil strip reaches both wing tips');
+        assert.deepEqual(r.blades,[24,24,24]);
+        assert.deepEqual(r.sections.sort((a,b)=>a-b),[-3,0,3]);
+        assert.ok(r.rollers.length===3 && r.rollers.every(a=>a>5),'all three baskets roll');
+        assert.ok(r.wings.every(a=>a===0));
+      }
+      if (i===1) assert.ok(r.discs.every(a=>a>5),'both gangs roll');
+      await page.evaluate(()=>farm.stop());
+      await drive(name,1.8,true);
+      assert.equal((await report()).lower,false,'reverse lifts the implement');
+      await page.evaluate(()=>farm.stop());
+      if (i===0) {
+        const raised=await report();
+        await act('fold',7.5);
+        const transport=await report();
+        assert.equal(transport.low,0);
+        assert.equal(transport.fold,1);
+        assert.deepEqual(transport.rollers,raised.rollers,'raised rollers stop');
+      }
+      if(!await page.locator('#act [data-id=unhook]').isVisible()) await act('more');
+      await act('unhook');
+      assert.equal((await report()).id,undefined);
+      if (i===3) {
+        assert.ok((await report()).mounted,'rear unhook leaves front tank');
+        if (!await page.locator('#act [data-id=dropTank]').isVisible()) await act('more');
+        await act('dropTank');
+        const drop=await report();
+        assert.ok(drop.parked && drop.front===5.05,'original nose restored');
+        await act('fitTank');
+        assert.ok((await report()).mounted,'can pick up the parked tank again');
+      }
+      console.log(name,id,r.speed.toFixed(1)+' km/h',r.area[i]+' m²');
+    }
+    await page.evaluate(()=>farm.reset());
+    assert.equal(await page.evaluate(()=>farm.lot()),null,'clear lot after reset');
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

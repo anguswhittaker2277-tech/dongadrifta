@@ -105,6 +105,27 @@ In a solo yard, opening the main menu pauses play, including the clock on a job 
 
 If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return to start on foot**. You keep your jobs and leave the vehicles where you parked them. **Reset everything** still restarts the yard.
 
+## Tractor implements
+
+Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller and the green Rhino deep ripper in that order. The white BIG N tank and grey gas rig are across the lot by the far road. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
+
+1. Reverse slowly towards the eye and choose **Hook up**. With the Speedtiller, stop and **Unfold** before lowering.
+2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
+3. **Raise** at the headland. Reversing also lifts the tool. Stop to **Unhook** under **More**. Fold the tiller before you transport it.
+
+| Implement | Width | Working speed | Job |
+| --- | --- | --- | --- |
+| Green Speedtiller | 9 m | 14 km/h | Two staggered rows of discs and three open cage rollers finish the seedbed |
+| Yellow offset disc plough | 4.2 m | 9 km/h | Two opposing gangs of scalloped discs turn the soil |
+| Green Rhino deep ripper | 4.5 m | 7 km/h | Nine curved shanks break up compacted ground |
+| Gas rig with BIG N tank | 6 m | 10 km/h | Fertilise six rows per pass with the little tractor |
+
+For **fertilising**, take the little wheeled tractor to the white BIG N tank beside the gas rig. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
+
+In **Field 6**, harvest a strip with the cotton picker first. The tools automatically lift when they reach standing cotton. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
+
+The [K-Line Speedtiller](https://k-lineag.com.au/agricultural-machinery/speedtiller), [Gessner Rhino](https://www.gessner.com.au/products/rhino-ripper/) and [Countrywide 8-4](https://www.industrysearch.com.au/8-4-series-offset-disc-plough/p/71419) are modelled in Three.js from photo references. The Speedtiller has three equal 3 m sections, each with 24 individually mounted 22-inch blades and a cage roller. Allow 5.1 m of clearance with both wings folded up. The ripper has 500 mm tine spacing and dual wheels, and the plough uses 28-inch blades at 9-inch front and 10½-inch rear spacing.
+
 ## Around the dongas
 
 The paraglider is on the open ground beside **Bunks**, past the 4WD end of the car park. Walk up to the harness, press **E** or tap the action, then choose **Take off**. The wing stays clear of the parked vehicles when you reset.
@@ -257,6 +278,10 @@ node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
+node tools/check-field.mjs
+node tools/check-implements.cjs
+node tools/check-implements.cjs --mobile
+node tools/check-multiplayer.cjs --mobile --implements
 node tools/check-games.cjs
 node tools/check-games.cjs --mobile
 node tools/check-story.cjs

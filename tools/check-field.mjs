@@ -1,3 +1,4 @@
+import { cell, newGround, cultivate, draftForce, RIP, DISC, GAS } from '../cultivation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coverage, packBits, readBits, paintSwath } from '../field-state.mjs';
@@ -21,10 +22,62 @@ test('coverage survives reloads, retains old scores and ignores corrupt data',()
   assert.equal(readBits('AA==',2),null);
 });
 
+test('fertiliser credit is separate from tillage and only counts each row once',()=>{
+  const g=newGround();
+  const pass=op=>cultivate(g,op,{x:-151,z:-120},{x:-145,z:-120},{x:-151,z:-110},{x:-145,z:-110});
+  pass(GAS); pass(GAS); pass(RIP);
+  assert.deepEqual(g.area,[0,0,60,60]);
+  assert.equal(g.grid[cell(-149,-119)],(1<<GAS)|(1<<RIP));
+});
+
 test('straight pass area is independent of frame rate and world offset',()=>{
   const a=coverage(Array(25).fill(1),5,-100,0), b=coverage(a.mask,5,-100,0);
   paintSwath(a,[-99,1],[-41,59],7);
   for(let i=0;i<58;i++) paintSwath(b,[i-99,i+1],[i-98,i+2],7);
   assert.ok(a.done);
   assert.deepEqual(a,b);
+});
+
+
+test('ripping and ploughing count their own areas across the western part of Field 6',()=>{
+  const g=newGround();
+  const pass=(op,x,w,z,end)=>cultivate(g,op,{x,z},{x:x+w,z},{x,z:end},{x:x+w,z:end});
+  for (let x=-152;x<-107;x+=4.5) {
+    pass(RIP,x,4.5,-48,-128);
+    pass(RIP,x,4.5,-128,-48);
+  }
+  assert.equal(g.area[RIP],45*80);
+  for (let z=-128;z<-48;z+=.5) pass(DISC,-152,4.2,z,z+.5);
+  assert.equal(g.area[DISC],4*80);
+  assert.equal(g.grid[cell(-152,-128)],(1<<RIP)|(1<<DISC));
+  pass(DISC,-152,4.2,-128,-48);
+  assert.equal(g.area[DISC],4*80);
+  assert.equal(cell(-331,0),-1);
+  assert.equal(cell(270,0),-1);
+});
+
+test('overlap credit is independent of pass order, heading and strip length',()=>{
+  const g=newGround();
+  const strip=(op,a,b)=>cultivate(g,op,{x:a,z:a},{x:a+4.5,z:a},{x:b,z:b},{x:b+4.5,z:b});
+  strip(DISC,-180,-140);
+  for (let i=-140;i>-180;i--) strip(RIP,i,i-1);
+  assert.equal(g.area[DISC],g.area[RIP]);
+  assert.ok(g.area[RIP]>0);
+});
+
+test('a six-metre strip on a half-metre offset does not credit a seventh row',()=>{
+  const g=newGround();
+  cultivate(g,RIP,{x:.5,z:0},{x:6.5,z:0},{x:.5,z:10},{x:6.5,z:10});
+  assert.equal(g.area[RIP],60);
+});
+
+test('working drag affects forward travel only and increases with load and speed',()=>{
+  const D={workV:2,draft:1.5};
+  assert.equal(draftForce(null,4,1),0);
+  assert.equal(draftForce({D,low:0},4,1),0);
+  const I={D,low:1};
+  assert.equal(draftForce(I,-1,1),0);
+  assert.ok(draftForce(I,1,1)>draftForce({D,low:.6},1,1));
+  assert.ok(draftForce(I,3,1)>draftForce(I,2,1));
+  assert.ok(draftForce(I,2,1)>1);
 });
