@@ -16159,6 +16159,7 @@ function wpnNet(m) {
   if (m.k === 'boom') { wpnBoom(new THREE.Vector3(...m.p), m.r, m.pw, true); return; }
   if (m.k === 'fire') { wpnStartFire(new THREE.Vector3(...m.p), m.r, m.life, true); return; }
   if (m.k === 'vdmg') { const v = VEH[m.veh]; if (v) wpnVehDamage(v, m.dmg, _w1.set(0, 1, 0), m.how, true); return; }
+  if (m.k === 'vfix' && m.tool !== undefined) { const I = m.tool === -1 ? IMPL.tank : IMPL.list[m.tool]; if (I && !I.on && !implOwner(I)) toolHome(I); return; }      // (one that was lying where they wanted to play)
   if (m.k === 'vfix') { const v = VEH[m.veh]; if (m.q && v && v.kind === 'air' && v.name !== activeName && !v.mp && v.st.landed) rebuildAircraft(v); if (v && v.kind === 'ground' && v.name !== activeName && !v.npc) { if (m.q === 2) toolsOff(v); vehFix(v, m.p[0], m.p[1], m.y, !!m.w); if (m.q) funTow(v); else if (p) toast(p.name + ' fixed ' + vfixName(v), 2); } return; }
   if (m.k === 'fl') { const o = new THREE.Vector3(...m.o), d = new THREE.Vector3(...m.d); for (let k = 0; k < 20; k++) wpnPart(WPN.flame, o, 0.4 + Math.random() * 0.2, _w1.copy(d).multiplyScalar(14 + Math.random() * 8).add(_w2.set((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2 + 1, (Math.random() - 0.5) * 3))); return; }
 }
@@ -25204,7 +25205,7 @@ function tlInit() {
   const b = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10), new THREE.MeshStandardMaterial({ color: 0xc8e033, roughness: 0.85 })); b.castShadow = true; b.visible = false; b.userData.noWreck = true; scene.add(b);
   TL.ball = { m: b, st: 'hand', pos: new THREE.Vector3(), vel: new THREE.Vector3(), t: 0, from: new THREE.Vector3(), veh: false };
   tlReset();
-  try { if (!localStorage.getItem('wfy.tilly')) { localStorage.setItem('wfy.tilly', '1'); setTimeout(function meet() { if (FUN.g || SY.run || SY.busy) setTimeout(meet, 4000); else if (!THF.meOn) toast('Meet Tilly! Her tricks are behind the paw on the emote wheel', 3.5); }, 25000); } } catch (e) { /* (private browsing) */ }
+  try { if (!localStorage.getItem('wfy.tilly')) { localStorage.setItem('wfy.tilly', '1'); setTimeout(function meet() { if (FUN.g || SY.run || SY.busy || toastT > 0) setTimeout(meet, 4000); else if (!THF.meOn) toast('Meet Tilly! Her tricks are behind the paw on the emote wheel', 3.5); }, 25000); } } catch (e) { /* (private browsing) */ }
 }
 function tlReset() {
   if (!TL.M) return; const M = TL.M; if (M.root.parent !== scene) scene.attach(M.root);
@@ -28645,14 +28646,16 @@ function funInto(names) {
   if (activeName !== v.name) { toast('Can’t get into that one just now', 2); return ''; } return v.name;
 }
 // Anything empty that's parked where it's about to be played goes back where it lives: the last one you had a go in, usually, sitting on
-// the start line or right where you'd come down.
+// the start line or right where you'd come down. The same goes for a tractor's tool, on the back of it or left lying there.
 function funRoom(inWay) {
+  const lies = I => { const o = toolSpan(I); return [-1, 0, 1].some(a => [-1, 0, 1].some(b => inWay(o.cx + o.fx * o.hl * a + o.lx * o.hw * b, o.cz + o.fz * o.hl * a + o.lz * o.hw * b))); };
   faBlockers(true); for (const v of Object.values(VEH)) {
     if (v.name === activeName || funTaken(v)) continue; if (v.kind === 'air') { const A = v.st; if (A.landed && !A.crashed && inWay(A.pos.x, A.pos.z)) { rebuildAircraft(v); if (MP.on) funTellCar(v.name, A.pos.x, A.pos.z, A.yaw); } continue; }
-    const p = v.state?.pos, h = HOME[v.name]; if (!p || !h || !v.model.root.visible || !inWay(p.x, p.z) || inWay(h.x, h.z)) continue;
+    const p = v.state?.pos, h = HOME[v.name], I = implOn(v.name); if (!p || !h || !v.model.root.visible || !(inWay(p.x, p.z) || I && lies(I)) || inWay(h.x, h.z)) continue;
     if (v === VEH.bomb || v === VEH.patrol) { twCarAway(v); continue; }
     vehHome(v); if (MP.on) funTellCar(v.name, v.state.pos.x, v.state.pos.z, v.state.yaw, true);
   }
+  for (const I of toolsOut()) if (!implOwner(I) && lies(I)) { toolHome(I); if (MP.on) mpSend({ k: 'vfix', f: MP.me, tool: I === IMPL.tank ? -1 : IMPL.list.indexOf(I) }); }
 }
 // Whatever it's towing comes along, straight behind it.
 function funTow(v) {
