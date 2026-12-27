@@ -41,6 +41,13 @@ function install() {
     const e=wrap(Math.atan2(dx,dz)-S.yaw); if (B.back>0) { B.back-=dt; input.brake=true; input.x=Math.sign(e); return g; } B.stuck=Math.abs(S.v)<.7?(B.stuck||0)+dt:0; if (B.stuck>1.6) { B.stuck=0; B.back=1.1; }
     input.x=lim(-e*1.8); const v=cap*(1-Math.min(.7,Math.abs(e)*.5)); if (g<stop) input.brake=S.v>.6; else if (S.v<v) { input.gas=true; input.gasAmt=Math.min(1,.35+(v-S.v)*.2); } else input.brake=S.v>v+3; return g;
   };
+  // The rocket launcher: whoever's closest to what they're after, a turn of the wrist at a time, and FIRE once it's got them. on foot (chase): after him, too
+  const shoot=chase=>{
+    WPN.fire=false; const A=SY.arm; if (!A || SY.hold || SY.want) return; if (up(/roof/i)) return press(); if ((B.rest=(B.rest||0)-dt)>0) return; const to=chase?F.pos:DN, V=new THREE.Vector3(), p=camera.position, c=chase && SY.ppl.get('crispin')?.veh?.state.pos; if (c && dist(c.x,c.z,F.pos)>24 && F.mode==='walk') input.y=1;
+    if (B.T && !B.T.on()) { B.T=null; B.rest=.35; return; } if ((B.look=(B.look||0)-dt)<0) { B.look=.5; let least=1e9; for (const T of A.targets()) { if (!T.on() || T.only) continue; T.at(V); const d=dist(V.x,V.z,to)/Math.max(2.5,Math.hypot(T.st?.vx||0,T.st?.vz||0))-(T===B.T?1.5:0); if (V.distanceTo(p)<(A.far||190) && d<least) { least=d; B.T=T; } } }
+    if (!B.T) { if (c) camYawF+=lim(wrap(Math.atan2(c.x-F.pos.x,c.z-F.pos.z)-camYawF))*3*dt; return; } B.T.at(V); const f=camera.getWorldDirection(new THREE.Vector3()), m=2.6*dt, lim2=v=>Math.max(-m,Math.min(m,v)), ey=wrap(Math.atan2(V.x-p.x,V.z-p.z)-Math.atan2(f.x,f.z)), ep=-Math.atan2(V.y-p.y,Math.hypot(V.x-p.x,V.z-p.z))+Math.asin(f.y);
+    camYawF+=lim2(ey*9*dt); camPitchF=Math.max(-.75,Math.min(1.15,camPitchF+lim2(ep*9*dt))); lookIdleT=0; WPN.fire=!!A.lock || Math.abs(ey)<.06 && Math.abs(ep)<.08;
+  };
   const at=(a,b)=>PL.spot(a,b), move=(name,x,z,yaw,v)=>{ syCar(name,x,z,yaw); S.v=v; S.vx=Math.sin(yaw)*v; S.vz=Math.cos(yaw)*v; camInit=false; };
 
   // Who does what in each part of each mission. (No robot: it's only a scene.)
@@ -64,14 +71,9 @@ function install() {
         const live=GOLF.bugs.filter(w=>!w.out), o=vehicleOBB(VEH.ute); if (/Get to/.test(SY.goal?.text) && !live.length) { truck(...at(60,8),6,3); return; } let best=null, least=1e9;
         for (const w of live) { const p=w.st.pos, k=dist(p.x,p.z)+(Math.hypot(p.x-o.cx,p.z-o.cz)<8?40:0)+Math.abs(turn(p.x,p.z))*9; if (k<least) { least=k; best=w; } } if (best) { const p=best.st.pos, v=best.st.v*.35; truck(p.x+Math.sin(best.st.yaw)*v,p.z+Math.cos(best.st.yaw)*v,13); }
       }],
-    launch:[null, ()=>{
-      // whoever's got the least way left to go, once they're close enough to be worth walking out to
-      if (up(/./)) return press(); let best=null, least=62; for (const w of SY.G.wave||[]) if (w.ph==='go' && w.D.left()<least) { least=w.D.left(); best=vehicleOBB(w.v); }
-      // (between the dunny and the hot tub, and out past the dark shed on the end of the dongas)
-      const [gx,gz]=best?[best.cx,best.cz]:[188.4,46.8], z=F.pos.z, way=[]; if (z<40 && gz>40) way.push([188,43.5]); if (z>=40 && gz<40) { if (z>49) way.push([189.5,47.5]); way.push([188,37]); } if (z<57 && gz>60) way.push([190.5,58]); if (z>57 && gz<=60) way.push([190.5,52]); const to=way.find(p=>dist(...p,F.pos)>1.3)||[gx,gz]; if (best || dist(gx,gz,F.pos)>2) run(...to);
-    }, ()=>{ if (up(/button/)) press(); else run(-14.4,-38.5); }, ()=>{
+    launch:[null, ()=>shoot(), ()=>shoot(), ()=>{ if (up(/button/)) press(); else run(-14.4,-38.5); }, ()=>{
       if (!SY.view || !SY.goal) return; const R=MT.R, v=R.vel.clone().normalize(), d=GOLF.place.ball.getWorldPosition(new THREE.Vector3()).sub(R.pos); input.x=lim(-wrap(Math.atan2(d.x,d.z)-Math.atan2(v.x,v.z))*3); input.y=lim((Math.atan2(d.y,Math.hypot(d.x,d.z))-Math.asin(v.y))*3);
-    }, ()=>{ if (up(/./)) return press(); const w=GOLF.bugs[0]; if (w) run(w.st.pos.x,w.st.pos.z); }],
+    }, ()=>shoot(true)],
   };
 
   window.yard={
@@ -81,7 +83,7 @@ function install() {
     // Get on with this part of it till it's over, or the mission is, or it's been that long. idle: just stand there. watch: don't skip the scenes
     play(max,{idle=false,watch=false}={}) {
       const R=SY.run, i=R?.i, said=[], shots=new Set(); let t=0, L=null, C=null, G=''; B={now:0}; STB.on=false; if (!R) return this.now();
-      while (t<max && SY.run===R && R.i===i && !SY.end) { still(); if (SY.scene) { if (!watch) tapKey('Escape'); } else if (!idle) robots[SY.M.id][i]?.(); updateWorld(dt,dt); B.now=t+=dt; for (const k of SY.cars) used.add(k); const g=SY.goal?id('twChip').innerText.replace(/\s+/g,' '):''; if (g.replace(/[\d: ]+/g,'')!==G) { G=g.replace(/[\d: ]+/g,''); said.push(t.toFixed(1)+'s ['+g+'] '+activeName+' '+[plRealPos().x,plRealPos().z].map(Math.round)); } if (SY.line!==L && (L=SY.line)) said.push(L.who+': '+L.text); if (SY.cam!==C && (C=SY.cam)) shots.add(C); }
+      while (t<max && SY.run===R && R.i===i && !SY.end) { still(); if (SY.scene) { if (!watch) tapKey('Escape'); } else if (!idle) robots[SY.M.id][i]?.(); updateWorld(dt,dt); WPN.fire=false; B.now=t+=dt; for (const k of SY.cars) used.add(k); const g=SY.goal?id('twChip').innerText.replace(/\s+/g,' '):''; if (g.replace(/[\d: ]+/g,'')!==G) { G=g.replace(/[\d: ]+/g,''); said.push(t.toFixed(1)+'s ['+g+'] '+activeName+' '+[plRealPos().x,plRealPos().z].map(Math.round)); } if (SY.line!==L && (L=SY.line)) said.push(L.who+': '+L.text); if (SY.cam!==C && (C=SY.cam)) shots.add(C); }
       still(); STB.on=true; return {...this.now(),took:t,lines:said,shots:shots.size};
     },
     // Till the picture's black and back again: that's a mission starting, or a card coming up
@@ -92,7 +94,7 @@ function install() {
     look() { used.clear(); return {hour:WX.hour,mode:WX.mode}; },
     left(was) {
       const out=[], me=plRealPos(); if (/\bsy|twjob/.test(document.documentElement.className)) out.push('the screen’s still in it: '+document.documentElement.className); for (const k of ['run','end','scene','hold','goal','cam','view','G','line']) if (SY[k]) out.push('SY.'+k); if (SY.ppl.size+SY.props.length+SY.btns.length+SY.tags.length) out.push('people, props or buttons');
-      if (TW.target || TW.ui.mark?.visible) out.push('its marker'); if (SY.crew || SY.nodogs || GOLF.bugs.some(w=>w.root.visible)) out.push('crew, dogs or buggies'); if (!VEH.ute.model.box.visible) out.push('no toolbox on the ute');
+      if (TW.target || TW.ui.mark?.visible) out.push('its marker'); if (SY.arm || SY.guns || WPN.cur || WPN.owned.rpg || WPN.proj.length) out.push('the rocket launcher'); if (WPN.burns.length || new THREE.Vector3(0,1,0).applyQuaternion(DN.root.quaternion).y<.999) out.push('a fire, or the dunny on a lean'); if (SY.crew || SY.nodogs || GOLF.bugs.some(w=>w.root.visible)) out.push('crew, dogs or buggies'); if (!VEH.ute.model.box.visible) out.push('no toolbox on the ute');
       for (const k of used) { const v=VEH[k], p=posOf(v), h=k==='bomb' || k==='patrol'?null:HOME[k]; if (v.wrecked || WPN.VD[k]?.wrecked || h && Math.hypot(p.x-h.x,p.z-h.z)>1.5 && Math.hypot(p.x-me.x,p.z-me.z)>50 && !(v.npc && !v.npc.sy)) out.push('the '+k+' at '+Math.round(p.x)+','+Math.round(p.z)); }      // (home, or left where you can get back in it)
       for (const n of NPC.list) if (n.sy) out.push(n.name+' is still in it'); else if (n.pos.y-groundAt(n.pos.x,n.pos.z,n.pos.y+1,n.pos.y)>1.2) out.push(n.name+' is up in the air'); for (const n of ['Madman','Dima','Matt','Angus']) { const q=NPC.list.find(m=>m.name===n); if (!q || q.ko || !insideYard(q.pos.x,q.pos.z)) out.push(n+' isn’t home'); }
       if (Math.abs(WX.hour-was.hour)>.4 || WX.mode!==was.mode) out.push('it’s '+WX.hour+' '+WX.mode); if (F.hp<100 || F.dead || !DAZZA.root.visible && activeName==='foot' && !F.fp || !['walk','seated'].includes(F.mode)) out.push('you’re '+F.mode+' '+F.hp); return out;
@@ -106,7 +108,7 @@ function install() {
     fits(sel) { const out=[]; for (const e of document.querySelectorAll(sel)) { const r=e.getBoundingClientRect(); if (!r.width) continue; if (r.left<-1 || r.top<-1 || r.right>innerWidth+1 || r.bottom>innerHeight+1) out.push((e.id||e.textContent)+' is off the screen'); else if (e.tagName==='BUTTON') { const q=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); if (q && !e.contains(q)) out.push((e.id||e.textContent)+' is under '+(q.id||q.className)); } } return out; },
     // What the story puts up while you're playing, against itself and everything else you need to see or touch
     clash() {
-      const see=e=>{ const r=e.getBoundingClientRect(), s=getComputedStyle(e); return r.width>1 && r.height>1 && s.visibility!=='hidden' && +s.opacity>.1; }, all=[...document.querySelectorAll('#twChip,#syBar,#sySub,#toast,#sySkip,#minimap,#conditions,#topright,#speedo,#machineName,#stick,#stickR,#gas,#brake,#hbrake,#jump,#hpbar,#mPunch,#mKick,#sySnap,#act button')].filter(see), out=[];
+      const see=e=>{ const r=e.getBoundingClientRect(), s=getComputedStyle(e); return r.width>1 && r.height>1 && s.visibility!=='hidden' && +s.opacity>.1; }, all=[...document.querySelectorAll('#twChip,#syBar,#sySub,#toast,#sySkip,#minimap,#conditions,#topright,#speedo,#machineName,#stick,#stickR,#gas,#brake,#hbrake,#jump,#hpbar,#mPunch,#mKick,#wFire,#wPill,#sySnap,#act button')].filter(see), out=[];
       const name=e=>e.id||e.textContent; for (const a of all.filter(e=>/^(twChip|syBar|sySub|toast|sySkip)$/.test(e.id))) { const r=a.getBoundingClientRect(); if (r.left<-1 || r.top<-1 || r.right>innerWidth+1 || r.bottom>innerHeight+1) out.push(a.id+' is off the screen'); for (const b of all) { const q=b.getBoundingClientRect(); if (a!==b && !a.contains(b) && !b.contains(a) && r.left<q.right-1 && r.right>q.left+1 && r.top<q.bottom-1 && r.bottom>q.top+1) out.push(name(a)+' over '+name(b)); } } return [...new Set(out)];
     },
   };
@@ -121,10 +123,15 @@ async function open(browser,errors,query='?solo=1',viewport=mobile?{width:844,he
   await p.goto(url,{waitUntil:'domcontentloaded',timeout:120000}); await p.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors,null,{timeout:150000});
   await p.evaluate(async()=>{ await document.fonts.ready; const all='GS.ready && HV.ready && CF.ready && MT.ready && MM.ready && AG.ready && DM.ready && !!M8.model && !!GOLF.place'; for (let i=0;i<900 && !yard.run(all);i++) { yard.step(1/60); await new Promise(r=>setTimeout(r,25)); } if (!yard.run(all)) throw Error('the yard never finished loading'); yard.step(1.5); }); return p;
 }
-const tools = p=>({
-  tap:sel=>mobile?p.tap(sel,{timeout:4000}):p.click(sel,{timeout:4000}), run:code=>p.evaluate(c=>yard.run(c),code), now:()=>p.evaluate(()=>yard.now()), step:s=>p.evaluate(s=>yard.step(s),s), play:(max,o)=>p.evaluate(([m,o])=>yard.play(m,o),[max,o]), settle:(what,max)=>p.evaluate(([w,m])=>yard.settle(w,m),[what,max]),
+const tools = (p,tap=sel=>mobile?p.tap(sel,{timeout:4000}):p.click(sel,{timeout:4000}))=>({
+  tap, run:code=>p.evaluate(c=>yard.run(c),code), now:()=>p.evaluate(()=>yard.now()), step:s=>p.evaluate(s=>yard.step(s),s), play:(max,o)=>p.evaluate(([m,o])=>yard.play(m,o),[max,o]), settle:(what,max)=>p.evaluate(([w,m])=>yard.settle(w,m),[what,max]),
   // It's started: that waits for the voices and the title, which are in real time
   async begun() { for (let i=0;i<400;i++) { const s=await p.evaluate(()=>{ yard.step(.05); return yard.run('SY.run?1:SY.busy?0:-1'); }); if (s) { assert.equal(s,1,'it started'); return; } await wait(40); } assert.fail('it never started'); },
+  // Giving up: a row in the menu that says what you'd be giving up, and makes sure
+  async quit() {
+    await tap('#menubtn'); assert.match(await p.innerText('#outbtn'),/^Give up: \w/); const i=await p.evaluate(()=>yard.now().part); await tap('#outbtn'); assert.match(await p.innerText('#outbtn'),/sure/i); assert.equal(await p.evaluate(()=>yard.now().part),i,'once is a slip'); await tap('#outbtn');
+    assert.ok(await p.evaluate(()=>yard.settle('!SY.run && !SY.end')),'given up'); assert.ok(!await p.isVisible('#menuPanel') && !await p.isVisible('#outbtn'));
+  },
   // every size of screen
   async each(what) { const was=p.viewportSize(); for (const [width,height] of sizes) { await p.setViewportSize({width,height}); await p.evaluate(()=>yard.step(.5)); await what(width+'x'+height); } await p.setViewportSize(was); },
 });
@@ -163,12 +170,12 @@ async function pair(browser,errors,a,b,first,out) {
 
 // Doing nothing, giving up, the phone ringing, and a bug in it
 async function idle(browser,errors,out) {
-  const p=await open(browser,errors), {tap,run,now,step,play,settle,begun}=tools(p), was=await p.evaluate(()=>yard.look()), begin=(id,i)=>run('SY.book.open=()=>true; syStart("'+id+'",'+i+'); void 0').then(begun);
-  for (const [id,i,why,max] of [['piece',1,/got away/i,90],['launch',1,/dunny/i,90],['royal',1,/./,150],['eye',1,/pranged/i,20]]) {
+  const p=await open(browser,errors), {tap,run,now,step,play,settle,begun,quit}=tools(p), was=await p.evaluate(()=>yard.look()), begin=(id,i)=>run('SY.book.open=()=>true; syStart("'+id+'",'+i+'); void 0').then(begun);
+  for (const [id,i,why,max] of [['piece',1,/got away/i,90],['launch',1,/dunny|toilet/i,90],['launch',5,/got away|golf buggy/i,90],['royal',1,/./,150],['eye',1,/pranged/i,20]]) {
     await begin(id,i); let s=id==='eye'?await (async()=>{ await play(2); await run('VEH.drone.st.pos.y=40; VEH.drone.st.landed=false; wpnVehDamage(VEH.drone,999,new THREE.Vector3(0,-1,0),"shot"); void 0'); return play(max,{idle:true}); })():await play(max,{idle:true}); assert.ok(s.end==='fail' && why.test(s.why),id+', doing nothing: '+JSON.stringify(s)); out.push('nothing done in '+id+': “'+s.why+'” after '+Math.round(s.took)+'s');
     await settle('SY.ui.sheet.classList.contains("show")'); assert.match(await p.innerText('#sySheet'),why); await tap('#sySheet [data-sy=quit]'); assert.ok(await settle('!SY.run && !SY.end')); await step(.4); assert.deepEqual(await p.evaluate(w=>yard.left(w),was),[],'given up '+id); assert.ok((await now()).on==='foot');
   }
-  await begin('valet',2); await play(3); await tap('#act [data-id="sy:quit"]'); await step(.1); assert.match(await p.innerText('#act [data-id="sy:quit"]'),/yep/i); assert.ok((await now()).part===2,'once is a slip'); await tap('#act [data-id="sy:quit"]'); assert.ok(await settle('!SY.run && !SY.end')); await step(.4); assert.deepEqual(await p.evaluate(w=>yard.left(w),was),[],'given up half way');
+  await begin('valet',2); await play(3); await quit(); await step(.4); await tap('#menubtn'); assert.ok(!await p.isVisible('#outbtn'),'and there’s nothing to give up on now'); await tap('#menuClose'); assert.deepEqual(await p.evaluate(w=>yard.left(w),was),[],'given up half way');
   await run('delete SY.book.open; SY.test=true; SY.book.m.rung=""; SY.ringT=0; void 0'); assert.ok(await settle('!!SY.ring',60),'the phone rings'); await tap('#syCall [data-sy=answer]'); await step(.1); assert.match(await p.innerText('#syCall'),/The Boss[\s\S]*Later[\s\S]*Go now/i); await tap('#syCall [data-sy=go]'); await begun(); assert.deepEqual([(await now()).id,(await now()).part],['piece',0]);
   await run('SY.run.also((function*(){ yield; throw Error("Only a test"); })()); void 0'); await step(.2); assert.match(await p.innerText('#toast'),/tripped/); assert.ok(await run('/Only a test/.test(window.__storyErr)')); await run('window.__storyErr=null; void 0'); await step(.4); assert.deepEqual(await p.evaluate(w=>yard.left(w),was),[],'after a bug');
   await run('resetAll(); void 0'); await begin('piece',1); await play(1); await run('resetAll(); void 0'); await step(.5); assert.deepEqual(await p.evaluate(w=>yard.left(w),was),[],'the yard reset in the middle of it'); await p.context().close();
@@ -187,14 +194,14 @@ async function mates(browser,errors,out) {
 
 // On a phone: every part of every mission with a line, a message and the buttons up at once, at every size, then the cards and the phone
 async function phone(browser,errors,list,out) {
-  const p=await open(browser,errors), {tap,run,now,step,play,settle,begun,each}=tools(p); let taps=0; await run('SY.book.open=()=>true; void 0');
+  const p=await open(browser,errors), {tap,run,now,step,play,settle,begun,each,quit}=tools(p); let taps=0; await run('SY.book.open=()=>true; void 0');
   for (const id of list) for (let i=0,n=1;i<n;i++) {
     await run('syStart("'+id+'",'+i+'); void 0'); await begun(); n=await run('SY.run.stages.length'); if (await settle('SY.scene',2)) { await settle('SY.line && SY.black<=0',12); await each(async size=>{ assert.deepEqual(await p.evaluate(()=>[...yard.fits('#sySkip,#sySub'),...yard.clash()]),[],id+' '+(i+1)+', the scene, '+size); }); await settle('SY.line && SY.line.t>.6 || !SY.scene',12); if (await run('SY.scene && !!SY.line')) { const said=(await now()).said; await p.touchscreen.tap(200,150); await step(.05); assert.notEqual((await now()).said,said,'a tap goes on to the next line'); taps++; } if (await run('SY.scene')) await tap('#sySkip'); }
     if (i===n-1) { await play(90); assert.ok(await settle('!SY.end && SY.ui.sheet.classList.contains("show")'),id+' gets to its card'); await cards(id+'’s card'); await tap('#sySheet [data-sy=x]'); break; }
     if (!i) { await p.evaluate(()=>yard.settle('!SY.scene && !!SY.goal && SY.black<.01 || SY.run?.i>0',20)); } await settle('!SY.scene && !SY.hold && !!SY.goal && SY.black<.01 || SY.view && !!SY.goal',25); if (!(await now()).goal) { await run('syStop(); void 0'); continue; }
     await step(.5); await run('toast("Dented: front left",60); syLine("madman","Eleven years I’ve had that ute. Never washed it once. That’s how you look after a ute."); void 0'); await each(async size=>{ assert.deepEqual(await p.evaluate(()=>[...yard.clash(),...yard.fits('#act button')]),[],id+' '+(i+1)+', playing it, '+size); }); await run('toastT=0; document.getElementById("toast").classList.remove("show"); void 0');
     if (id==='eye' && i===1) { await run('SY.G.snap(Object.assign(document.createElement("canvas"),{width:320,height:240}),"Whose drums?"); void 0'); await each(async size=>{ assert.deepEqual(await p.evaluate(()=>[...yard.clash(),...yard.fits('#sySnap')]),[],'the photo, '+size); }); await run('SY.G.snap(null); void 0'); }
-    if (i%2) { await tap('#act [data-id="sy:quit"]'); await step(.1); await tap('#act [data-id="sy:quit"]'); assert.ok(await settle('!SY.run && !SY.end')); } else { await run('SY.run.fail("You parked on Madman’s ute"); void 0'); await settle('SY.ui.sheet.classList.contains("show")'); await cards('failing '+id); await tap('#sySheet [data-sy=quit]'); assert.ok(await settle('!SY.run && !SY.end')); }
+    if (i%2) await quit(); else { await run('SY.run.fail("You parked on Madman’s ute"); void 0'); await settle('SY.ui.sheet.classList.contains("show")'); await cards('failing '+id); await tap('#sySheet [data-sy=quit]'); assert.ok(await settle('!SY.run && !SY.end')); }
   }
   async function cards(what) { await each(async size=>{ assert.deepEqual(await p.evaluate(()=>{ const c=document.querySelector('#sySheet .yardCard').getBoundingClientRect(); return [...yard.fits('#sySheet .yardCard,#sySheet .btns button'),...[...document.querySelectorAll('#sySheet .yardCard *')].filter(e=>e.getBoundingClientRect().right>c.right+1).map(e=>e.textContent+' sticks out')]; }),[],what+' '+size); }); }
   if (list.includes('piece')) {

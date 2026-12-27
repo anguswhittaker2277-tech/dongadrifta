@@ -515,7 +515,7 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
   #hpbar{top:calc(130px + env(safe-area-inset-top,0px));width:76px}#wasted{font-size:44px}}
 </style>
 
-<link rel="stylesheet" href="./hud.css?v=1">
+<link rel="stylesheet" href="./hud.css?v=2">
 <link rel="stylesheet" href="./menus.css">
 <link rel="stylesheet" href="./darts.css">
 <link rel="stylesheet" href="./fun.css?v=4">
@@ -8362,7 +8362,7 @@ function nearestVehicle() {
 
 /* ---------- context buttons ---------- */
 let actKey = '';
-const ACT = { more: false, for: '' };
+const ACT = { more: false, for: '', since: [], tap: 0 };      // (since: when each place in the column last got a different button, tap: when you last tapped one)
 function updateActions() {
   let items = [];
   if (activeName === 'foot') {
@@ -8444,8 +8444,9 @@ function updateActions() {
     if (rest.length) items = ACT.more ? [...keep, { id: 'more', label: '\u2715', cls: 'more' }, ...rest] : [...keep, { id: 'more', label: '\u22ef', cls: 'more' }]; }
   const key = JSON.stringify(items); if (key === actKey) return; actKey = key;
   $('act').classList.toggle('expanded',ACT.more);
-  const box = $('act'); box.textContent = '';
+  const box = $('act'), was = [...box.children].map(b => b.dataset.id), now = performance.now(); box.textContent = '';
   for (const it of items) {
+    if (was[box.children.length] !== it.id) ACT.since[box.children.length] = now;
     const b = document.createElement('button'); b.type = 'button'; b.className = it.cls || ''; b.dataset.id = it.id; b.textContent = it.label;
     if (it.sub) { const sm = document.createElement('small'); sm.textContent = it.sub; b.appendChild(sm); }
     if ('pressed' in it) b.setAttribute('aria-pressed', String(!!it.pressed));
@@ -8537,7 +8538,10 @@ function endHeld(source) {
 }
 $('act').addEventListener('click',e=>{
   const b=e.target.closest('button');
-  if (b && !isHold(b.dataset.id)) doAction(b.dataset.id);
+  if (!b) return;
+  // tapping away at one button, and another's only just turned up in its place? You didn't mean that one
+  const now = performance.now(), slip = now - ACT.tap < 900 && now - (ACT.since[[...$('act').children].indexOf(b)] || 0) < 450; ACT.tap = now;
+  if (!slip && !isHold(b.dataset.id)) doAction(b.dataset.id);
 });
 $('act').addEventListener('pointerdown',e=>{
   const b=e.target.closest('button');
@@ -14983,7 +14987,20 @@ window.__pub = PUB;
 
 /*MP-END*/
 /* ---------- compact HUD: the menu ---------- */
+// What there is to give up on: a mission, a game, a job in town or a lap. ask: make sure first
+function outWhat() {
+  if (SY.run) return SY.scene || SY.end ? null : { label: 'Give up: ' + SY.M.name, ask: true, go: syQuit };
+  if (FUN.g) return FUN.ph === 'over' ? null : { label: 'Stop: ' + FN.ACT[FUN.id].name, go: () => funAct('fun:quit') };
+  if (TW.job) return { label: 'Give up: ' + FN.ACT[TW.job.kind === 'skid' ? 'burnout' : TW.job.kind].name, go: () => twAct('tw:quit') };
+  return TR.c ? { label: 'Stop the lap', go: () => funAct('fun:nolap') } : null;
+}
+// (once, a little way into the first one: where it is)
+function outTell(dt) {
+  if (HUDS.told || !outWhat() || toastT > 0) return; HUDS.told0 ??= STORE.get('wfy.outTold', 0); if (HUDS.told0) { HUDS.told = true; return; }
+  if ((HUDS.outT = (HUDS.outT || 0) + dt) > 12) { HUDS.told = true; STORE.set('wfy.outTold', 1); toast(STB_TOUCH ? 'Had enough? Giving up’s in the ☰ menu' : 'Had enough? Giving up’s in the menu (P)', 3); }
+}
 function hudStep(dt) {
+  outTell(dt);
   if (drift.on) { if (drift.chain > 0) HUDS.dT = 3; else HUDS.dT -= dt; document.body.classList.toggle('drifting', HUDS.dT > 0); }
   const live = typeof MP !== 'undefined' && MP.on; if (live !== HUDS.live) { HUDS.live = live; $('menubtn').classList.toggle('live', live); }
 }
@@ -15002,7 +15019,13 @@ const HUDS = { dT: 0, live: false };
   st.innerHTML = stLbl(); panel.appendChild(st);
   st.addEventListener('click', () => startSet(START_AT === 'shed' ? 'dongas' : 'shed'));
   const rs = $('reset'); if (rs) { rs.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = ''; }); lbl('reset', 'Recover or reset'); }
+  // Packing in whatever you're in the middle of. It's in here so it's nowhere near the buttons you're busy with
+  const out = document.createElement('button'); out.type = 'button'; out.id = 'outbtn'; out.hidden = true; panel.prepend(out); let sure = false;
+  out.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V3.5M5.5 4.5c4-2.4 7 2.2 13 0l-2.2 4.6 2.2 4.4c-6 2.2-9-2.4-13 0"/></svg><span class="mlbl"></span>';
+  const outShow = () => { const w = outWhat(); out.hidden = !w; out.classList.toggle('sure', sure); if (w) out.querySelector('.mlbl').textContent = sure ? 'Sure? Tap it again' : w.label; };
+  out.addEventListener('click', () => { const w = outWhat(); if (w?.ask && !sure) { sure = true; outShow(); return; } open(false); w?.go(); });
   const open = on => {
+    sure = false; if (on) outShow();
     panel.classList.toggle('show',on); shade.classList.toggle('show',on);
     btn.setAttribute('aria-expanded',String(on));
     if (on) { releaseControls(); hud.menuOpened(); }
@@ -16021,7 +16044,7 @@ function wpnBoom0(P, R, pw, local, quiet) {
   if (!SY.arm) for (const a of FA.pigs) { const dd = a.pos.distanceTo(P), k = 1 - dd / (R * 1.3); if (k <= 0) continue; const dir = _w4.copy(a.pos).sub(P).setY(0).normalize();
     wpnPigShot(a, dir, 120 * k, _w3.copy(a.pos).setY(a.pos.y + 0.4)); if (a.st === 'tumble') { a.vel.set(dir.x * 10 * k, 5 + 6 * k, dir.z * 10 * k); a.spin.multiplyScalar(2); } wpnBloodSpray(_w3.copy(a.pos).setY(a.pos.y + 0.4), _w2.set(0, 1, 0), 30); }
   npcBlast(P, R);
-  if (activeName === 'foot') { const dd = F.pos.distanceTo(P), k = 1 - dd / (R * 1.4); if (k > 0) { const dir = _w4.copy(F.pos).sub(P).setY(0).normalize(); const vel = new THREE.Vector3(dir.x * 11 * k, 5 + 6 * k, dir.z * 11 * k), soft = SY.arm?.soft; if ((F.mode === 'walk' || F.mode === 'air' || F.mode === 'emote') && (!SY.arm || k > .6)) startTumble(SY.arm ? vel.multiplyScalar(.6) : vel); if (!SY.arm) wpnHurt(140 * k * pw, vel, 'blast'); else if (k > .4) wpnHurt(Math.min(200 * (k - .4) * pw * soft, Math.max(0, F.hp - 6)), vel, 'blast'); } }
+  if (activeName === 'foot') { const dd = F.pos.distanceTo(P), k = 1 - dd / (R * 1.4); if (k > 0) { const dir = _w4.copy(F.pos).sub(P).setY(0).normalize(); const vel = new THREE.Vector3(dir.x * 11 * k, 5 + 6 * k, dir.z * 11 * k), soft = SY.arm?.soft; if ((F.mode === 'walk' || F.mode === 'air' || F.mode === 'emote') && (!SY.arm || k > (SY.arm.firm || .6))) startTumble(SY.arm ? vel.multiplyScalar(.6) : vel); if (!SY.arm) wpnHurt(140 * k * pw, vel, 'blast'); else if (k > .4) wpnHurt(Math.min(200 * (k - .4) * pw * soft, Math.max(0, F.hp - 6)), vel, 'blast'); } }
   if (mpwHost() && BB.st === 'ok' && BB.bottle && bbBottleP(new THREE.Vector3()).distanceTo(P) < R * 0.8) bbIgnite();
   for (const P2 of WPN.proj.slice()) if (P2.id !== 'rpg' && P2.pos.distanceTo(P) < R * 0.6 && (P2.id === 'grenade' || P2.id === 'sticky')) { setTimeout(() => { if (WPN.proj.includes(P2)) { wpnBoom(P2.pos.clone(), WEAPONS[P2.id].R, WEAPONS[P2.id].pw); wpnRemove(P2); } }, 120); }
 }
@@ -28464,7 +28487,6 @@ function twGoThere(k, then) {
 function twItems(items) {
   const n = TW.near = twFind(); if (n) items.push({ id: 'tw:talk', label: 'Talk to ' + (n.tk ? 'Nugget' : n.name), cls: 'warn' });
   if (TW.on && TW.mem.cans > 0 && activeName === 'foot' && TW.campAt && Math.hypot(F.pos.x - TW.campAt[0], F.pos.z - TW.campAt[1]) < 2.6) items.push({ id: 'tw:cans', label: 'Take ya diesel back', cls: 'warn' });
-  if (TW.job) items.push({ id: 'tw:quit', label: 'Give up', cls: 'ghost' });
 }
 function twAct(id) { if (id === 'tw:talk') { if (TW.near) twOpen(TW.near); } else if (id === 'tw:cans') twCansBack(); else if (id === 'tw:quit') { twJobEnd(); toast('Job’s off', 1.6); } }
 function twOnMap(ctx, toScreen, dpr) {
@@ -28781,7 +28803,7 @@ function funStep(dt) {
 const funGas = () => input.gas || input.ky > 0 || input.y > .2 || input.kWS > 0;
 
 /* ---------- buttons ---------- */
-function funButtons() { const L = []; if (FUN.ph !== 'over') { FUN.g.buttons?.(L); if (FUN.ph === 'ready' && FUN.g.cars && FUN.g.cars(FN.ACT[FUN.id]).length > 1) L.push({ id: 'fun:car', label: FN.ACT[FUN.id].laps === 'air' ? 'Swap machine' : 'Change car' }); L.push({ id: 'fun:again', label: 'Start again' }, { id: 'fun:quit', label: 'Stop', cls: 'dark' }); } return L; }
+function funButtons() { const L = []; if (FUN.ph !== 'over') { FUN.g.buttons?.(L); if (FUN.ph === 'ready' && FUN.g.cars && FUN.g.cars(FN.ACT[FUN.id]).length > 1) L.push({ id: 'fun:car', label: FN.ACT[FUN.id].laps === 'air' ? 'Swap machine' : 'Change car' }); L.push({ id: 'fun:again', label: 'Start again' }); } return L; }
 function funAct(id) {
   if (id === 'fun:again') funPlay(FUN.id, { ...FUN.opt, again: true }); else if (id === 'fun:quit') { funEnd(); toast('Right-o. It’s on the board if you want another go', 2.2); } else if (id === 'fun:board') $('chal').click();
   else if (id === 'fun:car') { const L = FUN.g.cars(FN.ACT[FUN.id]), at = L.indexOf(FUN.car), next = L.map((_, i) => L[(at + 1 + i) % L.length]).find(n => n !== FUN.car && !funTaken(VEH[n])); if (next) funPlay(FUN.id, { car: next, again: true }); else toast('They’re all being used', 1.6); }
@@ -29325,7 +29347,7 @@ function funMedals() {
 
 /* ---------- buttons, jumps and maps ---------- */
 function funItems(items) {
-  if (TR.c) { items.push({ id: 'fun:nolap', label: 'Stop the lap', cls: 'dark' }); return; } if (FUN.g || TW.job || THF.meOn) return;
+  if (TR.c || FUN.g || TW.job || THF.meOn) return;
   const v = activeVeh(); if (v && (isRemote(v) || (v.kind === 'air' ? !v.st.landed : Math.abs(S.v) > 2.5))) return; const s = funSign(v ? vehPoint(v) : F.pos, v ? 7 : 3.4); if (!s) return;
   items.push(s.id === 'board' ? { id: 'fun:board', label: 'Things to do', cls: 'warn' } : { id: 'fun:play:' + s.id, label: 'Play: ' + FN.ACT[s.id].name, cls: 'warn' });
 }
@@ -30252,13 +30274,13 @@ function syGoalStep() {
 function syBtn(label, when, cls = 'warn') { const b = { id: 'sy:b' + ++SY.bn, label, when, cls, hit: false }; SY.btns.push(b); const got = () => { if (!b.hit) return false; SY.btns = SY.btns.filter(q => q !== b); return true; }; got.off = () => { SY.btns = SY.btns.filter(q => q !== b); }; return got; }
 const syUp = b => !b.hit && (!b.when || b.when());
 function syButtons(items) {
-  if (SY.scene || SY.end || SY.want) return []; return [...SY.btns.filter(syUp).map(b => ({ id: b.id, label: typeof b.label === 'function' ? b.label() : b.label, cls: b.cls })), ...items.filter(it => /^(in:|out$|land$|to$|horn$|npc:kick$)/.test(it.id) && (!it.id.startsWith('in:') || !SY.G.only || it.id === 'in:' + SY.G.only) && !(SY.G.locked && !/kick|horn|^land$|^to$/.test(it.id))), { id: 'sy:quit', label: SY.quitT > SY.t ? 'Yep, give up' : 'Give up', cls: SY.quitT > SY.t ? 'neg' : 'ghost' }];
+  if (SY.scene || SY.end || SY.want) return []; return [...SY.btns.filter(syUp).map(b => ({ id: b.id, label: typeof b.label === 'function' ? b.label() : b.label, cls: b.cls })), ...items.filter(it => /^(in:|out$|land$|to$|horn$|npc:kick$)/.test(it.id) && (!it.id.startsWith('in:') || !SY.G.only || it.id === 'in:' + SY.G.only) && !(SY.G.locked && !/kick|horn|^land$|^to$/.test(it.id)))];      // (giving up's in the menu, well away from these)
 }
 function syItems(items) { const M = sySpot(3.4); if (M) items.unshift({ id: 'sy:go', label: 'Start: ' + M.name, cls: 'warn' }); }
 // E, on a keyboard: the first thing there is to do
 function syPrimary() { const b = SY.scene || SY.end ? null : SY.btns.find(syUp); if (b) { syAct(b.id); return; } if (!SY.run || SY.scene || SY.end || SY.hold) return; if (npcKickTarget()) { npcKick(); return; } if (SY.G.locked) { toast('Not till this is done', 1.4); return; } if (activeName !== 'foot') exitVehicle(); else { const v = nearestVehicle(); if (v && (!SY.G.only || v.name === SY.G.only)) enterVehicle(v.name); } }
 function syAct(id) {
-  if (id === 'sy:go') { const M = sySpot(5); if (M) syStart(M.id); return; } if (!SY.run) return; if (id === 'sy:quit') { if (SY.quitT > SY.t) syQuit(); else { SY.quitT = SY.t + 3; actKey = ''; } return; }
+  if (id === 'sy:go') { const M = sySpot(5); if (M) syStart(M.id); return; } if (!SY.run) return;
   const b = SY.btns.find(q => q.id === id); if (b && syUp(b)) { b.hit = true; actKey = ''; }
 }
 
@@ -30271,7 +30293,9 @@ function syAct(id) {
 const _syE = new THREE.Vector3(), _syF = new THREE.Vector3(), syHarmed = v => v.kind === 'air' ? v.st.crashed || !!WPN.VD[v.name]?.wrecked : vfixDamaged(v);
 function syArm(o = {}) {
   SY.guns ||= { mine: { owned: { ...WPN.owned }, ammo: { ...WPN.ammo }, mag: { ...WPN.mag }, last: WPN.last, stowed: WPN.stowed }, aim: WPN.told.aim, dirty: STRUCTS.dirty, well: Object.values(VEH).filter(v => (v.st || v.state) && !syHarmed(v)) };
-  SY.arm = { load: .9, soft: .3, lock: null, shots: SY.arm?.shots || 0, targets: () => [], ...o }; WPN.stowed = null; WPN.owned.rpg = true; WPN.told.aim = 1; WPN.cd = .25; WPN.firePrev = false; wpnSelect('rpg'); syHud(); return SY.arm;
+  // (the mission's side of it's called from in the middle of the guns: if it goes wrong there, that's the mission's problem and not the game's)
+  const ok = (f, back) => (a, b, c) => { try { return f(a, b, c); } catch (x) { console.error('story', x); SY.oops ||= x; return back; } };
+  SY.arm = { load: .9, soft: .3, lock: null, shots: SY.arm?.shots || 0, ...o, targets: o.targets ? ok(o.targets, []) : () => [], boom: o.boom && ok(o.boom), mine: o.mine && ok(o.mine, false) }; WPN.stowed = null; WPN.owned.rpg = true; WPN.told.aim = 1; WPN.cd = .25; WPN.firePrev = false; wpnSelect('rpg'); syHud(); return SY.arm;
 }
 function syDisarm() { if (!SY.arm) return; SY.arm = null; for (const P of WPN.proj.slice()) wpnRemove(P); wpnSelect(null); syAimUi(); syHud(); }
 // your own guns back, and whatever got blown up that wasn't anything to do with it
@@ -30406,8 +30430,8 @@ function syStep(dt) {
 function syTrip(e) {
   const on = SY.run || SY.end; window.__storyErr ||= e; SY.oops = null; try { syLet(true); } catch (x) { console.error('story', x); SY.run = SY.goal = SY.view = SY.cam = SY.line = null; SY.scene = SY.hold = false; } SY.end = null; SY.want = 0; syHud(); if (on) toast('The story tripped over its own feet. Have another go', 4);
 }
-const sySafe = (f, back) => { let n = 0; return (a, b, c, d, e) => { if (n < 5) try { return f(a, b, c, d, e); } catch (x) { n++; console.error('story', x); SY.oops ||= x; } return back?.(a); }; }, syStep1 = sySafe(syStep);      // (more than a few times, and that bit's left out)
-syView = sySafe(syView, () => false); syPoseHook = sySafe(syPoseHook); syDazPose = sySafe(syDazPose, p => p); syOnMap = sySafe(syOnMap); golfOnMap = sySafe(golfOnMap); golfStep = sySafe(golfStep); syStep = dt => { syStep1(dt); if (SY.oops) syTrip(SY.oops); };
+const sySafe = (f, back) => { let n = 0; return (a, b, c, d, e, g) => { if (n < 5) try { return f(a, b, c, d, e, g); } catch (x) { n++; console.error('story', x); SY.oops ||= x; } return back?.(a); }; }, syStep1 = sySafe(syStep);      // (more than a few times, and that bit's left out)
+syView = sySafe(syView, () => false); syPoseHook = sySafe(syPoseHook); syRocket = sySafe(syRocket, () => null); syLock = sySafe(syLock); syAimUi = sySafe(syAimUi); syWhirl = sySafe(syWhirl); syHurt = sySafe(syHurt, () => true); syDazPose = sySafe(syDazPose, p => p); syOnMap = sySafe(syOnMap); golfOnMap = sySafe(golfOnMap); golfStep = sySafe(golfStep); syStep = dt => { syStep1(dt); if (SY.oops) syTrip(SY.oops); };
 // Madman's dogs: along for the ride, or stopping home
 function syDogs(on) { SY.nodogs = !on; for (const d of MM.dogs) { mhDogRelease(d); if (d.mode !== 'tray') mmDogTray(d); d.M.root.visible = on; } }
 // Anybody who isn't in the scene keeps out of the shot. That's worked out as each shot starts, so nobody goes out like a light in the middle of one
