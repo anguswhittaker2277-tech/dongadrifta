@@ -8362,7 +8362,7 @@ function nearestVehicle() {
 
 /* ---------- context buttons ---------- */
 let actKey = '';
-const ACT = { more: false, for: '', since: [], tap: 0 };      // (since: when each place in the column last got a different button, tap: when you last tapped one)
+const ACT = { more: false, for: '', id: '', at: -1, n: 0, t: 0 };      // (id, at, n, t: the button you last tapped, where in the column, how many times running, and when)
 function updateActions() {
   let items = [];
   if (activeName === 'foot') {
@@ -8444,9 +8444,8 @@ function updateActions() {
     if (rest.length) items = ACT.more ? [...keep, { id: 'more', label: '\u2715', cls: 'more' }, ...rest] : [...keep, { id: 'more', label: '\u22ef', cls: 'more' }]; }
   const key = JSON.stringify(items); if (key === actKey) return; actKey = key;
   $('act').classList.toggle('expanded',ACT.more);
-  const box = $('act'), was = [...box.children].map(b => b.dataset.id), now = performance.now(); box.textContent = '';
+  const box = $('act'); box.textContent = '';
   for (const it of items) {
-    if (was[box.children.length] !== it.id) ACT.since[box.children.length] = now;
     const b = document.createElement('button'); b.type = 'button'; b.className = it.cls || ''; b.dataset.id = it.id; b.textContent = it.label;
     if (it.sub) { const sm = document.createElement('small'); sm.textContent = it.sub; b.appendChild(sm); }
     if ('pressed' in it) b.setAttribute('aria-pressed', String(!!it.pressed));
@@ -8539,9 +8538,11 @@ function endHeld(source) {
 $('act').addEventListener('click',e=>{
   const b=e.target.closest('button');
   if (!b) return;
-  // tapping away at one button, and another's only just turned up in its place? You didn't mean that one
-  const now = performance.now(), slip = now - ACT.tap < 900 && now - (ACT.since[[...$('act').children].indexOf(b)] || 0) < 450; ACT.tap = now;
-  if (!slip && !isHold(b.dataset.id)) doAction(b.dataset.id);
+  // hammering away at one button, and another turns up in its place? You didn't mean that one: it waits till you've let up
+  const now = performance.now(), id = b.dataset.id, at = [...$('act').children].indexOf(b), quick = at === ACT.at && now - ACT.t < 450; ACT.t = now;
+  if (quick && id !== ACT.id && ACT.n > 1) return;
+  ACT.n = quick && id === ACT.id ? ACT.n + 1 : 1; ACT.id = id; ACT.at = at;
+  if (!isHold(id)) doAction(id);
 });
 $('act').addEventListener('pointerdown',e=>{
   const b=e.target.closest('button');
