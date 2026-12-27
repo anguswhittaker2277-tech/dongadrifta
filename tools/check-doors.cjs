@@ -123,6 +123,42 @@ function installDoorChecks() {
     resetAll(); wxLighting();
     expect(!GROUND_LIGHT.lampOffset.value && !taillamp.material.emissiveIntensity,'Ranger lights after exit');
   };
+  window.check8R=()=>{
+    resetAll();
+    const {body,wheels,steerPivots,weights,headlamp,taillamp}=VEH.tractor.model;
+    expect(wheels.length===8 && wheels.every(w=>w.spin.children.length===1),'8R duals');
+    expect(steerPivots.length===2 && steerPivots.every(p=>wheels.filter(w=>w.spin.parent===p).length===2),'8R front pivots');
+    const {hour,fog,storm}=WX;
+    WX.hour=21; wxLighting();
+    expect(!headlamp.material.emissiveIntensity,'parked 8R lit');
+    __game.enterNow('tractor');
+    funPut(-181,-65,.75);
+    const spin=wheels.map(w=>w.spin.rotation.x);
+    keys.add('w'); keys.add('a');
+    for(let i=0;i<65;i++) updateWorld(1/30);
+    keys.delete('a'); keys.delete('w');
+    expect(wheels.every((w,i)=>Math.abs(w.spin.rotation.x-spin[i])>1),'8R wheel spin');
+    expect(steerPivots.every(p=>Math.abs(p.rotation.y)>.05) && Math.abs(body.getObjectByName('steer').quaternion.w)<.999,'8R steering');
+    wxLighting();
+    const source=()=>body.worldToLocal(workLight.position.clone());
+    expect(source().distanceTo(new THREE.Vector3(0,2.16,4.48))<.001 && weights.visible,'8R beam aim');
+    expect(workLight.intensity>0 && headlamp.material.emissiveIntensity>1 && taillamp.material.emissiveIntensity>0,'8R night lights');
+    const display=body.getObjectByName('8R monitor').material.map;
+    const oldView=VIEW.cur, before=display.version;
+    VIEW.cur='cab'; updateWorld(1/30);
+    expect(display.version>before,'8R speed readout');
+    const driving=display.version;
+    IMPL.tank.on=true; tankPlace(); updateWorld(1/30); wxLighting();
+    expect(display.version>driving,'8R tank readout');
+    VIEW.cur=oldView;
+    expect(!weights.visible && source().y>3.4,'8R work lights above tank');
+    tankHome(); wxLighting();
+    expect(weights.visible && source().y<2.2,'8R ballast restored');
+    WX.hour=12; WX.fog=WX.storm=0; wxLighting();
+    expect(!workLight.intensity && !headlamp.material.emissiveIntensity,'8R daylight');
+    Object.assign(WX,{hour,fog,storm});
+    resetAll(); wxLighting();
+  };
   window.parkBMW=(x,z)=>{
     const v=VEH.bmw, y=padHeight(-130,-110);
     v.state.pos.set(-130,y,-110); v.state.yaw=v.state.vx=v.state.vz=v.state.v=0;
@@ -137,7 +173,7 @@ function installDoorChecks() {
   };
   window.checkDamage=()=>{
     resetAll();
-    const hits={buggy:[.77,.81,1.19],bmw:[-.97,.94,1.43],ute:[-.87,.98,1.92],mack:[-.93,1.76,4.66],
+    const hits={tractor:[.93,2.32,1.32],buggy:[.77,.81,1.19],bmw:[-.97,.94,1.43],ute:[-.87,.98,1.92],mack:[-.93,1.76,4.66],
       rx:[.86,2.38,2.76],picker:[.78,2.54,5.54],cx:[1.445,1.92,1.07]};
     let checked=0, packed=0;
     for (const [name,p] of Object.entries(hits)) {

@@ -758,8 +758,9 @@ import { Angler, CAN, CAST, Cans, Cricket, FIELD, PITCH, RAILS } from './fun-gam
 import * as ST from './story.mjs?v=1';
 import * as PL from './story-place.mjs?v=1';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
+import { build8R } from './tractor-8r.mjs';
 import { buildMonsterTruck } from './monster-model.mjs';
-import { GLTFLoader, DRACOLoader, mergeGeometries, toCreasedNormals, RoundedBoxGeometry,
+import { GLTFLoader, DRACOLoader, mergeGeometries, RoundedBoxGeometry,
   RoomEnvironment, MeshoptDecoder, MeshBVH, acceleratedRaycast } from './vendor/loaders.mjs';
 
 /* ================================================================
@@ -795,7 +796,6 @@ const SPECS = {
 };
 let V = SPECS.tractor;
 const DIR_CHANGE_DECEL = 4.5;
-const R_REAR = 1.0, R_FRONT = 0.78;     // tractor model dimensions
 
 /* ================================================================
    RENDERER / SCENE
@@ -1064,7 +1064,7 @@ const earth = new THREE.Mesh(new THREE.CircleGeometry(900, 48), new THREE.MeshBa
 earth.rotation.x = -Math.PI / 2; scene.add(earth);
 
 /* ================================================================
-   TRACTOR (8R-class row-crop, primitives only, no branding)
+   Shared vehicle materials and geometry helpers
    ================================================================ */
 const MAT = {
   green: new THREE.MeshLambertMaterial({ color: 0x2f6b34 }),
@@ -1173,243 +1173,6 @@ function makeWheel(R, W, rimR, lugs) {
   b.build(spin);
   return spin;
 }
-
-/* ---------- THE TRACTOR: a full-size copy of the owner's 1:64 toy (a big row-crop tractor, built generic and unbadged) ----------
-   Proportions measured off photos of the toy, scaled so its rear tyre is the game's 1 m radius (the wheelbase came out at the
-   game's 3.1 m on the nose): bonnet top 2.57 m at the cab falling to a rounded nose at 4.17 m, black mask with the lamps along
-   its top edge, green weight block 4.05-4.65 m, roof 3.35-3.52 m, cab from just over the rear axle to 1.46 m, exhaust and air
-   intake on the right-hand front corner post, duals all round with lemon-yellow rims, black front guards, big green rear
-   guards with black liners, green shoulders and black lamp boxes at the back, slow-moving-vehicle triangle, green 3-point
-   linkage and drawbar. Glossy paint and plastics, rounded edges and smooth shading so it reads like the toy does in the photos.
-   Origin = rear-axle centre on the ground; forward = +Z; +X = left. */
-const TXM = {
-  green: new THREE.MeshPhongMaterial({ color: 0x367c2b, specular: 0x34482f, shininess: 55 }),
-  greenDark: new THREE.MeshPhongMaterial({ color: 0x24561d, specular: 0x1c2a1a, shininess: 30 }),
-  yellow: new THREE.MeshPhongMaterial({ color: 0xf2dc26, specular: 0x55522e, shininess: 50 }),
-  black: new THREE.MeshPhongMaterial({ color: 0x141515, specular: 0x404244, shininess: 45 }),
-  matte: new THREE.MeshLambertMaterial({ color: 0x101111 }),
-  tyre: new THREE.MeshPhongMaterial({ color: 0x1c1c1c, specular: 0x202020, shininess: 14 }),
-  grey: new THREE.MeshPhongMaterial({ color: 0x80878b, specular: 0x2a2a2a, shininess: 18 }),
-  greyDark: new THREE.MeshLambertMaterial({ color: 0x55595c }),
-  engine: new THREE.MeshLambertMaterial({ color: 0x1d3d1a }),
-  steel: new THREE.MeshPhongMaterial({ color: 0x3a3d3f, specular: 0x555555, shininess: 40 }),
-  chrome: new THREE.MeshPhongMaterial({ color: 0xbfc5ca, specular: 0xffffff, shininess: 90 }),
-  lens: new THREE.MeshBasicMaterial({ color: 0xfffbea }),
-  amber: new THREE.MeshBasicMaterial({ color: 0xffa21a }),
-  red: new THREE.MeshPhongMaterial({ color: 0xd8261c, emissive: 0x3a0603, specular: 0x886666, shininess: 70 }),
-  glass: new THREE.MeshPhongMaterial({ color: 0xa9c0cc, specular: 0xffffff, shininess: 110, transparent: true, opacity: 0.34, depthWrite: false }),
-};
-const TR_GREEN = TXM.green;
-// rounded box, and smooth shading that keeps the hard edges (creases sharper than ~40 degrees stay sharp)
-const trRB = (w, h, d, r = 0.04, seg = 2) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001));
-const trSmooth = (g, a = 0.7) => toCreasedNormals(g, a);
-// an arc-shaped guard as [z, y] points round a centre: outer radius ro, inner ri, from angle a0 to a1 (0 = forward, PI/2 = up)
-function trArc(ro, ri, a0, a1, cz = 0, cy = 0, n = 22) {
-  const pts = [];
-  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push([cz + Math.cos(a) * ro, cy + Math.sin(a) * ro]); }
-  for (let i = n; i >= 0; i--) { const a = a0 + (a1 - a0) * i / n; pts.push([cz + Math.cos(a) * ri, cy + Math.sin(a) * ri]); }
-  return pts;
-}
-// the bonnet: a cross-section with straight sides and a rounded top, run from the cab to the nose, then squashed down along
-// its length so the top falls gently toward the front and rolls over into the nose (like the toy's)
-function trBonnet() {
-  const sh = new THREE.Shape(); sh.moveTo(-0.6, 1.62); sh.lineTo(0.6, 1.62); sh.lineTo(0.6, 2.27);
-  sh.absarc(0.3, 2.27, 0.3, 0, Math.PI / 2, false); sh.lineTo(-0.3, 2.57); sh.absarc(-0.3, 2.27, 0.3, Math.PI / 2, Math.PI, false); sh.lineTo(-0.6, 1.62);
-  const z0 = 1.45, z1 = 4.17, g = new THREE.ExtrudeGeometry(sh, { depth: z1 - z0, steps: 30, bevelEnabled: false, curveSegments: 9 });
-  const P = g.attributes.position;
-  for (let i = 0; i < P.count; i++) { const z = P.getZ(i) + z0, H = trBonnetTop(z); P.setZ(i, z); P.setY(i, 1.62 + (P.getY(i) - 1.62) * (H - 1.62) / 0.95); }
-  return trSmooth(g, 0.75);
-}
-const trBonnetTop = z => z < 3.85 ? 2.57 - 0.12 * (z - 1.45) / 2.4 : 2.45 - 0.27 * Math.pow((z - 3.85) / 0.32, 2);
-// the toy's wheels: rounded carcass, chunky chevron lugs running over the shoulders, a flat lemon-yellow disc with a hub nub at
-// the back, a stepped hub with a bolt ring and a green cap at the front. Axis = X; both faces dressed (inner or outer dual).
-function makeToyWheel(R, W, rimR, front) {
-  const spin = new THREE.Group(); const b = Batch(), h = W / 2, Rc = R - 0.045;
-  // carcass: sidewall bulge, a round shoulder and a flat tread band
-  const prof = [];
-  prof.push([rimR - 0.01, -h + 0.05], [rimR + 0.04, -h + 0.01], [(rimR + Rc) / 2, -h - 0.005]);
-  for (let i = 0; i <= 6; i++) { const t = i / 6 * Math.PI / 2, rr = 0.09; prof.push([Rc - rr + Math.sin(t) * rr, -h + rr - Math.cos(t) * rr]); }
-  for (let i = 6; i >= 0; i--) { const t = i / 6 * Math.PI / 2, rr = 0.09; prof.push([Rc - rr + Math.sin(t) * rr, h - rr + Math.cos(t) * rr]); }
-  prof.push([(rimR + Rc) / 2, h + 0.005], [rimR + 0.04, h - 0.01], [rimR - 0.01, h - 0.05]);
-  b.add(TXM.tyre, trSmooth(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 40), 1.2), 0, 0, 0, 0, 0, Math.PI / 2);
-  const N = front ? 20 : 23;
-  for (let i = 0; i < N; i++) {
-    for (const s of [-1, 1]) {        // a chevron: one bar from each shoulder, leaning in past the centre line, the two sides staggered
-      const a = i / N * Math.PI * 2 + (s > 0 ? Math.PI / N : 0);
-      const g = box(h * 1.02, 0.055, 0.13); g.translate(s * h * 0.42, Rc + 0.022, 0); g.rotateY(s * 0.62); g.rotateX(a); b.add(TXM.tyre, g);
-      const sh = box(0.05, 0.13, 0.13); sh.translate(s * (h - 0.01), Rc - 0.055, 0); sh.rotateY(s * 0.25); sh.rotateX(a); b.add(TXM.tyre, sh);   // lug end rolling over the shoulder
-    }
-  }
-  b.add(TXM.yellow, cyl(rimR, rimR, W - 0.1, 30), 0, 0, 0, 0, 0, Math.PI / 2);
-  for (const s of [-1, 1]) {
-    const x = s * (h - 0.05);
-    b.add(TXM.yellow, new THREE.TorusGeometry(rimR - 0.012, 0.024, 8, 36), x, 0, 0, 0, Math.PI / 2, 0);
-    b.add(TXM.yellow, cyl(rimR - 0.03, rimR - 0.03, 0.02, 30), x - s * 0.02, 0, 0, 0, 0, Math.PI / 2);
-    if (front) {
-      b.add(TXM.yellow, cyl(rimR * 0.62, rimR * 0.68, 0.08, 26), x + s * 0.02, 0, 0, 0, 0, Math.PI / 2);
-      for (let k = 0; k < 10; k++) { const t = k / 10 * Math.PI * 2; b.add(TXM.yellow, new THREE.SphereGeometry(0.022, 6, 4), x + s * 0.065, Math.cos(t) * rimR * 0.48, Math.sin(t) * rimR * 0.48); }
-      b.add(TXM.green, new THREE.SphereGeometry(0.075, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), x + s * 0.06, 0, 0, 0, 0, -s * Math.PI / 2);
-    } else {
-      b.add(TXM.yellow, cyl(0.2, 0.22, 0.03, 20), x + s * 0.005, 0, 0, 0, 0, Math.PI / 2);
-      b.add(TXM.yellow, cyl(0.09, 0.1, 0.11, 16), x + s * 0.05, 0, 0, 0, 0, Math.PI / 2);
-    }
-  }
-  b.build(spin);
-  return spin;
-}
-function buildTractor() {
-  const root = new THREE.Group();       // origin = rear-axle centre on the ground; forward = +Z; +X = left
-  const body = new THREE.Group();       // sprung part (rolls/pitches on its own)
-  root.add(body);
-  const b = Batch(), G = TXM.green, K = TXM.black, SEATZ = 0.55;
-
-  // ---- frame, axles, the engine bay and the box behind the front wheels
-  b.add(TXM.matte, box(0.8, 0.5, 4.3), 0, 1.0, 1.9);
-  b.add(TXM.steel, cyl(0.2, 0.2, 2.0, 14), 0, R_FRONT, 3.1, 0, 0, Math.PI / 2);
-  b.add(TXM.greenDark, cyl(0.24, 0.28, 0.5, 14), 0, R_FRONT, 3.1, Math.PI / 2, 0, 0);     // front axle centre casting
-  b.add(TXM.steel, cyl(0.26, 0.26, 2.2, 16), 0, R_REAR, 0, 0, 0, Math.PI / 2);
-  for (const s of [-1, 1]) b.add(G, cyl(0.2, 0.3, 0.42, 16), s * 0.62, R_REAR, 0, 0, 0, Math.PI / 2);   // trumpet housings out to the wheels
-  b.add(G, trRB(1.0, 1.1, 1.2, 0.1), 0, 1.3, -0.1);                            // transmission housing
-  b.add(TXM.engine, box(1.0, 0.62, 1.6), 0, 1.31, 3.05);                        // engine, seen under the bonnet sides
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.add(TXM.matte, cyl(0.035, 0.035, 0.5, 6), s * 0.52, 1.15 + i * 0.12, 2.9, Math.PI / 2, 0, 0);   // pipes and hoses
-  b.add(G, trRB(1.15, 0.6, 0.85, 0.07), 0, 1.35, 1.85);                         // tank and battery box behind the front wheels
-
-  // ---- bonnet: one long rounded piece, falling from the cab to the nose
-  b.add(G, trBonnet());
-  for (const s of [-1, 1]) b.add(G, trRB(0.06, 0.4, 0.36, 0.025), s * 0.585, 1.44, 3.9);   // green cheeks down beside the nose
-  // the black mask: the face under the lamps and the lower nose, with a cross-hatched grille
-  b.add(K, trRB(1.08, 0.4, 0.06, 0.02), 0, 1.79, 4.18);
-  b.add(K, trRB(1.12, 0.38, 0.32, 0.04), 0, 1.43, 4.03);
-  for (let i = 0; i < 7; i++) b.add(TXM.greyDark, box(0.86, 0.016, 0.015), 0, 1.3 + i * 0.075, 4.215);
-  for (let i = 0; i < 9; i++) b.add(TXM.greyDark, box(0.014, 0.47, 0.012), -0.4 + i * 0.1, 1.53, 4.222);
-  for (const s of [-1, 1]) {
-    // headlamps along the top edge of the mask in chrome bezels, wrapping round the corners
-    b.add(K, trRB(0.38, 0.14, 0.04, 0.015), s * 0.33, 1.98, 4.2);
-    b.add(TXM.chrome, trRB(0.32, 0.095, 0.02, 0.01), s * 0.33, 1.985, 4.215);
-    b.add(TXM.lens, box(0.27, 0.06, 0.01), s * 0.33, 1.985, 4.227);
-    b.add(TXM.chrome, box(0.02, 0.09, 0.24), s * 0.604, 1.98, 4.04);
-    b.add(TXM.lens, box(0.01, 0.06, 0.2), s * 0.612, 1.98, 4.04);
-    b.add(TXM.amber, box(0.012, 0.06, 0.08), s * 0.607, 1.86, 3.88);
-    // yellow stripe down each side, widening into a swoosh at the front
-    b.add(TXM.yellow, box(0.012, 0.05, 1.9), s * 0.603, 2.17, 2.65, Math.atan2(0.09, 1.9), 0, 0);
-    b.add(TXM.yellow, box(0.012, 0.075, 0.42), s * 0.603, 2.06, 3.85, 0.15, 0, 0);
-    b.add(TXM.engine, trRB(0.14, 0.03, 0.08, 0.012), s * 0.13, trBonnetTop(3.55) + 0.004, 3.55);   // two vent slots on top
-  }
-  b.add(TXM.greyDark, trRB(0.5, 0.025, 0.18, 0.01), 0, trBonnetTop(4.0) + 0.01, 4.0, 0.67, 0, 0);   // mesh up on the nose
-
-  // ---- front weight block on its bracket
-  b.add(G, trRB(0.6, 0.18, 0.3, 0.03), 0, 1.28, 4.05);
-  b.add(G, trSmooth(profileExtrude([[4.1, 1.38], [4.6, 1.38], [4.6, 1.6], [4.5, 1.7], [4.1, 1.7]], 1.16, 0.05)));
-  b.add(TXM.matte, box(1.0, 0.04, 0.5), 0, 1.32, 4.35);
-
-  // ---- steps: a green ladder under the door (left), a black one on the right
-  for (const [x, m] of [[1.12, G], [-1.12, K]]) {
-    for (let i = 0; i < 4; i++) b.add(m, trRB(0.34, 0.05, 0.32, 0.015), x, 0.6 + i * 0.45, 1.33);
-    for (const z of [1.15, 1.51]) b.add(K, trRB(0.05, 1.5, 0.05, 0.015), x + Math.sign(x) * 0.15, 1.33, z);
-  }
-  b.add(K, cyl(0.025, 0.025, 0.9, 8), 1.0, 2.75, 1.36);                         // grab rail on the door side
-
-  // ---- cab: green lower body, black frame, glass all round, green roof that overhangs front and back
-  b.add(G, trRB(1.9, 0.14, 1.5, 0.04), 0, 1.93, 0.76);                         // green under the glass, like the toy
-  b.add(K, box(1.92, 0.035, 1.52), 0, 2.0, 0.76);
-  b.add(TXM.greyDark, box(1.7, 0.24, 1.32), 0, 2.13, 0.76);                    // the cab floor, up where the driver climbs in
-  b.add(G, trRB(1.9, 0.3, 0.46, 0.05), 0, 1.72, 1.23);                         // and down in front of the rear guards
-  for (const [x, z] of [[0.9, 0.07], [-0.9, 0.07], [0.9, 1.44], [-0.9, 1.44]]) b.add(K, trRB(0.12, 1.36, 0.12, 0.035), x, 2.67, z);
-  b.add(K, trRB(1.94, 0.1, 1.52, 0.03), 0, 3.3, 0.76);
-  for (const z of [0.05, 1.46]) b.add(K, box(1.7, 0.05, 0.05), 0, 2.03, z);    // bottom rails of the back and front glass
-  b.add(TXM.greenDark, trRB(2.24, 0.05, 1.92, 0.02), 0, 3.335, 0.78);
-  b.add(G, trRB(2.2, 0.14, 1.88, 0.06), 0, 3.41, 0.78);
-  b.add(G, trRB(1.86, 0.07, 1.5, 0.035), 0, 3.5, 0.76);
-  for (const z of [0.25, 0.76, 1.27]) b.add(G, trRB(1.6, 0.025, 0.06, 0.01), 0, 3.545, z);   // the ribs moulded in the toy's roof
-  for (const [x, z] of [[0.75, 1.5], [-0.75, 1.5], [0.75, 0.05], [-0.75, 0.05], [0, 1.45], [0, 0.1]]) b.add(G, new THREE.SphereGeometry(0.05, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), x, 3.53, z);   // the bumps
-  for (const x of [0.62, 0.3, -0.3, -0.62]) { b.add(K, trRB(0.2, 0.08, 0.03, 0.01), x, 3.41, 1.72); b.add(TXM.lens, box(0.15, 0.05, 0.01), x, 3.41, 1.737); }
-  // inside: grey floor, seat with armrest console and joystick, steering column, wheel and dash pod, like the toy's
-  b.add(TXM.grey, trRB(0.52, 0.13, 0.5, 0.05), 0, 2.33, SEATZ);
-  b.add(TXM.grey, trRB(0.52, 0.66, 0.13, 0.05), 0, 2.7, SEATZ - 0.3, -0.12, 0, 0);
-  b.add(TXM.grey, trRB(0.36, 0.16, 0.1, 0.04), 0, 3.08, SEATZ - 0.36, -0.12, 0, 0);
-  b.add(TXM.grey, trRB(0.18, 0.3, 0.62, 0.04), -0.42, 2.4, SEATZ + 0.12);
-  b.add(K, cyl(0.02, 0.025, 0.14, 8), -0.42, 2.6, SEATZ + 0.3);
-  b.add(TXM.grey, trRB(0.3, 0.5, 0.22, 0.05), 0, 2.5, SEATZ + 0.78, -0.35, 0, 0);
-  // Keep the rim at the driver's hands, below the sight line to the front tank.
-  const wheelY=2.68, wheelZ=SEATZ+.47, tilt=.52;
-  b.add(K, cyl(.031,.037,.35,12),0,wheelY-.08,wheelZ+.142,tilt-Math.PI/2);
-  b.add(K, new THREE.TorusGeometry(.175,.017,8,36),0,wheelY,wheelZ,tilt);
-  b.add(K, cyl(.051,.048,.055,16),0,wheelY,wheelZ,tilt+Math.PI/2);
-  for (const a of [0,2.1,-2.1]) {
-    const spoke=trRB(.027,.17,.021,.006,1);
-    spoke.translate(0,-.087,0).rotateZ(a).rotateX(tilt);
-    b.add(K,spoke,0,wheelY,wheelZ);
-  }
-
-  // ---- rear guards over the inner duals: green crown, a black liner under it, a black flap at the back end
-  for (const s of [-1, 1]) {
-    b.add(G, trSmooth(profileExtrude(trArc(1.34, 1.26, 0.72, 2.32, 0.15, 1.0), 0.5, 0.035)), s * 1.13, 0, 0);
-    b.add(K, trSmooth(profileExtrude(trArc(1.25, 1.17, 0.7, 2.36, 0.15, 1.0), 0.53, 0.012)), s * 1.13, 0, 0);
-    b.add(K, trSmooth(profileExtrude(trArc(1.34, 1.18, 2.32, 2.62, 0.15, 1.0, 5), 0.52, 0.02)), s * 1.13, 0, 0);
-    // green shoulder behind the cab with its moulded handle, and the black lamp box under it
-    b.add(G, trRB(0.78, 0.36, 0.55, 0.09, 3), s * 0.9, 2.2, -0.3);
-    b.add(G, new THREE.TorusGeometry(0.07, 0.016, 6, 12, Math.PI), s * 0.9, 2.3, -0.578);
-    b.add(K, trRB(0.82, 0.2, 0.62, 0.05), s * 0.9, 1.92, -0.33);
-    b.add(TXM.red, trRB(0.17, 0.09, 0.02, 0.008), s * 1.15, 1.92, -0.645);
-    b.add(TXM.amber, box(0.12, 0.08, 0.02), s * 0.7, 1.92, -0.645);
-  }
-  // ---- the back: green panel with the triangle, 3-point linkage with ball ends, drawbar
-  b.add(G, trRB(0.95, 0.65, 0.15, 0.04), 0, 1.8, -0.58);
-  b.add(TXM.red, cyl(0.2, 0.2, 0.025, 3), 0, 1.84, -0.67, -Math.PI / 2, 0, 0);
-  b.add(TXM.chrome, cyl(0.225, 0.225, 0.012, 3), 0, 1.84, -0.66, -Math.PI / 2, 0, 0);
-  b.add(G, trRB(0.6, 0.35, 0.3, 0.05), 0, 0.85, -0.62);
-  for (const s of [-1, 1]) {
-    b.add(G, trRB(0.08, 0.11, 0.8, 0.025), s * 0.355, 0.7, -0.92, -0.26, 0, 0);   // lower links
-    b.add(G, new THREE.SphereGeometry(0.06, 10, 8), s * 0.34, 0.6, -1.3);          // their ball ends
-    b.add(G, cyl(0.035, 0.035, 0.6, 8), s * 0.25, 1.2, -0.66);                     // lift rods
-    b.add(G, trRB(0.1, 0.18, 0.22, 0.03), s * 0.25, 1.52, -0.66);                  // lift arms
-  }
-  b.add(G, cyl(0.045, 0.045, 0.62, 10), 0, 1.35, -0.9, Math.PI / 2 + 0.2, 0, 0);  // top link
-  b.add(G, trRB(0.24, 0.1, 1.2, 0.03), 0, 0.58, -1.05);                          // drawbar
-  b.add(TXM.matte, cyl(0.05, 0.05, 0.11, 12), 0, 0.58, -1.55);                    // the pin hole near its end
-  // ---- exhaust stack and air intake up the right-hand front corner of the cab
-  b.add(K, trRB(0.24, 1.5, 0.42, 0.06), -0.95, 2.2, 1.62);
-  b.add(K, cyl(0.075, 0.075, 1.05, 12), -0.95, 2.62, 1.88);
-  b.add(K, cyl(0.075, 0.075, 0.16, 12), -0.95, 3.18, 1.84, -0.6, 0, 0);
-  for (const y of [2.2, 2.75]) b.add(TXM.steel, cyl(0.085, 0.085, 0.03, 12), -0.95, y, 1.88);   // stack clamps
-  b.build(body);
-
-  // cab glass (separate: transparent), no left (+X) face: that's the door
-  const gg = box(1.8, 1.28, 1.4); gg.setIndex(Array.from(gg.index.array).slice(6));
-  const glass = new THREE.Mesh(gg, TXM.glass); glass.position.set(0, 2.66, 0.76); body.add(glass);
-  // cab door (left side), hinged on the rear post; its front edge swings out
-  const door = new THREE.Group(); door.position.set(0.93, 0, 0.1); body.add(door);
-  const dg = new THREE.Mesh(box(0.02, 1.26, 1.3), TXM.glass); dg.position.set(0, 2.66, 0.67); door.add(dg);
-  const db = Batch();
-  for (const y of [2.03, 3.3]) db.add(K, trRB(0.045, 0.05, 1.32, 0.015), 0, y, 0.67);
-  db.add(K, trRB(0.045, 1.3, 0.05, 0.015), 0, 2.66, 1.31);
-  db.add(TXM.chrome, trRB(0.05, 0.2, 0.04, 0.015), 0.04, 2.74, 1.2);
-  db.build(door);
-
-  // beacon: amber dome + rotating halo, at the back of the roof
-  const beacon = new THREE.Group(); beacon.position.set(0.7, 3.53, 0.25); body.add(beacon);
-  const base = new THREE.Mesh(cyl(0.09, 0.1, 0.06, 12), K); beacon.add(base);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffa21a, transparent: true, opacity: 0.95 }));
-  dome.position.y = 0.03; beacon.add(dome);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([255, 170, 40]), color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
-  halo.scale.set(1.6, 1.6, 1); halo.position.y = 0.08; beacon.add(halo);
-
-  // wheels: duals all round
-  const wheels = [];
-  for (const s of [-1, 1]) for (const x of [1.07, 1.78]) {
-    const w = makeToyWheel(R_REAR, 0.56, 0.64, false); w.position.set(s * x, R_REAR, 0); root.add(w); wheels.push({ spin: w, r: R_REAR, rear: true });
-  }
-  const steerPivots = [];
-  for (const s of [-1, 1]) {
-    const pivot = new THREE.Group(); pivot.position.set(s * 1.05, R_FRONT, 3.1); root.add(pivot);
-    for (const x of [0, s * 0.6]) { const w = makeToyWheel(R_FRONT, 0.5, 0.41, true); w.position.x = x; pivot.add(w); wheels.push({ spin: w, r: R_FRONT }); }
-    // black guard over the inner wheel, turning with it
-    const f = new THREE.Mesh(trSmooth(profileExtrude(trArc(0.97, 0.92, 1.0, 2.7), 0.54, 0.018)), K); pivot.add(f);
-    steerPivots.push(pivot);
-  }
-  return { root, body, wheels, steerPivots, halo, dome, door, exhaustTip: new THREE.Vector3(-0.95, 3.25, 1.8) };
-}
-
 
 /* Generic boxy wagon (original design, no badges). Origin = rear-axle centre on the ground; forward = +Z; +X = left */
 const SUVMAT = {
@@ -3344,7 +3107,10 @@ const UTE_RIG = {
   size:      { front: 4.32, rear: 1.44, halfW: 0.99, top: 2.05 },
 };
 
-const VEHICLES = { bmw: buildE70(), tractor: buildTractor(), suv: buildSuv(), tele: buildTele(), scooter: buildScooter(), bike: buildBike(), dozer: buildDozer(), dirtbike: buildDirtBike(), trophy: buildTrophy(), truck: buildTruck() };
+const VEHICLES = { bmw: buildE70(), tractor: build8R(SPECS.tractor, fetchLater, cpEnv(), radialTex, model => {
+  model.glows = headlampGlows(model.body, model.lamps, model.headlamp);
+  fitVehicleDoors('tractor');
+}), suv: buildSuv(), tele: buildTele(), scooter: buildScooter(), bike: buildBike(), dozer: buildDozer(), dirtbike: buildDirtBike(), trophy: buildTrophy(), truck: buildTruck() };
 VEHICLES.picker = cpModel(CP_CFG);
 VEHICLES.rx = buildRX();
 VEHICLES.mack = buildMack();
@@ -4415,6 +4181,7 @@ function showVehicle(dt, { ground: [hRL, hRR, hFL, hFR], slip, impact, accelObs 
   const spinRear = handbrake ? 0 : S.v + (slip && S.wspin && throttle > 0 ? throttle * 6 : 0);   // wheelspin under power, locked on the handbrake
   for (const w of T.wheels) w.spin.rotation.x += (w.rear ? spinRear : S.v) / w.r * dt;
   for (const p of T.steerPivots) p.rotation.y = S.steer;
+  T.turnWheel?.(S.steer);
 
   // beacon: rotating reflector, brightest when it points at the camera
   S.beacon += dt * Math.PI * 2 * 1.3;
@@ -6679,7 +6446,7 @@ function updateSay(dt) {
 
 /* ---------- vehicles ---------- */
 const VEH = {
-  tractor: { name: 'tractor', kind: 'ground', label: 'tractor', model: VEHICLES.tractor, spec: SPECS.tractor, state: null,
+  tractor: { name: 'tractor', kind: 'ground', label: 'the John Deere 8R 410', model: VEHICLES.tractor, spec: SPECS.tractor, state: null,
              seat: { x: 0, hip: 2.4, z: 0.55, k: 0.75 }, exit: [[2.3, 0.4], [-2.3, 0.4], [0, -2.6]], range: 2.2, top: 3.7, icon: ['T', '#367c2b'] },
   suv:     { name: 'suv', kind: 'ground', label: 'the 4WD', model: VEHICLES.suv, spec: SPECS.suv, state: null,
              seat: { x: -0.42, hip: 0.72, z: 1.0, k: 0.8 }, exit: [[-1.8, 1.0], [1.8, 1.0], [0, -2.2]], range: 1.8, top: 2.0, icon: ['4', '#e07a12'] },
@@ -6698,7 +6465,7 @@ const K = (t, x, y, z, yaw, o = {}) => ({ t, p: [x, y, z], yaw, sit: 0, reach: 0
 const seatKey = (v, t, yaw = 0, o = {}) => K(t, v.seat.x, v.seat.hip - HIPK * v.seat.k, v.seat.z, yaw, { sit: 1, sc: 0.9 * v.seat.k, ...o });
 const HP = Math.PI / 2;
 const DOORS = {
-  tractor: { side: 1, max: 1.38, bail: [1.25, 2.3, 0.4],
+  tractor: { side: 1, max: 1.02, bail: [1.25, 2.3, 0.4],
     inn: v => ({ end: 2.3, ev: [[0.3, 1], [1.95, 0]], keys: [
       K(0, 1.82, 0, 1.36, -HP), K(0.32, 1.4, 0.625, 1.33, -HP, { climb: 1, reach: 0.8 }), K(0.62, 1.36, 1.075, 1.33, -HP, { climb: 1, reach: 1 }),
       K(0.92, 1.32, 1.525, 1.33, -HP, { climb: 1, reach: 0.4 }), K(1.22, 1.28, 1.975, 1.32, -HP, { climb: 1 }),
@@ -7235,7 +7002,7 @@ function fitVehicleDoors(name) {
   // A model can arrive after the player has already struck the vehicle.
   if (window.__game?.ready && DMG.v[name]) DMG.v[name].meshes=null;
 }
-for (const n of ['suv','truck','tractor','tele','trophy','dozer','duster','gyro']) fitVehicleDoors(n);
+for (const n of ['suv','truck','tele','trophy','dozer','duster','gyro']) fitVehicleDoors(n);
 function allDoors() { return doorsInYard; }
 // open a door and let it swing shut on its own after a moment (someone climbing in or out)
 function doorSwing(v, d, hold) { if (!v || !d || d.off) return; doorTo(v, true, d); d.slamT = Math.max(d.slamT, hold); }
@@ -7330,7 +7097,7 @@ function doorRestoreAll() { for (const v of Object.values(VEH)) if (v.kind === '
 
 /* ---------- easy to spot: a name pin over every vehicle you're not in, and a tall whip flag on the drone ---------- */
 const PINS = {};
-const PIN_NAMES = { bomb: 'Thieves', patrol: 'Police', monster: 'Monster truck', ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Ranger', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: 'Tractor', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
+const PIN_NAMES = { bomb: 'Thieves', patrol: 'Police', monster: 'Monster truck', ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Ranger', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: '8R 410', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
 function pinTex(letter, color, label) {
   const c = document.createElement('canvas'); c.width = 320; c.height = 88; const x = c.getContext('2d');
   const FONT = '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif'; x.font = '800 34px ' + FONT;
@@ -8827,6 +8594,7 @@ function updateWorld(dt, frameDt = dt) {
   rideStep(dt); tlStep(dt);
   const inside = RIDE.v ? (F.fp ? RIDE.v : null) : VIEW.cur === 'cab' && !seqBusy() ? activeVeh() : null;
   const seat = RIDE.v ? RIDE.v.state : S;
+  inside?.model.updateDisplay?.(seat.v, IMPL.hooked, IMPL.tank?.on);
   updateCab(inside, seat, dt, WX, inside && WPN.VD[inside.name],
     inside && (!inside.mp && seat.car ? seat.car.rpm : AU.eng[inside.name]?.rpm), inside && DMG.v[inside.name]?.screen);
   trialUpdate(dt); huntUpdate(dt); funStep(dt); golfStep(dt); syStep(dt); updateFogForHeight();
@@ -11344,6 +11112,7 @@ function tankPlace() {
   const A=IMPL.tank, parent=A.on ? VEHICLES.tractor.body : scene;
   if (A.root.parent!==parent) parent.add(A.root);
   A.legs.visible=!A.on; A.rails.visible=A.on;
+  VEHICLES.tractor.weights.visible=!A.on;
   SPECS.tractor.front=A.on ? tankOffset+.66 : A.front;
   if (A.on) A.root.position.set(0,0,tankOffset);
   else A.root.position.copy(A.pos);
@@ -13346,26 +13115,32 @@ function wxLighting() {
   // The same light cone illuminates lit objects and the photogrammetry.
   const v = activeVeh(), drive = v && v.kind === 'ground';
   const lightLevel = Math.max(1-day, .42*mist, .28*storm);
-  const ranger = VEH.buggy, lamps = v === ranger && BUGGY_META.lamps;
-  if (ranger.model.headlamp) {
-    // Remote and NPC drivers see the same weather. Their lamps are visible
-    // without taking the local driver's light away from the road.
-    const on = !ranger.wrecked && (lamps || ranger.mp || ranger.npc) ? lightLevel : 0;
-    ranger.model.headlamp.material.emissiveIntensity = 3 * on;
-    ranger.model.taillamp.material.emissiveIntensity = .9 * on;
-    const damage = ranger.model.headlamp.userData.dmg;
-    ranger.model.glows.visible = on > .001 && !damage?.sc.some(shade => shade < 1);
+  const lamps = v === VEH.buggy ? BUGGY_META.lamps : v === VEH.tractor ?
+    (IMPL.tank?.on ? v.model.workLamps : v.model.lamps) : null;
+  // Remote and NPC drivers light up their lenses without taking the local
+  // beam away from the road. Use the 8R cab work lights over the front tank.
+  for (const vehicle of [VEH.buggy, VEH.tractor]) {
+    const model = vehicle.model;
+    if (!model.headlamp) continue;
+    const on = !vehicle.wrecked && (v === vehicle || vehicle.mp || vehicle.npc) ? lightLevel : 0;
+    model.headlamp.material.emissiveIntensity = 3 * on;
+    model.taillamp.material.emissiveIntensity = .9 * on;
+    if (model.glows) {
+      const damage = model.headlamp.userData.dmg;
+      model.glows.visible = on > .001 && !(vehicle === VEH.tractor && IMPL.tank?.on) &&
+        !damage?.sc.some(shade => shade < 1);
+    }
   }
-  const power = (v && !drive) || (lamps && ranger.wrecked) ? 0 : lightLevel;
+  const power = (v && !drive) || (lamps && v.wrecked) ? 0 : lightLevel;
   GROUND_LIGHT.lampOffset.value = lamps ? lamps.offset : 0;
   GROUND_LIGHT.lampPower.value = power;
   workLight.intensity = power * (activeName === 'picker' ? 78 : drive ? 58 : 24);
   if (power > 0) {
     const f = GROUND_LIGHT.lampDir.value;
     if (lamps) {
-      const body = ranger.model.body;
+      const body = v.model.body;
       body.localToWorld(workLight.position.set(0, lamps.height, lamps.z));
-      f.set(0, -.085, 1).transformDirection(body.matrixWorld);
+      f.set(0, lamps.pitch ?? -.085, 1).transformDirection(body.matrixWorld);
     } else if (drive) {
       f.set(Math.sin(S.yaw),0,Math.cos(S.yaw));
       const picker = activeName === 'picker';
@@ -14568,6 +14343,7 @@ function mpDriveCopy(v, s, dt) {
     T.root.position.fromArray(s.p); T.root.rotation.set(pitch, yaw, roll, 'YXZ');
     T.body.rotation.x = dive; T.body.rotation.z = lean; T.body.position.y = heave;
     for (const sp of T.steerPivots || []) sp.rotation.y = steer; if (T.fork) T.fork.rotation.y = steer;
+    T.turnWheel?.(steer);
     for (const w of T.wheels || []) w.spin.rotation.x += speed / w.r * dt;
     const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 });
     st.pos.copy(T.root.position); st.yaw = yaw; st.pitch = pitch; st.roll = roll; st.steer = steer; st.v = speed; st.vx = s.v[0]; st.vz = s.v[2];
@@ -21469,7 +21245,7 @@ function mtWears(P) {
   for (const s of [-1, 1]) { const at = V(s * .076, .464, .116), z = V(s * .40, .30, .87).normalize(), y = V(s * .003, .041, -.0).addScaledVector(z, -.012).normalize(), x = V().crossVectors(y, z).normalize(); y.crossVectors(z, x); const m = new THREE.Matrix4().makeBasis(x, y, z).setPosition(at), put = (l, g, f = 0, u = 0) => l.push(g.translate(0, u, f).applyMatrix4(m)), oval = (r, h, n) => new THREE.CylinderGeometry(r, r, h, n).rotateX(Math.PI / 2).scale(.82, 1, 1);
     put(dark, oval(.039, .02, 22), .006); put(yellow, oval(.042, .008, 22), .019); put(yellow, new THREE.SphereGeometry(.042, 22, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(.82, 1, .5), .022); put(dark, new THREE.BoxGeometry(.016, .03, .006).rotateX(-.42), .040, .026); }
   for (const [l, m] of [[dark, M.black], [yellow, M.yellow]]) (P.torso || P.body).add(new THREE.Mesh(mergeGeometries(l), m));
-  const tape = new THREE.Group(), a = 1.12; tape.position.set(Math.sin(a) * .178, .02, .02 + Math.cos(a) * .178); tape.rotation.y = a; tape.add(new THREE.Mesh(trRB(.066, .064, .034, .014, 3), M.yellow), new THREE.Mesh(mergeGeometries([new THREE.CylinderGeometry(.021, .021, .004, 18).rotateX(Math.PI / 2).translate(0, .004, .0175), new THREE.BoxGeometry(.02, .05, .006).translate(0, .012, -.02)]), M.black)); (P.body || P.root).add(tape);
+  const tape = new THREE.Group(), a = 1.12; tape.position.set(Math.sin(a) * .178, .02, .02 + Math.cos(a) * .178); tape.rotation.y = a; tape.add(new THREE.Mesh(new RoundedBoxGeometry(.066, .064, .034, 3, .014), M.yellow), new THREE.Mesh(mergeGeometries([new THREE.CylinderGeometry(.021, .021, .004, 18).rotateX(Math.PI / 2).translate(0, .004, .0175), new THREE.BoxGeometry(.02, .05, .006).translate(0, .012, -.02)]), M.black)); (P.body || P.root).add(tape);
 }
 // ---- Matt himself ----
 function mtBuild() {
@@ -25013,7 +24789,7 @@ const TL_SPOTS = {
   mack: [_tlSeat(_rideMir(VEH.mack.seat))],
   monster: [{ x: 0, y: 1.8, z: -0.45, yaw: 0, pose: 'stand', s: 0.95 }, { x: -0.56, y: 1.62, z: 1.8, yaw: 0, pose: 'sit', s: 0.85 }],
   // (the cab floors and free corners below were found by casting rays about each driver's seat)
-  tractor: [{ x: 0.42, y: VEH.tractor.seat.hip - 0.15, z: VEH.tractor.seat.z + 0.3, yaw: 0.3, pose: 'sit', s: 0.9 }],
+  tractor: [{ x: 0.49, y: VEH.tractor.seat.hip, z: VEH.tractor.seat.z + 0.09, yaw: 0.3, pose: 'sit', s: 0.9 }],
   rx: [{ x: -0.5, y: VEH.rx.seat.hip - 0.12, z: VEH.rx.seat.z + 0.1, yaw: 0, pose: 'sit', s: 0.9 }],
   picker: [{ x: VEH.picker.seat.x + 0.45, y: VEH.picker.seat.hip - 0.45, z: VEH.picker.seat.z + 0.5, yaw: 0.4, pose: 'sit', s: 0.85 }],
   cx: [{ x: VEH.cx.seat.x + 0.25, y: VEH.cx.seat.hip - 0.39, z: VEH.cx.seat.z + 0.45, yaw: 0, pose: 'sit', s: 0.78 }],
