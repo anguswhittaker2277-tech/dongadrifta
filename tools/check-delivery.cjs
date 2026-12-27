@@ -61,6 +61,10 @@ function install() {
       again(); dvAsk('tractor'); this.tick(3); const n=DV.n; dvAsk('bmw'); ask(DV.n===n && DV.v===VEH.tractor && DL.LINES.busy.includes(DV.last),'two at once'); this.until(()=>DV.st==='drive',20); this.tick(3); resetAll(); this.tick(1); ask(!DV.st && !VEH.tractor.npc && !NPC.list.includes(DV.p),'the yard was put back, and he was still in it');
       // Hemmed in by its mates in the car park, there's a way out round the north side. It isn't straight through the dongas.
       again(); syCar('bmw',171.1,48.1,-1.83); syCar('ute',165.6,49.7,-1.57); this.tick(.5); dvAsk('buggy'); this.until(()=>DV.st!=='plan',20); const W=DV.way; ask(!!W,'no way out of the car park'); if (W) { let through=0; for (const p of W.pts.slice(4,W.last-3)) if (dgWalk(...p)===false && !drvOkXZ(...p)) through++; ask(through<2,'the way out of the car park goes through the dongas'); } dvAsk('off'); this.tick(2);
+      // The 9RX with the tiller spread out behind it: it's up and folded before he sets off, and it comes too. Sent home, the tiller goes back to the lot, and nothing's put down on top of it.
+      again(); const till=IMPL.list.find(I=>I.D.id==='tiller'), rx=VEH.rx; vehFix(rx,49,21.5,-1.287,true); setImpl('rx',till); till.fold=till.foldT=0; funTow(rx); till.lowered=true; till.low=1; implPlace(till); this.stand(90,30,-1.6); let down=0;
+      dvAsk('rx'); this.until(()=>{ if (DV.st==='drive' && Math.hypot(rx.state.vx,rx.state.vz)>.6 && (till.low>0 || till.fold<1)) down++; return !DV.st; },150); ask(!down,'drove off with the tiller still down'); ask(implOwner(till)==='rx' && till.fold===1 && this.gap('rx')<18,'the 9RX and the tiller: '+implOwner(till)+', '+this.gap('rx').toFixed(0)+' m from you');
+      vehHome(rx); ask(!implOwner(till) && Math.hypot(till.hitch.x-till.D.hitch[0],till.hitch.z-till.D.hitch[1])<.1,'the tiller never went back to the lot'); const o=toolSpan(till), [x,z]=vehRoom(VEH.suv,o.cx,o.cz,till.yaw); ask(!vehicleContact(vehSpan(VEH.suv,x,z,till.yaw),o),'a car was put down on top of the tiller');
       return bad;
     }
   };
@@ -119,6 +123,6 @@ const root=path.join(__dirname,'..'), half=process.argv[2], places=half!=='awkwa
     await page.waitForFunction(()=>spud.run('!!SY.run'),undefined,{timeout:30000}); assert.deepEqual(await ev(()=>{spud.tick(1); return [DV.st,!!VEH.tractor.npc,NPC.list.includes(DV.p)];}),['',false,false],'he was still about once the mission had started');
     }
     assert.deepEqual(errors,[]);
-    console.log('Delivery passed: voices'+(places ? ', '+runs.length+' brought and handed over, '+Math.max(...runs).toFixed(1)+' m off at the most' : '')+(awkward ? ', the list on four screens, called off, kicked out, beaten to it, blown up, one at a time, hemmed in, a reset and a mission' : '')+'.');
+    console.log('Delivery passed: voices'+(places ? ', '+runs.length+' brought and handed over, '+Math.max(...runs).toFixed(1)+' m off at the most' : '')+(awkward ? ', the list on four screens, called off, kicked out, beaten to it, blown up, one at a time, hemmed in, towing the tiller, a reset and a mission' : '')+'.');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

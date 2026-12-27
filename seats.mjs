@@ -12,7 +12,7 @@ import { toChest, HOLDS, ARM, armTo } from './hands.mjs?v=1';
 
 const rad = Math.PI / 180, V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp;
 export const SEATS = {
-  tractor:  { x: 0, hip: 2.508, z: .395, k: .8, floor: [2.07, 1.0], eye: [3.045, .61], wheel: [0, 2.74, .80, .17, 50] },
+  tractor:  { x: 0, hip: 2.516, z: .46, k: .95, lean: .13, floor: [2.07, 1.14], eye: [3.045, .61], wheel: [0, 2.68, 1.02, .175, 30] },
   suv:      { x: -.445, hip: .921, z: 1.37, k: .9, floor: [.555, 2.12], eye: [1.55, 1.43], wheel: [-.445, 1.12, 1.80, .173, 21] },
   tele:     { x: .675, hip: 1.556, z: 1.235, k: 1, lean: .05, floor: [1.13, 1.80], eye: [2.31, 1.34], wheel: [.675, 1.871, 1.766, .172, 39] },
   scooter:  { x: 0, hip: 1.085, z: .42, k: 1, lean: .14, head: -.05, feet: [[.174, .57], [.174, .22]], eye: [1.734, .42], bars: { l: [.21, 1.105, .84], r: [-.21, 1.105, .84], at: [0, .92], tilt: 0 } },

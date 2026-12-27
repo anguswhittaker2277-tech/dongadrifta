@@ -104,6 +104,8 @@ Choose **Menu → Driving** for touch steering, car slide and slide help. **Slid
 
 In a solo yard, opening the main menu pauses play, including the clock on a job or time trial. A multiplayer yard stays live. Switching apps no longer resets a running yard. Reloading the page still starts a new session.
 
+If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return to start on foot**. You keep your jobs and leave the vehicles where you parked them. **Reset everything** still restarts the yard.
+
 ### Getting a vehicle delivered
 
 Tap the **phone** up the top (or press **U**), pick anything in the yard, and a young bloke called Spud brings it to you. He walks up to it if you can see it, drives it over from wherever it really is, by the road if you're in Warren or at Dustwater Springs, parks beside you, walks round and holds out the keys. The aircraft fly in and land. If it's a wreck he fixes it first. The phone stays gold while he's coming, and the thing's name follows it on the screen. Tap the phone again to call it off. He'll tell you if you've walked off, if you're standing where he's trying to park, or if there's nowhere to put it.
@@ -116,7 +118,26 @@ Nobody else can pinch what he's brought you for the first few minutes. With mate
 
 [hands.mjs](hands.mjs) puts hands where they belong: on a wheel or a set of bars, round a tin, a gun or an axe, or flat on a boot lid that needs a shove. [seats.mjs](seats.mjs) has where each machine's wheel, levers, seat and floor are, and how anybody sits on a chair, a bench or a stool. [backpack.mjs](backpack.mjs) is the backpackers' packs, fitted to each of them by [tools/fit-packs.mjs](tools/fit-packs.mjs) (run it again if their builds in `NPC_LOOKS` change). Warren's shop doors and the rooms behind them are in [warren/doors.mjs](warren/doors.mjs). [tools/check-people.cjs](tools/check-people.cjs) looks over the lot.
 
-If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return to start on foot**. You keep your jobs and leave the vehicles where you parked them. **Reset everything** still restarts the yard.
+## Tractor implements
+
+Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller and the green Rhino deep ripper in that order. The white BIG N tank and grey gas rig are across the lot by the far road. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
+
+1. Reverse slowly towards the eye and choose **Hook up**. With the Speedtiller, stop and **Unfold** before lowering.
+2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
+3. **Raise** at the headland. Reversing also lifts the tool. Stop to **Unhook** under **More**. Fold the tiller before you transport it.
+
+| Implement | Width | Working speed | Job |
+| --- | --- | --- | --- |
+| Green Speedtiller | 9 m | 14 km/h | Two staggered rows of discs and three open cage rollers finish the seedbed |
+| Yellow offset disc plough | 4.2 m | 9 km/h | Two opposing gangs of scalloped discs turn the soil |
+| Green Rhino deep ripper | 4.5 m | 7 km/h | Nine curved shanks break up compacted ground |
+| Gas rig with BIG N tank | 6 m | 10 km/h | Fertilise six rows per pass with the little tractor |
+
+For **fertilising**, take the little wheeled tractor to the white BIG N tank beside the gas rig. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
+
+In **Field 6**, harvest a strip with the cotton picker first. The tools automatically lift when they reach standing cotton. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
+
+The [K-Line Speedtiller](https://k-lineag.com.au/agricultural-machinery/speedtiller), [Gessner Rhino](https://www.gessner.com.au/products/rhino-ripper/) and [Countrywide 8-4](https://www.industrysearch.com.au/8-4-series-offset-disc-plough/p/71419) are modelled in Three.js from photo references. The Speedtiller has three equal 3 m sections, each with 24 individually mounted 22-inch blades and a cage roller. Allow 5.1 m of clearance with both wings folded up. The ripper has 500 mm tine spacing and dual wheels, and the plough uses 28-inch blades at 9-inch front and 10½-inch rear spacing.
 
 ## Around the dongas
 
@@ -280,6 +301,10 @@ node tools/check-people.cjs town
 node tools/check-people.cjs mates
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
+node tools/check-field.mjs
+node tools/check-implements.cjs
+node tools/check-implements.cjs --mobile
+node tools/check-multiplayer.cjs --mobile --implements
 node tools/check-games.cjs
 node tools/check-games.cjs --mobile
 node tools/check-story.cjs

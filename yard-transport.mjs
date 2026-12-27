@@ -1,4 +1,4 @@
-import { skipSnapshot } from './multiplayer.mjs?v=2';
+import { skipSnapshot } from './multiplayer.mjs?v=3';
 
 // A host can serve direct and relayed players at once. A guest uses one
 // route at a time. Keep each connection's lifecycle inside its own room.
