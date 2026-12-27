@@ -104,29 +104,34 @@ async function open(context,errors,query) {
   await p.goto(url,{waitUntil:'domcontentloaded',timeout:120000}); await p.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors,null,{timeout:150000}); await p.evaluate(async()=>{ await document.fonts.ready; const all='GS.ready && HV.ready && CF.ready && MT.ready && MM.ready && AG.ready && DM.ready && !!M8.model'; for (let i=0;i<600 && !yard.run(all);i++) { yard.step(1/60); await new Promise(r=>setTimeout(r,25)); } if (!yard.run(all)) throw Error('the yard never finished loading'); }); return p;
 }
 const tools = p=>({
-  tap:sel=>mobile?p.tap(sel,{timeout:4000}):p.click(sel,{timeout:4000}), run:code=>p.evaluate(c=>yard.run(c),code), fits:sel=>p.evaluate(s=>yard.fits(s),sel), state:()=>p.evaluate(()=>yard.state()), see:sel=>p.isVisible(sel),
+  tap:sel=>mobile?p.tap(sel,{timeout:4000}):p.click(sel,{timeout:4000}),
+  // stopping's in the menu, out of the way of the buttons you play with
+  async stop(what) { const buttons=await p.$$eval('#act button',L=>L.map(b=>b.dataset.id)); assert.ok(!buttons.some(id=>/quit|nolap/.test(id)),what+': nothing to stop it by accident '+buttons); await this.tap('#menubtn'); assert.match(await p.innerText('#outbtn'),/^\s*Stop/,what); await this.tap('#outbtn'); assert.ok(!await p.isVisible('#menuPanel'),what+': and the menu’s shut again'); }, run:code=>p.evaluate(c=>yard.run(c),code), fits:sel=>p.evaluate(s=>yard.fits(s),sel), state:()=>p.evaluate(()=>yard.state()), see:sel=>p.isVisible(sel),
 });
 
 // Each one off the board, through to another go and out again.
 async function games(p,list) {
-  const {tap,run,fits,state}=tools(p), out=[]; let boots=0;
+  const T=tools(p), {tap,run,fits,state}=T, out=[]; let boots=0;
   for (const [name,quick,least] of list) {
     await tap('#funBtn'); await tap('#games [data-play="'+name+'"]'); assert.equal((await state()).game,name); assert.ok(!await p.isVisible('#chalSheet'));
     let r=await p.evaluate(([n,q])=>yard.play(n,q),[name,quick]); for (let i=0;i<4 && name==='fish' && r.card && !/\d/.test(r.big);i++) { boots++; await wait(380); await tap('#funSheet [data-a=again]'); r={...await p.evaluate(()=>yard.play('fish',0)),how:r.how}; }      // (a boot's worth nothing: throw it back)
     assert.ok(r.ph==='over' && r.card,name+' '+JSON.stringify(r)); assert.match(r.big,/\d/,name+' '+r.big); assert.ok(r.chip && r.how && r.rows>0,name+': its line, how to play it, and what you did '+JSON.stringify(r)); assert.ok(!r.off,name+': everything to hit is on the screen');
     assert.ok(await run('BOOK.m.best["'+name+'"]')*(name==='land'?-1:1)>=least,name+' scored '+r.big); assert.deepEqual(await fits('#funSheet .yardCard,#funSheet button'),[],name); assert.ok(!/undefined|NaN/.test(await p.innerText('#funSheet')));
     await wait(380); await tap('#funSheet [data-a=again]'); const s=await state(); assert.ok(s.game===name && s.ph!=='over' && !s.card,name+' goes again '+JSON.stringify(s)); await p.evaluate(()=>yard.step(.5));
-    await tap('#act [data-id="fun:quit"]'); await p.evaluate(()=>yard.step(.6)); const e=await state(); assert.equal(e.game,''); assert.ok(e.body && !e.target && !/funpad|funhit/.test(e.html) && (e.on!=='foot' || e.mode==='walk') && !e.drift,name+' leaves nothing behind '+JSON.stringify(e)); out.push(name+' '+r.big+(name==='fish' && boots?' and '+boots+' boot'+(boots>1?'s':''):''));
+    await T.stop(name); await p.evaluate(()=>yard.step(.6)); const e=await state(); assert.equal(e.game,''); assert.ok(e.body && !e.target && !/funpad|funhit/.test(e.html) && (e.on!=='foot' || e.mode==='walk') && !e.drift,name+' leaves nothing behind '+JSON.stringify(e)); out.push(name+' '+r.big+(name==='fish' && boots?' and '+boots+' boot'+(boots>1?'s':''):''));
   }
   return out;
 }
 async function laps(p) {
-  const {tap,run,fits}=tools(p), out=[]; for (const [name,course,car] of [['loop','ground','buggy'],['shed','air','drone']]) {
+  const T=tools(p), {tap,run,fits}=T, out=[]; for (const [name,course,car] of [['loop','ground','buggy'],['shed','air','drone']]) {
     await tap('#funBtn'); await tap('#challengeNav [data-section=trials]'); await tap('#trials [data-play='+name+'][data-car='+car+']');
     const a=await p.evaluate(([c])=>yard.lap(c,.8),[course]); assert.ok(a.ph==='over' && a.card && /^0:\d\d\.\d\d$/.test(a.big) && a.seen===0 && a.stars===3,name+' '+JSON.stringify(a)); assert.ok(await run('STORE.get("wfy.ghost.'+course+'_'+car+'","").length')>100,'the lap’s kept');
     await wait(380); await tap('#funSheet [data-a=again]'); const b=await p.evaluate(([c])=>yard.lap(c,.7),[course]); assert.ok(b.seen>60 && /^−/.test(b.split) && /New best/.test(b.tag),name+': a quicker one, with the ghost of the last '+JSON.stringify(b)); assert.deepEqual(await fits('#funSheet .yardCard,#funSheet button'),[],name);
     await wait(380); await tap('#funSheet [data-a=x]'); await p.evaluate(()=>yard.step(.6)); assert.equal(await run('FUN.id+(GHO.mesh.visible?" ghost":"")+(TR.c?" lap":"")'),''); await run('setActive("foot"); standFarmerAt({x:150,y:funH(150,40),z:40},0); yard.step(.3); void 0'); out.push(name+' '+a.big+' then '+b.big);
   }
+  // one you've only driven into, not picked off the board
+  await run('enterVehicle("bmw",true); { const g=COURSES.ground.P[0], n=COURSES.ground.P[1], d=Math.hypot(n.x-g.x,n.z-g.z); TR.armed.ground=true; S.pos.set(g.x,funH(g.x,g.z),g.z); S.yaw=Math.atan2(n.x-g.x,n.z-g.z); S.car=null; } yard.step(.2); void 0');
+  assert.equal(await run('TR.c && TR.c.key'),'ground','driving through the start starts a lap'); await T.stop('lap'); assert.equal(await run('TR.c'),null,'and it’s off'); await run('S.v=0; setActive("foot"); yard.step(.3); void 0'); await tap('#menubtn'); assert.ok(!await p.isVisible('#outbtn'),'nothing left to stop'); await tap('#menuClose'); out.push('lap stopped from the menu');
   return out;
 }
 // The board on every size of screen, then the darts, which have a dialog of their own.

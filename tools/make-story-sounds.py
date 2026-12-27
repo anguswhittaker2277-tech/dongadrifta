@@ -21,6 +21,9 @@ CLIPS = {      # name: recording, from and to (seconds), fade in, fade out, kbit
     'flop': ('428337', .215, .85, .002, .2, 64, 0),          # a canvas drop sheet, for a golf ball with nothing in it
     'clang': ('235440', 0, 1.7, .001, .6, 64, 0),
     'flap': ('543117', .1, .78, .01, .12, 64, 0),            # wings, close up
+    # a man being eaten by an alligator, in 1951: four goes at it (name_1, name_2 … are takes of one sound: the game picks)
+    'scream_1': ('675810', 27.25, 28.36, .004, .14, 64, 0), 'scream_2': ('675810', 16.66, 17.5, .004, .1, 64, 0),
+    'scream_3': ('675810', 34.52, 35.58, .004, .14, 64, 0), 'scream_4': ('675810', 13.85, 14.8, .004, .12, 64, 0),
 }
 
 

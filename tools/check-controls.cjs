@@ -36,6 +36,18 @@ function install() {
       WPN.mag.pistol=0; WPN.ammo.pistol=20;
     },
     step() { advanceWorld(1/30); },
+    // Which taps count, given what's in the column each time: [button, ms since the last tap, how far down it is]
+    taps(list) {
+      const did=[], act=doAction, box=document.getElementById('act'), were=[...box.childNodes];
+      let t=performance.now()+1e4; performance.now=()=>t; doAction=id=>did.push(id);
+      for (const [id,ms,at=0] of list) {
+        t+=ms;
+        box.replaceChildren(...Array.from({length:at+1},(_,i)=>{ const b=document.createElement('button'); b.dataset.id=i===at?id:'other'+i; return b; }));
+        box.children[at].click();
+      }
+      delete performance.now; doAction=act; box.replaceChildren(...were);
+      return did.join(' ');
+    },
   };
 }
 
@@ -205,6 +217,10 @@ async function check() {
     await click('#recoverFoot');
     assert.equal(await visible('#resetBox'),false);
     assert.ok(await page.evaluate(()=>controls.keptField()),'manual recovery preserves the field');
+    // Hammering a button when another turns up in its place: the new one's left alone till you've let up. Otherwise every tap counts, however quick.
+    const taps=list=>page.evaluate(l=>controls.taps(l),list);
+    assert.equal(await taps([['jack:suv',0],['jack:suv',150],['jack:suv',150],['out',150],['out',200],['out',600]]),'jack:suv jack:suv jack:suv out');
+    assert.equal(await taps([['more',0,3],['doors',60,4],['doors',300,4],['lower',90],['fitTank',90],['fitTank',90],['lower',90,1]]),'more doors doors lower fitTank fitTank lower');
     await checkMenus(page,click,layouts);
     await page.setViewportSize(viewport);
     await press('n');

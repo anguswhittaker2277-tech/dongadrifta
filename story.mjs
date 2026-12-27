@@ -20,7 +20,7 @@ export const MISSIONS = [
   { id: 'valet', name: 'Valet Parking', letter: 'M', at: ['yard', 160, 50.5], who: 'Madman', line: 'They’ve taken his ute. Nobody say anything.',
     extra: ['Flatten every golf buggy', 'Keep the monster truck over half health'], ring: ['madman', 'Dazza. Come to the dongas. They took me ute.'] },
   { id: 'launch', name: 'Launch Day', letter: 'R', at: ['yard', 150, 44], who: 'Robbo', line: 'Crispin’s come for the farm, and he’s starting with the dunny.',
-    extra: ['Nobody gets within 25 metres of the dunny', 'Hit the ball first go'], ring: ['robbo', 'Dazza! White Suit just went past the roundabout with a whole convoy! They’re all called Steve and they’re headed for your joint!'] },
+    extra: ['Not a scratch on the dunny', 'Hit the ball first go'], ring: ['robbo', 'Dazza! White Suit just went past the roundabout with a whole convoy! They’re all called Steve and they’re headed for your joint!'] },
 ];
 export const MISSION = Object.fromEntries(MISSIONS.map(m => [m.id, m]));
 

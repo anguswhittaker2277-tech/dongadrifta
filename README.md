@@ -44,6 +44,10 @@ Your phone rings when there's a mission on. Head for the yellow letter on the ma
 
 Each one has three stars: one for getting it done and two for doing it well. If you stuff it up you go again from the last checkpoint, not from the start. **Skip** (or **Esc**) skips a scene, and what you wreck goes on the Boss's bill.
 
+Had enough? **Give up** is in the **☰** menu, well away from the buttons you're playing with. So is stopping a game, a job in town or a lap.
+
+Launch Day is played with a rocket launcher, off the roof of the dunny. Drag to aim and hold **FIRE** (on a computer, aim with the mouse and hold the left button). The rockets chase whatever's in the brackets, and one good hit can take out a whole bunch of golf buggies. Most of the big machines take more than one.
+
 It's for one player. If you're in the public yard it takes you out for the mission and puts you back after. If you're in a mate's yard, leave that first. Nothing else in the game waits on the story: it can all still be driven, flown and wrecked whenever you like.
 
 On the cake run the potholes have a pink ring sprayed round them and a witch's hat in them. The blue line on the map shows you the way there.
@@ -173,6 +177,8 @@ Its physics are in [monster.mjs](monster.mjs), the model and paint in [monster-m
 If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. If the frame rate stays low at the minimum resolution, the game draws fewer distant details and raindrops. On High, it also updates sun shadows every other frame. Detail and resolution recover as the frame rate stabilises.
 
 Once the yard's loaded, each machine gets a lighter version of itself, made on your device by a background worker ([machine-lod.mjs](machine-lod.mjs)). It takes over wherever you couldn't see the difference, with the wheels, booms and doors still going. That's what lets half a dozen machines chase you at once. Dent one or burn it out and you get the real one back until there's a new light one that shows it.
+
+Explosions are drawn all in one go too: every flame, puff of smoke and flying bit of each kind is a single drawing job, however many there are ([bangs.mjs](bangs.mjs)). So a yard full of burning wrecks doesn't drag a phone down.
 
 Choose **Low**, **Normal** or **High** graphics under **Menu → Settings**. The game keeps your choice. If the device runs out of graphics memory while you play, the game restarts one step lower for that visit and says so in the menu. Phones that report 4 GB of memory or less, which includes 6 GB phones, start on Low until you choose.
 
@@ -425,7 +431,8 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the big golf ball: Balloon Pop (415125) by **Laumark** and balloon deflate (326756) by **hareball101**;
   - the marquee: Canvas Dropcloth Snap 1 (428337) by **zembacraftworks**;
   - the wheel nut on the rocket: Clang! (235440) by **TrygveN**;
-  - the magpie's wings: bird_flapping_9 (543117) by **Clusman**.
+  - the magpie's wings: bird_flapping_9 (543117) by **Clusman**;
+  - a Steve being blown up: S38-01 Man eaten by alligator; screams [Wilhelm screams] (675810), the old Hollywood sound effect, digitised by **craigsmith**.
 - Music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
   - BMW radio, Techno: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
   - BMW radio, House: ElectroHouse Cheesy (51278) by **RutgerMuller**;

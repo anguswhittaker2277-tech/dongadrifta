@@ -40,7 +40,7 @@ function install() {
     // everything that could be left hidden or out of the picture
     state(name) { const L=[]; MLOD.get(name).root.traverse(o=>{if (!o.userData.light) L.push((o.visible?1:0)+':'+o.layers.mask);}); return L.join(' '); },
     put(name) { const v=VEH[name]; if (v.state) syCar(name,...AT,.6); else { const p=v.model.root.position; v.st?.pos?.set(AT[0],padHeight(...AT),AT[1]); p.set(AT[0],padHeight(...AT),AT[1]); v.model.root.rotation.set(0,.6,0); } v.model.root.updateMatrixWorld(true); },
-    home(name) { const h=HOME[name], v=VEH[name]; if (h && v.state) syCar(name,h.x,h.z,h.yaw); else if (!v.state) v.model.root.position.y-=300; },
+    home(name) { const h=HOME[name], v=VEH[name]; if (h && v.state) syCar(name,h.x,h.z,h.yaw); else if (!v.state) rebuildAircraft(v); },      // (or it's stood behind the next one, and gets counted as part of it)
     // get in, press everything and thrash it about
     work(name) {
       let seed=7; const rnd=()=>{seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296;};

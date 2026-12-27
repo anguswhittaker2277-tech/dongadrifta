@@ -97,7 +97,7 @@ const root=path.join(__dirname,'..'), half=process.argv[2], places=half!=='awkwa
       assert.ok(L.rows>=20,'only '+L.rows+' things on the list'); assert.deepEqual([L.small,L.wide>1,L.off],[0,false,false],'the list at '+width+'x'+height+': '+JSON.stringify(L));
       await page.keyboard.press('Escape'); await page.waitForSelector('#dvSheet:not(.show)',{state:'attached'});
     }
-    await page.setViewportSize(viewport); await page.tap('#callBtn'); await page.waitForSelector('#dvSheet.show'); await page.locator('#dvSheet button',{hasText:/tractor/i}).first().tap();
+    await page.setViewportSize(viewport); await page.tap('#callBtn'); await page.waitForSelector('#dvSheet.show'); await page.locator('#dvSheet [data-dv=tractor]').tap();
     assert.deepEqual(await ev(()=>{ const on=[document.getElementById('dvSheet').classList.contains('show'),!!DV.st,DV.v?.name]; spud.until(()=>DV.st==='drive',20); dvUi(1); on.push(document.getElementById('callBtn').classList.contains('on')); dvAsk('off'); spud.until(()=>!DV.st,14); spud.home('tractor'); return on; }),[false,true,'tractor',true],'picking the tractor');
     }
 
