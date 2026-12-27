@@ -99,7 +99,7 @@ const wait = ms=>new Promise(r=>setTimeout(r,ms));
 async function open(context,errors,query) {
   const p=await context.newPage(), url='http://127.0.0.1:3000/'+query;
   p.on('pageerror',e=>errors.push(String(e.stack||e).slice(0,400))); p.on('console',m=>{ if (m.type()==='error' && !/ERR_|net::/.test(m.text())) errors.push(m.text().slice(0,300)); });
-  await p.addInitScript(()=>{ localStorage.setItem('wfy.sound','0'); localStorage.setItem('wfy.gfx','low'); });
+  await p.addInitScript(()=>{ (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')); localStorage.setItem('wfy.gfx','low'); });
   await p.route(url,async route=>{ const response=await route.fetch(), body=(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')(); window.oneFrame=frame;'); await route.fulfill({response,body}); });
   await p.goto(url,{waitUntil:'domcontentloaded',timeout:120000}); await p.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors,null,{timeout:150000}); await p.evaluate(async()=>{ await document.fonts.ready; const all='GS.ready && HV.ready && CF.ready && MT.ready && MM.ready && AG.ready && DM.ready && !!M8.model'; for (let i=0;i<600 && !yard.run(all);i++) { yard.step(1/60); await new Promise(r=>setTimeout(r,25)); } if (!yard.run(all)) throw Error('the yard never finished loading'); }); return p;
 }

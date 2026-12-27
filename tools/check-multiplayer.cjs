@@ -208,7 +208,7 @@ async function run() {
   try {
     const context=await browser.newContext({viewport:{width:844,height:390}});
     const url='http://127.0.0.1:3000/?mp=local&solo=1', errors=[];
-    await context.addInitScript(()=>{localStorage.setItem('wfy.sound','0');localStorage.setItem('wfy.gfx','normal');});
+    await context.addInitScript(()=>{(localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1'));localStorage.setItem('wfy.gfx','normal');});
     await context.route(url,async route=>{
       const response=await route.fetch();
       const body=(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();');

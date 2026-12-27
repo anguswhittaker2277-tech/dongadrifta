@@ -131,7 +131,7 @@ function install() {
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 300 } }), errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.addInitScript(() => { localStorage.setItem('wfy.sound','0'); localStorage.setItem('wfy.gfx','low'); });
+    await page.addInitScript(() => { (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')); localStorage.setItem('wfy.gfx','low'); });
     const url = 'http://127.0.0.1:3000/?solo=1';
     await page.route(url, async route => {
       const response = await route.fetch();

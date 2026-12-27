@@ -152,7 +152,7 @@ async function run() {
     p.on('pageerror',e=>{console.error(e.message);errors.push(String(e.stack||e).slice(0,280));});
     const url='http://127.0.0.1:3000/?solo=1&mp=local';
     await p.addInitScript(()=>{
-      localStorage.setItem('wfy.sound','0');
+      (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1'));
     });
     await p.route(url,async route=>{
       const response=await route.fetch();

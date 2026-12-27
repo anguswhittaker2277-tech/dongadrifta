@@ -28,7 +28,7 @@ const cuts = {};
 async function game(browser, url) {
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } }), errors = page.errors = [];
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/net::/.test(m.text())) errors.push(m.text()); });
-  await page.addInitScript(() => { localStorage.setItem('wfy.sound', '0'); localStorage.setItem('wfy.gfx', 'normal'); });
+  await page.addInitScript(() => { (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')); localStorage.setItem('wfy.gfx', 'normal'); });
   await page.route(/^https?:\/\/(?!localhost)/, route => route.abort());
   // Everything but the drawing. What's needed of the game's insides is reached through run().
   await page.route(url, async route => { const response = await route.fetch(), html = await response.text();

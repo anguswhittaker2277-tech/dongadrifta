@@ -17,6 +17,8 @@ export const MISSIONS = [
     extra: ['Don’t get hit by a golf ball', 'Back on the ground in two minutes'], ring: ['madman', 'Dazza. Get over to Angus. We’re gonna have a look over White Suit’s fence.'] },
   { id: 'royal', name: 'Happy Hour', letter: 'M', at: ['town', 104, 9], who: 'Merv', line: 'Six blokes called Steve want to turn the Royal into a juice bar.',
     extra: ['Stay on your feet', 'Drop three of them yourself'], ring: ['merv', 'Dazza? It’s Merv. There’s six blokes in the Royal and they’re all called Steve. You’d better bring your big mate.'] },
+  { id: 'brew', name: 'Home Brew', letter: 'D', at: ['yard', 187.4, 47.4], who: 'Dima', line: 'Dima’s made his grandmother’s mushroom soup. One bowl each, he said.',
+    extra: ['Catch 20 pies on the way', 'Don’t let the giant hit you'], ring: ['dima', 'Dazza. Is Dima. I make soup. Bring Madman. Bring spoon.'] },
   { id: 'valet', name: 'Valet Parking', letter: 'M', at: ['yard', 160, 50.5], who: 'Madman', line: 'They’ve taken his ute. Nobody say anything.',
     extra: ['Flatten every golf buggy', 'Keep the monster truck over half health'], ring: ['madman', 'Dazza. Come to the dongas. They took me ute.'] },
   { id: 'launch', name: 'Launch Day', letter: 'R', at: ['yard', 150, 44], who: 'Robbo', line: 'Crispin’s come for the farm, and he’s starting with the dunny.',
@@ -29,6 +31,7 @@ export const CAST = {
   boss: ['The Boss', '#ffd166'], dazza: ['Dazza', '#8fd3ff'], madman: ['Madman', '#ff9d5c'], matt: ['Matt', '#9be28a'], angus: ['Angus', '#7fe0cf'], dima: ['Dima', '#e6a3ff'],
   shaz: ['Shaz', '#ffb3c7'], merv: ['Merv', '#d9c7a0'], robbo: ['Robbo', '#ffe27a'], jaxon: ['Jaxon', '#ff8f8f'], brayden: ['Brayden', '#ffc0a8'], reid: ['Sgt Reid', '#9fc2ff'], nguyen: ['Const. Nguyen', '#9fc2ff'],
   crispin: ['Crispin', '#ffffff'], bigsteve: ['Big Steve', '#c9ced2'], lilsteve: ['Little Steve', '#c9ced2'], steve: ['Steve', '#c9ced2'], mummy: ['Mummy', '#ffffff'],
+  pig: ['The pig', '#ffb3a8'], boar: ['Pig with a gun', '#ff8f8f'], moon: ['The moon', '#e6d9ff'], giant: ['Really big Steve', '#c9ced2'],
 };
 
 /* ---------- what's kept ---------- */
@@ -43,7 +46,8 @@ export class Book {
   get all() { return MISSIONS.reduce((n, m) => n + this.stars(m.id), 0); }
   // The one you're up to, or null when you've been right through
   get next() { return MISSIONS.find(m => !this.m.done[m.id]) || null; }
-  open(id) { const i = MISSIONS.findIndex(m => m.id === id); return i === 0 || i > 0 && !!this.m.done[MISSIONS[i - 1].id]; }
+  // you've done the one before it, or it, or anything after it (there might be a new one in the middle since you were last here)
+  open(id) { const i = MISSIONS.findIndex(m => m.id === id); return i === 0 || i > 0 && MISSIONS.slice(i - 1).some(m => !!this.m.done[m.id]); }
   // extras: [did the first, did the second]. bill: what you've broken, in dollars. True if it's the first time you've done it
   pass(id, extras, bill = 0) {
     const d = this.m.done[id], x = (extras[0] ? 1 : 0) | (extras[1] ? 2 : 0); this.m.done[id] = { n: (d?.n || 0) + 1, x: (d?.x || 0) | x }; this.m.owe += Math.max(0, Math.round(bill)); this.save(); return !d;
@@ -100,16 +104,21 @@ export const readSecs = text => Math.max(1.5, Math.min(7, .7 + text.length * .05
 
 /* Plays a scene. Each bit of it is a line, a camera shot (which stays till the next one), a number of seconds, or something to do,
    which can be a generator itself. Skipping goes straight past everything but the bits that must happen. */
-export function* play(G, bits) {
-  G.sceneOn();
-  for (const b of bits) {
+export function* play(G, list) { G.sceneOn(); yield* bits(G, list); G.sceneOff(); }
+// Dazza gets a say: up to three things he could say, and what comes of each. Think about it for too long and it's the first one
+export const pick = (opts, secs = 9) => ({ pick: Object.entries(opts).map(([k, then]) => [say('dazza', k), then]), secs });
+function* picked(G, { pick: P, secs }) {
+  const got = G.pick(P.map(([l]) => l.text)); let left = secs, i = null; try { yield dt => G.skipped() || (i = got()) != null || (left -= dt) <= 0; } finally { G.pick(null); }
+  if (!G.skipped()) yield* bits(G, [P[i ?? 0][0], ...P[i ?? 0][1]]);
+}
+function* bits(G, list) {
+  for (const b of list) {
     const off = G.skipped(); if (off && !b.must) continue;
     if (typeof b === 'function') { const g = b(G); if (g && typeof g.next === 'function') yield* g; }
     else if (typeof b === 'number') { let left = b; yield dt => G.skipped() || (left -= dt) <= 0; }
-    else if (b.shot) G.shot(b.shot, ...b.args);
+    else if (b.shot) G.shot(b.shot, ...b.args); else if (b.pick) yield* picked(G, b);
     else { G.line(b.who, b.text, b); if (!b.over) { yield () => G.skipped() || !G.talking(); if (b.gap) { let left = b.gap; yield dt => G.skipped() || (left -= dt) <= 0; } } }
   }
-  G.sceneOff();
 }
 // Things to say along the way, one after the other, whenever nobody else is talking
 export function* chat(G, lines, first = 2, gap = 5) { yield first; for (const l of lines) { yield () => !G.talking(); G.line(l.who, l.text, l); yield () => !G.talking(); yield l.gap ?? gap; } }

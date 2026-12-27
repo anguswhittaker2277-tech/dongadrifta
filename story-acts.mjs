@@ -3,7 +3,8 @@
 // waits by yielding (see Run in story.mjs). fresh: you're starting here, after a fail, so it has to put everything in place itself.
 //
 // Forward is (sin yaw, cos yaw) and somebody's left is (cos yaw, -sin yaw), like everywhere else in the yard.
-import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=2';
+import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=3';
+import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=1';
 import * as PL from './story-place.mjs?v=2';
 import * as FP from './fun-props.mjs?v=3';
 
@@ -47,6 +48,7 @@ export const PEOPLE = {
   steve8: steveOf({ h: .45, w: .4, skin: 2, hc: 1, fh: 2 }), steve9: steveOf({ h: .75, w: .7, m: .6, skin: 0, hair: 'buzz', hc: 3, hat: 'none' }), steve10: steveOf({ h: .35, w: .5, skin: 4, hc: 0 }), steve11: steveOf({ h: .6, w: .9, m: .3, skin: 1, hair: 'bald', hat: 'none', fh: 3, hc: 2 }), steve12: steveOf({ h: .85, w: .35, skin: 3, hc: 0, hat: 'none' }), steve13: steveOf({ h: .5, w: .6, m: .8, skin: 0, hair: 'mullet', hc: 4 }),
 };
 export const POSES = {
+  ...TRIPPING,
   welcome: Q => { Object.assign(Q, { shLx: -.5, shRx: -.5, shLz: 1.05, shRz: -1.05, elL: -.5, elR: -.5, haL: [0, 1.1, .15], haR: [0, 1.1, .15], gL: ['flat', .5], gR: ['flat', .5], headX: -.08, torsoX: -.06 }); return [.5, -.5]; },
   // a pen, held out for you to take
   pen: Q => { Object.assign(Q, { L: 'behind', R: here }); return [0, 0]; },
@@ -913,4 +915,4 @@ function* launchEnd(G, fresh) {
   const bugs = L_SUM.bugs || 30, shots = (L_SUM.shots || 50) + 1 + (G.go || 0); G.bill('Six machines (ours)', L_WAVE.reduce((n, w) => n + w.cost, 0)); G.bill(bugs + ' golf buggies', bugs * 4200); G.bill(shots + ' rockets', shots * 190); G.bill('Dunny paper, 48 pack', 24); G.bill('One genuine panama hat', 380);
 }
 
-export const ACTS = { piece: [pieceOpen, pieceChase, pieceEnd], cake: [cakeOpen, cakeDrive, cakeEnd], eye: [eyeOpen, eyeFly, eyeEnd], royal: [royalOpen, royalFight, royalPie, royalEnd], valet: [valetOpen, valetDrive, valetCars, valetBugs, valetEnd], launch: [launchOpen, launchDunny, launchLast, launchPad, launchFly, launchChase, launchEnd] };
+export const ACTS = { piece: [pieceOpen, pieceChase, pieceEnd], cake: [cakeOpen, cakeDrive, cakeEnd], eye: [eyeOpen, eyeFly, eyeEnd], royal: [royalOpen, royalFight, royalPie, royalEnd], brew: BREW, valet: [valetOpen, valetDrive, valetCars, valetBugs, valetEnd], launch: [launchOpen, launchDunny, launchLast, launchPad, launchFly, launchChase, launchEnd] };

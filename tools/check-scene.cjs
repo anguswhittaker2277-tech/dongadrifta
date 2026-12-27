@@ -69,7 +69,7 @@ async function check() {
     const page=await browser.newPage({viewport:{width:960,height:540}});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.addInitScript(()=>{localStorage.setItem('wfy.sound','0');localStorage.setItem('wfy.gfx','normal');});
+    await page.addInitScript(()=>{(localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1'));localStorage.setItem('wfy.gfx','normal');});
     const url='http://127.0.0.1:3000/?solo=1';
     await page.route(url,async route=>{
       const response=await route.fetch();

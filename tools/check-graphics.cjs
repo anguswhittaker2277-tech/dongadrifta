@@ -16,7 +16,7 @@ const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KH
     const ctx = await browser.newContext(phone ? { userAgent: android, isMobile: true, hasTouch: true, viewport: { width: 400, height: 190 }, deviceScaleFactor: 2.6 } : { viewport: { width: 400, height: 300 } });
     await ctx.addInitScript(([memory, saved]) => {
       Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => memory });
-      if (!localStorage.getItem('test')) for (const [k, v] of Object.entries({ ...saved, 'wfy.sound': '0', test: '1' })) localStorage.setItem(k, v);
+      if (!localStorage.getItem('test')) for (const [k, v] of Object.entries({ ...saved, 'wfy.sound': '0', 'wfy.adult': '1', test: '1' })) localStorage.setItem(k, v);
     }, [memory, saved]);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); if (!whole) await bare(ctx);
     return ctx;

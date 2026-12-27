@@ -24,6 +24,10 @@ CLIPS = {      # name: recording, from and to (seconds), fade in, fade out, kbit
     # a man being eaten by an alligator, in 1951: four goes at it (name_1, name_2 … are takes of one sound: the game picks)
     'scream_1': ('675810', 27.25, 28.36, .004, .14, 64, 0), 'scream_2': ('675810', 16.66, 17.5, .004, .1, 64, 0),
     'scream_3': ('675810', 34.52, 35.58, .004, .14, 64, 0), 'scream_4': ('675810', 13.85, 14.8, .004, .12, 64, 0),
+    'slurp': ('872130', 0, 1.15, .02, .15, 64, 0),           # hot coffee, playing the part of soup
+    'blower': ('594138', 3, 5.7, .15, .35, 64, 0),           # a leaf blower, flat out
+    'crowd': ('752711', 0, 3.2, .02, .4, 64, 0),             # a small crowd having a laugh at somebody
+    'dream': ('610703', 0, 2.4, .005, .6, 64, 0),            # up a harp: nothing's what it was a second ago
 }
 
 
