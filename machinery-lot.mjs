@@ -30,7 +30,8 @@ function point(row,u,v) {
 export const lotParking={
   tiller:{hitch:[54.7,19.8],yaw:-1.287},
   disc:{hitch:[51,12],yaw:-1.38},
-  ripper:{hitch:point(verge,42.45,3.25),yaw:-.505},
+  // Next bay along, set back to align the shorter ripper with the tiller’s rear roller.
+  ripper:{hitch:[58.4,26.7],yaw:-1.287},
   gasRig:{hitch:point(verge,32.35,1.33),yaw:-.505},
   tank:{hitch:point(verge,22,0),yaw:Math.PI-.505}
 };

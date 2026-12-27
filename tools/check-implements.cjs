@@ -32,6 +32,13 @@ function install() {
           if (!(y>=-.06 && y<.3)) return {x,z,y};
         }
       }
+      // The adjacent ripper must clear the tiller even as its discs swing out.
+      const tiller=IMPL.list.find(i=>i.D.id==='tiller'), ripper=IMPL.list.find(i=>i.D.id==='ripper');
+      const gap=ripper.hitch.clone().sub(tiller.hitch);
+      const side=gap.x*Math.cos(tiller.yaw)-gap.z*Math.sin(tiller.yaw);
+      const reach=Math.max(...[0,.2,.4,.6,.8,1].map(fold=>implWidth({D:tiller.D,fold})))/2;
+      if (side<=reach+ripper.D.width/2 || gap.length()>9 || ripper.yaw!==tiller.yaw)
+        return {side,reach,offset:gap.toArray()};
       // Now include the solid equipment and check the approach lanes.
       const tank=IMPL.tank;
       for (const {hitch,yaw} of [...IMPL.list,{hitch:tank.pos,yaw:tank.yaw+Math.PI}]) {

@@ -107,7 +107,7 @@ If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return
 
 ## Tractor implements
 
-Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Look for the yellow disc plough and folded green Speedtiller beside the red shipping container. Along the far road, the white BIG N tank, grey gas rig and green Rhino deep ripper face the open yard. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
+Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller and the green Rhino deep ripper in that order. The white BIG N tank and grey gas rig are across the lot by the far road. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
 
 1. Reverse slowly towards the eye and choose **Hook up**. With the Speedtiller, stop and **Unfold** before lowering.
 2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
@@ -120,7 +120,7 @@ Take the **tractor** or **9RX** across the road from the machinery shed to the e
 | Green Rhino deep ripper | 4.5 m | 7 km/h | Nine curved shanks break up compacted ground |
 | Gas rig with BIG N tank | 6 m | 10 km/h | Fertilise six rows per pass with the little tractor |
 
-For **fertilising**, take the little wheeled tractor to the white BIG N tank near the ripper. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
+For **fertilising**, take the little wheeled tractor to the white BIG N tank beside the gas rig. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
 
 In **Field 6**, harvest a strip with the cotton picker first. The tools automatically lift when they reach standing cotton. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
 
