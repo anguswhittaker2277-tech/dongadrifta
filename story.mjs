@@ -18,7 +18,7 @@ export const MISSIONS = [
   { id: 'royal', name: 'Happy Hour', letter: 'M', at: ['town', 104, 9], who: 'Merv', line: 'Six blokes called Steve want to turn the Royal into a juice bar.',
     extra: ['Stay on your feet', 'Drop three of them yourself'], ring: ['merv', 'Dazza? It’s Merv. There’s six blokes in the Royal and they’re all called Steve. You’d better bring your big mate.'] },
   { id: 'brew', name: 'Home Brew', letter: 'D', at: ['yard', 187.4, 47.4], who: 'Dima', line: 'Dima’s made his grandmother’s mushroom soup. One bowl each, he said.',
-    extra: ['Catch a dozen pies on the way', 'Don’t let the giant hit you'], ring: ['dima', 'Dazza. Is Dima. I make soup. Bring Madman. Bring spoon.'] },
+    extra: ['Catch 20 pies on the way', 'Don’t let the giant hit you'], ring: ['dima', 'Dazza. Is Dima. I make soup. Bring Madman. Bring spoon.'] },
   { id: 'valet', name: 'Valet Parking', letter: 'M', at: ['yard', 160, 50.5], who: 'Madman', line: 'They’ve taken his ute. Nobody say anything.',
     extra: ['Flatten every golf buggy', 'Keep the monster truck over half health'], ring: ['madman', 'Dazza. Come to the dongas. They took me ute.'] },
   { id: 'launch', name: 'Launch Day', letter: 'R', at: ['yard', 150, 44], who: 'Robbo', line: 'Crispin’s come for the farm, and he’s starting with the dunny.',

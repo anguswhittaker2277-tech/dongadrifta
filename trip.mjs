@@ -47,7 +47,7 @@ void main() {
 // k: how far gone you are. Nothing's 0, and 1's as far as it goes. want: where that's heading, and rate: how fast
 export class Trip {
   constructor({ lite = false } = {}) {
-    this.k = this.want = 0; this.rate = .5; this.t = Math.random() * 20; this.lite = lite; this.fog = new THREE.Color(0xb04a9c); this.on = true; this.look = null;      // (look: something that has to know where the camera's ended up)
+    this.k = this.want = 0; this.rate = .5; this.t = Math.random() * 20; this.lite = lite; this.fog = new THREE.Color(0xb04a9c); this.on = true; this.eye = new THREE.Vector3(); this.dir = new THREE.Vector3(); this.way = new THREE.Vector3(); this.look = null;      // (look: something that has to know where the camera's ended up)
     const D = this.d = { t: { value: 0 }, k: { value: 0 }, say: { value: 0 }, cross_: { value: 0 }, moon: { value: new THREE.Vector3(0, .35, 1).normalize() } };
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20), new THREE.ShaderMaterial({ uniforms: D, vertexShader: DOME_VS, fragmentShader: DOME_FS, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -100; this.dome.userData.keep = true;
@@ -57,7 +57,8 @@ export class Trip {
   // where the moon is, seen from anywhere
   moon(x, y, z) { this.d.moon.value.set(x, y, z).normalize(); }
   step(dt) { this.t += dt; const d = this.want - this.k; this.k += Math.sign(d) * Math.min(Math.abs(d), dt * this.rate); }
-  pre(R, raw, scene, camera) { this.look?.(raw, camera); const k = this.k; if (this.dome.parent !== scene) scene.add(this.dome); this.dome.visible = k > .01; if (k < .01) return; this.d.t.value = this.u.t.value = this.t; this.d.k.value = smooth(.1, .8, k); scene.fog?.color.lerp(this.fog, this.d.k.value * .8); }
+  pre(R, raw, scene, camera) { this.look?.(raw, camera); const k = this.k, p = camera.position, d = camera.getWorldDirection(this.way); if (p.distanceToSquared(this.eye) > 16 || d.dot(this.dir) < .93) this.fresh = false; this.eye.copy(p); this.dir.copy(d);      // (a cut to somewhere else: nothing trails across it)
+    if (this.dome.parent !== scene) scene.add(this.dome); this.dome.visible = k > .01; if (k < .01) return; this.d.t.value = this.u.t.value = this.t; this.d.k.value = smooth(.1, .8, k); scene.fog?.color.lerp(this.fog, this.d.k.value * .8); }
   draw(R, raw) {
     const k = this.k; if (k < .01 || R.getRenderTarget()) return; const s = R.getDrawingBufferSize(this.size), w = s.x, h = s.y;
     if (!this.a || this.a.image.width !== w || this.a.image.height !== h) { this.a?.dispose(); this.b?.dispose(); const mk = () => { const x = new THREE.FramebufferTexture(w, h); x.minFilter = x.magFilter = THREE.LinearFilter; return x; }; this.a = mk(); this.b = this.lite ? null : mk(); this.fresh = false; }

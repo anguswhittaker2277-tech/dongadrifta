@@ -41,6 +41,8 @@ FX.update({
 })
 # Spud: first year out of school, up in his nose
 FX['spud'] = TRIM + ",asetrate=24000*1.08,aresample=24000,atempo=0.95,highpass=f=120,equalizer=f=1700:t=q:w=1.1:g=3.5,acompressor=threshold=0.12:ratio=3:attack=4:release=70,volume=2.2"
+# what's in the soup: a pig who's Madman all over, the one in charge of the pigs, a moon a long way up, and a very big Steve (the game slows him down)
+FX.update({'pig': FX['madman'], 'boar': FX['bigsteve'], 'moon': FX['crispin'] + ',aecho=0.8:0.75:190|410:0.28|0.16', 'giant': FX['steve1']})
 src, out = sys.argv[1], sys.argv[2]; idx = json.load(open(os.path.join(src, 'index.json')))
 jobs = [(who, text, os.path.join(src, f), os.path.join(src, f[:-4] + '.mp3')) for who, m in idx.items() for text, f in m.items()]
 def enc(j):
