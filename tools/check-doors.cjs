@@ -66,6 +66,63 @@ function installDoorChecks() {
     }
     resetAll();
   };
+  window.checkRanger=()=>{
+    resetAll();
+    // The Ranger's old scan had four empty hubs and tyres fused to its body.
+    const {root,body,wheels,steerPivots}=VEH.buggy.model;
+    root.updateWorldMatrix(true,true);
+    expect(wheels.length===4 && steerPivots.length===2,'Ranger running gear');
+    for(const {spin,rear,r} of wheels) {
+      expect(rear ? spin.parent===root : steerPivots.includes(spin.parent),'Ranger steering');
+      let radius=0;
+      const p=new THREE.Vector3(), inv=spin.matrixWorld.clone().invert();
+      spin.traverse(o=>{
+        if(!o.isMesh) return;
+        const a=o.geometry.attributes.position;
+        for(let i=0;i<a.count;i++) {
+          p.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+          radius=Math.max(radius,Math.hypot(p.y,p.z));
+        }
+      });
+      expect(Math.abs(radius-r)<.005,'Ranger tyre radius '+radius);
+    }
+    const cast=(x,y,z,dy,dz)=>new THREE.Raycaster(
+      root.localToWorld(new THREE.Vector3(x,y,z)),
+      new THREE.Vector3(0,dy,dz).transformDirection(root.matrixWorld)
+    ).intersectObject(body,true)[0]?.object.material;
+    for(const x of [-.55,0,.55]) for(const z of [.51,.94,1.31])
+      expect(cast(x,2.2,z,-1,0)?.isMeshStandardMaterial,'Ranger roof gap');
+    expect(cast(.35,1.44,2.8,0,-1)?.transparent,'Ranger windscreen');
+    const {headlamp,taillamp,glows}=VEH.buggy.model;
+    const {hour,fog,storm}=WX;
+    WX.hour=21; wxLighting();
+    expect(!headlamp.material.emissiveIntensity,'parked Ranger lit');
+    __game.enterNow('buggy');
+    funPut(-181,-65,.75);
+    const advance=n=>{while(n-->0) updateWorld(1/30);};
+    advance(18);
+    const spin=wheels.map(w=>w.spin.rotation.x);
+    keys.add('w'); advance(42); keys.add('a'); advance(13);
+    keys.delete('a'); keys.delete('w');
+    expect(wheels.every((w,i)=>Math.abs(w.spin.rotation.x-spin[i])>1),'Ranger wheel spin');
+    expect(steerPivots.every(p=>Math.abs(p.rotation.y)>.05),'Ranger steering while driving');
+    wxLighting();
+    const local=body.worldToLocal(workLight.position.clone());
+    const dir=GROUND_LIGHT.lampDir.value.clone().transformDirection(body.matrixWorld.clone().invert());
+    expect(local.distanceTo(new THREE.Vector3(0,.93,2.28))<.001 && dir.y<0 && dir.z>.98,'Ranger beam aim');
+    expect(workLight.intensity>0 && headlamp.material.emissiveIntensity>1 &&
+      taillamp.material.emissiveIntensity>0 && glows.visible,'Ranger night lights');
+    VEH.buggy.wrecked=true; wxLighting();
+    expect(!glows.visible && !headlamp.material.emissiveIntensity && !workLight.intensity,'wrecked Ranger lights');
+    VEH.buggy.wrecked=false;
+    WX.hour=12; WX.fog=WX.storm=0; wxLighting();
+    expect(!workLight.intensity && !headlamp.material.emissiveIntensity,'Ranger daylight');
+    WX.fog=1; wxLighting();
+    expect(headlamp.material.emissiveIntensity>0 && workLight.intensity>0,'Ranger fog');
+    Object.assign(WX,{hour,fog,storm});
+    resetAll(); wxLighting();
+    expect(!GROUND_LIGHT.lampOffset.value && !taillamp.material.emissiveIntensity,'Ranger lights after exit');
+  };
   window.parkBMW=(x,z)=>{
     const v=VEH.bmw, y=padHeight(-130,-110);
     v.state.pos.set(-130,y,-110); v.state.yaw=v.state.vx=v.state.vz=v.state.v=0;
@@ -80,7 +137,7 @@ function installDoorChecks() {
   };
   window.checkDamage=()=>{
     resetAll();
-    const hits={bmw:[-.97,.94,1.43],ute:[-.87,.98,1.92],mack:[-.93,1.76,4.66],
+    const hits={buggy:[.77,.81,1.19],bmw:[-.97,.94,1.43],ute:[-.87,.98,1.92],mack:[-.93,1.76,4.66],
       rx:[.86,2.38,2.76],picker:[.78,2.54,5.54],cx:[1.445,1.92,1.07]};
     let checked=0, packed=0;
     for (const [name,p] of Object.entries(hits)) {

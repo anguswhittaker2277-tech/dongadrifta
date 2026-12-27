@@ -146,6 +146,8 @@ async function check() {
     await page.waitForFunction(() => ['bmw','ute','buggy','mack','rx','cx','exc','picker','tele']
       .every(n=>__game.VEH[n].model.root.userData.ready), null, {timeout:180000});
     await page.evaluate(()=>checkOpenings());
+    await page.evaluate(()=>checkRanger());
+    console.log('Ranger steering, tyres, roof, glass and lights passed');
     const toggle = async () => {
       if (mobile) {
         if (!await page.locator('#act [data-id="doors"]').count()) {

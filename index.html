@@ -738,8 +738,8 @@ import { buildRecRoom } from './rec-room.mjs?v=2';
 import { missionHud } from './diesel-hud.mjs';
 import { patrolSiren } from './siren.mjs?v=2';
 import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs';
-import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs?v=2';
-import { updateCab, renderMirrors } from './interiors.mjs?v=2';
+import { fitBMW, bmwDoors, installDoors } from './vehicle-doors.mjs?v=3';
+import { updateCab, renderMirrors } from './interiors.mjs?v=3';
 import { createPublisher, createReplica, createFleet, createTrail, batches } from './yard-sync.mjs';
 import { openYardLink } from './yard-transport.mjs?v=2';
 import { CARRY, SILENT, SharedClock, Timeline, Track, nextSend, packAircraft, packCar, poseGroups, readCar, readPlace, sampleAt, sendNpcPose, skipSnapshot } from './multiplayer.mjs?v=2';
@@ -987,18 +987,24 @@ const workLight = new THREE.SpotLight(0xffebc3, 0, 46, 0.56, 0.64, 1.45);
 scene.add(workLight, workLight.target);
 const GROUND_LIGHT = {
   terrainLight: { value: new THREE.Color(1,1,1) }, sunStrength: { value: 1 },
-  lampPos: { value: workLight.position }, lampDir: { value: new THREE.Vector3() }, lampPower: { value: 0 },
+  lampPos: { value: workLight.position }, lampDir: { value: new THREE.Vector3() }, lampPower: { value: 0 }, lampOffset: { value: 0 },
   // two more, off unless the diesel thieves are on: their torch (then their headlights) and the yard floodlight
   lamp2Pos: { value: new THREE.Vector3() }, lamp2Dir: { value: new THREE.Vector3(0, -1, 0) }, lamp2Power: { value: 0 }, lamp2Cone: { value: 0.94 },
   lamp3Pos: { value: new THREE.Vector3() }, lamp3Dir: { value: new THREE.Vector3(0, -1, 0) }, lamp3Power: { value: 0 }
 };
 const GROUND_GLSL = `
   uniform vec3 terrainLight, lampPos, lampDir, lamp2Pos, lamp2Dir, lamp3Pos, lamp3Dir;
-  uniform float lampPower, sunStrength, lamp2Power, lamp2Cone, lamp3Power;
+  uniform float lampPower, lampOffset, sunStrength, lamp2Power, lamp2Cone, lamp3Power;
   vec3 groundLight(vec3 w) {
     vec3 L = terrainLight;
     if (lampPower > .001) {
       vec3 to = w-lampPos;
+      // Mirror the near beam about the centre line. Both headlights reach
+      // the same patch in the distance without adding another spotlight.
+      if (lampOffset > 0.) {
+        vec3 side = vec3(lampDir.z,0.,-lampDir.x);
+        to -= side * (dot(side,to) < 0. ? -lampOffset : lampOffset);
+      }
       float beam = smoothstep(.83,.97,dot(normalize(to),lampDir)) * (1.-smoothstep(3.,43.,length(to)));
       L += lampPower * beam * vec3(1.1,.91,.64);
     }
@@ -2325,31 +2331,6 @@ function makeJakeVoice() {
   return { update(on, rpm, pos) { ramp(s.playbackRate, Math.max(0.3, rpm / 1800), 0.03); ramp(g.gain, on ? 0.55 : 0, on ? 0.04 : 0.12); if (pos) sp.place(pos, 14, 1); } };
 }
 
-/* ---------- a photo-scanned machine (the buggy): the scan's own texture, unlit; wheel groups that spin and steer ---------- */
-function buildX5(M, GLBSRC) {
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const wheels = [], steerPivots = [], hosts = { body: { g: body, rest: new THREE.Matrix4() } };
-  for (const k of ['Fp', 'Fn', 'Rp', 'Rn']) {
-    const w = M.wheels[k], cx = w.X + (w.X < 0 ? M.inset : -M.inset), spin = new THREE.Group();
-    if (k[0] === 'F') { const piv = new THREE.Group(); piv.position.set(cx, M.R, w.Z); root.add(piv); piv.add(spin); steerPivots.push(piv); }
-    else { spin.position.set(cx, M.R, w.Z); root.add(spin); }
-    wheels.push({ spin, r: M.R, rear: k[0] === 'R' }); hosts['w' + k] = { g: spin, rest: new THREE.Matrix4().makeTranslation(cx, M.R, w.Z) };
-  }
-  try {
-    // GLBSRC is base64 baked into this file, or { url } for a model shipped as its own file next to it (the buggy)
-    const got = GLBSRC && GLBSRC.url ? fetchLater(GLBSRC.url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }) : Promise.resolve(Uint8Array.from(atob(GLBSRC), c => c.charCodeAt(0)).buffer);
-    got.then(buf => new GLTFLoader().parse(buf, '', g => {
-      g.scene.updateMatrixWorld(true); const items = []; g.scene.traverse(o => { if (o.isMesh) items.push(o); });
-      for (const o of items) {
-        let n = o, host = null; while (n && !host) { host = hosts[n.name] || null; n = n.parent; } host = host || hosts.body;
-        const mat = new THREE.MeshBasicMaterial({ map: o.material.map || null, color: 0xffffff, side: M.ds ? THREE.DoubleSide : THREE.FrontSide }); mat.userData.wet = 1; o.material = mat;
-        o.matrix.copy(host.rest.clone().invert().multiply(o.matrixWorld)); o.matrixAutoUpdate = false; o.frustumCulled = true; host.g.add(o);
-      }
-      fitVehicleDoors('buggy'); root.userData.ready = true;
-    }, e => console.warn('X5 model', e))).catch(e => console.warn('model file', e));
-  } catch (e) { console.warn('X5 model', e); }
-  return { root, body, wheels, steerPivots, halo: null, dome: null, door: null, exhaustTip: null };
-}
 /* ---------- the BMW: an E70 X5, the owner's own car: Space Grey, on 20" Style 214 Y-spokes ----------
    Body, interior and brake calipers are the Sketchfab model "1999 BMW X5" (an E70 in fact), converted to e70.glb in metres with
    the origin on the ground under the rear axle, +Z forward, +X left, and its racing-driver figure and its own wheels taken out.
@@ -2434,34 +2415,66 @@ function buildE70() {
   })).catch(e => console.warn('E70 model', e));
   return out;
 }
-/* ---------- Madman's ute ----------
-   A clean model measured off the photo scan it used to be (tools/ute has the scripts): a smooth skin fitted through both sides of the
-   scan with the panels cut out of it, and the lights, bull bar, tray, gear and cab built to its measurements. ute-v2.glb is in metres,
-   the origin on the ground under the rear axle, +Z forward, +X left. Its parts are named: body, a door on each hinge (door_FL...), the
-   toolbox (box: it stays home when there's a cake to carry), the steering wheel, and one road wheel that's used four times. How much sky each corner can see is baked into the corner colours. */
-function buildUte() {
+// Small, depth-tested blooms at the lenses. Fade them out toward the sides
+// and behind the vehicle, including when seen through another cab's mirrors.
+function headlampGlows(body, lamps, mesh) {
+  const group = new THREE.Group(), view = new THREE.Vector3(), forward = new THREE.Vector3();
+  const material = new THREE.SpriteMaterial({ map: radialTex([255, 244, 224]), transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  group.visible = false;
+  for (const s of [-1, 1]) {
+    const glow = new THREE.Sprite(material);
+    glow.raycast = () => {}; // Visual effect only.
+    glow.position.set(s * lamps.offset, lamps.height, lamps.z + .062);
+    glow.scale.set(.86, .56, 1);
+    glow.onBeforeRender = (_, scene, cam) => {
+      view.setFromMatrixPosition(cam.matrixWorld).sub(forward.setFromMatrixPosition(body.matrixWorld)).normalize();
+      forward.set(0, 0, 1).transformDirection(body.matrixWorld);
+      material.opacity = .27 * mesh.material.emissiveIntensity * THREE.MathUtils.smoothstep(view.dot(forward), .38, 1);
+    };
+    group.add(glow);
+  }
+  body.add(group);
+  return group;
+}
+
+/* Madman's ute and the Polaris Ranger. Both use metres, +Z forward, +X left and the rear axle
+   over the origin. Each GLB contains a body, doors at their hinges, the steering wheel and a
+   single road wheel facing +X. The ute also has a removable toolbox. See tools/ute and tools/ranger. */
+function buildRoadModel(name, meta, url) {
   const root = new THREE.Group(), body = new THREE.Group(), wheels = [], steerPivots = [], doors = {}; root.add(body);
   for (const k of ['Fp', 'Fn', 'Rp', 'Rn']) {
-    const { X, Z } = UTE_META.wheels[k], rear = k[0] === 'R', spin = new THREE.Group(), at = rear ? spin : new THREE.Group();
-    at.position.set(X, UTE_META.R, Z); root.add(at); if (!rear) { at.add(spin); steerPivots.push(at); }
-    wheels.push({ spin, r: UTE_META.R, rear });
+    const { X, Z } = meta.wheels[k], rear = k[0] === 'R', spin = new THREE.Group(), at = rear ? spin : new THREE.Group();
+    at.position.set(X, meta.R, Z); root.add(at); if (!rear) { at.add(spin); steerPivots.push(at); }
+    wheels.push({ spin, r: meta.R, rear });
   }
   const out = { root, body, wheels, steerPivots, halo: null, dome: null, door: null, doors, exhaustTip: null, box: null };
   const env = cpEnv(), mat = (roughness, metalness, envMapIntensity, o) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness, envMap: env, envMapIntensity, ...o });
-  const M = { paint: mat(0.32, 0, 0.55), trim: mat(0.66, 0, 0.35), alloy: mat(0.42, 0.6, 0.85), chrome: mat(0.14, 1, 1.15), decal: mat(0.4, 0, 0.35), glass: mat(0.05, 0.2, 1.2, { transparent: true, depthWrite: false }) }; M.paint.userData.wet = 1;
+  const M = { paint: mat(name === 'buggy' ? 0.45 : 0.32, 0, 0.55), trim: mat(0.66, 0, 0.35), alloy: mat(0.42, 0.6, 0.85), chrome: mat(0.14, 1, 1.15), decal: mat(0.4, 0, 0.35), glass: mat(0.05, 0.2, 1.2, { transparent: true, depthWrite: false }) }; M.paint.userData.wet = 1;
+  if (meta.lamps) {
+    M.headlamp = mat(.23, 0, .45, { emissive: 0xfff3da, emissiveIntensity: 0 });
+    M.taillamp = mat(.27, 0, .45, { emissive: 0xff1807, emissiveIntensity: 0 });
+  }
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-  fetchLater('ute-v2.glb').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(buf => loader.parse(buf, '', g => {
+  fetchLater(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(buf => loader.parseAsync(buf, '')).then(g => {
     g.scene.updateMatrixWorld(true);
     const hang = (part, to) => part.traverse(o => { if (!o.isMesh) return; const m = M[o.material.name]; if (o.material.map) { m.map = o.material.map; m.map.anisotropy = 4; }
-      const c = new THREE.Mesh(o.geometry, m); c.matrix.copy(part.matrixWorld).invert().multiply(o.matrixWorld); c.matrixAutoUpdate = false; to.add(c); });
+      const c = new THREE.Mesh(o.geometry, m);
+      if (m === M.headlamp || m === M.taillamp) {
+        // Track the live mesh because a dent can give it a new material.
+        c.userData.noWreck = true;
+        out[o.material.name] = c;
+      }
+      c.matrix.copy(part.matrixWorld).invert().multiply(o.matrixWorld); c.matrixAutoUpdate = false; to.add(c); });
     for (const part of g.scene.children) {
       if (part.name === 'wheel') { for (const w of wheels) { const face = new THREE.Group(); if ((w.rear ? w.spin : w.spin.parent).position.x < 0) face.scale.x = -1; hang(part, face); w.spin.add(face); } continue; }      // its face is toward +X: the right-hand ones are mirrored
       const at = part.name === 'body' ? body : new THREE.Group(); if (at !== body) { at.position.copy(part.position); body.add(at); } hang(part, at);
       if (part.name.startsWith('door_')) doors[part.name.slice(5)] = at; else if (part.name === 'box') out.box = at;
       if (part.name === 'steer') { const ax = new THREE.Vector3(0, 0.4191, -0.908); at.children[0].onBeforeRender = () => { at.quaternion.setFromAxisAngle(ax, (steerPivots[0].rotation.y || 0) * 14); }; }      // turns with the front wheels, about its column
     }
-    fitVehicleDoors('ute'); root.userData.ready = true;
-  })).catch(e => console.warn('ute model', e));
+    if (meta.lamps) out.glows = headlampGlows(body, meta.lamps, out.headlamp);
+    fitVehicleDoors(name); root.userData.ready = true;
+  }).catch(e => console.warn(url, e));
   return out;
 }
 // the Field 6 harvest block + its headlands and the strip across to the yard: ground machines may drive here
@@ -3314,7 +3327,7 @@ SPECS.picker = Object.assign({}, SPECS.tractor, { top: 25 / 3.6, rev: 12 / 3.6, 
 /* ================================================================
    MADMAN'S UTE. Drawn over Angus's photo scan of the real one (13 Nov 2026): the panel shapes, the tray and everything on it
    were measured off the scan, then made again as clean parts with glass, an inside and doors that open (tools/ute builds
-   ute-v2.glb; buildUte() above puts it together). Its frame: origin on the ground under the rear axle, +Z forward, +X to the
+   ute-v2.glb; buildRoadModel() above puts it together). Its frame: origin on the ground under the rear axle, +Z forward, +X to the
    left, metres. Seats, dogs, Madman's lean spot, the shooting window and the hunt logic all read UTE_RIG, so if the model
    changes, nudge the points here and nothing else needs touching.
    ================================================================ */
@@ -3337,13 +3350,11 @@ VEHICLES.rx = buildRX();
 VEHICLES.mack = buildMack();
 VEHICLES.exc = buildExc();
 VEHICLES.cx = buildCx();
-VEHICLES.ute = buildUte();
-/* THE BUGGY: the owner's own youth side-by-side, cut out of their photo scan of it under the carport (buggy-v1.glb, built by
-   tools in the session that made it: the buggy boxed out of the scan, the ground and the reflective blob on the roof dropped,
-   the 83 photo tiles packed into one 2048 texture). Same frame as the others: origin on the ground under the rear axle,
-   +Z forward, +X left. The wheels are part of the scan, so the wheel groups here carry nothing; ds = draw both faces. */
-const BUGGY_META = { wb: 1.96, R: 0.41, wheels: { Fp: { X: -0.725, Z: 1.96 }, Fn: { X: 0.725, Z: 1.96 }, Rp: { X: -0.725, Z: 0 }, Rn: { X: 0.725, Z: 0 } }, inset: 0, ds: true };   // scaled x1.45 to full side-by-side size (about 3 m long, 1.9 m tall: next to the Hilux, not a kid's toy)
-VEHICLES.buggy = buildX5(BUGGY_META, { url: 'buggy-v2.glb' });
+VEHICLES.ute = buildRoadModel('ute', UTE_META, 'ute-v2.glb');
+// The owner's Polaris Ranger, rebuilt from buggy-v2.glb at the original in-game scale.
+const BUGGY_META = { wb: 1.96, R: 0.41, lamps: { offset: .53, height: .93, z: 2.28 },
+  wheels: { Fp: { X: -0.725, Z: 1.96 }, Fn: { X: 0.725, Z: 1.96 }, Rp: { X: -0.725, Z: 0 }, Rn: { X: 0.725, Z: 0 } } };
+VEHICLES.buggy = buildRoadModel('buggy', BUGGY_META, 'ranger-v1.glb');
 for (const v of Object.values(VEHICLES)) scene.add(v.root);
 let T = VEHICLES.tractor;
 
@@ -6727,7 +6738,7 @@ Object.assign(VEH, {
              seat: { x: 0, hip: 1.22, z: 0.62, k: 1 }, exit: [[0.9, 0.6], [-0.9, 0.6], [0, -1]], range: 2.8, top: 1.4, icon: ['M', '#f06a10'] },
   bmw:     { name: 'bmw', kind: 'ground', label: 'the BMW', model: VEHICLES.bmw, spec: SPECS.bmw, state: null, pose: 'wheel', coast: false,
              seat: { x: -0.42, hip: 0.72, z: 1.25, k: 0.8 }, exit: [[-1.9, 1.3], [1.9, 1.3], [0, -2.4]], range: 3.4, top: 1.85, icon: ['B', '#5a6470'] },
-  buggy:   { name: 'buggy', kind: 'ground', label: 'the buggy', model: VEHICLES.buggy, spec: SPECS.buggy, state: null, pose: 'wheel', coast: false,
+  buggy:   { name: 'buggy', kind: 'ground', label: 'the Polaris Ranger', model: VEHICLES.buggy, spec: SPECS.buggy, state: null, pose: 'wheel', coast: false,
              seat: { x: 0.35, hip: 0.87, z: 0.73, k: 0.82 }, exit: [[1.8, 0.7], [-1.8, 0.7], [0, -2.2]], range: 3.4, top: 1.95, icon: ['Y', '#6b5a3e'] },
   trophy:  { name: 'trophy', kind: 'ground', label: 'the trophy truck', model: VEHICLES.trophy, spec: SPECS.trophy, state: null, pose: 'wheel', coast: false,
              seat: { x: -0.42, hip: 0.98, z: 1.75, k: 0.8 }, exit: [[-1.9, 1.8], [1.9, 1.8], [0, -2.4]], range: 3.4, top: 2.2, icon: ['7', '#1b4fb3'] },
@@ -7319,7 +7330,7 @@ function doorRestoreAll() { for (const v of Object.values(VEH)) if (v.kind === '
 
 /* ---------- easy to spot: a name pin over every vehicle you're not in, and a tall whip flag on the drone ---------- */
 const PINS = {};
-const PIN_NAMES = { bomb: 'Thieves', patrol: 'Police', monster: 'Monster truck', ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Buggy', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: 'Tractor', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
+const PIN_NAMES = { bomb: 'Thieves', patrol: 'Police', monster: 'Monster truck', ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Ranger', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: 'Tractor', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
 function pinTex(letter, color, label) {
   const c = document.createElement('canvas'); c.width = 320; c.height = 88; const x = c.getContext('2d');
   const FONT = '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif'; x.font = '800 34px ' + FONT;
@@ -8287,7 +8298,7 @@ function updateActions() {
       const v = nearestVehicle();
       if (v) {
         const far = isRemote(v) ? F.pos.distanceTo(v.st.pos) : 0;
-        const LBL = { monster: 'Drive the monster truck', ute: 'Get in Madman\u2019s ute', picker: 'Drive the cotton picker', rx: 'Drive the 9RX', mack: 'Drive the Mack', exc: 'Drive the excavator', cx: 'Drive the Case CX350D', bmw: 'Drive the BMW', buggy: 'Drive the buggy', drone: 'Fly the drone', spray: 'Fly the spray drone', suv: 'Drive the 4WD', scooter: 'Ride the e-scooter', bike: 'Ride the bike', duster: 'Fly the crop duster', tele: 'Drive the telehandler', dozer: 'Drive the dozer', dirtbike: 'Ride the dirt bike', trophy: 'Drive the trophy truck', truck: 'Drive the truck', gyro: 'Fly the gyro', racer: 'Fly the racing drone', para: 'Fly the paraglider' };
+        const LBL = { monster: 'Drive the monster truck', ute: 'Get in Madman\u2019s ute', picker: 'Drive the cotton picker', rx: 'Drive the 9RX', mack: 'Drive the Mack', exc: 'Drive the excavator', cx: 'Drive the Case CX350D', bmw: 'Drive the BMW', buggy: 'Drive the Polaris Ranger', drone: 'Fly the drone', spray: 'Fly the spray drone', suv: 'Drive the 4WD', scooter: 'Ride the e-scooter', bike: 'Ride the bike', duster: 'Fly the crop duster', tele: 'Drive the telehandler', dozer: 'Drive the dozer', dirtbike: 'Ride the dirt bike', trophy: 'Drive the trophy truck', truck: 'Drive the truck', gyro: 'Fly the gyro', racer: 'Fly the racing drone', para: 'Fly the paraglider' };
         items.push({ id: 'in:' + v.name, label: LBL[v.name] || 'Get in ' + v.label, sub: far > 10 ? Math.round(far / 5) * 5 + ' m away' : '' });
         const action=F.mode==='walk' && !RIDE.v && !MH.pax && doorControl(v);
         if (action) items.push({id:'doors',label:action.label,cls:'ghost'});
@@ -8558,7 +8569,7 @@ const HINTS = {
   rx:      'The 9RX: 690 hp on four tracks. It <b>bends in the middle</b> to steer: the hinge swings over steadily, and at speed it won\u2019t give you full lock, so slow down for tight turns. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. The handbrake is the park brake. Reverse up to a drawbar in the east machinery lot and choose <b>Hook up</b>.',
   picker:  '<b>Left thumb</b> drives; the <b>back wheels steer</b>, so the tail swings wide. <b>Start picking</b>, <b>Lower header</b> and drive up the cotton rows. The basket dumps into the chamber, a full chamber wraps a <b>module</b> and rolls it onto the handler: <b>Drop module</b> where you want it. <b>Configure</b> (stopped) picks the model and wrap colour.',
   dirtbike: '<b>Left thumb</b> steers and shifts your weight. <b>GAS</b> and <b>Brake</b> on the right. Lean back + gas = <b>wheelie</b>. Jumps: lean back up the face, <b>flick forward at the lip</b>. Stopped? Hold <b>Brake</b> to back up.',
-  buggy:   'The buggy: same go as the BMW. <b>Hold GAS</b>, steer into a corner and <b>tap Handbrake</b> to hang the tail out. <b>Brake</b> reverses when stopped.',
+  buggy:   'Polaris Ranger. <b>Hold GAS</b>, steer into a corner and <b>tap Handbrake</b> to hang the tail out. <b>Brake</b> reverses when stopped.',
   bmw:     'The BMW. <b>Hold GAS</b>, steer into a corner and <b>tap Handbrake</b> to hang the tail out. <b>Brake</b> reverses when stopped.',
   trophy:  'Hold <b>GAS</b> and throw it sideways: <b>Handbrake</b> to kick the back out. Long-travel suspension soaks up the yard.',
   truck:   '<b>Left stick</b> drives. <b>Tip it out</b> dumps the load out the left side. Back the telehandler bucket over the bin to load it. Off the throttle the <b>jake</b> barks.',
@@ -13334,12 +13345,28 @@ function wxLighting() {
   }
   // The same light cone illuminates lit objects and the photogrammetry.
   const v = activeVeh(), drive = v && v.kind === 'ground';
-  const power = v && !drive ? 0 : Math.max(1-day, .42*mist, .28*storm);
+  const lightLevel = Math.max(1-day, .42*mist, .28*storm);
+  const ranger = VEH.buggy, lamps = v === ranger && BUGGY_META.lamps;
+  if (ranger.model.headlamp) {
+    // Remote and NPC drivers see the same weather. Their lamps are visible
+    // without taking the local driver's light away from the road.
+    const on = !ranger.wrecked && (lamps || ranger.mp || ranger.npc) ? lightLevel : 0;
+    ranger.model.headlamp.material.emissiveIntensity = 3 * on;
+    ranger.model.taillamp.material.emissiveIntensity = .9 * on;
+    const damage = ranger.model.headlamp.userData.dmg;
+    ranger.model.glows.visible = on > .001 && !damage?.sc.some(shade => shade < 1);
+  }
+  const power = (v && !drive) || (lamps && ranger.wrecked) ? 0 : lightLevel;
+  GROUND_LIGHT.lampOffset.value = lamps ? lamps.offset : 0;
   GROUND_LIGHT.lampPower.value = power;
   workLight.intensity = power * (activeName === 'picker' ? 78 : drive ? 58 : 24);
   if (power > 0) {
     const f = GROUND_LIGHT.lampDir.value;
-    if (drive) {
+    if (lamps) {
+      const body = ranger.model.body;
+      body.localToWorld(workLight.position.set(0, lamps.height, lamps.z));
+      f.set(0, -.085, 1).transformDirection(body.matrixWorld);
+    } else if (drive) {
       f.set(Math.sin(S.yaw),0,Math.cos(S.yaw));
       const picker = activeName === 'picker';
       workLight.position.copy(S.pos).addScaledVector(f, picker ? 5.6 : V.front || 1);

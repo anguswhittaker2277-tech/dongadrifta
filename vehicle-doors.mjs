@@ -407,21 +407,6 @@ function mackDoors(model) {
   splitCab(b,cuts,o=>!/grain|chassis|wheel|light|particle|effect|tank/i.test(o.name));
   return doors;
 }
-function buggyDoors(model) {
-  const b=model.body, doors={FL:hinge(b,.71,.63),FR:hinge(b,-.797,.63)};
-  const cuts=[];
-  for (const s of [-1,1]) {
-    const p=s>0?doors.FL:doors.FR;
-    cuts.push(panel(p,s,[[.956,.38],[1.436,.38],[1.536,1.035],[.626,1.052],[.702,.677]],.52));
-    cuts.push(panel(p,s,[[.626,1.052],[.867,1.049],[.76,1.22],[.58,1.22]],.52));
-  }
-  splitCab(b,cuts);
-  for (const p of Object.values(doors)) {
-    const s=Math.sign(p.position.x);
-    doorCard(p,s,Math.abs(p.position.x)-.116,[[.976,.421],[1.395,.421],[1.48,.986],[.667,.991],[.753,.702]]);
-  }
-  return doors;
-}
 function glassGate(parent,s,x,z,bottom,top,length,glass) {
   const p=hinge(parent,s*x,z);
   const frame=details(p);
@@ -491,7 +476,7 @@ export function installDoors(v) {
       break;
     case 'truck': doors=truckCab(m); break;
     case 'mack': doors=mackDoors(m); break;
-    case 'buggy': doors=buggyDoors(m); driver='FL'; angle=-1.07; break;
+    case 'buggy': doors=m.doors; driver='FL'; angle=-1.07; break;
     case 'trophy':
       doors=netDoors(m); axis='z'; angle=2.73; label='window net'; break;
     case 'dozer':
