@@ -2215,6 +2215,8 @@ function buildTipper() {
   scene.add(root);
   return { root, hinge, bin, dirt, ram };
 }
+// somebody else is at the wheel: it comes along the same, but you're only told about a jackknife when it's yours
+function tipperTow(st, dt) { if (!TIP.model || TIP.free || !st) return; const jk = TIP.jk; TIP.jk = true; tipperFollow(st, dt); TIP.jk = jk; }
 function tipperAttach() {
   // put the trailer straight behind the truck where it's parked
   const s = VEH.truck.state || S, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
@@ -14636,7 +14638,7 @@ function mpDraw(dt) {
       const x = sampleAt(p.mx,t), arm = x && x.a.a === v.name ? x.a.x : null;
       mpDriveCopy(v, c, dt);
       if (arm) mpMachineCopy(v, arm, x.b?.a === v.name && x.b.x.length === arm.length ? x.b.x : arm, x.k);
-      else if (v.name === 'truck' && TIP.model) tipperFollow(v.state,0);
+      else if (v.name === 'truck') tipperTow(v.state, 0);
     }
     const px = cur.px, pv = px && VEH[px[0]], ps = pv && RIDE_SEATS[px[0]] && RIDE_SEATS[px[0]][px[1]];
     p.seat = ps ? { v: pv, s: ps } : null; const pk = ps ? px[0] + ':' + px[1] : '';
@@ -17470,7 +17472,7 @@ function npcDrive(v, dt, thr, str) {
     const dd = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
     if (dd < FOOT.r + 0.1 && F.pos.y < o.top) { startTumble(new THREE.Vector3(vx * 0.8, 3.2, vz * 0.8)); camShake = Math.max(camShake, 0.4); say('ouch', true); }
   }
-  if (v.name === 'truck' && TIP.model && !TIP.free) { const jk = TIP.jk; TIP.jk = true; tipperFollow(v.state, dt); TIP.jk = jk; }      // (its trailer comes too, whoever's driving. jk: you're only told about a jackknife when it's yours)
+  if (v.name === 'truck') tipperTow(v.state, dt);      // (its trailer comes too, whoever's driving)
   return vF;
 }
 function npcDriveAI(n, dt) {
@@ -26910,7 +26912,7 @@ function mpwApplyNpc(n, a, b, k, dt = 0, gap = 0) {      // (gap: how long from 
 function mpwCliVeh(dt) {
   const rt = mpwRt();
   for (const [nm, B] of MPW.vbuf) { const v = VEH[nm]; if (!v || nm === activeName) continue; if (v.mp && v.mp !== '#npc') continue;
-    v.mp = '#npc'; v.coast = false; const s = B.draw(rt, MP.now); if (s) mpDriveCopy(v, s, dt); }
+    v.mp = '#npc'; v.coast = false; const s = B.draw(rt, MP.now); if (s) { mpDriveCopy(v, s, dt); if (nm === 'truck') tipperTow(v.state, 0); } }
 }
 function mpwCliDogs(dt) {
   if (!MM.ready) return; const s = mpwSample(MPW.dbuf, mpwRt()); if (!s) return;

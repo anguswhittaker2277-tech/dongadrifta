@@ -117,6 +117,10 @@ async function check() {
           resetAll(); const t=VEH.truck; vehFix(t,x,z,0,true); funTow(t); const p0=t.state.pos.clone(); out.gap=0; out.bend=0;
           for (let i=0;i<420;i++) { npcDrive(t,1/60,.8,i>150?.5:0); const h=m8TruckHitch('truck'); out.gap=Math.max(out.gap,Math.hypot(TIP.hitch.x-h[0],TIP.hitch.z-h[1])); out.bend=Math.max(out.bend,Math.abs(mpTurn(TIP.yaw-t.state.yaw))); }
           out.went=t.state.pos.distanceTo(p0); resetAll();
+          // (and on a mate's screen, when it's one of the host's locals at the wheel)
+          let k=0; out.mate=0; const yard=YARD; YARD={world:{time:()=>0}}; MPW.vbuf.set('truck',{draw:()=>({p:[x+Math.sin(k*.02)*6,y,z+k*.15],q:[Math.sin(k*.02)*.3,0,0],v:[0,0,9],n:[0,0,0,0,0,0,0,0],flags:0})});
+          for (;k<200;k++) { mpwCliVeh(1/60); const h=m8TruckHitch('truck'); out.mate=Math.max(out.mate,Math.hypot(TIP.hitch.x-h[0],TIP.hitch.z-h[1])); }
+          MPW.vbuf.clear(); mpNpcOff(t); YARD=yard; resetAll();
           const w=VEH.para, q=new THREE.Vector3(), r=new THREE.Vector3(), clips=()=>{ w.model.root.updateMatrixWorld(true); return Math.max(...w.model.wing.brakes.map((h,i)=>h.getWorldPosition(q).distanceTo(w.model.tilt.localToWorld(r.set(i?-.22:.22,PARA_H,0))))); };
           advanceWorld(1/30); out.clipped=clips(); __game.enterNow('para'); for (let i=0;i<5;i++) advanceWorld(1/30);
           w.model.root.updateMatrixWorld(true); out.held=Math.max(...w.model.wing.brakes.map((h,i)=>h.getWorldPosition(q).distanceTo(DAZZA[i?'haR':'haL'].getWorldPosition(r)))); out.off=clips();
@@ -240,7 +244,7 @@ async function check() {
     assert.deepEqual(await page.evaluate(() => fireball(false)),{on:'suv',seated:true,hp:100,up:2,finite:true});
     const others = await page.evaluate(() => others()), say = JSON.stringify(others);
     for (const [tall,long,local,mate] of [others.dozer,others.cx]) assert.ok(tall>.7 && long>3 && local>.1 && mate>.03 && mate<.1, 'tracks: '+say);
-    assert.ok(others.went>10 && others.gap<.05 && others.bend>.1 && others.bend<1.2, 'the trailer: '+say);
+    assert.ok(others.went>10 && others.gap<.05 && others.bend>.1 && others.bend<1.2 && others.mate<.05, 'the trailer: '+say);
     assert.ok(others.clipped<.2 && others.let<.2 && others.held<.14 && others.off>.3, 'the paraglider: '+say);
     for (const mode of ['seq','seated']) assert.deepEqual(await page.evaluate(climbing => killed(climbing),mode==='seq'),{mode,up:true,off:0,drives:'suv'});
     const fixed = await page.evaluate(() => { __game.reset(); return __game.VEH.suv.wrecked; });
