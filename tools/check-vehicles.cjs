@@ -166,9 +166,13 @@ async function check() {
     });
     await page.goto(url, {waitUntil:'domcontentloaded', timeout:120000});
     await page.waitForFunction(() => window.__game?.ready, null, {timeout:240000});
-    await page.waitForFunction(() => ['bmw','ute','buggy','mack','rx','cx','exc','picker','tele']
+    await page.waitForFunction(() => ['bmw','ute','buggy','tractor','mack','rx','cx','exc','picker','tele']
       .every(n=>__game.VEH[n].model.root.userData.ready), null, {timeout:180000});
     await page.evaluate(()=>checkOpenings());
+    await page.evaluate(()=>checkRanger());
+    console.log('Ranger steering, tyres, roof, glass and lights passed');
+    await page.evaluate(()=>check8R());
+    console.log('8R duals, cab steering, lights and ballast passed');
     const toggle = async () => {
       if (mobile) {
         if (!await page.locator('#act [data-id="doors"]').count()) {

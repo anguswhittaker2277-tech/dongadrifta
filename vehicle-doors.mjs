@@ -422,28 +422,6 @@ function mackDoors(model) {
   splitCab(b,cuts,o=>!/grain|chassis|wheel|light|particle|effect|tank/i.test(o.name));
   return doors;
 }
-function buggyDoors(model) {
-  const b=model.body, doors={FL:hinge(b,.71,.63),FR:hinge(b,-.797,.63)};
-  const cuts=[];
-  for (const s of [-1,1]) {
-    const p=s>0?doors.FL:doors.FR;
-    cuts.push(panel(p,s,[[.956,.38],[1.436,.38],[1.536,1.035],[.626,1.052],[.702,.677]],.52));
-    cuts.push(panel(p,s,[[.626,1.052],[.867,1.049],[.76,1.22],[.58,1.22]],.52));
-  }
-  splitCab(b,cuts);
-  for (const p of Object.values(doors)) {
-    const s=Math.sign(p.position.x);
-    doorCard(p,s,Math.abs(p.position.x)-.116,[[.976,.421],[1.395,.421],[1.48,.986],[.667,.991],[.753,.702]]);
-  }
-  // The scan's dash is a dark hole: a plain one, with the wheel the driver's holding (left-hand drive).
-  const inside=new THREE.Group(); b.add(inside);
-  const d=details(inside);
-  d.box(trim,-.02,1.03,1.52,1.18,.2,.2,.04);
-  d.box(rubber,-.02,1.135,1.5,1.12,.02,.2,.008);
-  steeringWheel(d,vec(.35,1.16,1.24),.165,.489,vec(.35,1.03,1.47));
-  d.finish();
-  return doors;
-}
 function glassGate(parent,s,x,z,bottom,top,length,glass) {
   const p=hinge(parent,s*x,z);
   const frame=details(p);
@@ -513,7 +491,7 @@ export function installDoors(v) {
       break;
     case 'truck': doors=truckCab(m); break;
     case 'mack': doors=mackDoors(m); break;
-    case 'buggy': doors=buggyDoors(m); driver='FL'; angle=-1.07; break;
+    case 'buggy': doors=m.doors; driver='FL'; angle=-1.07; break;
     case 'trophy':
       doors=netDoors(m); axis='z'; angle=2.73; label='window net'; break;
     case 'dozer':
@@ -521,7 +499,7 @@ export function installDoors(v) {
         FR:glassGate(m.body,-1,.844,-.238,1.542,2.623,1.321,m.doorGlass)};
       angle=-1.29; driver='FL'; break;
     case 'tractor': case 'tele':
-      doors={D:m.door}; angle=n==='tractor'?1.38:1.3; break;
+      doors={D:m.door}; angle=n==='tractor'?1.02:1.3; break; // Clear the 8R’s rear duals.
     case 'picker':
       doors=pickerDoor(m); angle=-1.15; break;
     case 'cx':
