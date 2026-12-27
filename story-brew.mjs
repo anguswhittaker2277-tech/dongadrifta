@@ -98,7 +98,7 @@ const B_NEED = 20, B_V = 23;
 const ON = { ball: [[118, 2.6], [136, -2.6], [205, 0], [221, 4.2], [222, -4.2], [352, -1.5], [368, 3], [386, -3.6], [532, 0], [541, 4.3], [550, -4.3], [668, -3], [684, 3], [700, -.8], [716, 2.4], [838, 0], [852, -3.7], [853, 3.7], [870, .4]], hats: [262, 424, 604, 766, 900], stub: [306, 486, 640, 800], pie: [] };
 for (const [s, a, b, n = 3, y = 1] of [[62, 0, 0], [160, 2.5, -2.5], [300, 0, 0, 3, 1.9], [402, -3, -3], [480, 2, 2, 3, 1.9], [570, 0, 0], [634, -2, -2, 3, 1.9], [738, 3.4, 3.4], [794, 0, 0, 3, 1.9], [918, 0, 0]]) for (let i = 0; i < n; i++) ON.pie.push([s + i * 6, lerp(a, b, n > 1 ? i / (n - 1) : 0), y]);
 // from a paddock out the back of town, up over the top of everything, and down on to Dubbo Street
-function way(G, S) { const out = []; for (let i = 0; i <= 260; i++) { const q = i / 260, [x, z] = S.p(-1010 + q * 955, 175 * Math.sin(q * 7.4 + .3) * (1 - q) ** 1.35); out.push([x, G.h(x, z) + .5 + 2.6 * smooth(.008, .04, q) * smooth(1, .985, q) + 32 * Math.sin(PI * q) ** 1.35, z]); } for (let k = 0; k < 6; k++) for (let i = 1; i < 260; i++) out[i][1] = (out[i - 1][1] + out[i][1] * 2 + out[i + 1][1]) / 4; return out; }
+function way(G, S) { const out = []; for (let i = 0; i <= 260; i++) { const q = i / 260, [x, z] = S.p(-985 + q * 930, 175 * Math.sin(q * 7.4 + .3) * (1 - q) ** 1.35); out.push([x, G.h(x, z) + .5 + 2.6 * smooth(.008, .04, q) * smooth(1, .985, q) + 32 * Math.sin(PI * q) ** 1.35, z]); } for (let k = 0; k < 6; k++) for (let i = 1; i < 260; i++) out[i][1] = (out[i - 1][1] + out[i][1] * 2 + out[i + 1][1]) / 4; return out; }
 let goes = 0;
 
 function* brewRide(G, fresh) {
