@@ -7,8 +7,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let browser;
 
 // a loading screen that never finishes, because the game's left out of the page
-async function open({ w = 844, h = 390, first = 0, pics = r => r.continue(), save = false, still = false } = {}) {
+async function open({ w = 844, h = 390, first = 0, pics = r => r.continue(), save = false, still = false, adult = true } = {}) {
   const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: w < 1300, hasTouch: w < 1300, reducedMotion: still ? 'reduce' : 'no-preference' }), p = await c.newPage(), asked = [], bad = []; p.on('pageerror', e => bad.push(e.message));
+  if (adult) await p.addInitScript(() => localStorage.setItem('wfy.adult', '1'));
   await p.addInitScript(([first, save]) => { if (localStorage.getItem('wfy.ld') === null) localStorage.setItem('wfy.ld', first); if (save) Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
     addEventListener('unhandledrejection', e => { throw new Error('unhandled: ' + e.reason); }); window.most = 0; window.seen = [];
     document.addEventListener('DOMContentLoaded', () => { const look = () => { const a = [...document.querySelectorAll('.ldp')]; most = Math.max(most, a.length); const k = a.at(-1)?.querySelector('img').src.match(/(\w+)-b\.webp/)[1]; if (k && seen.at(-1)?.[0] !== k) seen.push([k, performance.now()]); }; look(); new MutationObserver(look).observe(document.getElementById('ldpics'), { childList: true }); }); }, [String(first), save]);
@@ -31,6 +32,13 @@ const CHECKS = {
     for (const i of [1, 2]) { const d = S[i][1] - S[i - 1][1]; assert.ok(d > HOLD - 60 && d < HOLD + 1500, `${d.toFixed(0)} ms between pictures`); } assert.equal(await p.evaluate(() => most), 2, 'one coming in over the other, and never more'); await sleep(900); assert.equal(await p.evaluate(() => document.querySelectorAll('.ldp').length), 1);
     // and the next time you turn up it carries on
     await p.reload({ waitUntil: 'domcontentloaded' }); await slide(1, 8000); assert.equal((await seen())[0][0], NAMES[1]); await end();
+  },
+  async 'it says it’s for adults once, over everything, on any screen, and never again'() {
+    for (const [w, h] of [[844, 390], [568, 320], [390, 844], [1920, 1080]]) {
+      const { p, end } = await open({ w, h, adult: false }), look = () => p.evaluate(() => { const a = document.getElementById('adult'), r = [...a.querySelectorAll('b,h2,p,button')].map(e => e.getBoundingClientRect()), b = r.at(-1); return { up: a.offsetHeight > 0, fits: r.every(q => q.left >= 0 && q.top >= 0 && q.right <= innerWidth && q.bottom <= innerHeight), top: a.contains(document.elementFromPoint(innerWidth / 2, 8)) && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.tagName, tall: b.height, kept: localStorage.getItem('wfy.adult') }; });
+      const a = await look(); assert.deepEqual([a.up, a.fits, a.top, a.kept], [true, true, 'BUTTON', null], `${w} × ${h}`); assert.ok(a.tall >= 44); await p.click('#adult button'); const b = await look(); assert.deepEqual([b.up, b.kept], [false, '1']);
+      await p.reload({ waitUntil: 'domcontentloaded' }); assert.equal((await look()).up, false, 'only the once'); await end();
+    }
   },
   async 'one that won’t come is skipped, straight away'() { const { slide, seen, tip, end } = await open({ first: 3, pics: r => r.request().url().includes(NAMES[3] + '-f') ? r.fulfill({ status: 404, body: '' }) : r.continue() }); await slide(1, 8000); assert.equal((await seen())[0][0], NAMES[4]); assert.equal(await tip(), TIP[NAMES[4]]); await end(); },
   async 'with none at all it gives up on them, and the tips carry on'() {

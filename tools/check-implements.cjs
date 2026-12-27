@@ -112,7 +112,7 @@ function install() {
   const url='http://127.0.0.1:3000/?solo=1', errors=[];
   page.on('pageerror',e=>errors.push(String(e.stack||e).slice(0,350)));
   try {
-    await page.addInitScript(()=>{ localStorage.setItem('wfy.sound','0'); localStorage.setItem('wfy.gfx','low'); });
+    await page.addInitScript(()=>{ (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')); localStorage.setItem('wfy.gfx','low'); });
     await page.route(url,async route=>{
       const response=await route.fetch();
       const body=(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();');

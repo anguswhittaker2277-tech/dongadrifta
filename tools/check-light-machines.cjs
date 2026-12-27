@@ -60,7 +60,7 @@ function install() {
   try {
     const viewport=mobile ? {width:844,height:390} : {width:960,height:540}, page=await browser.newPage({viewport,screen:viewport,isMobile:mobile,hasTouch:mobile});
     page.on('pageerror',e=>errors.push(e.message));
-    await page.addInitScript(g=>{localStorage.setItem('wfy.sound','0'); localStorage.setItem('wfy.gfx',g); localStorage.setItem('wfy.fun','{"met":true}');},high?'high':'normal');
+    await page.addInitScript(g=>{(localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')); localStorage.setItem('wfy.gfx',g); localStorage.setItem('wfy.fun','{"met":true}');},high?'high':'normal');
     const url='http://127.0.0.1:3000/?solo=1&welcome=0';
     await page.route(url,async route=>{const response=await route.fetch(); await route.fulfill({response,body:(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();')});});
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});

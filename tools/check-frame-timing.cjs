@@ -15,7 +15,7 @@ async function check() {
     const errors = [];
     page.on('pageerror', error => {console.error(error.stack||error.message); errors.push(error.message);});
     await page.addInitScript(() => {
-      localStorage.setItem('wfy.sound', '0');
+      (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1'));
       localStorage.setItem('wfy.gfx', 'normal');
     });
     // Intercept only the test page. Drive the real frame loop with known deltas,

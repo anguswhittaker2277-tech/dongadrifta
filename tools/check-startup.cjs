@@ -26,7 +26,7 @@ function install() {
     const errors=[],requests=[],outside=[],pics=[];
     p.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
     p.on('console',m=>{if(m.type()==='error') console.error(m.text().slice(0,130));});
-    await p.addInitScript(gfx=>{localStorage.setItem('wfy.sound','0');localStorage.setItem('wfy.gfx',gfx);},mobile?'normal':'high');
+    await p.addInitScript(gfx=>{(localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1'));localStorage.setItem('wfy.gfx',gfx);},mobile?'normal':'high');
     const root='http://127.0.0.1:3000/', url=root+'?solo=1&mp=local';
     let failing=mobile;
     await p.route('**/*',async r=>{

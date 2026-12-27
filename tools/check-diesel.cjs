@@ -127,7 +127,7 @@ async function run() {
     const viewport={width:844,height:390};
     const p=await browser.newPage({viewport,screen:viewport,isMobile:true,hasTouch:true});
     p.on('pageerror',e=>errors.push(e.message));
-    await p.addInitScript(()=>localStorage.setItem('wfy.sound','0'));
+    await p.addInitScript(()=>(localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')));
     const url='http://127.0.0.1:3000/?solo=1&mp=local';
     await p.route(url,async route=>{
       const response=await route.fetch();

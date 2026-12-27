@@ -167,7 +167,7 @@ function install() {
     const page=await browser.newPage({viewport:{width:844,height:390},hasTouch:mobile,isMobile:mobile});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.addInitScript(()=>localStorage.setItem('wfy.sound','0'));
+    await page.addInitScript(()=>(localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')));
     const url='http://127.0.0.1:3000/?mp=local&solo=1';
     await page.route(url,async route=>{
       const response=await route.fetch();

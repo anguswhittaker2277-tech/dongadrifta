@@ -80,7 +80,7 @@ const root=path.join(__dirname,'..'), half=process.argv[2], places=half!=='awkwa
   try {
     const viewport={width:844,height:390}, page=await browser.newPage({viewport,screen:viewport,isMobile:true,hasTouch:true});
     page.on('pageerror',e=>errors.push(e.message));
-    await page.addInitScript(()=>{localStorage.setItem('wfy.sound','0'); localStorage.setItem('wfy.fun','{"met":true,"hush":{"tip":1,"board":1}}');});
+    await page.addInitScript(()=>{(localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')); localStorage.setItem('wfy.fun','{"met":true,"hush":{"tip":1,"board":1}}');});
     const url='http://127.0.0.1:3000/?solo=1&welcome=0';
     await page.route(url,async route=>{const response=await route.fetch(); await route.fulfill({response,body:(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();')});});
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});

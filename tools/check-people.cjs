@@ -150,7 +150,7 @@ const part=process.argv[2], [yard,town,mates]=['yard','town','mates'].map(p=>!pa
   // (from: the browser it's opened in, if it's not one of its own. live: it runs by itself, like the real thing)
   const open=async (query,from=null,live=false)=>{
     const page=await (from || browser).newPage(from ? undefined : {viewport,screen:viewport,isMobile:true,hasTouch:true}); page.on('pageerror',e=>errors.push(e.message));
-    await page.addInitScript(met=>{ localStorage.setItem('wfy.sound','0'); localStorage.setItem('wfy.gfx','low'); if (met) localStorage.setItem('wfy.fun','{"met":true,"hush":{"tip":1,"board":1}}'); },!query.includes('creator'));
+    await page.addInitScript(met=>{ (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')); localStorage.setItem('wfy.gfx','low'); if (met) localStorage.setItem('wfy.fun','{"met":true,"hush":{"tip":1,"board":1}}'); },!query.includes('creator'));
     const url='http://127.0.0.1:3000/?solo=1&'+query;
     await page.route(url,async route=>{const response=await route.fetch(); await route.fulfill({response,body:(await response.text()).replace('renderer.setAnimationLoop(frame);',(live?'renderer.setAnimationLoop(frame);':'')+'('+install.toString()+')();')});});
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000}); await page.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors,undefined,{timeout:180000});
