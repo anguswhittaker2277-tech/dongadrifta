@@ -16,8 +16,9 @@ Object.assign(WHO, {
   crispin: ['bm_fable', 'bm_george', 0.65, 0.98], mummy: ['bf_isabella', 'bf_alice', 0.5, 0.86], bigsteve: ['am_echo', 'am_puck', 0.5, 1.1], lilsteve: ['am_onyx', 'am_michael', 0.6, 0.86],
   steve0: ['am_eric', 'bm_daniel', 0.5, 1], steve1: ['am_adam', 'am_liam', 0.5, 1.05], steve2: ['bm_lewis', 'am_puck', 0.45, 1.02],
 });
+WHO.spud = ['am_liam', 'bm_fable', 0.55, 1.08];      // (Spud, who brings you whatever you've rung up for: see delivery.mjs)
 const sess = await ort.InferenceSession.create('model_q8.onnx', { intraOpNumThreads: +process.env.THREADS || 4 });
-const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve'], POSH = ['crispin', 'mummy'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
+const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'spud'], POSH = ['crispin', 'mummy'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
 
 // one word on its own is over before anybody's caught it: how it's said, and how slowly
 const SAID = { 'Nah.': ['nˈæə.', .85], '…Nah.': ['nˈæə.', .85], '…Yeah, nah.': ['jˈɛː, nˈæə.', .85], '…Golf.': ['ɡˈɒlf.', .8] };

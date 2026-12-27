@@ -103,6 +103,29 @@ async function check() {
           result.burn = vd(name).burn;
           return result;
         };
+        // When it isn't you at the wheel. The dozer and the big excavator have their tracks on before anyone's driven them, and
+        // they go round for a local and for a mate. The truck's trailer comes along behind whoever's driving. And the
+        // paraglider's two handles are clipped up when there's nobody in it, and in his hands when there is.
+        window.others = () => {
+          resetAll(); const out={}, M=new THREE.Matrix4(), x=-180, z=-110, y=padHeight(x,z);
+          const pads=v=>(v.name==='dozer' ? [v.model.plate] : v.model.tracks).flatMap(p=>Array.from({length:p.count},(_,i)=>{ p.getMatrixAt(i,M); return [M.elements[13],M.elements[14]]; }));
+          const size=(a,k)=>Math.max(...a.map(p=>p[k]))-Math.min(...a.map(p=>p[k])), moved=(a,b)=>Math.max(...a.map((p,i)=>Math.hypot(p[0]-b[i][0],p[1]-b[i][1])));
+          for (const name of ['dozer','cx']) {
+            const v=VEH[name], a=pads(v); vehFix(v,x,z,0,true); for (let i=0;i<60;i++) npcDrive(v,1/60,1,0);
+            const b=pads(v); mpDriveCopy(v,{p:[x,y,z],q:[0,0,0],v:[0,0,3],n:[0,0,0,0,0,0,0,0],flags:0},.02); out[name]=[size(a,0),size(a,1),moved(a,b),moved(b,pads(v))];
+          }
+          resetAll(); const t=VEH.truck; vehFix(t,x,z,0,true); funTow(t); const p0=t.state.pos.clone(); out.gap=0; out.bend=0;
+          for (let i=0;i<420;i++) { npcDrive(t,1/60,.8,i>150?.5:0); const h=m8TruckHitch('truck'); out.gap=Math.max(out.gap,Math.hypot(TIP.hitch.x-h[0],TIP.hitch.z-h[1])); out.bend=Math.max(out.bend,Math.abs(mpTurn(TIP.yaw-t.state.yaw))); }
+          out.went=t.state.pos.distanceTo(p0); resetAll();
+          // (and on a mate's screen, when it's one of the host's locals at the wheel)
+          let k=0; out.mate=0; const yard=YARD; YARD={world:{time:()=>0}}; MPW.vbuf.set('truck',{draw:()=>({p:[x+Math.sin(k*.02)*6,y,z+k*.15],q:[Math.sin(k*.02)*.3,0,0],v:[0,0,9],n:[0,0,0,0,0,0,0,0],flags:0})});
+          for (;k<200;k++) { mpwCliVeh(1/60); const h=m8TruckHitch('truck'); out.mate=Math.max(out.mate,Math.hypot(TIP.hitch.x-h[0],TIP.hitch.z-h[1])); }
+          MPW.vbuf.clear(); mpNpcOff(t); YARD=yard; resetAll();
+          const w=VEH.para, q=new THREE.Vector3(), r=new THREE.Vector3(), clips=()=>{ w.model.root.updateMatrixWorld(true); return Math.max(...w.model.wing.brakes.map((h,i)=>h.getWorldPosition(q).distanceTo(w.model.tilt.localToWorld(r.set(i?-.22:.22,PARA_H,0))))); };
+          advanceWorld(1/30); out.clipped=clips(); __game.enterNow('para'); for (let i=0;i<5;i++) advanceWorld(1/30);
+          w.model.root.updateMatrixWorld(true); out.held=Math.max(...w.model.wing.brakes.map((h,i)=>h.getWorldPosition(q).distanceTo(DAZZA[i?'haR':'haL'].getWorldPosition(r)))); out.off=clips();
+          setActive('foot'); advanceWorld(1/30); out.let=clips(); resetAll(); return out;
+        };
         // One that's already on fire goes up when it hits something, here a pair of posts. If you're in it you're thrown
         // clear. If it's rolled off with nobody in it, that's nothing to do with you.
         window.fireball = aboard => {
@@ -223,11 +246,15 @@ async function check() {
     assert.ok(hard.wrecked && hard.burn===0);
     assert.deepEqual(await page.evaluate(() => { const {hp,...r}=fireball(true); return {...r,hurt:hp<100}; }),{on:'foot',seated:false,up:2,finite:true,hurt:true});
     assert.deepEqual(await page.evaluate(() => fireball(false)),{on:'suv',seated:true,hp:100,up:2,finite:true});
+    const others = await page.evaluate(() => others()), say = JSON.stringify(others);
+    for (const [tall,long,local,mate] of [others.dozer,others.cx]) assert.ok(tall>.7 && long>3 && local>.1 && mate>.03 && mate<.1, 'tracks: '+say);
+    assert.ok(others.went>10 && others.gap<.05 && others.bend>.1 && others.bend<1.2 && others.mate<.05, 'the trailer: '+say);
+    assert.ok(others.clipped<.2 && others.let<.2 && others.held<.14 && others.off>.3, 'the paraglider: '+say);
     for (const mode of ['seq','seated']) assert.deepEqual(await page.evaluate(climbing => killed(climbing),mode==='seq'),{mode,up:true,off:0,drives:'suv'});
     const fixed = await page.evaluate(() => { __game.reset(); return __game.VEH.suv.wrecked; });
     assert.ok(!fixed);
     assert.deepEqual(errors,[]);
-    console.log('Cameras (the close one behind '+all.length+' things), shell restoration, ground collisions, cars on fire, being killed in one and repairs passed on',mobile?'touch':'keyboard');
+    console.log('Cameras (the close one behind '+all.length+' things), shell restoration, ground collisions, cars on fire, being killed in one, repairs passed on, and what a machine does when it isn\'t you driving',mobile?'touch':'keyboard');
   } finally { await browser.close(); }
 }
 check().catch(e => { console.error(e); process.exitCode=1; });

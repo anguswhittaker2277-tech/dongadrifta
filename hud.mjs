@@ -96,7 +96,7 @@ export function placePins(pins,projectionY) {
   for (const sprite of pins) {
     const {projected:p,distance,full,badge}=sprite.userData;
     const x=(1+p.x)*innerWidth/2, y=(1-p.y)*innerHeight/2;
-    let named=distance<36;
+    let named=distance<36 || !!sprite.userData.named;
     for (let attempt=0;attempt<4;attempt++) {
       const tex=named?full:badge;
       const h=named ? (compact?26:32) : (compact?17:21);
@@ -200,7 +200,7 @@ export function createHud({names,hints,store,steering,release,reset,recover,canR
   function describe() {
     const list=shortcuts(current);
     const diesel=!el('thfHud').hidden;
-    if (diesel) list.push(['I','Mission details']);
+    list.push(diesel?['I','Mission details']:['U','Get a vehicle delivered']);
     if (!['foot','bike','scooter','dirtbike','drone','flyer','racer','spray','para'].includes(current)) list.push(['O','Doors when stopped']);
     if (!['bike','scooter','dirtbike','drone','spray','racer'].includes(current)) list.push(['Shift+N','Throw ball']);
     el('controlGuideTitle').textContent=current==='foot'?'On foot':names[current];

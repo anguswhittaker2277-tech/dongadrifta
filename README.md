@@ -8,7 +8,7 @@ Tap the **star** up the top (or **Menu → Things to do**) and pick a game. You'
 
 | Game | What you do |
 | --- | --- |
-| **Skid attack** | One minute. Slide through the yellow rings. The longer you keep the one skid going, the more each is worth. Straighten up to bank it: spin out or hit something and it's gone |
+| **Skid attack** | One minute. Slide through the blue rings. The longer you keep the one skid going, the more each is worth. Straighten up to bank it: spin out or hit something and it's gone |
 | **The big send** | Flat out at the big ramp. Hit the boost right on the yellow strip |
 | **Trick jump** | Dirt bike, big ramp. Get a trick in and be done before you land |
 | **Car crush** | One minute in the monster truck, with old wrecks to flatten |
@@ -21,7 +21,7 @@ Tap the **star** up the top (or **Menu → Things to do**) and pick a game. You'
 
 Every game has three stars. The results say what the next one takes, and **Go again** (or **Space**) has you back at the start in a second. **Today's go** is a new target every day, the same one for everybody. Stars add up to a rank, from **Blow-in** to **Local legend**. With mates in the yard, their bests are beside yours and you hear about it when they beat you.
 
-The board also has the **jobs** people have for you, 30 things **to try** that tick themselves off as you do them, and your **lap times** in every machine. **Show me** draws a blue line to where something is.
+The board also has the **jobs** people have for you, 31 things **to try** that tick themselves off as you do them, and your **lap times** in every machine. **Show me** draws a blue line on the map to where something is.
 
 Somebody new gets a card with a few games to pick from when they first wake up, then the first six things to try, one at a time. All of it can be shut. To see it again, add `?welcome=1` to the address. `?welcome=0` leaves it out.
 
@@ -46,7 +46,7 @@ Each one has three stars: one for getting it done and two for doing it well. If 
 
 It's for one player. If you're in the public yard it takes you out for the mission and puts you back after. If you're in a mate's yard, leave that first. Nothing else in the game waits on the story: it can all still be driven, flown and wrecked whenever you like.
 
-On the cake run the potholes have a pink ring sprayed round them and a witch's hat in them. The blue arrows only come up near the two turn-offs, so they never cover a hole. The blue line stays on the map all the way.
+On the cake run the potholes have a pink ring sprayed round them and a witch's hat in them. The blue line on the map shows you the way there.
 
 [story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
 
@@ -73,7 +73,7 @@ Deb, Col, Thommo, Jodie, Wayne and Ness get about on the footpaths. They use the
 
 **Things to do → Jobs** has your bests and puts you beside whoever you pick.
 
-On a job, follow the **blue line** on the map and the **blue arrows** on the road. They keep left, go the right way round the roundabout and find you a new way if you miss a turn. Three big arrows stand at the next corner. The yard loop has the same line from marker to marker. In the air an arrow over your head points straight there.
+On a job, follow the **blue line** on the map. It keeps left, goes the right way round the roundabout and finds you a new way if you miss a turn. The yard loop has the same line from marker to marker. In the air an arrow over your head points straight there.
 
 The police only care about what you do in town. Do a hundred past the station, hit somebody, ram their car, shoot, or do too many skids at the roundabout, and they come after you. Pull up with them behind you and you're booked, with a ticket that lists what you did. On a job, its panel shows how far back they are, and they don't end it. Get 230 metres ahead for a few seconds, get out of town, or stay ahead for a minute and 40 seconds, and you've lost them. They're slower on dirt.
 
@@ -92,6 +92,7 @@ Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help w
 | Interact or exit | E | Tap the action beside the vehicle |
 | Change camera | Q in a vehicle | Camera icon |
 | Open the map | N | Tap the minimap |
+| Get a vehicle delivered | U | Phone icon |
 | Tilly’s tricks | Y on foot | Tap the paw in the emote wheel |
 | Throw the ball | Shift+N | Choose Fetch in the paw menu or Throw Tilly the ball in a vehicle |
 | Open settings | P | Menu icon |
@@ -104,6 +105,18 @@ Choose **Menu → Driving** for touch steering, car slide and slide help. **Slid
 In a solo yard, opening the main menu pauses play, including the clock on a job or time trial. A multiplayer yard stays live. Switching apps no longer resets a running yard. Reloading the page still starts a new session.
 
 If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return to start on foot**. You keep your jobs and leave the vehicles where you parked them. **Reset everything** still restarts the yard.
+
+### Getting a vehicle delivered
+
+Tap the **phone** up the top (or press **U**), pick anything in the yard, and a young bloke called Spud brings it to you. He walks up to it if you can see it, drives it over from wherever it really is, by the road if you're in Warren or at Dustwater Springs, parks beside you, walks round and holds out the keys. The aircraft fly in and land. A trailer comes too, and so does whatever's hooked up behind a tractor, folded up for the road. If it's a wreck he fixes it first. The phone stays gold while he's coming, and the thing's name follows it on the screen. Tap the phone again to call it off. He'll tell you if you've walked off, if you're standing where he's trying to park, or if there's nowhere to put it.
+
+Nobody else can pinch what he's brought you for the first few minutes. With mates online, one order at a time, and the host's device does the driving.
+
+[delivery.mjs](delivery.mjs) has what he says, what he can bring, the list, how he lines up the last bit so it ends up beside you, and how the aircraft come in. The rest is under "GET IT DELIVERED" in `index.html`.
+
+### Hands, seats and what people have on
+
+[hands.mjs](hands.mjs) puts hands where they belong: on a wheel or a set of bars, round a tin, a gun or an axe, or flat on a boot lid that needs a shove. [seats.mjs](seats.mjs) has where each machine's wheel, levers, seat and floor are, and how anybody sits on a chair, a bench or a stool. [backpack.mjs](backpack.mjs) is the backpackers' packs, fitted to each of them by [tools/fit-packs.mjs](tools/fit-packs.mjs) (run it again if their builds in `NPC_LOOKS` change). Warren's shop doors and the rooms behind them are in [warren/doors.mjs](warren/doors.mjs). [tools/check-people.cjs](tools/check-people.cjs) looks over the lot.
 
 ## Tractor implements
 
@@ -158,6 +171,8 @@ Its physics are in [monster.mjs](monster.mjs), the model and paint in [monster-m
 ## Performance and multiplayer
 
 If the 3D view struggles to keep up, the game lowers its rendering resolution while the interface stays sharp. If the frame rate stays low at the minimum resolution, the game draws fewer distant details and raindrops. On High, it also updates sun shadows every other frame. Detail and resolution recover as the frame rate stabilises.
+
+Once the yard's loaded, each machine gets a lighter version of itself, made on your device by a background worker ([machine-lod.mjs](machine-lod.mjs)). It takes over wherever you couldn't see the difference, with the wheels, booms and doors still going. That's what lets half a dozen machines chase you at once. Dent one or burn it out and you get the real one back until there's a new light one that shows it.
 
 Choose **Low**, **Normal** or **High** graphics under **Menu → Settings**. The game keeps your choice. If the device runs out of graphics memory while you play, the game restarts one step lower for that visit and says so in the menu. Phones that report 4 GB of memory or less, which includes 6 GB phones, start on Low until you choose.
 
@@ -276,6 +291,14 @@ node tools/check-warren.cjs --mobile
 node tools/check-warren-people.cjs
 node tools/check-vehicles.cjs
 node tools/check-vehicles.cjs --mobile
+node tools/check-light-machines.cjs
+node tools/check-light-machines.cjs --mobile
+node tools/check-light-machines.cjs --high
+node tools/check-delivery.cjs places
+node tools/check-delivery.cjs awkward
+node tools/check-people.cjs yard
+node tools/check-people.cjs town
+node tools/check-people.cjs mates
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
 node tools/check-field.mjs
@@ -422,6 +445,7 @@ Matt's voice was made in Voicebox from his own voice profile (the recordings are
 The diesel thieves and the cops were generated with Kokoro-82M too, into their own small pack (`voices-thf.bin`). The game loads it when the mission starts.
 Everybody in Warren was too (`voices-town.bin`, fetched when you get near town), along with what the thieves, the cops and the truckie say while they're there.
 So was everybody in the story (`voices-story-v1.bin`, fetched when you start a mission), except Matt and Angus, who use their own recordings there as well.
+And so was Spud, who brings you vehicles (`voices-spud.bin`, fetched the first time you ring him).
 
 ## The BMW
 

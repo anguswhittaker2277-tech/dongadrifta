@@ -1,7 +1,7 @@
 // The game's end of the yard server: one WebSocket for everything. It asks for the time every 5 seconds.
 // If nothing's been heard for 12 it starts a new connection, and waits longer after each try that fails.
 // What's worth keeping is held until it's back. The other end is server/room.mjs.
-import { skipSnapshot } from './multiplayer.mjs?v=2';
+import { skipSnapshot } from './multiplayer.mjs?v=3';
 import { VERSION, PASSING } from './yard-rules.mjs?v=1';
 
 export const PING = 5000, LOST = 12000, WAITS = [500, 1000, 1500, 2000, 2500, 3000, 4000, 6000, 10000, 15000];

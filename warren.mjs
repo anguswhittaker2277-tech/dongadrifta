@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SEAL, route } from './warren-road.mjs?v=3';
 import { cabinGeometry } from './warren/detail.mjs?v=3';
 import { makeServo } from './warren/servo.mjs?v=3';
-import { makeTown } from './warren/town.mjs?v=3';
+import { makeTown } from './warren/town.mjs?v=4';
 
 // Keep the street layer above the paddock even with a shallow viewing angle
 // or a lower precision depth buffer on mobile.
@@ -258,5 +258,5 @@ export function buildWarren(scene,{height,trees,random,wall,gate,ground,clear}) 
     glow.color.setHex(0xffebba).multiplyScalar(1.9-day*1.4);
     shade.opacity=.14+.42*day;
   }
-  return {update,servo};
+  return {update,servo,doors:town.doors};
 }

@@ -187,15 +187,9 @@ export function skipSnapshot(message, queuedBytes) {
 export function sendNpcPose(cache, pose, now) {
   const last=cache.get(pose[0]);
   if (last && now-last.t<.29 && last.pose.length===pose.length) {
-    const prev=last.pose;
-    let same=true;
-    for (let i=1;i<pose.length;i++) {
-      if (i===10 || pose[i]===prev[i]) continue;
-      same=false;
-      break;
-    }
-    const a=pose[10], b=prev[10];
-    if (same && (a===b || (a && b && a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<.06)))) return false;
+    // (the joints, and at the end their arms: as good as the same will do)
+    const prev=last.pose, near=(a,b)=>a===b || (Array.isArray(a) && Array.isArray(b) && a.length===b.length && a.every((v,i)=>Math.abs(v-b[i])<.06));
+    if (pose.every((v,i)=>i===10 || i===17 ? near(v,prev[i]) : v===prev[i])) return false;
   }
   cache.set(pose[0],{t:now,pose});
   return true;

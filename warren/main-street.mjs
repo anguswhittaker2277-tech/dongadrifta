@@ -51,6 +51,16 @@ function windows(f,a0,a1,n,{y,w=1,h=1.7,t=0,tile='sash',trim=null,colour=0xfffff
     if (random()<ac) f.box(a-.3,a+.3,y+h*.42,y+h*.42+.38,t,t+.34,'plain',0xdedcd2,'flrtu');
   }
 }
+// A wide arched entry with doors in the middle of it: blinds either side of them, `half` out from the centre, and more over the top.
+function archway(f,a,y,w,h,half,top,trim) {
+  const H=y+h-w*.42;
+  for (const [m,t,tile,colour,o] of [[.1,.018,'plain',trim,{}],[0,.034,'blinds',0xffffff,{fit:[a-w/2,y,a+w/2,y+h],glow:.9}]]) {
+    const r=w/2+m, R=w*.42+m, lo=y-m*.4, k0=Math.acos(half/r), bow=(p,q)=>Array.from({length:7},(_,i)=>{ const k=p+(q-p)*i/6; return [a+r*Math.cos(k),H+R*Math.sin(k)]; });
+    f.outline([[a+half,lo],[a+r,lo],...bow(0,k0)],t,tile,colour,o);
+    f.outline([...bow(PI-k0,PI),[a-r,lo],[a-half,lo]],t,tile,colour,o);
+    f.outline([[a-half,top],[a+half,top],...bow(k0,PI-k0)],t,tile,colour,o);
+  }
+}
 const arc=(a,y,r,from,to,n,squash=1)=>Array.from({length:n+1},(_,i)=>{ const k=from+(to-from)*i/n; return [a+r*Math.cos(k),y+r*squash*Math.sin(k)]; });
 
 export function mainStreet({street,block,floor,random,tiles}) {
@@ -191,7 +201,7 @@ export function mainStreet({street,block,floor,random,tiles}) {
     // Ground floor: arches at the left, a wide arched entry at the right.
     for (const [a,k] of [[1.9,'lead'],[3.5,'glazed'],[5.6,'lead'],[7.2,'lead']]) k==='glazed'?f.arched('glazed',a,.1,1.15,2.75,0,{trim:0xb5a48c,glow:.7}):f.arched('sash',a,.95,.95,1.95,0,{trim:0xb5a48c,glow:.6,sill:0xb5a48c});
     windows(f,8.4,20.5,4,{y:1,w:1.5,h:1.6,trim:0x4b4640,glow:1,sill:0xa8977f,random}); f.opening('door',14.4,.08,1.1,2.35,0,{trim:0x4b4640,colour:0x565b5e});
-    f.arched('blinds',25.6,.1,3.4,2.95,0,{trim:0xb5a48c,glow:.9,rise:.42,steps:9}); f.front(23.2,23.7,1.1,2.2,.04,'plain',0x4a3630); f.front(27.6,28.1,1.1,2.2,.04,'plain',0x4a3630);
+    archway(f,25.6,.1,3.4,2.95,1.04,2.67,0xb5a48c); f.opening('glazed',25.6,.08,1.9,2.5,0,{trim:0xb5a48c,glow:.9}); f.front(23.2,23.7,1.1,2.2,.04,'plain',0x4a3630); f.front(27.6,28.1,1.1,2.2,.04,'plain',0x4a3630);
     f.awning(0,4.4,{y:3.15,depth:3.05,thick:.42,fascia:WHITE,rods:0xe6e4dc,every:4});
     f.awning(4.4,w,{y:3.2,depth:3.05,thick:.5,colour:0x4a4e52,fascia:slate,soffit:0xa7a199,valance:0xf4f4f0,drop:.85,rods:0xefeee8,rise:2.1,every:5});
     f.text('CLUB HOUSE HOTEL',11.6,3.42,6.4,.4,3.08,{ink:'#efe9da',board:'#3b4046'});
@@ -372,7 +382,7 @@ export function mainStreet({street,block,floor,random,tiles}) {
     // Stays, in pairs from a bracket.
     for (const a of [2.9,6.3,9.5,12.6,15.9,19.2,25.4,31,36.4]) { const y=a>25?7.1:6.6; f.box(a-.08,a+.08,y-.1,y+.15,0,.14,'plain',0xb4603c,'flrt'); for (const s of [-1,1]) if (a+s*1.15>0 && a+s*1.15<w) f.bar([a,y,.1],[a+s*1.15,3.45,2.85],.035,0xf4f4f2); }
     shopfront(f,.4,9.6,'wwdww',{trim:0x7d8fb0,stall:deep,sill:.75}); f.opening('door',11.4,.1,1.9,2.5,0,{trim:0xd9d2e2,colour:0xe6dcec});
-    for (const a of [14.1,15.7]) f.opening('plain',a,.95,.85,1.95,0,{trim:0xd9cfae,colour:0x33302c}); f.opening('slider',19,1.05,2.1,1.75,0,{trim:0xe6dcec,glow:1}); f.opening('glazed',22.6,.1,1.5,2.7,0,{trim:0xe6dcec,glow:1}); f.front(20.5,21.5,.5,1.6,.05,'plain',0x2b3336); f.front(23.7,24.7,.5,1.6,.05,'plain',0x2b3336);
+    for (const a of [14.1,15.7]) f.opening('plain',a,.95,.85,1.95,0,{trim:0xd9cfae,colour:0x33302c}); f.opening('slider',19,1.05,2.1,1.75,0,{trim:0xe6dcec,glow:1}); f.opening('glazed',22.6,.08,1.6,3.02,0,{trim:0xe6dcec,glow:1}); f.front(20.5,21.5,.5,1.6,.05,'plain',0x2b3336); f.front(23.7,24.7,.5,1.6,.05,'plain',0x2b3336);
     shopfront(f,split+.5,w-.4,'wwdw',{t:-.04,trim:0xe0dcea,stall:deep,sill:.8,glow:1});
     for (const a of [13.2,21.6]) { f.box(a-1.4,a+1.4,2.62,3,1.5,1.62,'plain',0x1f2a6b,'flrbtu'); f.text('ROYAL HOTEL',a,2.81,2.6,.32,1.64,{ink:'#f2f0ea',board:'#1f2a6b'}); }
     shade(97.7,135,11.25,14.3); block(97.7,135,14.3,34.3,8);
