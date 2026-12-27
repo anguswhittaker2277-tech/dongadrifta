@@ -4028,7 +4028,7 @@ function simVeh(v, thr, str, body) {
   try {
     for (const k in input) { const t = typeof input[k]; if (t === 'number') input[k] = 0; else if (t === 'boolean') input[k] = false; }
     input.x = str; input.y = thr; if (v.spec.moto && thr) { input.gas = thr > 0; input.gasAmt = Math.max(0, thr); input.brake = thr < 0; input.y = 0; }
-    if (v.spec.moto) { MOTO.x = input.x = Math.sign(str) * Math.pow(Math.abs(str), 1 / 1.35); MOTO.lean = 0; }      // (the stick held there, not just pushed)
+    if (v.spec.moto) { MOTO.x = input.x = Math.sign(str) * Math.pow(Math.abs(str), 1 / 1.35); MOTO.lean = 0; MOTO.backT = thr < 0 ? 1 : 0; }      // (the stick held there, not just pushed. And the brake, to paddle it back)
     activeName = v.name; T = v.model; V = v.spec; drift.on = false;
     return body();
   } finally {
@@ -29205,19 +29205,19 @@ function* dvNose(v, P, lo, hi, head, [px, pz]) {
   }
   return null;
 }
-// how fast he takes it, all the way along. tight: where he's in among things, and goes right along the line
-function* dvWay(v, w, pts, x, z, yaw, px, pz, gap, back, tight = 1e9) {
+// how fast he takes it, all the way along. tight, out: from there on, and up to there, he's in among things, so he goes right along the line
+function* dvWay(v, w, pts, x, z, yaw, px, pz, gap, back, tight = 1e9, out = 0) {
   const last = pts.length - 1;
-  const cap = [], [, slow, dirt, seal] = DL.FLEET[v.name], top = i => { const p = pts[i], tarred = sealedAt(...p); return funHome(p) && !tarred ? slow : tarred ? Math.min(seal, funInTown(p) ? 13 : 99) : dirt; }; let was = slow; for (let i = 0; i <= last; i++) { cap[i] = Math.min(i % 4 ? was : was = top(i), i > tight ? 4 : 99); if (i % 400 === 399) yield; }
+  const cap = [], [, slow, dirt, seal] = DL.FLEET[v.name], top = i => { const p = pts[i], tarred = sealedAt(...p); return funHome(p) && !tarred ? slow : tarred ? Math.min(seal, funInTown(p) ? 13 : 99) : dirt; }; let was = slow; for (let i = 0; i <= last; i++) { cap[i] = Math.min(i % 4 ? was : was = top(i), i > tight || i < out ? 4 : 99); if (i % 400 === 399) yield; }
   const V = DL.speeds(pts, 2, i => cap[i], last * 2, { grip: w.long ? 1.6 : 2.4, brake: w.long ? 1.3 : 2 }); for (let e = 1; e < 9; e++) pts.push([x + Math.sin(yaw) * 2 * e, z + Math.cos(yaw) * 2 * e]);      // (and straight on a bit, so he's not turning as he pulls up)
-  return { pts, last, V, tight, x, z, yaw, px, pz, gap, back, len: last * 2, cap: cap[Math.max(0, last - 30)] };
+  return { pts, last, V, tight, out, x, z, yaw, px, pz, gap, back, len: last * 2, cap: cap[Math.max(0, last - 30)] };
 }
 /* A bit of this at a time (it's a lot of looking), till there's an answer: the way there and how it's standing at the end of it, or nothing if
    there's no getting it to you. It's got to be somewhere it fits, that it can be driven straight into, as near to you as it goes. */
 function* dvFind(v, q) {
   const w = dvLong(v), px = q.pos.x, pz = q.pos.z, hw = v.spec.halfW, me = [px, pz], p0 = dvPos(v), going = DV.st !== 'plan', R0 = going ? null : funRoad(p0, me); yield; const [out, dir] = going ? [0, 1] : dvOutOf(v, w, R0.spot(Math.min(16, R0.len))); yield;
   const from = { x: p0.x + Math.sin(dvYaw(v)) * out * dir, z: p0.z + Math.cos(dvYaw(v)) * out * dir }, R = yield* dvPath(v, w, from, me, 3); let P = dvLane(dir > 0 && out ? new TWN.Way([[p0.x, p0.z], ...R.pts]).pts : R.pts), end = P.length - 1, tar = false; yield;
-  const head = i => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; return Math.atan2(b[0] - a[0], b[1] - a[1]); };
+  const leave = going || !funHome([p0.x, p0.z]) ? 0 : dir > 0 ? out / 2 + 7 : 6, head = i => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; return Math.atan2(b[0] - a[0], b[1] - a[1]); };
   if (funHome(me)) while (end > 6 && !drvOkXZ(...P[end])) end--;                                   // (as far as you can drive)
   else if (funInTown(me)) { end = Math.max(6, Math.min(end, Math.floor(R.road / TWN.STEP))); tar = true; }
   else {      // off the road, and over the paddock if that's where you are
@@ -29231,7 +29231,7 @@ function* dvFind(v, q) {
     }
   }
   if (funHome(me)) {      // in the yard he noses in to you, from wherever he's got to a bit before that
-    syncWalls(); const lo = going ? 3 : dir > 0 && out ? Math.ceil(out / 2) + 2 : 3, T = w.long ? null : yield* dvNose(v, P, lo, Math.min(end, Math.max(lo, end - 17)), head, me); if (T) return yield* dvWay(v, w, T.pts, T.x, T.z, T.yaw, px, pz, dvGap(w, T.x, T.z, T.yaw, px, pz), dir < 0 ? out : 0, T.i);
+    syncWalls(); const lo = going ? 3 : dir > 0 && out ? Math.ceil(out / 2) + 2 : 3, T = w.long ? null : yield* dvNose(v, P, lo, Math.min(end, Math.max(lo, end - 17)), head, me); if (T) return yield* dvWay(v, w, T.pts, T.x, T.z, T.yaw, px, pz, dvGap(w, T.x, T.z, T.yaw, px, pz), dir < 0 ? out : 0, T.i, leave);
     for (let i = Math.max(4, end - 14); i < end; i += 2) if (dvStop(w, ...P[i], ...P[Math.min(end, i + 2)])) { end = Math.max(4, i - 1); break; }      // (something in the way at the very end of it)
     yield;
   }
@@ -29244,7 +29244,7 @@ function* dvFind(v, q) {
   for (const [, i, x, z, yaw, L] of C) {
     if (k > 700) break; if (!dvRoom(w, x, z, yaw) || (L && !dvRun(w, ...P[i], x, z))) { if (++k % 3 === 0) yield; continue; }
     const pts = dvRound(L ? new TWN.Way([...P.slice(0, i + 1), [x, z]]).pts : P.slice(0, i + 1), v, w), gap = dvGap(w, x, z, yaw, px, pz); if (gap > 70) break; yield;
-    return yield* dvWay(v, w, pts, x, z, yaw, px, pz, gap, dir < 0 ? out : 0);
+    return yield* dvWay(v, w, pts, x, z, yaw, px, pz, gap, dir < 0 ? out : 0, 1e9, leave);
   }
   return null;
 }
@@ -29384,7 +29384,7 @@ function dvAhead(v, P, at) {
 function dvToot(v) { const b = AU.real?.[v.name === 'truck' ? 'horn_truck' : 'horn_car']; if (v.name === 'bike' || v.name === 'scooter') sfx('bikeBell', v.state.pos, .9); else if (b && AU.on) playAt(b, v.state.pos, .8, v.spec.halfW > 1.5 ? .85 : 1, 16); }
 function dvDrive(dt, v, n, q) {
   const st = v.state, R = DV.way, P = R.pts, sp = Math.abs(st.v), w = v.spec; if (n.veh !== v) { dvDone(); return; } if (dvBroke(v)) { n.boom = true; npcEject(n, 'wreck'); dvDone(); return; }       // (dragged out of it, or it's gone bang)
-  const at = DV.at = dvAlong(P, st.pos.x, st.pos.z, DV.at), left = (R.last - at) * 2, k = Math.min(P.length - 2, Math.floor(at) + 1), aim = at > R.tight - 2 ? dvAim(v, P, at) : CARS[v.name] ? aimCar(v, ...P[k], P, k) : syAim(v, P, k), look = P[Math.min(P.length - 1, k + 3)], e = faAng(Math.atan2(look[0] - st.pos.x, look[1] - st.pos.z) - st.yaw);
+  const at = DV.at = dvAlong(P, st.pos.x, st.pos.z, DV.at), left = (R.last - at) * 2, k = Math.min(P.length - 2, Math.floor(at) + 1), aim = at > R.tight - 2 || at < R.out ? dvAim(v, P, at) : CARS[v.name] ? aimCar(v, ...P[k], P, k) : syAim(v, P, k), look = P[Math.min(P.length - 1, k + 3)], e = faAng(Math.atan2(look[0] - st.pos.x, look[1] - st.pos.z) - st.yaw);
   DV.left = left; if (DV.st === 'halt') { dvPush(v, dt, sp > .6 ? -.8 : 0, aim.str); if (sp < .7 || DV.t > 6) dvGive('off'); return; }
   // backing out of where it was parked: straight, and the nose round the way he's going once he's clear
   if (R.back > 0) {
