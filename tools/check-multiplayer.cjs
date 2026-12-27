@@ -284,15 +284,15 @@ async function run() {
       for (const p of pages) {
         assert.deepEqual(await tools(p),['tiller','ripper'],'swap to the Speedtiller');
         const w=await p.evaluate(()=>net.span());
-        assert.ok(w>3.6 && w<7.5,'wings are unfolding on both clients');
+        assert.ok(w>5.11 && w<9.4,'wings are unfolding on both clients');
       }
       await guest.evaluate(()=>net.tick(165));
       await step(25);
       await guest.evaluate(()=>net.pass('tractor'));
       await step(16);
       for (const p of pages) {
-        assert.equal(await p.evaluate(()=>net.span()),7,'full working width');
-        assert.deepEqual(await p.evaluate(()=>net.coverage()),[7,5,5,0],'three implements on both screens');
+        assert.equal(await p.evaluate(()=>net.span()),9,'full working width');
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,0],'three implements on both screens');
       }
       await guest.evaluate(()=>net.drop());
       await step(18);
@@ -306,7 +306,7 @@ async function run() {
       for (const p of pages) {
         assert.deepEqual(await tools(p),['gasRig','ripper']);
         assert.ok(await p.evaluate(()=>net.tank()),'front and rear together');
-        assert.deepEqual(await p.evaluate(()=>net.coverage()),[7,5,5,6]);
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,6]);
       }
       await guest.evaluate(()=>net.dropTank());
       await step(20);

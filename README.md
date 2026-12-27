@@ -107,7 +107,7 @@ If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return
 
 ## Tractor implements
 
-Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. The green Rhino deep ripper is parked beyond the green Speedtiller and yellow disc plough. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
+Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Look for the yellow disc plough and folded green Speedtiller beside the red shipping container. Along the far road, the white BIG N tank, grey gas rig and green Rhino deep ripper face the open yard. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
 
 1. Reverse slowly towards the eye and choose **Hook up**. With the Speedtiller, stop and **Unfold** before lowering.
 2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
@@ -115,7 +115,7 @@ Take the **tractor** or **9RX** across the road from the machinery shed to the e
 
 | Implement | Width | Working speed | Job |
 | --- | --- | --- | --- |
-| Green Speedtiller | 7 m | 14 km/h | Two staggered rows of discs and three open cage rollers finish the seedbed |
+| Green Speedtiller | 9 m | 14 km/h | Two staggered rows of discs and three open cage rollers finish the seedbed |
 | Yellow offset disc plough | 4.2 m | 9 km/h | Two opposing gangs of scalloped discs turn the soil |
 | Green Rhino deep ripper | 4.5 m | 7 km/h | Nine curved shanks break up compacted ground |
 | Gas rig with BIG N tank | 6 m | 10 km/h | Fertilise six rows per pass with the little tractor |
@@ -124,7 +124,7 @@ For **fertilising**, take the little wheeled tractor to the white BIG N tank nea
 
 In **Field 6**, harvest a strip with the cotton picker first. The tools automatically lift when they reach standing cotton. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
 
-The [K-Line Speedtiller](https://k-lineag.com.au/agricultural-machinery/speedtiller), [Gessner Rhino](https://www.gessner.com.au/products/rhino-ripper/) and [Countrywide 8-4](https://www.industrysearch.com.au/8-4-series-offset-disc-plough/p/71419) are modelled in Three.js from photo references. The Speedtiller keeps the game’s 7 m working width with 56 individually mounted 22-inch blades. The ripper has 500 mm tine spacing and dual wheels, and the plough uses 28-inch blades at 9-inch front and 10½-inch rear spacing.
+The [K-Line Speedtiller](https://k-lineag.com.au/agricultural-machinery/speedtiller), [Gessner Rhino](https://www.gessner.com.au/products/rhino-ripper/) and [Countrywide 8-4](https://www.industrysearch.com.au/8-4-series-offset-disc-plough/p/71419) are modelled in Three.js from photo references. The Speedtiller has three equal 3 m sections, each with 24 individually mounted 22-inch blades and a cage roller. Allow 5.1 m of clearance with both wings folded up. The ripper has 500 mm tine spacing and dual wheels, and the plough uses 28-inch blades at 9-inch front and 10½-inch rear spacing.
 
 ## Around the dongas
 

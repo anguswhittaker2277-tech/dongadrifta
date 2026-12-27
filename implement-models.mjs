@@ -90,7 +90,7 @@ function ram(parent,x,barrelLength) {
 function wheels(parent,D) {
   const rip=D.id==='ripper', till=D.id==='tiller', paint=D.color;
   const b=assembly(parent), R=rip ? .50 : .444, sw=rip ? .116 : till ? .199 : .163, rim=rip ? .254 : .229;
-  const xs=rip ? [-1.94,-1.55,1.55,1.94] : till ? [-.534,.534] : [-1.24,1.24];
+  const xs=rip ? [-1.94,-1.55,1.55,1.94] : till ? [-.984,.984] : [-1.24,1.24];
   const hub=rip || till ? 0xe5e5e1 : paint;
   for(const x of xs) {
     function turn(colour,profile) {
@@ -121,7 +121,7 @@ function wheels(parent,D) {
       b.add(g,0x2c2e31,x);
     }
   }
-  for (const s of sides) b.pin(paint,.088,rip ? .4 : .43,s*(rip ? 1.745 : till ? .413 : 1.05),0,0,0,0,half);
+  for (const s of sides) b.pin(paint,.088,rip ? .4 : .43,s*(rip ? 1.745 : till ? .863 : 1.05),0,0,0,0,half);
   return b.build(rip?'Dual compactor wheels':'Transport wheels',0,R,0,iron);
 }
 
@@ -326,6 +326,12 @@ function tongue(root,paint,length,rip) {
 // The Speedtiller's rolling baskets are open all the way through. Rings and
 // spokes tie the bars to the shaft and the end plates carry the bearings.
 const basketR=.29, speedR=.2794;
+const sectionWidth=3, pitch=.25, hingeY=.1, bladeDrop=.675;
+// In transport the underside of each wing faces out. Its lowest disc tip
+// becomes the outer edge of the machine.
+export const speedtillerSize={
+  width:3*sectionWidth, foldWidth:sectionWidth+2*(hingeY+bladeDrop+speedR)
+};
 function basket(section,width) {
   const b=assembly(section), length=width-.15, earth=0x624d3a;
   b.pin(steel,.047,width-.024,0,0,0,0,0,half);
@@ -348,8 +354,11 @@ function basket(section,width) {
 
 // One bearing and sprung arm per blade. Share the notched disc across all
 // three sections, with one instanced draw per section, even as the wings fold.
-function speedSection(section,paint,count,blade) {
-  const b=assembly(section), width=count*.25, roller=basket(section,width);
+function speedSection(frame,paint) {
+  const section=new T.Group(), width=sectionWidth, count=width/pitch;
+  section.name='Speedtiller section';
+  frame.add(section);
+  const b=assembly(section), roller=basket(section,width), blade=plateDisc(1,speedR,60);
   const plates=new T.InstancedMesh(blade,iron,count*2), matrix=new T.Matrix4();
   plates.name='Speedtiller blades';
   plates.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -360,21 +369,19 @@ function speedSection(section,paint,count,blade) {
     b.rail(paint,width-.035,.176,.158,0,0,z+.18);
     b.box(black,width-.013,.105,.11,0,-.148,z+.18);
     for (let i=0;i<count;i++) {
-      const x=(i-(count-1)/2)*.25, bearing=x+side*.052;
+      const x=(i-(count-1)/2)*pitch, bearing=x+side*.052;
       // Offset the rear blades by half a pitch to cut between front blades.
-      mounts.push({x:x-side*.0625,z,side});
+      mounts.push({x:x-side*pitch/4,z,side});
       b.box(steel,.112,.108,.196,x,-.148,z+.18);
       b.box(black,.052,.507,.085,bearing,-.416,z+.092,.39);
-      b.pin(steel,.071,.149,bearing-side*.05,-.675,z,0,side*.285,half);
-      b.bolt(bearing-side*.133,-.675,z+side*.024,0,0,half);
+      b.pin(steel,.071,.149,bearing-side*.05,-bladeDrop,z,0,side*.285,half);
+      b.bolt(bearing-side*.133,-bladeDrop,z+side*.024,0,0,half);
     }
   }
-  if (count>6) {
-    b.rail(paint,.126,.151,2.13,0,0,-3.997);
-    b.hose([[0,.06,-3.01],[0,.13,-3.39],[.18,.174,-3.92],[.03,.103,-4.21],[0,.091,-5.01]]);
-  }
+  b.rail(paint,.126,.151,2.13,0,0,-3.997);
+  b.hose([[0,.06,-3.01],[0,.13,-3.39],[.18,.174,-3.92],[.03,.103,-4.21],[0,.091,-5.01]]);
   b.rail(paint,width-.026,.146,.118,0,-.107,-5.78);
-  b.rail(paint,width-.056,.135,.134,0,count===6 ? .093 : .009,-4.08);
+  b.rail(paint,width-.056,.135,.134,0,.009,-4.08);
   for (const s of sides) {
     const x=s*(width/2-.095), tip=s*(width/2-.045);
     b.rail(paint,.129,.167,2.14,x,0,-4.01);
@@ -398,29 +405,40 @@ function speedSection(section,paint,count,blade) {
     b.hose([[u,.17,-5.13],[u*.89,.267,-5.06],[u*.8,.129,-4.91],[x,.116,-4.73],[x,.099,-4.08]]);
   }
   b.build('Speedtiller frame and individual disc arms');
+  // All three sections roll at the same speed. Share the rigid geometry
+  // and the animated instance buffer, keeping each wing on its own pivot.
+  const rollers=[roller];
+  function addWing(hinge,s) {
+    const wing=section.clone();
+    wing.getObjectByName(plates.name).instanceMatrix=plates.instanceMatrix;
+    rollers.push(wing.getObjectByName(roller.name));
+    wing.position.set(s*width/2,-hingeY,0);
+    hinge.add(wing);
+    return wing;
+  }
   let spin=0;
   function roll(distance) {
-    roller.rotation.x+=distance/basketR;
+    for (const r of rollers) r.rotation.x+=distance/basketR;
     spin+=distance*Math.cos(.285)/speedR;
     for (let i=0;i<mounts.length;i++) {
       const {x,z,side}=mounts[i];
       // Flip the dish for the second rank without reversing its travel.
       matrix.makeRotationY(side*.285+(side<0 ? Math.PI : 0));
-      matrix.multiply(rotation.makeRotationX(side*spin+i*.07)).setPosition(x,-.675,z);
+      matrix.multiply(rotation.makeRotationX(side*spin+i*.07)).setPosition(x,-bladeDrop,z);
       plates.setMatrixAt(i,matrix);
     }
     plates.instanceMatrix.needsUpdate=true;
   }
   roll(0);
-  return roll;
+  return {roll,addWing};
 }
 
 function speedtiller(frame,D) {
-  const b=assembly(frame), paint=D.color, wings=[], blade=plateDisc(1,speedR,60);
-  const sections=[speedSection(frame,paint,6,blade)];
+  const b=assembly(frame), paint=D.color, wings=[], pivot=sectionWidth/2;
+  const sections=speedSection(frame,paint);
   headstock(b,paint);
-  b.rail(paint,1.47,.18,.165,0,0,-2.67);
-  b.pin(paint,.091,1.3,0,-.105,-4.96,0,0,half);
+  b.rail(paint,sectionWidth-.03,.18,.165,0,0,-2.67);
+  b.pin(paint,.091,2.1,0,-.105,-4.96,0,0,half);
   // The folding rams pivot on the central mast in the transverse plane.
   const mast=new T.Group();
   mast.rotation.y=half; mast.position.z=-4.08; frame.add(mast);
@@ -431,25 +449,24 @@ function speedtiller(frame,D) {
     b.pin(silver,.04,.223,s*.069,.824,-4.08,half);
     b.hose([[s*.074,.15,-2.57],[s*.114,.18,-2.86],[s*.39,.154,-3.23],
       [s*.39,.185,-3.73],[s*.13,.501,-3.99],[s*.146,.817,-4.08]]);
-    const hinge=new T.Group(), section=new T.Group(), lug=assembly(hinge);
+    const hinge=new T.Group(), lug=assembly(hinge);
     hinge.name='Speedtiller wing';
-    hinge.position.set(s*.75,.1,0);
-    section.position.set(s*1.375,-.1,0);
-    frame.add(hinge); hinge.add(section);
-    sections.push(speedSection(section,paint,11,blade));
+    hinge.position.set(s*pivot,hingeY,0);
+    frame.add(hinge);
+    const section=sections.addWing(hinge,s);
     for (const z of [-2.97,-4.08,-5.01]) {
-      b.box(paint,.14,.119,.112,s*.686,.084,z);
-      b.pin(steel,.061,.228,s*.75,.1,z,half);
-      b.pin(silver,.032,.274,s*.75,.1,z,half);
+      b.box(paint,.14,.119,.112,s*(pivot-.064),.084,z);
+      b.pin(steel,.061,.228,s*pivot,hingeY,z,half);
+      b.pin(silver,.032,.274,s*pivot,hingeY,z,half);
       for (const k of sides) lug.box(paint,.142,.125,.04,s*.066,-.015,z+k*.079);
     }
     lug.box(paint,.174,.176,.158,s*.68,.038,-4.08);
     lug.pin(silver,.041,.191,s*.68,.079,-4.08,half);
-    lug.box(0xc3361e,.159,.06,.011,s*2.53,-.201,-5.845);
+    lug.box(0xc3361e,.159,.06,.011,s*(sectionWidth-.22),-.201,-5.845);
     decal(section,'SPEEDTILLER',0,-.103,-5.842,.94,.105,Math.PI);
-    decal(section,'K-LINE',s*1.346,0,-3.55,.51,.12,s*half);
+    decal(section,'K-LINE',s*(pivot-.029),0,-3.55,.51,.12,s*half);
     lug.build('Wing pivot plates');
-    wings.push({s,hinge,move:ram(mast,0,.586)});
+    wings.push({s,hinge,move:ram(mast,0,1.18)});
   }
   decal(frame,'K-LINE',0,-.1,-5.842,.51,.118,Math.PI);
   b.build('Speedtiller mast and headstock');
@@ -457,10 +474,10 @@ function speedtiller(frame,D) {
     const a=fold*half;
     for (const {s,hinge,move} of wings) {
       hinge.rotation.z=s*a;
-      move(.824,s*.069,.1+.68*Math.sin(a)+.079*Math.cos(a),
-        s*(.75+.68*Math.cos(a)-.079*Math.sin(a)));
+      move(.824,s*.069,hingeY+.68*Math.sin(a)+.079*Math.cos(a),
+        s*(pivot+.68*Math.cos(a)-.079*Math.sin(a)));
     }
-    if (distance && fold===0) for (const roll of sections) roll(distance);
+    if (distance && fold===0) sections.roll(distance);
   };
 }
 
@@ -479,7 +496,7 @@ export function buildTrailedTool(D) {
   const armLength=rip ? 1.12 : till ? .925 : .94;
   const axle=assembly(body), lift=[];
   for (const s of sides) {
-    const x=s*(rip ? 1.745 : till ? .304 : 1.06);
+    const x=s*(rip ? 1.745 : till ? .754 : 1.06);
     axle.rail(D.color,.12,.14,armLength,x,0,armLength/2);
     axle.pin(steel,.09,.145,x,0,0,0,0,half);
     axle.pin(silver,.044,.17,x,0,0,0,0,half);

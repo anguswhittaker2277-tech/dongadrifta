@@ -728,7 +728,8 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 <script type="module">
 import * as THREE from 'three';
 import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
-import { buildTrailedTool, buildFrontTank, buildGasRig } from './implement-models.mjs';
+import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs';
+import { buildTrailedTool, buildFrontTank, buildGasRig, speedtillerSize } from './implement-models.mjs';
 import { newGround, cell as cultCell, cultivate, draftForce, RIP, DISC, GAS } from './cultivation.mjs';
 import { readScan } from './scan-loader.mjs';
 import { hold, releasePointers, stickControl } from './controls.mjs';
@@ -3718,9 +3719,11 @@ function setupWorld(root, parser) {
       const t = mat.map; t.anisotropy = Math.min(HIGH ? 16 : 4, renderer.capabilities.getMaxAnisotropy());   // (High: sharper gravel and paddock at a glancing angle)
     }
     const pos = g.attributes.position, idx = g.index.array;
+    const lot = gradeMachineryLot(pos);
     const buckets = new Map(), kept = [], treeAt = new Map(), older = !padFlight(m);
     const si = SLOD.src.length; SLOD.src.push({ pos, uv: g.attributes.uv || null });      // (for the lighter far-off versions: see SLOD)
     for (let t = 0; t < idx.length; t += 3) {
+      if (lot[idx[t]] & lot[idx[t+1]] & lot[idx[t+2]]) continue;
       v0.fromBufferAttribute(pos, idx[t]); v1.fromBufferAttribute(pos, idx[t + 1]); v2.fromBufferAttribute(pos, idx[t + 2]);
       const cxT = (v0.x + v1.x + v2.x) / 3, cyT = Math.max(v0.y, v1.y, v2.y), czT = (v0.z + v1.z + v2.z) / 3;
       if (older && inPadZone(cxT, czT)) continue;                     // the spray pad flight's ground from here on (it arrives trimmed to the same seam)
@@ -3747,6 +3750,14 @@ function setupWorld(root, parser) {
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', pos); cg.setIndex(new THREE.Uint32BufferAttribute(kept, 1));
     colliderParts.push(cg);
   }
+  // Use the same surface for rendering and tyres, including after a yard reset.
+  const lotFloor=machineryGround(rng(1908)), floorGeo=lotFloor.geometry;
+  ddShadowify(lotFloor.material);
+  world.add(lotFloor);
+  const floorCollision=new THREE.BufferGeometry();
+  floorCollision.setAttribute('position',floorGeo.attributes.position);
+  floorCollision.setIndex(floorGeo.index);
+  colliderParts.push(floorCollision);
   scene.add(world);
 
   // One merged collision mesh with a BVH; never rendered
@@ -3769,7 +3780,7 @@ function setupWorld(root, parser) {
   }
   for (const [k, [a, b]] of Object.entries(SPAD_SRC)) { const w = toWorld(a, b); SPAD[k] = { x: w.x, z: w.z }; }
   shedParking();
-  buildStructs(); buildYardTrees(); buildImplements(); implPads(); buildFauna(); wpnBuild();
+  buildStructs(); buildYardTrees(); buildImplements(); buildFauna(); wpnBuild();
   buildMinimapBase();
   buildPaddocks(); mxPaint(); hsBuild(); buildWeather(); buildWarrenRoad();
   funInit(); buildPins(); buildSprayFX(); teleApply(); syncThrottle();
@@ -9956,7 +9967,6 @@ function shedLocal(D, x, z) { const t = D.ang * Math.PI / 180, ux = Math.cos(t),
 function scanCut(x, y, z) {
   if (skCut(x, y, z)) return true;                                       // the spray pad's tanks and chem shed: built as models
   if (hsIn(x, z) && !insideYard(x, z)) return true;                     // the scan's ragged fringe out in the homestead block
-  if (implCut(x, y, z)) return true;
   if (siloCut(x, y, z)) return true;
   for (const D of STRUCT_DEFS) {
     const [u, v] = shedLocal(D, x, z), m = 0.8;
@@ -10718,7 +10728,7 @@ function resetStructs() {
   STRUCTS.parts = []; STRUCTS.groups = []; STRUCTS.boxes = {};
   for (const G of keep) { STRUCTS.groups.push(G); for (const p of G.parts) { p.i = STRUCTS.parts.length; STRUCTS.parts.push(p); } }
   clearBlast();
-  STRUCTS.ready = false; buildStructs(); for (const t of TREES) treeProxy(t); if (IMPL.list.length) { implProxies(); implPads(); }
+  STRUCTS.ready = false; buildStructs(); for (const t of TREES) treeProxy(t); if (IMPL.list.length) implProxies();
 }
 
 /* ---------- the fuel tank: Hollywood rules ----------
@@ -11125,7 +11135,7 @@ function closeEmoteWheel() { EM.open = false; document.body.classList.remove('em
 /* ================================================================
    IMPLEMENTS — the green speed tiller and the yellow offset disc from the scan, rebuilt where
    they're parked (east machinery lot). Back the tractor up to a drawbar and tap Hook up.
-     Speedtiller: 7 m, folds to 3.6 m for transport (wings up), 56 individually mounted 22-inch
+     Speedtiller: three equal 3 m sections, folds to 5.1 m (wings up), 72 individually mounted 22-inch
        discs and three cage rollers; runs fast and shallow, 12-15 km/h.
      Offset disc: two gangs of 28-inch discs set at an angle (one throwing out, one in), on
        hydraulic transport wheels; slow and heavy, 7-9 km/h.
@@ -11135,10 +11145,10 @@ function closeEmoteWheel() { EM.open = false; document.body.classList.remove('em
    Local frame: origin at the hitch eye on the ground, +Z toward the tractor, +X left.
    ================================================================ */
 const IMPL_DEFS = [
-  { id: 'tiller', label: 'Speedtiller', scan: true, foldWidth: 3.6, verb: 'Tilled', hitch: [54.7, 19.8], yaw: -1.287, L: 4.25, width: 7.0, depth: 6.3, workV: 14 / 3.6, draft: 0.75, tex: 0, color: 0x07a461, mass: 6500 },
-  { id: 'disc', label: 'disc plough', scan: true, scanLength: 8.6, verb: 'Ploughed', hitch: [51.0, 12.0], yaw: -1.38, L: 4.89, width: 4.2, transport: 4.55, depth: 7.32, workV: 9 / 3.6, draft: 1.0, tex: DISC, color: 0xffc42a, mass: 5200 },
-  { id: 'ripper', label: 'deep ripper', verb: 'Ripped', hitch: [69, 8], yaw: -.25, L: 3.35, width: 4.5, transport: 4.25, depth: 4.95, workV: 7 / 3.6, draft: 1.55, tex: RIP, color: 0x098a43, mass: 3780 },
-  { id: 'gasRig', label: 'gas rig', verb: 'Fertilised', hitch: [77, 8], yaw: -.25, L: 1.5, width: 6, transport: 6, depth: 2, workV: 10 / 3.6, draft: .8, tex: GAS, mass: 1650 },
+  { id: 'tiller', label: 'Speedtiller', ...speedtillerSize, verb: 'Tilled', ...lotParking.tiller, L: 4.25, depth: 6.3, workV: 14 / 3.6, draft: 0.75, tex: 0, color: 0x07a461, mass: 6500 },
+  { id: 'disc', label: 'disc plough', verb: 'Ploughed', ...lotParking.disc, L: 4.89, width: 4.2, transport: 4.55, depth: 7.32, workV: 9 / 3.6, draft: 1.0, tex: DISC, color: 0xffc42a, mass: 5200 },
+  { id: 'ripper', label: 'deep ripper', verb: 'Ripped', ...lotParking.ripper, L: 3.35, width: 4.5, transport: 4.25, depth: 4.95, workV: 7 / 3.6, draft: 1.55, tex: RIP, color: 0x098a43, mass: 3780 },
+  { id: 'gasRig', label: 'gas rig', verb: 'Fertilised', ...lotParking.gasRig, L: 1.5, width: 6, transport: 6, depth: 2, workV: 10 / 3.6, draft: .8, tex: GAS, mass: 1650 },
 ];
 const IMPL = { list: [], hooked: null, rx: null, told: {}, ground: newGround() };
 const tractors = ['tractor','rx'];
@@ -11155,21 +11165,10 @@ function setImpl(name,I) {
 }
 function implWidth(I) {
   if (!I.D.foldWidth) return I.D.transport;
-  // The wings rotate about the sides of the 1.5 m centre section.
-  const a=I.fold*Math.PI/2;
-  return 1.5+(I.D.width-1.5)*Math.cos(a)+(I.D.foldWidth-1.5)*Math.sin(a);
+  const a=I.fold*Math.PI/2, centre=I.D.width/3;
+  return centre+(I.D.width-centre)*Math.cos(a)+(I.D.foldWidth-centre)*Math.sin(a);
 }
 
-// scan cut: the scanned implements go (oriented boxes from the hitch back)
-function implCut(x, y, z) {
-  for (const D of IMPL_DEFS) {
-    if (!D.scan) continue;
-    const fx = Math.sin(D.yaw), fz = Math.cos(D.yaw), dx = x - D.hitch[0], dz = z - D.hitch[1];
-    const l = dx * fx + dz * fz, w = dx * fz - dz * fx;
-    if (l < 0.5 && l > -(D.scanLength || D.depth) - 1.2 && Math.abs(w) < (D.id === 'tiller' ? 2.6 : 3.0) && y > 0.12) return true;
-  }
-  return false;
-}
 // worked ground: one ring-buffered mesh of conformed strips, textures for fine tilth and rough clods
 const CULT = { N: 3200, seg: 6, mesh: null, i: 0, used: 0 };
 function cultTex() {
@@ -11293,7 +11292,7 @@ function implProxies() {
 function implSync(I) {
   const p = I.part; if (!p) return;
   const w = implWidth(I), fx = Math.sin(I.yaw), fz = Math.cos(I.yaw);
-  const hh = I.D.foldWidth ? 1.04 + 1.04*Math.sin(I.fold*Math.PI/2) : I.D.id==='ripper' ? .96 : .9;
+  const hh = I.D.foldWidth ? 1.04 + 1.16*Math.sin(I.fold*Math.PI/2) : I.D.id==='ripper' ? .96 : .9;
   const front=I.D.tex===GAS ? .23 : 1;
   const back=I.D.depth+.1, mid=(back+front)/2;
   const c = new THREE.Vector3(I.hitch.x - fx*mid, I.hitch.y + hh, I.hitch.z - fz*mid);
@@ -11320,14 +11319,13 @@ function drawbarPos(st,name) {
   const d=drawbarBack(name);
   return new THREE.Vector3(st.pos.x-Math.sin(st.yaw)*d, st.pos.y, st.pos.z-Math.cos(st.yaw)*d);
 }
-// Front and rear attachments are independent. Park the pair nose-to-tail,
-// leaving enough room to drive in, mount the tank and back onto the toolbar.
+// Front and rear attachments are independent. Both are picked up from the open side of the lot.
 const tankOffset=5.7;
 function tankHome() {
   const A=IMPL.tank;
-  A.on=false; A.yaw=-.25;
+  A.on=false; A.yaw=lotParking.tank.yaw;
   if (A.part) A.part.alive=false; // do not park on top of the previous stand
-  const x=77+Math.sin(A.yaw)*9.4, z=8+Math.cos(A.yaw)*9.4;
+  const [x,z]=lotParking.tank.hitch;
   A.pos.set(x,rawGround(x,z,30),z);
   tankPlace();
 }
@@ -11485,6 +11483,8 @@ function implStep(dt) {
 }
 function resetImplements() {
   IMPL.hooked=IMPL.rx=null;
+  // A tool left across another bay must not become its floor during reset.
+  for (const I of IMPL.list) I.part.alive=false;
   tankHome();
   for (const I of IMPL.list) implHome(I);
   cultClear(); IMPL.told={};
@@ -11496,19 +11496,6 @@ function makeSoilVoice() {
   const r = src(AU.buf.noise, true), rf = filt('bandpass', 1350, 14), rg = gn(0); r.connect(rf); rf.connect(rg); rg.connect(bus); r.start();
   return { update(on, v, disc, pos) { ramp(g.gain, on ? Math.min(1, v / 3) * 0.75 : 0, 0.15); ramp(n.playbackRate, 0.5 + Math.min(1, v / 4) * 0.6, 0.1); ramp(rg.gain, on && disc ? 0.12 : 0, 0.15); if (pos) sp.place(pos, 12, 1); } };
 }
-
-function implPads() {
-  for (const D of IMPL_DEFS) {
-    if (!D.scan) continue;
-    const fx = Math.sin(D.yaw), fz = Math.cos(D.yaw), c = new THREE.Vector3(D.hitch[0] - fx * (D.depth / 2), 0, D.hitch[1] - fz * (D.depth / 2));
-    c.y = rawGround(c.x - fz * 4, c.z + fx * 4, 30);
-    if (!IMPL.padMesh) IMPL.padMesh = {};
-    if (!IMPL.padMesh[D.id]) { const g = new THREE.PlaneGeometry(6, D.depth + 2.4); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, SMAT.dirt); m.position.set(c.x, c.y + 0.02, c.z); m.rotation.y = D.yaw; scene.add(m); IMPL.padMesh[D.id] = m; }
-    const G = { id: 'pad' + D.id, parts: [], ctr: c.clone(), rad: D.depth, fixed: true }; STRUCTS.groups.push(G);
-    const p = addPart(G, { kind: 'floor', obj: IMPL.padMesh[D.id], fixed: true }); boxPart(p, new THREE.Vector3(c.x, c.y - 0.12, c.z), new THREE.Vector3(fz, 0, -fx), new THREE.Vector3(0, 1, 0), new THREE.Vector3(fx, 0, fz), 3, 0.15, D.depth / 2 + 1.2);
-  }
-}
-
 
 let cultShown = '';
 function implChip() {
