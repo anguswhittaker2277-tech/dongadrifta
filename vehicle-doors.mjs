@@ -232,6 +232,13 @@ function splitCab(parent,cuts,select=()=>true) {
   }
 }
 
+// Take a box right out of a closed shell (the top of a car's body, where the people in it are sitting).
+export function cutOut(parent,x,[low,high],[back,front],select) {
+  const gone=new THREE.Group();
+  splitCab(parent,[{pivot:gone,planes:[[1,0,0,x],[-1,0,0,x],[0,1,0,-low],[0,-1,0,high],[0,0,1,-back],[0,0,-1,front]]}],select);
+  for(const m of gone.children) m.geometry?.dispose();
+}
+
 const trim=0x24262a, rubber=0x14171a, alloy=0xbababa;
 const detailing=new THREE.MeshPhongMaterial({vertexColors:true,side:THREE.DoubleSide,shininess:22});
 function details(parent) {
@@ -289,19 +296,26 @@ function doorCard(pivot,s,x,profile,seal) {
   d.finish();
 }
 
+// A wheel facing the driver, its top leaning away from them, on a column down to the dash.
+function steeringWheel(d,at,r,tilt,foot) {
+  d.add(new THREE.TorusGeometry(r,.016,8,28).rotateX(tilt).translate(...at.toArray()),rubber);
+  const hub=at.clone().add(vec(0,-.022*Math.sin(tilt),.022*Math.cos(tilt)));
+  d.bar(trim,.034,hub,foot);
+  d.add(new THREE.CylinderGeometry(.045,.05,.034,14).rotateX(Math.PI/2+tilt).translate(...hub.toArray()),trim);
+  for(const a of [-1.45,1.45,Math.PI]) d.bar(rubber,.011,hub,at.clone().add(vec(Math.sin(a)*r,Math.cos(a)*Math.cos(tilt)*r,Math.cos(a)*Math.sin(tilt)*r)));
+}
+
 // The photo scans have no interior surface behind their exterior skins.
 // Fit a floor, seat backs, sills and dashboard inside the cutouts.
-function cabin(parent,x,base,rear,front,seat,rearSeat) {
+// tilt: how far back the wheel's laid, z: how far ahead of the seat it is, y: how high above the floor
+function cabin(parent,x,base,rear,front,seat,rearSeat,[tilt,z,y]=[.367,.374,.61]) {
   const group=new THREE.Group(); parent.add(group);
   const d=details(group), mid=(rear+front)*.5;
   d.box(rubber,0,base,mid,x*2,.085,front-rear);
   d.box(trim,0,base+.47,front-.105,x*1.97,.27,.22,.036);
   d.box(rubber,0,base+.22,front-.025,x*2,.43,.064);
   d.box(trim,0,base+.31,rear,x*2,.61,.048);
-  const wheel=vec(-x*.51,base+.61,front-.358);
-  d.add(new THREE.TorusGeometry(.173,.019,6,24).rotateX(-.36).translate(...wheel.toArray()),rubber);
-  d.bar(trim,.049,wheel,vec(wheel.x,base+.466,front-.18));
-  d.bar(rubber,.018,wheel.clone().add(vec(-.17,0,0)),wheel.clone().add(vec(.17,0,0)));
+  steeringWheel(d,vec(-x*.51,base+y,seat+z),.173,tilt,vec(-x*.51,base+.466,front-.18));
   d.box(0x35393c,0,base+.23,mid,.25,.43,front-rear-.19);
   for(const s of [-1,1]) {
     d.box(trim,s*x,base+.043,mid,.145,.102,front-rear);
@@ -326,6 +340,7 @@ function passengerCar(model) {
     cuts.push(panel(rear,s,[[.658,.574],[.981,.574],[.981,1.764],[.083,1.764],[.083,1.091],[.447,.914]],.773));
   }
   splitCab(b,cuts);
+  cutOut(b,.8,[1.13,1.33],[.12,2.2]);
   cabin(b,.873,.51,.118,2.32,1.426,.516);
   return doors;
 }
@@ -379,7 +394,7 @@ function truckCab(model) {
     cuts.push(panel(p,s,[[2.43,1.845],[3.748,1.845],[3.748,3.224],[2.43,3.224]],1.04,1.25));
   }
   splitCab(b,cuts);
-  cabin(b,1.1,1.79,2.425,3.772,3.04);
+  cabin(b,1.1,1.79,2.425,3.772,3.04,undefined,[.524,.40,.66]);
   for (const p of Object.values(doors)) {
     const s=Math.sign(p.position.x);
     doorCard(p,s,1.137,[[2.454,1.89],[3.719,1.89],[3.719,2.458],[2.454,2.458]]);
@@ -420,6 +435,13 @@ function buggyDoors(model) {
     const s=Math.sign(p.position.x);
     doorCard(p,s,Math.abs(p.position.x)-.116,[[.976,.421],[1.395,.421],[1.48,.986],[.667,.991],[.753,.702]]);
   }
+  // The scan's dash is a dark hole: a plain one, with the wheel the driver's holding (left-hand drive).
+  const inside=new THREE.Group(); b.add(inside);
+  const d=details(inside);
+  d.box(trim,-.02,1.03,1.52,1.18,.2,.2,.04);
+  d.box(rubber,-.02,1.135,1.5,1.12,.02,.2,.008);
+  steeringWheel(d,vec(.35,1.16,1.24),.165,.489,vec(.35,1.03,1.47));
+  d.finish();
   return doors;
 }
 function glassGate(parent,s,x,z,bottom,top,length,glass) {

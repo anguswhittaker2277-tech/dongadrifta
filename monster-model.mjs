@@ -58,6 +58,11 @@ function unpack(mesh) {
   out.setIndex(new THREE.BufferAttribute(g.index.array.slice(), 1)); out.computeBoundingSphere(); out.computeBoundingBox(); return out;
 }
 
+// the black box on the cabin floor was right where the passenger's leg goes: half as wide
+function legroom(g) {
+  const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (x > .17 && x < .63 && y > 1.72 && y < 1.99 && z > 1.99 && z < 2.4) p.setX(i, .178 + (x - .178) * .5); } return g;
+}
+
 // ---------- the livery ----------
 function sideArt(flip) {
   const c = document.createElement('canvas'); c.width = 2048; c.height = 512; const x = c.getContext('2d'), W = 2048, H = 512;
@@ -116,10 +121,13 @@ export function buildMonsterTruck({ load, env, high }) {
     const V = a => new THREE.Vector3(...a);
     M.links = meta.links.map(l => ({ axle: l.axle, a: V(l.a), c: V(l.c) })); M.shocks = meta.shocks.map(k => ({ axle: k.axle, lo: V(k.lo), top: V(k.top), rod: V(k.rod), up: V(k.up) }));
     // the shell, its glass and livery
-    M.shell = put(unpack(N.body), bm, 'monster body'); M.paint = bm;
+    M.shell = put(legroom(unpack(N.body)), bm, 'monster body'); M.paint = bm;
     const glass = put(unpack(N.glass), new THREE.MeshStandardMaterial({ name: 'glass', color: 0x0a0f12, transparent: true, opacity: 0.5, depthWrite: false, roughness: 0.04, metalness: 0, envMap: env(), envMapIntensity: 1.5 }), 'monster glass'); glass.renderOrder = 2;
     for (const [k, art] of [['sideL', () => sideArt(false)], ['sideR', () => sideArt(true)], ['hood', hoodArt]]) { const m = std({ map: artTex(art()), transparent: true, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); m.map.flipY = true; m.alphaTest = 0.04; const l = put(unpack(N[k]), m, 'monster livery ' + k); l.userData.dent = true; M.livery.push(l); }
-    const swg = new THREE.Group(); swg.position.fromArray(meta.wheel.p); swg.quaternion.fromArray(meta.wheel.q); frame.add(swg); M.wheelTurn = put(unpack(N.steering), bm, 'monster steering wheel', swg); M.wheelTurn.userData.nodent = true;
+    const swg = new THREE.Group(); swg.position.fromArray(meta.wheel.p); swg.quaternion.fromArray(meta.wheel.q); frame.add(swg);
+    // (it was down in the driver's lap: up and back to where hands go, on a bit more column)
+    { const from = swg.position.clone(), d = new THREE.Vector3(0, .141, -.103); swg.position.add(d); const c = new THREE.Mesh(new THREE.CylinderGeometry(.022, .026, d.length() + .05, 10), new THREE.MeshLambertMaterial({ color: 0x17181a }));
+      c.position.copy(from).addScaledVector(d, .5).add(new THREE.Vector3(0, -.012, .024)); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); c.userData.nodent = true; frame.add(c); } M.wheelTurn = put(unpack(N.steering), bm, 'monster steering wheel', swg); M.wheelTurn.userData.nodent = true;
     const wg = unpack(N.wheel); wg.boundingSphere.radius = 1.15;
     for (const w of M.wheels) { w.spin.remove(w.stand); const m = new THREE.Mesh(wg, shade(std(), { ...uni(), uWheel: { value: 1 }, uG: w.uG, uGrow: w.uGrow })); m.name = 'monster wheel'; if (w.flip) m.rotation.y = Math.PI; w.spin.add(m); w.mesh = m; }
     body.remove(stand); M.ready = true; root.userData.ready = true; M.apply(); if (M.onReady) M.onReady();

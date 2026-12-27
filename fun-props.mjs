@@ -2,7 +2,7 @@
 // wrecks and the painted marks on the ground. Everything's made here from simple shapes, coloured by the corner, so a whole prop is
 // one mesh and one draw. +z is the way each of them faces.
 import * as THREE from 'three';
-import { ICONS } from './fun.mjs?v=2';
+import { ICONS } from './fun.mjs?v=3';
 
 const PAINT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), N3 = new THREE.Matrix3(), V = new THREE.Vector3(), C = new THREE.Color();

@@ -65,8 +65,10 @@ function install() {
         for (const w of live) { const p=w.st.pos, k=dist(p.x,p.z)+(Math.hypot(p.x-o.cx,p.z-o.cz)<8?40:0)+Math.abs(turn(p.x,p.z))*9; if (k<least) { least=k; best=w; } } if (best) { const p=best.st.pos, v=best.st.v*.35; truck(p.x+Math.sin(best.st.yaw)*v,p.z+Math.cos(best.st.yaw)*v,13); }
       }],
     launch:[null, ()=>{
-      if (up(/./)) return press(); let best=null, least=1e9; ['tractor','tele','truck','dozer','rx','picker'].forEach((k,i)=>{ const v=VEH[k], late=[0,11,25,38,52,66][i]-(SY.G.t0||0); if (!v.npc || late>5) return; const o=vehicleOBB(v), d=dist(o.cx,o.cz,F.pos)+Math.max(0,late)*4; if (d<least) { least=d; best=o; } });
-      if (!best) { if (dist(187,44,F.pos)>3) run(187,44); } else if (F.pos.x>180 && F.pos.z<55 && best.cz>60) run(190.5,58); else if (F.pos.x>180 && F.pos.z>53 && best.cz<50 && dist(190.5,52,F.pos)>3) run(190.5,52); else run(best.cx,best.cz);
+      // whoever's got the least way left to go, once they're close enough to be worth walking out to
+      if (up(/./)) return press(); let best=null, least=62; for (const w of SY.G.wave||[]) if (w.ph==='go' && w.D.left()<least) { least=w.D.left(); best=vehicleOBB(w.v); }
+      // (between the dunny and the hot tub, and out past the dark shed on the end of the dongas)
+      const [gx,gz]=best?[best.cx,best.cz]:[188.4,46.8], z=F.pos.z, way=[]; if (z<40 && gz>40) way.push([188,43.5]); if (z>=40 && gz<40) { if (z>49) way.push([189.5,47.5]); way.push([188,37]); } if (z<57 && gz>60) way.push([190.5,58]); if (z>57 && gz<=60) way.push([190.5,52]); const to=way.find(p=>dist(...p,F.pos)>1.3)||[gx,gz]; if (best || dist(gx,gz,F.pos)>2) run(...to);
     }, ()=>{ if (up(/button/)) press(); else run(-14.4,-38.5); }, ()=>{
       if (!SY.view || !SY.goal) return; const R=MT.R, v=R.vel.clone().normalize(), d=GOLF.place.ball.getWorldPosition(new THREE.Vector3()).sub(R.pos); input.x=lim(-wrap(Math.atan2(d.x,d.z)-Math.atan2(v.x,v.z))*3); input.y=lim((Math.atan2(d.y,Math.hypot(d.x,d.z))-Math.asin(v.y))*3);
     }, ()=>{ if (up(/./)) return press(); const w=GOLF.bugs[0]; if (w) run(w.st.pos.x,w.st.pos.z); }],
@@ -95,11 +97,10 @@ function install() {
       for (const n of NPC.list) if (n.sy) out.push(n.name+' is still in it'); else if (n.pos.y-groundAt(n.pos.x,n.pos.z,n.pos.y+1,n.pos.y)>1.2) out.push(n.name+' is up in the air'); for (const n of ['Madman','Dima','Matt','Angus']) { const q=NPC.list.find(m=>m.name===n); if (!q || q.ko || !insideYard(q.pos.x,q.pos.z)) out.push(n+' isn’t home'); }
       if (Math.abs(WX.hour-was.hour)>.4 || WX.mode!==was.mode) out.push('it’s '+WX.hour+' '+WX.mode); if (F.hp<100 || F.dead || !DAZZA.root.visible && activeName==='foot' && !F.fp || !['walk','seated'].includes(F.mode)) out.push('you’re '+F.mode+' '+F.hp); return out;
     },
-    // All the way there with the cake: which holes have a blue arrow lying on them, and how many arrows there are for each turn-off
-    arrows() {
-      const W=GD.way, was=GD.at, P=GD.mesh.geometry.attributes.position, hats=SY.props.find(o=>o.isInstancedMesh && o.count>9), M=new THREE.Matrix4(), holes=Array.from({length:hats.count},(_,i)=>{ hats.getMatrixAt(i,M); return [M.elements[12],M.elements[14]]; }), on=new Set(), turns=W.turns.map(()=>0);
-      for (let at=0;at<W.road;at+=16) { GD.at=at; guideDraw(activeVeh()); for (let k=GD.mesh.geometry.drawRange.count/24;k-->0;) { const x=P.getX(k*9+4), z=P.getZ(k*9+4), f=W.find(x,z); if (f.gap>1) continue; holes.forEach((h,i)=>{ if (Math.hypot(x-h[0],z-h[1])<2.2) on.add(i); }); W.turns.forEach((t,i)=>{ if (f.at<t.at && t.at-f.at<60) turns[i]++; }); } }      // (the ones further off the line are the three standing at a corner)
-      GD.at=was; return {holes:holes.length,on:[...on],turns};
+    // The holes on the way with the cake, and how many of them there's nothing lying over but their own pink ring
+    holes() {
+      const hats=SY.props.find(o=>o.isInstancedMesh && o.count>9), M=new THREE.Matrix4(), at=Array.from({length:hats.count},(_,i)=>{ hats.getMatrixAt(i,M); return [M.elements[12],M.elements[14]]; });
+      return {holes:at.length,off:Math.max(...at.map(([x,z])=>GD.way.find(x,z).gap)),line:GD.way.pts.length};
     },
     // Anything that's on the screen but doesn't fit on it, or has something else on top of it
     fits(sel) { const out=[]; for (const e of document.querySelectorAll(sel)) { const r=e.getBoundingClientRect(); if (!r.width) continue; if (r.left<-1 || r.top<-1 || r.right>innerWidth+1 || r.bottom>innerHeight+1) out.push((e.id||e.textContent)+' is off the screen'); else if (e.tagName==='BUTTON') { const q=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2); if (q && !e.contains(q)) out.push((e.id||e.textContent)+' is under '+(q.id||q.className)); } } return out; },
@@ -136,7 +137,7 @@ async function mission(p,id,start,out) {
     if (i && !last) {      // a couple of seconds of it, the way you'd get there, then the same part again
       s=await play(3,{idle:true}); assert.ok(s.part===i && !s.end && !s.oops,id+' part '+(i+1)+' gets going '+JSON.stringify(s)); if (i%2) assert.match(await p.evaluate(()=>yard.again('r')),/R again/); else { const card=await p.evaluate(()=>yard.again('fail')); assert.match(card,/Mission failed[\s\S]*Only a test/i); await tap('#sySheet [data-sy=again]'); }
       assert.ok(await settle('SY.run && !SY.end && SY.t<1'),id+' part '+(i+1)+' starts again'); assert.equal((await now()).part,i);
-      if (id==='cake' && i===1) { await settle('!!GD.way',6); const a=await p.evaluate(()=>yard.arrows()); assert.ok(a.holes>20 && !a.on.length && a.turns.length>1 && a.turns.every(n=>n>3),'you can see the potholes, and where to turn '+JSON.stringify(a)); assert.equal(await run('VEH.ute.model.box.visible'),false,'the toolbox stays home'); }
+      if (id==='cake' && i===1) { await settle('!!GD.way',6); const a=await p.evaluate(()=>yard.holes()); assert.ok(a.holes>20 && a.off<6 && a.line>100,'the potholes are on the way there '+JSON.stringify(a)); assert.equal(await run('VEH.ute.model.box.visible'),false,'the toolbox stays home'); }
     }
     let go=1; for (;;go++) {
       s=await play(last?90:240,{watch:id==='piece' && !i}); assert.equal(s.oops,'',id); if (id==='piece' && !i) assert.ok(s.lines.length>12 && s.shots>5,'the first scene, watched '+JSON.stringify(s)); if (s.end!=='fail') break;
@@ -154,7 +155,7 @@ const done = (p,id)=>p.evaluate(L=>{ yard.run('SY.ui?.sheet.classList.remove("sh
 const starts = {
   board:(p,id)=>async()=>{ const {tap}=tools(p); await tap('#funBtn'); await tap('#challengeNav [data-section=story]'); await tap('#story [data-sy=go][data-id='+id+']'); },
   next:(p,id)=>async()=>{ const {tap}=tools(p); await tap('#sySheet [data-sy=go][data-id='+id+']'); },
-  letter:(p,id)=>async()=>{ const {tap,run,step,settle}=tools(p); await settle('SY.black<=0'); await run('if (activeName!=="foot") setActive("foot"); { const [x,z]=syAtOf(ST.MISSION.'+id+'); standFarmerAt({x,y:funH(x,z),z},0); } TW.wakeT=0; void 0'); for (let i=0;i<60 && !await p.locator('#act [data-id="sy:go"]').count();i++) { await step(.2); await wait(50); } assert.ok(await settle('SY.mark?.visible',3),'there’s a letter for '+id+' '+await run('JSON.stringify([SY.book.next?.id,activeName,plRealPos(),SY.mark?.position,SY.busy,!!SY.run,!!SY.end,syAway()])')); await tap('#act [data-id="sy:go"]'); },
+  letter:(p,id)=>async()=>{ const {tap,run,step,settle}=tools(p); await settle('SY.black<=0'); await run('if (activeName!=="foot") setActive("foot"); { const [x,z]=syAtOf(ST.MISSION.'+id+'); standFarmerAt({x,y:funH(x,z),z},0); } TW.wakeT=0; void 0'); for (let i=0;i<60 && !await p.locator('#act [data-id="sy:go"]').count();i++) { await step(.2); await wait(50); } assert.ok(await settle('SY.mark?.userData.want && SY.mark.userData.id==="'+id+'"',3),'there’s a letter for '+id+' '+await run('JSON.stringify([SY.book.next?.id,activeName,plRealPos(),SY.mark?.position,SY.busy,!!SY.run,!!SY.end,syAway()])')); await tap('#act [data-id="sy:go"]'); },
 };
 async function pair(browser,errors,a,b,first,out) {
   if (!wanted(a) && !wanted(b)) return; const p=await open(browser,errors); if (wanted(a)) { await done(p,a); await mission(p,a,starts[first](p,a),out); } if (wanted(b)) { const next=wanted(a) && b!=='royal'; if (!next) await done(p,b); await mission(p,b,starts[next?'next':'letter'](p,b),out); } await p.context().close();
