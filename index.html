@@ -764,7 +764,7 @@ import { backpack } from './backpack.mjs?v=1';
 import * as ST from './story.mjs?v=1';
 import * as PL from './story-place.mjs?v=2';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
-import { build8R } from './tractor-8r.mjs';
+import { build8R } from './tractor-8r.mjs?v=2';
 import { buildMonsterTruck } from './monster-model.mjs?v=2';
 import { GLTFLoader, DRACOLoader, mergeGeometries, RoundedBoxGeometry,
   RoomEnvironment, MeshoptDecoder, MeshBVH, acceleratedRaycast } from './vendor/loaders.mjs';
@@ -4202,6 +4202,7 @@ function showVehicle(dt, { ground: [hRL, hRR, hFL, hFR], slip, impact, accelObs 
   trackSpin(T, S.v, S.r || 0, dt);
   for (const p of T.steerPivots) p.rotation.y = S.steer;
   T.turnWheel?.(S.steer);
+  T.setBraking?.(braking, throttle, S.v);
 
   // beacon: rotating reflector, brightest when it points at the camera
   S.beacon += dt * Math.PI * 2 * 1.3;
@@ -8090,7 +8091,10 @@ function snapshotS() {
            air: !!S.air, vy: S.vy || 0, airT: S.airT || 0, pitchV: S.pitchV || 0, launch: S.launch, car: S.car };      // (airborne state too, or anyone else driving grounds you mid-jump)
 }
 function loadS(st) { const p = S.pos; S.steerN = S.axF = S.rollV = S.bpV = 0; S.car = null; Object.assign(S, st); S.pos = p; S.pos.copy(st.pos); S.shake = 0; S.air = !!st.air && !!st.launch; S.vy = st.vy || 0; S.pitchV = st.pitchV || 0; S.airT = st.airT || 0; }
-function engineOff(v) { if (v.model.halo) { v.model.halo.material.opacity = 0; v.model.dome.material.color.setRGB(0.55, 0.32, 0.05); } }
+function engineOff(v) {
+  v.model.setBraking?.(false, 0, 0);
+  if (v.model.halo) { v.model.halo.material.opacity = 0; v.model.dome.material.color.setRGB(0.55, 0.32, 0.05); }
+}
 
 function setActive(name, opts = {}) {
   const prev = activeName;
@@ -13273,9 +13277,10 @@ function wxLighting() {
   for (const vehicle of [VEH.buggy, VEH.tractor]) {
     const model = vehicle.model;
     if (!model.headlamp) continue;
-    const on = !vehicle.wrecked && (v === vehicle || vehicle.mp || vehicle.npc) ? lightLevel : 0;
+    const running = !vehicle.wrecked && (v === vehicle || vehicle.mp || vehicle.npc);
+    const on = running ? lightLevel : 0;
     model.headlamp.material.emissiveIntensity = 3 * on;
-    model.taillamp.material.emissiveIntensity = .9 * on;
+    model.taillamp.material.emissiveIntensity = running && model.braking ? 2.3 : .9 * on;
     if (model.glows) {
       const damage = model.headlamp.userData.dmg;
       model.glows.visible = on > .001 && !(vehicle === VEH.tractor && IMPL.tank?.on) &&
@@ -14516,6 +14521,7 @@ function mpDriveCopy(v, s, dt) {
     T.body.rotation.x = dive; T.body.rotation.z = lean; T.body.position.y = heave;
     for (const sp of T.steerPivots || []) sp.rotation.y = steer; if (T.fork) T.fork.rotation.y = steer;
     T.turnWheel?.(steer);
+    T.setBraking?.(s.n[2] > .5 || (flags & FLAG.hand), s.n[1], speed);
     for (const w of T.wheels || []) w.spin.rotation.x += speed / w.r * dt; if (T.crank) T.crank.rotation.x += speed / T.wheels[0].r * dt * 0.45; v.flying = !!(flags & FLAG.air);
     trackSpin(T, speed, v.state ? THREE.MathUtils.clamp(mpTurn(yaw - v.state.yaw) / Math.max(dt, 1e-3), -3, 3) : 0, dt);
     const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 });

@@ -305,6 +305,68 @@ def hitch():
     pipe(steel,[(0,.501,-1.45),(0,.648,-1.45)],.046,10)
 
 
+def rear_lights():
+    # Left fender, mirrored by guards(). Keep the lens above the curved
+    # extension so the inner dual doesn't obscure the bottom of the light.
+    rings=[]
+    for z,base,rise,w in [(-.784,2.099,.213,1.152),(-.761,2.082,.24,1.169),
+                          (-.634,2.073,.27,1.193),(-.392,2.105,.246,1.196),
+                          (-.19,2.118,.188,1.185),(-.099,2.121,.109,1.143),(.15,2.104,.097,1.108)]:
+        rim=[(.508,0),(.516,.64),(.563,.78),(.682,.961),(.825,1),(w-.134,.928),
+             (w-.057,.766),(w-.011,.483),(w,.119),(w-.024,0)]
+        rings.append([(x,base+h*rise,z) for x,h in rim])
+    K.loft('paint',rings,col=green,soft=47)
+    rings=[]
+    for z,yt,yb,w in [(-.966,1.922,1.85,1.387),(-.944,1.951,1.831,1.418),
+                      (-.784,2.114,1.842,1.463),(-.67,2.18,1.88,1.47),
+                      (-.5,2.222,1.984,1.471),(-.254,2.234,2.083,1.465),
+                      (-.069,2.223,2.101,1.445),(.181,2.194,2.088,1.431),(.353,2.132,2.042,1.413)]:
+        high=min(yt,max(2.099,yb+.063))
+        rings.append([(.506,yb+.014,z),(.506,high-.021,z),(.529,high,z),(1.05,high,z),
+                      (1.15,yt-.012,z),(w-.094,yt,z),(w-.039,yt-.009,z),(w,yt-.049,z),
+                      (w-.018,yb+.016,z),(w-.065,yb,z),(.537,yb,z)])
+    K.loft('trim',rings,col=0x3e4244,soft=52)
+    # Recessed stop/tail light guide and a separate, unlit amber insert.
+    def lens(c,poly,depth,mat='trim',scale=1):
+        K.plate(mat,[(-x*scale,y*scale) for x,y in poly],(.946,2.168,-.768),
+                -X,Y,depth,.0015,c,back=True)
+    rim=[(-.151,.039),(-.135,.059),(-.088,.058),(0,.05),(.094,.058),(.139,.059),
+         (.151,.038),(.097,-.051),(.079,-.061),(-.078,-.061),(-.095,-.05)]
+    lens(coal,rim,.027)
+    lens(0x550810,rim,.032,scale=.932)
+    lens(0xb7161d,rim,.035,scale=.87)
+    lens(0xb00811,[(-.126,.033),(-.101,.027),(-.075,-.004),(.074,-.004),(.105,.028),
+                   (.126,.033),(.083,-.039),(.07,-.045),(-.07,-.045),(-.083,-.039)],.038,'taillamp')
+    lens(0xf22a25,[(-.119,.019),(-.112,.018),(-.076,-.026),(.076,-.026),(.112,.018),
+                   (.119,.019),(.078,-.036),(-.078,-.036)],.04,'taillamp')
+    lens(0x763319,[(-.12,.043),(-.069,.041),(0,.035),(.07,.041),(.12,.043),
+                   (.078,.004),(-.078,.004)],.038)
+    for i in range(-4,5):
+        box(0xe37d24,(.946+i*.02,2.19,-.806),(.016,.023,.006),.001)
+
+    # External hitch switches on the sloped lower panel.
+    tilt=rot('x',44)
+    pad=V3(.948,1.989,-.923)
+    box(coal,pad,(.321,.108,.039),.012,rot=tilt)
+    for i,c in enumerate([steel,steel,yellow]):
+        box(c,pad+tilt@V3((i-1)*.088,0,-.024),(.062,.054,.017),.006,rot=tilt)
+
+    # Outrigger carries the reflector tape and amber tip. The rear work
+    # lamp on its short post above this arm remains on the headlamp circuit.
+    arm=[(.856,2.282),(.883,2.434),(.89,2.457),(.92,2.475),(1.26,2.481),(1.674,2.461),
+         (1.944,2.421),(1.935,2.339),(1.66,2.379),(1.26,2.399),(.956,2.396),(.93,2.26)]
+    K.plate('trim',[(-x,y) for x,y in arm],(0,0,-.368),-X,Y,.078,.008,black,back=True)
+    for x,y,c,a in [(1.402,2.433,0xffb439,-3),(1.657,2.418,red,-7)]:
+        box(c,(x,y,-.449),(.236,.049,.008),.002,rot=rot('z',a))
+    tip=[(-.155,.057),(.102,.039),(.15,.018),(.132,-.039),(.059,-.073),(-.128,-.035)]
+    K.plate('trim',tip,(1.944,2.39,-.479),X,Y,.144,.009,coal,back=True)
+    for s in (-1,1):
+        K.plate('trim',[(s*x*.81,y*.72) for x,y in tip],(1.944,2.39,-.407+s*.069),
+                s*X,Y,.011,.003,0xb74a0e,back=True)
+        for i in range(6):
+            box(amber,(1.866+i*.032,2.402-i*.005,-.407+s*.081),(.024,.035,.006),.002)
+
+
 def guards():
     # Front mudguards steer with the axle. Rear extensions sit over the inner duals.
     K.node='guard'
@@ -316,20 +378,12 @@ def guards():
     pipe(steel,[(-.275,0,0),(-.352,.375,-.15),(-.295,.79,-.31)],.035)
     K.node='body'
     K.two=True
-    a=np.linspace(.626,2.52,31)
+    a=np.linspace(.626,1.753,21)
     outline=[(.013+np.cos(t)*r,1+np.sin(t)*r)
              for r,angles in [(1.198,a),(1.102,a[::-1])] for t in angles]
     side(green,outline,1.362,.656,.022,'paint')
     side(black,outline,1.438,.091,.015)
-    side(black,[(-.569,2.013),(-1.044,1.742),(-1.098,1.362),(-.918,1.474)],1.423,.699)
-    box(green,(.91,2.101,-.461),(.79,.289,.644),.091,'paint')
-    box(black,(1.031,2.024,-.802),(.605,.257,.165),.052)
-    box(red,(1.129,2.062,-.89),(.326,.123,.049),.024,'taillamp')
-    box(amber,(.854,2.062,-.891),(.171,.123,.046),.019)
-    box(white,(1.129,1.955,-.891),(.238,.038,.025),.008)
-    for x in [.801,.895,.989]:
-        pipe(yellow,[(x,2.209,-.673),(x,2.269,-.673)],.027)
-    pipe(black,[(.736,2.242,-.536),(.736,2.338,-.551),(1.095,2.338,-.551),(1.095,2.224,-.536)],.019)
+    rear_lights()
     K.two=False
     box(green,(0,1.941,-.566),(1.28,.484,.382),.062,'paint')
     for size,c,z in [(1,red,-.791),(.764,0xff671b,-.813)]:
@@ -413,12 +467,7 @@ def cab():
     for y in (2.39,2.655):
         box(black,(.963,y,1.668),(.189,.191,.176),.049)
         box(white,(.966,y,1.758),(.13,.127,.027),.013,'headlamp')
-    # Rear width markers with amber tips, rear work lamps and tie rods.
-    pipe(black,[(.89,2.261,-.44),(.925,2.417,-.401),(1.45,2.399,-.345),
-                (1.902,2.309,-.251)],1,flat=(.038,.064,4),up=Y)
-    box(black,(1.846,2.319,-.252),(.32,.102,.165),.036,rot=rot('z',-9))
-    for z in [-.335,-.166]:
-        box(amber,(1.846,2.319,z),(.211,.062,.018),.008,rot=rot('z',-9))
+    # Rear work lamps mounted above the width markers.
     pipe(black,[(1.019,2.394,-.424),(1.019,2.514,-.424)],.029)
     box(black,(1.019,2.538,-.424),(.169,.154,.134),.043,rot=rot('x',-22))
     box(white,(1.019,2.514,-.49),(.121,.092,.022),.01,'headlamp',rot=rot('x',-22))

@@ -143,6 +143,11 @@ function installDoorChecks() {
     const source=()=>body.worldToLocal(workLight.position.clone());
     expect(source().distanceTo(new THREE.Vector3(0,2.16,4.48))<.001 && weights.visible,'8R beam aim');
     expect(workLight.intensity>0 && headlamp.material.emissiveIntensity>1 && taillamp.material.emissiveIntensity>0,'8R night lights');
+    const running=taillamp.material.emissiveIntensity;
+    keys.add(' '); updateWorld(1/30); wxLighting();
+    expect(taillamp.material.emissiveIntensity>running,'8R stop lights at night');
+    keys.delete(' '); updateWorld(1/30); wxLighting();
+    expect(taillamp.material.emissiveIntensity===running,'8R brake release at night');
     const display=body.getObjectByName('8R monitor').material.map;
     const oldView=VIEW.cur, before=display.version;
     VIEW.cur='cab'; updateWorld(1/30);
@@ -156,6 +161,25 @@ function installDoorChecks() {
     expect(weights.visible && source().y<2.2,'8R ballast restored');
     WX.hour=12; WX.fog=WX.storm=0; wxLighting();
     expect(!workLight.intensity && !headlamp.material.emissiveIntensity,'8R daylight');
+    input.brake=true; updateWorld(1/30); WX.fog=WX.storm=0; wxLighting();
+    expect(taillamp.material.emissiveIntensity>running && !workLight.intensity,'8R daytime stop lights');
+    input.brake=false; setActive('foot'); wxLighting();
+    expect(!taillamp.material.emissiveIntensity,'8R stop lights after exit');
+
+    const v=VEH.tractor, previous=v.mp;
+    v.mp=true;
+    function remote(brake,flags,throttle,vz) {
+      const packet=packCar('tractor',1,0,{x:-181,y:0,z:-65,brake,flags,throttle,vz,yaw:0,pitch:0,roll:0});
+      mpDriveCopy(v,readCar(packet),1/30); wxLighting();
+      return taillamp.material.emissiveIntensity;
+    }
+    expect(remote(1,0,0,2)>running && remote(0,FLAG.hand,0,0)>running,'8R remote pedal and key');
+    expect(remote(0,0,-1,2)>running && !remote(0,0,-1,-2),'8R braking vs reversing');
+    v.wrecked=true;
+    expect(!remote(1,0,0,0),'wrecked 8R stop lights');
+    v.wrecked=false;
+    remote(0,0,0,0);
+    v.mp=previous;
     Object.assign(WX,{hour,fog,storm});
     resetAll(); wxLighting();
   };

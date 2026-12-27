@@ -90,7 +90,12 @@ export function build8R(spec, fetchLater, env, radialTex, ready) {
     lamps: { offset: .438, height: 2.16, z: 4.48, pitch: -.138 },
     workLamps: { offset: .866, height: 3.45, z: 1.78, pitch: -.175 },
     exhaustTip: new T.Vector3(-.892, 3.484, 1.684) };
-  const url = '8r-410-v1.glb';
+  // Match carMotion's direction changes. Holding reverse once the tractor
+  // starts backing up releases the stop lamps.
+  out.setBraking = (pedal, throttle, speed) => {
+    out.braking = !!pedal || (throttle < -.02 && speed > .5) || (throttle > .02 && speed < -.5);
+  };
+  const url = '8r-410-v2.glb';
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   fetchLater(url).then(r => {
     if (!r.ok) throw new Error(r.status);
