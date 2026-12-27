@@ -21,7 +21,7 @@ const sess = await ort.InferenceSession.create('model_q8.onnx', { intraOpNumThre
 const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'spud'], POSH = ['crispin', 'mummy'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
 
 // one word on its own is over before anybody's caught it: how it's said, and how slowly
-const SAID = { 'Nah.': ['nˈæə.', .85], '…Nah.': ['nˈæə.', .85], '…Yeah, nah.': ['jˈɛː, nˈæə.', .85], '…Golf.': ['ɡˈɒlf.', .8] };
+const SAID = { 'Nah.': ['nˈæə.', .85], '…Nah.': ['nˈæə.', .85], '…Yeah, nah.': ['jˈɛː, nˈæə.', .85], '…Golf.': ['ɡˈɒlf.', .8], 'My clipboard!': ['mˈɑɪ klˈɪpbˌoːd!', .85] };
 const L = JSON.parse(fs.readFileSync(process.argv[2])), dir = process.argv[3]; fs.mkdirSync(dir, { recursive: true });
 const idx = {}, only = process.argv[4] && process.argv[4] !== 'all' ? process.argv[4].split(',') : null; let i = 0;
 for (const who of Object.keys(L)) { if (only && !only.includes(who)) continue; idx[who] = {}; let j = 0;

@@ -60,7 +60,7 @@ test('everything they say has a voice', () => {
 });
 
 test('every sound in it’s in the pack', () => {
-  const got = new Set(head('story-sfx-v1.bin').map(r => r[0])), used = new Set([...read('story-acts.mjs').toString().matchAll(/sySfx\('(\w+)'/g)].map(m => m[1])); assert.ok(used.size > 5); for (const k of [...used, 'pass', 'fail', 'chase']) assert.ok(got.has(k), k);
+  const got = new Set(head('story-sfx-v1.bin').map(r => r[0].replace(/_\d$/, ''))), used = new Set([...read('story-acts.mjs').toString().matchAll(/sySfx\('(\w+)'/g)].map(m => m[1])); assert.ok(used.size > 5); for (const k of [...used, 'pass', 'fail', 'chase']) assert.ok(got.has(k), k);
   assert.ok(!/fa_clack|fa_flap/.test(read('story-acts.mjs').toString()), 'those two aren’t recordings');
 });
 
