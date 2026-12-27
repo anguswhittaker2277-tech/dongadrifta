@@ -1,5 +1,7 @@
 # Donga Drifta
 
+**18+.** There's swearing, blood, booze, drugs and nudity (behind a few big pixels). Everybody in it is made up. The game says so the first time you open it on a device, and doesn't ask again.
+
 Free roam around the Wingfield yard. [Play Donga Drifta on GitHub Pages](https://anguswhittaker2277-tech.github.io/dongadrifta/) or serve this directory with `python3 -m http.server 3000` and visit [localhost](http://localhost:3000/). The game serves its graphics libraries alongside the yard. If a map download stalls, the game retries the affected file twice. Choose **Try again** if the connection is still down when the retries finish.
 
 ## Things to do
@@ -39,6 +41,7 @@ Your phone rings when there's a mission on. Head for the yellow letter on the ma
 | **Piece of Cake** | Shaz | Run a wedding cake out to the bloke in the white suit. Slowly |
 | **Bird’s Eye** | Madman and Angus | Three photos over the fence with the camera drone. Mind the driving range |
 | **Happy Hour** | Merv | Six blokes called Steve want to turn the Royal into a juice bar |
+| **Home Brew** | Dima | His grandmother's mushroom soup. One bowl each, he said. Then the moon's got a hat on, a pig knows the way to town, and somebody's given the other pigs guns |
 | **Valet Parking** | Madman | They've taken his ute. Take the monster truck |
 | **Launch Day** | Robbo | They've come for the farm, and they're starting with the dunny |
 
@@ -48,11 +51,15 @@ Had enough? **Give up** is in the **☰** menu, well away from the buttons you'r
 
 Launch Day is played with a rocket launcher, off the roof of the dunny. Drag to aim and hold **FIRE** (on a computer, aim with the mouse and hold the left button). The rockets chase whatever's in the brackets, and one good hit can take out a whole bunch of golf buggies. Most of the big machines take more than one.
 
+In Home Brew you steer the pig with the stick (**A** and **D**) and **Jump** (**Space**) over what there's no way round. On the roundabout you get a minigun that never runs out: aim and hold **FIRE**, same as the rocket launcher, and keep moving. A red ring on the ground is where something's about to land. The golf balls can be shot out of the air.
+
+Sometimes Dazza gets a choice of what to say. There are three.
+
 It's for one player. If you're in the public yard it takes you out for the mission and puts you back after. If you're in a mate's yard, leave that first. Nothing else in the game waits on the story: it can all still be driven, flown and wrecked whenever you like.
 
 On the cake run the potholes have a pink ring sprayed round them and a witch's hat in them. The blue line on the map shows you the way there.
 
-[story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
+[story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, [story-brew.mjs](story-brew.mjs) Home Brew, with what it looks like in [trip.mjs](trip.mjs), and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
 
 ## Drive to Warren
 
@@ -432,6 +439,10 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the marquee: Canvas Dropcloth Snap 1 (428337) by **zembacraftworks**;
   - the wheel nut on the rocket: Clang! (235440) by **TrygveN**;
   - the magpie's wings: bird_flapping_9 (543117) by **Clusman**;
+  - Dima's soup: Slurping soup making noise (872130) by **levi_cunha**;
+  - the leaf blower: Leaf Blower (594138) by **Kiano.ow**;
+  - the crowd on the roundabout: Voice_Crowd_Small_Expression_Laugh_Stereo (752711) by **Nox_Sound**;
+  - when nothing's what it was a second ago: Good answer harp glissando (610703) by **oggraphics**;
   - a Steve being blown up: S38-01 Man eaten by alligator; screams [Wilhelm screams] (675810), the old Hollywood sound effect, digitised by **craigsmith**.
 - Music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
   - BMW radio, Techno: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
