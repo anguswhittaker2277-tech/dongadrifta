@@ -5,7 +5,7 @@
 // Forward is (sin yaw, cos yaw) and somebody's left is (cos yaw, -sin yaw), like everywhere else in the yard.
 import { voice, shot, must, play, chat, Quips } from './story.mjs?v=1';
 import * as PL from './story-place.mjs?v=2';
-import * as FP from './fun-props.mjs?v=2';
+import * as FP from './fun-props.mjs?v=3';
 
 const phone = who => (text, o) => voice(who)(text, { phone: true, ...o });
 const boss = phone('boss'), dazza = voice('dazza'), madman = voice('madman'), jaxon = voice('jaxon'), brayden = voice('brayden');

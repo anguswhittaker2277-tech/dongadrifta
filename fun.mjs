@@ -70,6 +70,7 @@ export const LIST = [
   { id: 'flat', name: 'Flatten a car', hint: 'The monster truck’s out the back of Matt’s shed.', first: 'Flatten something in the monster truck', go: 'monster' },
   { id: 'warren', name: 'Drive into Warren', hint: 'Out the gate and follow the road. It’s about five kilometres.', first: 'Drive into Warren', go: 'warren' },
   { id: 'talk', name: 'Have a yarn with somebody', hint: 'Madman, Dima, Matt, Angus, or anyone in Warren. Walk up and hit Talk.', go: 'people' },
+  { id: 'ring', name: 'Get something delivered', hint: 'Tap the phone up the top and pick anything you like. Spud’ll bring it to you.' },
   { id: 'gun', name: 'Get yourself armed', hint: 'The gun locker’s next to the diesel tank. Or grab something that’s glowing.', go: 'locker' },
   { id: 'roof', name: 'Grab the gear off a roof', hint: 'There are four up there, glowing. The paraglider will get you up.', go: 'roof' },
   { id: 'air2', name: 'Two seconds in the air', hint: 'The big ramp at the FMX park, flat out, in just about anything.', go: 'ramp' },
