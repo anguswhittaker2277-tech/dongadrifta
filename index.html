@@ -1681,6 +1681,7 @@ function buildScooter() {
   b.add(GMAT.scootA, box(0.175, 0.02, 0.66), 0, 0.115, 0.42);
   b.add(GMAT.scoot, box(0.08, 0.03, 0.22), 0, 0.27, -0.02, 0.3, 0, 0);    // rear fender / foot brake
   b.add(MAT.red, box(0.06, 0.025, 0.02), 0, 0.26, -0.12);
+  b.add(GMAT.scoot, box(0.045, 0.028, 0.25), 0, 0.2425, 0.8075, -0.8734, 0, 0); b.add(GMAT.scootA, cyl(0.03, 0.03, 0.07, 10), 0, 0.345, 0.901, -0.08, 0, 0);      // the neck, over the wheel to the stem
   b.build(body);
   const wheels = [], steerPivots = [];
   const rw = smallWheel(0.125, 0.05, 0); rw.position.set(0, 0.125, 0); body.add(rw); wheels.push({ spin: rw, r: 0.125, rear: true });
@@ -1799,7 +1800,8 @@ function buildDozer() {
     rams.push({ m, base: new THREE.Vector3(s * 0.52, 2.05, 2.9), tip: new THREE.Vector3(s * 0.55, 0.55, 2.05) }); }   // tip in blade coordinates
   // track plates: one instanced mesh for both tracks, moved round the loop each frame
   const N = 34, plate = new THREE.InstancedMesh(box(0.56, 0.07, 0.2), DZM.plate, N * 2); plate.frustumCulled = false; body.add(plate);
-  return { root, body, wheels: [], steerPivots: [], halo: null, dome: null, doorGlass: DZM.glass, exhaustTip: new THREE.Vector3(0.36, 2.95, 2.55), blade, load, rams, plate, N };
+  const M = { root, body, wheels: [], steerPivots: [], halo: null, dome: null, doorGlass: DZM.glass, exhaustTip: new THREE.Vector3(0.36, 2.95, 2.55), blade, load, rams, plate, N };
+  dozerTracks(M, 0, 0, 0); dozerApply(M); return M;      // (standing on its tracks, rams on the blade, before anybody's driven it)
 }
 // track loop: a stadium round the sprocket (z 0) and idler (z 2.7), radius 0.45, centre height 0.5
 const TRK = { r: 0.45, L: 2.7, y: 0.5 };
@@ -1812,9 +1814,9 @@ function trackPoint(s, out, tan) {
   s -= L; const a = s / r; out.set(0, y + r * Math.cos(a), -r * Math.sin(a)); tan.set(0, -Math.sin(a), -Math.cos(a));
 }
 const _dzA = new THREE.Vector3(), _dzB = new THREE.Vector3(), _dzM = new THREE.Matrix4(), _dzQ = new THREE.Quaternion(), _dzZ = new THREE.Vector3(0, 0, 1), _dzS = new THREE.Vector3(1, 1, 1);
-function dozerTracks(M, dt) {
+function dozerTracks(M, v, r, dt) {
   // each track runs at the speed of its side: forward speed ± yaw rate × half the gauge
-  const vL = S.v - (S.r || 0) * 0.95, vR = S.v + (S.r || 0) * 0.95;
+  const vL = v - r * 0.95, vR = v + r * 0.95; if (dt && Math.abs(vL) + Math.abs(vR) < 1e-3) return;
   DZ.trackL += vL * dt; DZ.trackR += vR * dt;
   for (let side = 0; side < 2; side++) {
     const x = side ? -0.95 : 0.95, off = side ? DZ.trackR : DZ.trackL;
@@ -1826,8 +1828,7 @@ function dozerTracks(M, dt) {
   }
   M.plate.instanceMatrix.needsUpdate = true;
 }
-function dozerApply() {
-  const M = VEH.dozer.model;
+function dozerApply(M = VEH.dozer.model) {
   // blade height (cutting edge above the ground) -> C-frame angle about the trunnions
   const a = Math.asin(THREE.MathUtils.clamp((DZ.lift - 0.03) / 2.6, -0.2, 0.45));
   M.blade.rotation.x = -a;
@@ -1840,7 +1841,7 @@ function dozerStep(dt) {
   const ry = THREE.MathUtils.clamp(input.ry + input.kUD, -1, 1);
   DZ.lift = THREE.MathUtils.clamp(DZ.lift + ry * 0.55 * dt, -0.25, 1.05);
   DZ.hyd += (Math.abs(ry) * 0.8 - DZ.hyd) * (1 - Math.exp(-8 * dt));
-  dozerTracks(M, dt); dozerApply();
+  dozerApply();
   // the cutting edge, in the world
   M.blade.updateMatrixWorld(true);
   const edge = M.blade.localToWorld(_dzA.set(0, -0.47, 2.65)), g = rawGround(edge.x, edge.z, edge.y + 2);
@@ -2177,7 +2178,7 @@ function buildTruck() {
   for (const s of [-1, 1]) { b.add(MAT.lamp, box(0.12, 0.08, 0.06), s * 0.6, 3.9, 3.95); b.add(MAT.amber, box(0.1, 0.07, 0.05), s * 0.3, 3.9, 3.95); }
   // twin stacks and air cleaners behind the cab
   for (const s of [-1, 1]) { b.add(GB.chrome, cyl(0.12, 0.12, 2.9, 14), s * 1.3, 2.55, 0.5); b.add(GB.chrome, cyl(0.24, 0.24, 0.8, 16), s * 1.32, 1.55, 3.95); }
-  b.add(MAT.red, box(0.18, 0.08, 0.04), 0.9, 1.0, -2.0); b.add(MAT.red, box(0.18, 0.08, 0.04), -0.9, 1.0, -2.0);
+  b.add(GB.chassis, box(2.1, 0.16, 0.06), 0, 1.0, -1.95); b.add(MAT.red, box(0.18, 0.08, 0.04), 0.9, 1.0, -2.0); b.add(MAT.red, box(0.18, 0.08, 0.04), -0.9, 1.0, -2.0);
   b.build(body);
   const wheels = [], steerPivots = [];
   for (const s of [-1, 1]) {
@@ -2196,8 +2197,8 @@ function buildTipper() {
   b.add(GB.chassis, box(1.6, 0.12, 0.6), 0, 1.25, -0.2);
   for (const s of [-1, 1]) for (const z of [-6.8, -8.0, -9.2]) { const w = makeWheel(0.53, 0.3, 0.3, 12); w.position.set(s * 1.05, 0.53, z); root.add(w); }
   for (const s of [-1, 1]) b.add(GB.binDark, box(0.08, 0.6, 3.6), s * 1.25, 1.1, -8.0);          // mudguards
-  b.add(GB.chassis, box(0.08, 0.9, 0.12), 0.9, 0.6, -2.6); b.add(GB.chassis, box(0.08, 0.9, 0.12), -0.9, 0.6, -2.6);   // landing legs
-  b.add(MAT.red, box(0.18, 0.08, 0.04), 1.05, 1.0, -11.05); b.add(MAT.red, box(0.18, 0.08, 0.04), -1.05, 1.0, -11.05);
+  b.add(GB.chassis, box(0.08, 0.9, 0.12), 0.9, 0.6, -2.6); b.add(GB.chassis, box(0.08, 0.9, 0.12), -0.9, 0.6, -2.6); b.add(GB.chassis, box(1.88, 0.1, 0.1), 0, 0.98, -2.6);   // landing legs, and the beam they're on
+  b.add(GB.chassis, box(2.36, 0.16, 0.06), 0, 1.0, -11.0); b.add(MAT.red, box(0.18, 0.08, 0.04), 1.05, 1.0, -11.05); b.add(MAT.red, box(0.18, 0.08, 0.04), -1.05, 1.0, -11.05);
   b.build(root);
   // the bin hinges along one side and tips out sideways
   const hinge = new THREE.Group(); hinge.position.set(-1.25, 1.3, 0); root.add(hinge);
@@ -3068,7 +3069,6 @@ function excStep(dt, name) {
   { const tp = EX.tipP || (EX.tipP = tip.clone()), sp = tp.distanceTo(tip) / Math.max(dt, 1e-4); tp.copy(tip);
     if (EX.fill > 0.75 && !(tip.y < g + 0.15) && EX.bkt >= K.dump && Math.random() < dt * (sp * 2.5 + (EX.fill - 0.75) * 4)) exClods(K, 1 + (Math.random() * 2 | 0), tip, 0, 0.4); }
   exChip();
-  if (C.tracks && C.tracks.length) cxTracks(C, S.v, S.r || 0, dt);
   EX.hyd += ((Math.abs(rx) + Math.abs(ry) + Math.abs(lx) + Math.abs(ly) + (h ? 0.6 : 0)) * 0.6 - EX.hyd) * (1 - Math.exp(-8 * dt)); TB.hyd = Math.max(TB.hyd, EX.hyd);
 }
 function exItems(items) {
@@ -4405,6 +4405,8 @@ function rideGround(dt, slip, accelObs, latAcc) {
   return [hRL, hRR, hFL, hFR];
 }
 
+// the dozer's and the big excavator's tracks go round, whoever's driving
+function trackSpin(M, v, r, dt) { if (M === VEHICLES.dozer) dozerTracks(M, v, r, dt); else if (M === VEHICLES.cx && M.tracks.length) cxTracks(M, v, r, dt); }
 // The model, its dust, tyre marks and mud.
 function showVehicle(dt, { ground: [hRL, hRR, hFL, hFR], slip, impact, accelObs }, throttle, braking, handbrake) {
   const [[rlx, rlz], [rrx, rrz], [flx, flz], [frx, frz]] = tyrePoints();
@@ -4419,6 +4421,7 @@ function showVehicle(dt, { ground: [hRL, hRR, hFL, hFR], slip, impact, accelObs 
   if (DMG.v[activeName]) dmgBody(activeName, true, dt);
   const spinRear = handbrake ? 0 : S.v + (slip && S.wspin && throttle > 0 ? throttle * 6 : 0);   // wheelspin under power, locked on the handbrake
   for (const w of T.wheels) w.spin.rotation.x += (w.rear ? spinRear : S.v) / w.r * dt;
+  trackSpin(T, S.v, S.r || 0, dt);
   for (const p of T.steerPivots) p.rotation.y = S.steer;
 
   // beacon: rotating reflector, brightest when it points at the camera
@@ -5814,7 +5817,8 @@ function buildDuster() {
   // landing gear: spring legs, big main wheels, tailwheel
   for (const s of [-1, 1]) { fb.add(SDMAT.steel, cyl(0.05, 0.05, 1.55, 8), s * 0.75, 0.75, 0.15, 0, 0, s * 0.85);
     fb.add(SDMAT.black, new THREE.TorusGeometry(0.28, 0.12, 10, 18), s * 1.35, 0.38, 0.1, 0, Math.PI / 2, 0); fb.add(SDMAT.steel, cyl(0.12, 0.12, 0.2, 12), s * 1.35, 0.38, 0.1, 0, 0, Math.PI / 2); }
-  fb.add(SDMAT.black, new THREE.TorusGeometry(0.11, 0.05, 8, 14), 0, 0.17, -5.65, 0, Math.PI / 2, 0); fb.add(SDMAT.steel, cyl(0.03, 0.03, 0.6, 6), 0, 0.48, -5.6, 0.5, 0, 0);
+  fb.add(SDMAT.black, new THREE.TorusGeometry(0.11, 0.05, 8, 14), 0, 1.015, -5.65, 0, Math.PI / 2, 0); fb.add(SDMAT.steel, cyl(0.045, 0.045, 0.12, 10), 0, 1.015, -5.65, 0, 0, Math.PI / 2);      // (up here because it sits nose-high: this is where the ground is under the tail)
+  for (const s of [-1, 1]) fb.add(SDMAT.steel, cyl(0.022, 0.022, 0.74, 6), s * 0.07, 1.375, -5.485, 0.373, 0, 0);
   fb.add(SDMAT.steel, cyl(0.03, 0.03, 1.2, 6), 0, 2.6, 0.75, -0.6, 0, 0);    // wire cutter in front of the canopy
   fb.build(fus);
   const canopy=flightCanopy(fus,.55,.82,.8,1.35,2.35,-.1);
@@ -5988,13 +5992,13 @@ function paraWingMesh() {
 }
 const _pw = [0, 0, 0];
 function paraWingShape(W, w, bL, bR, st = 1) {
-  const key = w.toFixed(3) + bL.toFixed(2) + bR.toFixed(2) + st.toFixed(2); if (key === W.key) return; W.key = key;
+  const key = w.toFixed(3) + bL.toFixed(2) + bR.toFixed(2) + st.toFixed(2) + !!W.held; if (key === W.key) return; W.key = key;
   const e = w * w * (3 - 2 * w), a = -(Math.PI / 2 - 0.05) * (1 - e);
   const p = W.mesh.geometry.attributes.position, A = p.array;
   for (let i = 0; i < W.U.length; i++) { paraWingPoint(W.U[i], W.T[i], W.Sd[i], a, bL, bR, _pw); A[i * 3] = _pw[0]; A[i * 3 + 1] = _pw[1]; A[i * 3 + 2] = _pw[2]; }
   p.needsUpdate = true; W.mesh.geometry.computeVertexNormals();
   const q = W.lines.geometry.attributes.position, B = q.array;
-  W.brakes.forEach((h, i) => { brakeAt(w, i ? bR : bL, st, h.position); if (i) h.position.x *= -1; h.position.y -= PARA_H; });
+  W.brakes.forEach((h, i) => { if (W.held) { brakeAt(w, i ? bR : bL, st, h.position); h.position.y -= PARA_H; } else h.position.set(0.225, -0.125, 0.02); if (i) h.position.x *= -1; h.rotation.z = W.held ? Math.PI / 2 : 0; });      // (in his hands, or clipped up under the carabiners)
   W.L.forEach(([u, t], i) => { paraWingPoint(u, t, -1, a, bL, bR, _pw); const o = i * 6, s = u > 0 ? 1 : -1, h = W.brakes[s > 0 ? 0 : 1].position;      // (the brake lines come down to the handles, the rest to the carabiners)
     B[o] = t < 1 ? s * 0.22 : h.x; B[o + 1] = t < 1 ? 0 : h.y; B[o + 2] = t < 1 ? 0.04 : h.z; B[o + 3] = _pw[0]; B[o + 4] = _pw[1]; B[o + 5] = _pw[2]; });
   q.needsUpdate = true;
@@ -6156,6 +6160,8 @@ function paraStep(ac, dt, controlled) {
   A.brkR += (Math.max(bT * (A.landed ? 0.3 : 1), fk * 0.9) - A.brkR) * (1 - Math.exp(-6 * dt));
   placeAircraft(ac);
 }
+// somebody's got hold of its handles, or let go of them
+function paraHold() { const v = VEH.para, W = v.model.wing, on = activeName === 'para' || !!(v.mp || v.npc); if (on !== !!W.held) { W.held = on; paraPose(v); } }
 // where the swing and the wing go each frame (also for a mate's paraglider in multiplayer, from what they send)
 const _pe = new THREE.Euler(), _pv = new THREE.Vector3();
 function paraPose(ac) {
@@ -8898,6 +8904,7 @@ function updateWorld(dt, frameDt = dt) {
   const seat = RIDE.v ? RIDE.v.state : S;
   updateCab(inside, seat, dt, WX, inside && WPN.VD[inside.name],
     inside && (!inside.mp && seat.car ? seat.car.rpm : AU.eng[inside.name]?.rpm), inside && DMG.v[inside.name]?.screen);
+  paraHold();
   trialUpdate(dt); huntUpdate(dt); funStep(dt); golfStep(dt); syStep(dt); updateFogForHeight();
   updateFX(dt); updateSay(dt);
   if (!frameDt) return;
@@ -14706,6 +14713,7 @@ function mpDriveCopy(v, s, dt) {
     T.body.rotation.x = dive; T.body.rotation.z = lean; T.body.position.y = heave;
     for (const sp of T.steerPivots || []) sp.rotation.y = steer; if (T.fork) T.fork.rotation.y = steer;
     for (const w of T.wheels || []) w.spin.rotation.x += speed / w.r * dt; if (T.crank) T.crank.rotation.x += speed / T.wheels[0].r * dt * 0.45; v.flying = !!(flags & FLAG.air);
+    trackSpin(T, speed, v.state ? THREE.MathUtils.clamp(mpTurn(yaw - v.state.yaw) / Math.max(dt, 1e-3), -3, 3) : 0, dt);
     const st = v.state || (v.state = { pos: new THREE.Vector3(), yaw: 0, v: 0 });
     st.pos.copy(T.root.position); st.yaw = yaw; st.pitch = pitch; st.roll = roll; st.steer = steer; st.v = speed; st.vx = s.v[0]; st.vz = s.v[2];
   } else {
@@ -17408,7 +17416,7 @@ function npcPickVehicle(n) {
   if (SY.run || SY.busy) return null; let best = null, bd = 60;
   for (const name of ['bmw', 'tractor', 'suv', 'tele', 'dozer', 'trophy', 'truck']) {
     const v = VEH[name]; if (!v || v.coast || v.mp || v.npc || (DV.st && DV.v === v) || beingDriven(name) || (WPN.VD[name] && WPN.VD[name].wrecked) || !v.state || !v.state.pos) continue;
-    if (name === 'tractor' && typeof IMPL !== 'undefined' && IMPL.hooked) continue;
+    if (name === 'tractor' && typeof IMPL !== 'undefined' && IMPL.hooked || name === 'truck' && TIP.model && !TIP.free) continue;      // (not with something on the back)
     if ((name === 'bmw' || v.yours > NPC.t) && !(n.grudgeT > NPC.t)) continue;                 // the BMW's yours, and so's whatever Spud's just brought you: they leave it alone unless you've had a go at them
     const d = Math.hypot(v.state.pos.x - n.pos.x, v.state.pos.z - n.pos.z); if (name === 'bmw' && d < 60) return v;          // ...and then it's the first thing they go for
     if (d < bd) { bd = d; best = v; }
@@ -17462,6 +17470,7 @@ function npcDrive(v, dt, thr, str) {
     const dd = Math.hypot(Math.max(0, Math.abs(dx * o.fx + dz * o.fz) - o.hl), Math.max(0, Math.abs(dx * o.lx + dz * o.lz) - o.hw));
     if (dd < FOOT.r + 0.1 && F.pos.y < o.top) { startTumble(new THREE.Vector3(vx * 0.8, 3.2, vz * 0.8)); camShake = Math.max(camShake, 0.4); say('ouch', true); }
   }
+  if (v.name === 'truck' && TIP.model && !TIP.free) { const jk = TIP.jk; TIP.jk = true; tipperFollow(v.state, dt); TIP.jk = jk; }      // (its trailer comes too, whoever's driving. jk: you're only told about a jackknife when it's yours)
   return vF;
 }
 function npcDriveAI(n, dt) {
@@ -23926,7 +23935,7 @@ function mmPickRide(n) {
   let best = null, bs = 1e9;
   for (const name of ['bmw', 'suv', 'trophy', 'tractor', 'tele', 'truck', 'dozer']) {
     const r = VEH[name]; if (!r || r.mp || r.npc || beingDriven(name) || !r.state || !r.state.pos || (WPN.VD[name] && WPN.VD[name].wrecked)) continue;
-    if (name === 'tractor' && typeof IMPL !== 'undefined' && IMPL.hooked) continue;
+    if (name === 'tractor' && typeof IMPL !== 'undefined' && IMPL.hooked || name === 'truck' && TIP.model && !TIP.free) continue;      // (not with something on the back)
     const sc = Math.hypot(r.state.pos.x - n.pos.x, r.state.pos.z - n.pos.z) + (r.spec.top < 14 ? 60 : 0); if (sc < bs) { bs = sc; best = r; }
   }
   return best;
@@ -29710,7 +29719,7 @@ function dvAim(v, P, at) {
 }
 // the pedals and the wheel. (A dirt bike's got a twist grip, and what's the throttle on everything else is his weight on that)
 function dvPush(v, dt, thr, str) {
-  DV.thr = Math.max(0, thr); npcDrive(v, dt, thr, THREE.MathUtils.clamp(str, -1, 1)); if (v.name === 'truck' && !TIP.free && TIP.model) { const jk = TIP.jk; TIP.jk = true; tipperFollow(v.state, dt); TIP.jk = jk; }
+  DV.thr = Math.max(0, thr); npcDrive(v, dt, thr, THREE.MathUtils.clamp(str, -1, 1));
 }
 // He's not getting anywhere this way. Another way round; or, if nobody's looking, he's past it; or this is as far as it comes
 function dvLost(v, left, q) {
