@@ -16,7 +16,7 @@ python3 poke.py                            # does anything in the cab stick out 
 
 It takes about ten seconds and comes out the same every time. The lettering is drawn with Inter from
 `/usr/share/fonts/opentype/inter` (`fonts-inter` on Debian and Ubuntu). When the file changes, change its name or put a new `?v=`
-on it in `buildUte` in `index.html`, or browsers that have the old one keep using it for a while.
+on it in the ute’s `buildRoadModel` call in `index.html`, or browsers that have the old one keep using it for a while.
 
 ## What's in here
 
@@ -43,6 +43,6 @@ It's in metres. The ground is at y = 0 with the rear axle over the origin, +z is
 
 - `body`, and `door_FL`, `door_FR`, `door_RL` and `door_RR`, each with its origin on its hinge
 - `box`: the toolbox. It comes off when there's a wedding cake to carry, and the tray's floor is lit so there's no black patch where it was
-- `steer`: the steering wheel, its origin on the column. The column's direction is written in `buildUte`, so if `make.py` prints a new one, change it there
+- `steer`: the steering wheel, its origin on the column. The column's direction is written in `buildRoadModel`, so if `make.py` prints a new one, change it there
 - `wheel`: its origin on the hub and its face toward +x. The right-hand ones are mirrored in the game
 - Materials are found by name: `paint`, `trim`, `alloy`, `chrome`, `decal` and `glass`. The colours are on the corners, and `glass` uses their alpha: darker for windows, nearly clear for lamps

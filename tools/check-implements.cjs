@@ -17,7 +17,7 @@ function install() {
       implSync(rig);
       resetAll();
     },
-    ready() { return CF.ready && VEHICLES.rx.ready; },
+    ready() { return CF.ready && VEHICLES.rx.ready && VEHICLES.tractor.root.userData.ready; },
     lot() {
       // Probe the permanent terrain under and between the moveable models.
       // Normal ground queries would pick up the parked tools themselves.
@@ -94,11 +94,11 @@ function install() {
           sections.push(Math.round(mid.x*100)/100);
         }
       });
-      const tank=IMPL.tank;
+      const tank=IMPL.tank, weights=VEHICLES.tractor.weights;
       const strip=CULT.mesh.geometry.attributes.position;
       const swath=CULT.used && Math.hypot(strip.getX(0)-strip.getX(CULT.seg),strip.getZ(0)-strip.getZ(CULT.seg));
-      return {swath,hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible,
-        parked:!tank.on && tank.root.parent===scene && tank.legs.visible,front:SPECS.tractor.front,
+      return {swath,hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
+        parked:!tank.on && tank.root.parent===scene && tank.legs.visible && weights.visible,front:SPECS.tractor.front,
         wheel:wheel?.rotation.x,discs,rollers,wings,blades,sections,span:I && implWidth(I),id:I?.D.id,low:I?.low,fold:I?.fold,lower:I?.lowered,area:IMPL.ground.area,
         crop:CF.total-CF.left,cleared:m.elements[0]===0,strip:CULT.used,speed:Math.hypot(S.vx,S.vz)*3.6,
         hud:document.getElementById('cultchip').innerText};
