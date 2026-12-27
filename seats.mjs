@@ -8,7 +8,7 @@
 //   sticks: the tops of the levers or joysticks, left and right (null: that hand's on a knee)
 // A bigger or smaller machine only needs its numbers changed here: hands and feet work themselves out.
 import * as THREE from 'three';
-import { toChest, HOLDS } from './hands.mjs?v=1';
+import { toChest, HOLDS, ARM, armTo } from './hands.mjs?v=1';
 
 const rad = Math.PI / 180, V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp;
 export const SEATS = {
@@ -86,7 +86,7 @@ export function hipsUp(P, hipL, kneeL, hipR, kneeR) {
 export const PERCH = {
   bench: { top: .47, floor: .022, z: -.01, heel: .47, lean: -.10 },            // the seats on the main street
   cells: { top: .47, floor: 0, z: .02, heel: .40, lean: .44, head: .1 },       // the same outside the police station, elbows on their knees
-  couch: { top: .505, floor: 0, z: -.10, heel: .52, lean: -.42, head: .30 },   // slouched right back in it
+  couch: { top: .505, floor: .022, z: -.10, heel: .52, lean: -.42, head: .30 },   // slouched right back in it
   sauna: { top: .45, floor: 0, z: 0, heel: .45, lean: .04 },                   // the top bench, feet on the one below
   ground: { top: .02, floor: 0, z: 0, heel: .74, lean: -.12 },                 // on their backside in the dirt, knees half up
   squat: { top: .20, floor: 0, z: -.12, heel: .16, lean: .50 },                // down on their haunches
@@ -134,18 +134,39 @@ function onBrakes(P, s, t, { S, A }) {
   t.f.set(0, .93 - .85 * b, .35 + .65 * b); t.p.set(0, -.35 - .65 * b, .93 - .85 * b); ways(P, s, t); t.e.set(.6, -.8 + b, -.2 - .6 * b); t.part = 'bar'; return ['fist', 1];
 }
 
+/* ---------- getting close enough ---------- */
+// Not everybody's arms are as long, and with the wheel or the bars hard over one hand's a long way off. So they slide up till they can
+// reach (on a bike they lean), and as it turns they go after it with that shoulder. How far, for these arms in this seat: [slid up,
+// leant forward, turned to the left], for every TURN the front wheels are round to the left. Worked out the first time anybody sits there
+const FITS = new WeakMap(), TURN = .17, _f = { at: V(0, 0, 0), f: V(0, 0, 0), p: V(0, 0, 0), e: V(0, 0, 0), part: 'palm' };
+function fit(P, S, fn) {
+  let M = FITS.get(S); if (!M) FITS.set(S, M = new Map()); const key = P.arm.b + ' ' + P.root.scale.x.toFixed(3); let F = M.get(key); if (F) return F; M.set(key, F = []);
+  const B = P.body, T = P.torso, was = [B.position.clone(), B.quaternion.clone(), T.quaternion.clone()], c = [0, 0, 0], a = { S, steer: 0, free: false }, short = s => { if (S.sticks && !(s > 0 ? S.sticks.l : S.sticks.r)) return 0; _f.part = 'palm'; fn(P, s, _f, a); armTo(P, s > 0, _f); return ARM.short; };
+  B.quaternion.identity();
+  for (let i = 0; i < 5; i++) {
+    a.steer = i * TURN;
+    for (let n = 0; n < 14; n++) {
+      B.position.set(0, P.hipY, P.bz + c[0]); T.rotation.set((S.lean || 0) + c[1], c[2], 0); const l = short(1), r = short(-1); if (l < .003 && r < .003) break;
+      if (!i && !S.bars && c[0] < .16) c[0] += Math.max(l, r) * 1.1; else { c[1] = Math.min(.5, c[1] + (l + r) * 1.2); c[2] = clamp(c[2] + (r - l) * 2.4, -.6, .6); }
+    }
+    F.push(c.slice());
+  }
+  B.position.copy(was[0]); B.quaternion.copy(was[1]); T.quaternion.copy(was[2]); return F;
+}
+
 /* ---------- the lot ---------- */
 // How somebody holds themselves in the seat they're in. o: steer (how far the front wheels are turned), crank (how far round the pedals are),
 // up (0 sat down, 1 stood up on the pegs), free (they've been moved about it: see offSeat)
 export function sitIn(P, o, q = {}) {
   const S = P.seat, k = P.root.scale.x, up = S.rise ? o.up || 0 : 0, dy = up * (S.rise ? S.rise[0] : 0), dz = up * (S.rise ? S.rise[1] : 0);
   q.torsoX = (S.lean || 0) + up * (S.rise ? S.rise[2] : 0); q.headX = (S.head || 0) - up * .25; q.bodyY = dy / k; q.bodyZ = dz / k; q.torsoY = q.headY = 0;
+  const fn = S.wheel ? onWheel : S.bars ? onBars : S.sticks ? onStick : null, a = { S, steer: o.steer || 0, free: o.free };
+  if (fn && !o.free) { const F = fit(P, S, fn), n = Math.min(3.999, Math.abs(a.steer) / TURN), i = n | 0, by = j => (F[i][j] + (F[i + 1][j] - F[i][j]) * (n - i)) * (1 - up), lean = by(1), round = by(2) * Math.sign(a.steer); q.bodyZ += by(0); q.torsoX += lean; q.torsoY = round; q.headX -= lean * .8; q.headY = -round * .4; }      // (still looking where they're going)
   const foot = (y, z, ball) => { own(P, S, S.x, y, z, _a, o.free); return legTo(P, _a.y - P.hipY - q.bodyY, _a.z - P.bz - q.bodyZ, ball, _l); };
   for (let i = 0; i < 2; i++) { const K = i ? 'R' : 'L', g = S.pedals;
     if (g) { const a = (o.crank || 0) + (i ? Math.PI : 0); foot(g.at[0] + .012 - g.r * Math.cos(a), g.at[1] - g.r * Math.sin(a), true); }
     else if (S.pegs) foot(S.pegs[0], S.pegs[1], true); else if (S.feet) foot(S.feet[i][0], S.feet[i][1]); else if (S.floor) foot(S.floor[0], S.floor[1] - (i ? 0 : .05)); else { _l.hip = -1.5; _l.knee = 1.45; }
     q['hip' + K] = _l.hip; q['knee' + K] = _l.knee; }
-  const fn = S.wheel ? onWheel : S.bars ? onBars : S.sticks ? onStick : null, a = { S, steer: o.steer || 0, free: o.free };
   q.L = q.R = fn ? [fn, a] : 'thigh'; q.lock = q.legs = 1; return q;
 }
 // How they hang under the paraglider (A: how it's flying): running the wing up, sat back in the harness with the brakes in their hands, legs down for the flare

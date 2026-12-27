@@ -754,6 +754,7 @@ import * as FU from './fun-ui.mjs?v=3';
 import * as FP from './fun-props.mjs?v=3';
 import { Angler, CAN, CAST, Cans, Cricket, FIELD, PITCH, RAILS } from './fun-games.mjs?v=3';
 import * as DL from './delivery.mjs?v=1';
+import { backpack } from './backpack.mjs?v=1';
 import * as ST from './story.mjs?v=1';
 import * as PL from './story-place.mjs?v=2';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
@@ -5085,7 +5086,7 @@ function buildFarmer(look, bare) {
       const len = hs === 'long' ? 0.27 : 0.2, w = hs === 'long' ? 0.92 : 1.02, top = 0.255;
       const cur = pm(new THREE.CylinderGeometry(0.177, hs === 'long' ? 0.192 : 0.19, len, 22, 1, true, w, Math.PI * 2 - 2 * w), hm, 0, top - len / 2, 0.005, head); cur.scale.set(1, 1, 1.04);
       if (hs === 'bob') { const t = pm(new THREE.CylinderGeometry(0.19, 0.163, 0.035, 22, 1, true, w, Math.PI * 2 - 2 * w), M.hair2, 0, top - len - 0.0175, 0.005, head); t.material = hm; t.scale.set(1, 1, 1.04); }
-      else { const b = pm(new THREE.CylinderGeometry(0.192, 0.178, 0.24, 16, 1, true, Math.PI - 0.95, 1.9), hm, 0, top - len - 0.12, 0.005, head); b.scale.set(1, 1, 1.04); }
+      else { const b = P.fall = pm(new THREE.CylinderGeometry(0.192, 0.178, 0.24, 16, 1, true, Math.PI - 0.95, 1.9), hm, 0, top - len - 0.12, 0.005, head); b.scale.set(1, 1, 1.04); }
     }
     if (hs === 'pony') { pm(new THREE.SphereGeometry(0.04, 8, 6), M.hair2, 0, 0.25, -0.19, head); const t = pm(new THREE.CapsuleGeometry(0.045, 0.2, 4, 8), M.hair, 0, 0.13, -0.24, head); t.rotation.x = 0.35; }
   } else if (hs === 'mullet') { pm(new THREE.BoxGeometry(0.22, 0.2, 0.06), M.hair2, 0, 0.08, -0.15, head).rotation.x = 0.25; for (const s of [-1, 1]) pm(new THREE.BoxGeometry(0.04, 0.12, 0.12), M.hair, s * 0.165, 0.2, -0.04, head); }
@@ -6833,21 +6834,22 @@ function buildBomb(cop) {
     b.add(M.trim, box(1.3, 0.1, 0.32), 0, 1.5, 1.1);
     b.add(M.steel, box(1.0, 0.5, 0.06), 0, 0.6, 3.98); for (const s of [-1, 1]) b.add(M.steel, box(0.06, 0.5, 0.2), s * 0.45, 0.6, 3.92);
   }
-  b.build(body); cutOut(body, 0.72, [0.92, 1.12], [0.02, 2.2]);      // (the body's a closed shell: open it up where they sit)
+  b.build(body); cutOut(body, 0.72, [0.92, 1.12], [0.02, 2.2]); if (!cop) cutOut(body, 0.62, [0.9, 1.08], [-0.93, -0.2]);      // (the body's a closed shell: open it up where they sit, and under the boot lid)
   // number plates
   const plt = new THREE.MeshBasicMaterial({ map: bombPlateTex(cop ? 'POL 000' : 'HOON 69', cop ? '#f4f4f0' : '#f6d64a', '#111') });
   for (const [z, ry] of [[3.9, 0], [-1.14, Math.PI]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(0.37, 0.12), plt); p.position.set(0, 0.42, z); p.rotation.y = ry; body.add(p); }
   // the boot lid: hinged at the back of the back glass, opens up
-  const boot = new THREE.Group(); boot.position.set(0, 0.99, -0.14); body.add(boot);
-  const lid = new THREE.Mesh(box(1.62, 0.04, 0.86), P); lid.position.set(0, 0, -0.43); boot.add(lid);
+  const hinge = new THREE.Group(), boot = new THREE.Group(); hinge.position.set(0, 0.99, -0.14); hinge.rotation.y = Math.PI; body.add(hinge); hinge.add(boot);      // (the hinge looks backwards, so less than nothing is up)
+  const lid = new THREE.Mesh(box(1.62, 0.04, 0.86), P); lid.position.set(0, 0, 0.43); boot.add(lid);
   // the light bar's lamps (police), flashing
   let bar = null;
   if (cop) { bar = []; for (const [x, c] of [[-0.45, 0xff2a2a], [-0.15, 0xff2a2a], [0.15, 0x2a5cff], [0.45, 0x2a5cff]]) { const m = new THREE.Mesh(box(0.26, 0.1, 0.26), new THREE.MeshBasicMaterial({ color: c })); m.position.set(x, 1.58, 1.1); body.add(m); bar.push(m); } }
   // cans in the boot (shown as the boot fills)
   const cans = [];
-  if (!cop) for (let i = 0; i < 6; i++) { const c = bombCan(); c.position.set(-0.55 + (i % 3) * 0.55, 0.42, -0.42 - Math.floor(i / 3) * 0.36); c.rotation.y = Math.PI / 2 + (Math.random() - 0.5) * 0.2; c.visible = false; body.add(c); cans.push(c); }
-  // seats, so a bloke in there isn't sitting in the air
-  const sb = Batch(); for (const x of [-0.4, 0.4]) { sb.add(M.seat, box(0.5, 0.12, 0.5), x, 0.42, 1.2); sb.add(M.seat, box(0.5, 0.6, 0.1), x, 0.72, 0.95, -0.15, 0, 0); } sb.add(M.seat, box(1.4, 0.12, 0.5), 0, 0.42, 0.3); sb.add(M.seat, box(1.4, 0.55, 0.1), 0, 0.7, 0.04, -0.12, 0, 0);
+  if (!cop) for (let i = 0; i < 6; i++) { const c = bombCan(); c.position.set(-0.41 + (i % 3) * 0.41, 0.42, -0.4 - Math.floor(i / 3) * 0.36); c.rotation.y = Math.PI / 2 + (Math.random() - 0.5) * 0.14; c.visible = false; body.add(c); cans.push(c); }
+  // seats, so a bloke in there isn't sitting in the air (and the inside of the boot)
+  const sb = Batch(); if (!cop) { sb.add(M.trim, box(1.28, 0.02, 0.8), 0, 0.41, -0.56); for (const s of [-1, 1]) { sb.add(M.trim, box(0.02, 0.59, 0.8), s * 0.63, 0.705, -0.56); sb.add(M.trim, box(1.28, 0.59, 0.02), 0, 0.705, -0.56 + s * 0.38); } }
+  for (const x of [-0.4, 0.4]) { sb.add(M.seat, box(0.5, 0.12, 0.5), x, 0.42, 1.2); sb.add(M.seat, box(0.5, 0.6, 0.1), x, 0.72, 0.95, -0.15, 0, 0); } sb.add(M.seat, box(1.4, 0.12, 0.5), 0, 0.42, 0.3); sb.add(M.seat, box(1.4, 0.55, 0.1), 0, 0.7, 0.04, -0.12, 0, 0);
   sb.add(M.trim, box(1.56, 0.03, 2.4), 0, 0.33, 1.05); for (const s of [-1, 1]) sb.add(M.trim, box(0.03, 0.6, 2.4), s * 0.79, 0.63, 1.05); sb.add(M.trim, box(1.56, 0.2, 0.3), 0, 0.86, 2.08); sb.add(M.trim, box(1.56, 0.5, 0.03), 0, 0.56, 2.22);      // floor, sides, dash
   sb.add(M.trim, new THREE.TorusGeometry(0.18, 0.014, 8, 26), -0.4, 0.84, 1.62, 0.436, 0, 0); sb.add(M.trim, cyl(0.025, 0.025, 0.36, 8), -0.4, 0.765, 1.78, Math.PI / 2 + 0.436, 0, 0); sb.add(M.trim, cyl(0.012, 0.012, 0.35, 6), -0.4, 0.84, 1.62, 0, 0, Math.PI / 2); sb.build(body);
   const wheels = [], steerPivots = [];
@@ -14089,7 +14091,7 @@ function mpRecv0(m) {
   if (m.k==='s') {
     if (!m.r && m.tl) { const last=MP.peers.get(m.f)?.latest; if (!last) return; m={...last,t:m.t,tl:m.tl}; }      // just their dog: the rest's as it was
     if (MP.departed.has(m.f) || !Number.isFinite(m.t) || !m.r || !m.j) return;
-    if (!yardNums(m.r,7) || !yardNums(m.j,17) || (m.h && !yardNums(m.h,10)) || (m.ga && (!Array.isArray(m.ga) || m.ga.length<2 || !m.ga.every(Number.isFinite))) || (m.in !== undefined && !Object.hasOwn(VEH,m.in))) return;
+    if (!yardNums(m.r,7) || !yardNums(m.j,17) || (m.h && !yardNums(m.h,10) && !yardNums(m.h,11)) || (m.ga && (!Array.isArray(m.ga) || m.ga.length<2 || !m.ga.every(Number.isFinite))) || (m.in !== undefined && !Object.hasOwn(VEH,m.in))) return;
     const old=MP.expired.get(m.f);
     if (old) {
       if (m.t<=old.t) return;
@@ -14220,12 +14222,12 @@ function mpAircraftState(A) {
     mpC(A.vel.x),mpC(A.vel.y),mpC(A.vel.z),mpC(A.tank || 0),mpC(A.spd || 0),mpR(A.ng || 0),mpR(A.rotor || 0)];
 }
 // The rest of an arm, for anybody doing something with their hands: how far each shoulder's turned, both wrists (out to that side), and the shape of each hand and how
-// much of it. Nothing at all if they're just hanging there
+// much of it. And if they're sat back or leaning on something, how far. Nothing at all if they're just hanging there
 const ARM_REST = [0, 0, 0, -0.35, 0, 0, -0.35, 0], gripOut = G => { let i = 0, m = 0.1; for (const [j, a] of ['x', 'y', 'z', 'w'].entries()) if (G[a] > m) { m = G[a]; i = j + 1; } return i && i * 10 + Math.min(9, Math.round(m * 9)); };
 const gripIn = n => n >= 10 && GRIPS[Math.floor(n / 10) - 1] ? [GRIPS[Math.floor(n / 10) - 1], n % 10 / 9] : null;
-function armsOut(P) {
-  const l = P.haL.rotation, r = P.haR.rotation, h = [P.shL.rotation.y, P.shR.rotation.y, l.x, l.y, l.z, r.x, -r.y, -r.z], gl = gripOut(P.grL), gr = gripOut(P.grR);
-  return gl || gr || h.some((x, i) => Math.abs(x - ARM_REST[i]) > 0.06) ? [...h.map(mpJ), gl, gr] : null;
+function armsOut(P, walking) {
+  const back = walking ? 0 : mpJ(P.body.position.z - P.bz), z = Math.abs(back) > 0.03 ? [back] : [], l = P.haL.rotation, r = P.haR.rotation, h = [P.shL.rotation.y, P.shR.rotation.y, l.x, l.y, l.z, r.x, -r.y, -r.z], gl = gripOut(P.grL), gr = gripOut(P.grR);
+  return gl || gr || z.length || h.some((x, i) => Math.abs(x - ARM_REST[i]) > 0.06) ? [...h.map(mpJ), gl, gr, ...z] : null;
 }
 // and back again. n: the seventeen joints, h: the rest
 const armsIn = (n, h, gl, gr) => ({ shLx: n[4], shLy: h[0], shLz: n[5], shRx: n[6], shRy: h[1], shRz: n[7], elL: n[8], elR: n[9], haL: [h[2], h[3], h[4]], haR: [h[5], h[6], h[7]], gL: gripIn(gl), gR: gripIn(gr) });
@@ -14241,7 +14243,7 @@ function mpState() {
   if (RIDE.v) o.px = [RIDE.v.name, RIDE.i];
   if (SEQ.phase === 'anim' && SEQ.veh) o.sq = SEQ.veh.name + (SEQ.dir === 'in' ? '>' : '<');          // climbing in or out: their door swings with it
   if (typeof WPN !== 'undefined' && wpnArmed()) { o.w = WPN.cur; const g = gunUp(); if (g) { o.ga = [mpJ(g.pit), mpJ(g.rel)]; if (g.u) o.ga.push(mpJ(g.u)); } }      // (where it's pointed: their copy of you holds it the same way)
-  if (!o.ga && F.mode !== 'seated') { const h = armsOut(DAZZA); if (h) o.h = h; }
+  if (!o.ga && F.mode !== 'seated') { const h = armsOut(DAZZA, F.gw > 0.01); if (h) o.h = h; }
   const idl = afkIdle(); if (idl >= 60) o.id = Math.floor(idl / 30) * 30;          // idle a minute or more: everyone sees "AFK"
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap) o.mc = [EM.cur.mocap, mpR(EM.t)];          // breaking: which move, and how far in
   if (F.gw > 0.01) o.gt = mpGaitSnap(F.gph, F.speedH, F.gw, F.gArms);                            // walking / running: where in the step, how fast
@@ -14442,7 +14444,7 @@ function mpDraw(dt) {
     if (!p.shown) continue;
     const P = p.av, R = P.root, { a, b, k } = p.at, A = a.m, B = b && b.m, cur = p.cur, dv = p.veh && VEH[p.veh], on = p.seat ? p.seat.v : a.car && VEH[a.car];
     // (in a seat, they're put in it here, on this phone's copy of the machine: hands on its wheel, whichever way that's turned just now)
-    const s = p.seat ? p.seat.s : cur.m === 'seated' && dv && on === dv && dv.seat || null; if (!s) P.seat = null;
+    const s = p.seat ? p.seat.s : cur.m === 'seated' && dv && on === dv && dv.seat || null; if (!s) { P.seat = null; P.body.position.x = 0; P.body.position.z = P.bz + (cur.h && cur.h[10] || 0); }
     const sc = 0.9 * (s ? s.k : p.lkH || 1); if (Math.abs(R.scale.x - sc) > 1e-4) R.scale.setScalar(sc);
     R.position.fromArray(p.at.p); R.quaternion.slerpQuaternions(_mpQ.fromArray(A.r,3), _mpQ2.fromArray((B || A).r,3), k);
     let H = armsIn(p.at.n, p.at.n.slice(17), cur.h && cur.h[8], cur.h && cur.h[9]);
@@ -14780,6 +14782,7 @@ const HUDS = { dT: 0, live: false };
   const panel = $('menuPanel'), shade = $('menuShade'), btn = $('menubtn');
   const lbl = (id, text) => { const b = $(id); if (!b) return; const sp = document.createElement('span'); sp.className = 'mlbl'; sp.textContent = text; const svg = b.querySelector('svg'); svg ? svg.after(sp) : b.prepend(sp); panel.appendChild(b); };
   lbl('mpbtn', 'Play with a mate'); lbl('wxbtn', 'Weather'); lbl('chal', 'Things to do'); lbl('snd', 'Sound');
+  const ring = document.createElement('button'); ring.type = 'button'; ring.id = 'dvbtn'; ring.innerHTML = $('callBtn').innerHTML + '<span class="mlbl">Get a vehicle delivered</span>'; ring.addEventListener('click', () => dvOpen()); $('chal').after(ring);
   const help = document.createElement('button'); help.type = 'button'; help.id = 'helpbtn';
   help.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.8M12 17h.01"/></svg><span class="mlbl">Show the controls</span>';
   panel.appendChild(help);
@@ -14800,7 +14803,7 @@ const HUDS = { dT: 0, live: false };
   // toggles stay open so you can see what changed; anything that opens a sheet (or resets) closes the menu
   panel.addEventListener('click', e => {
     const b=e.target.closest('button');
-    if (!b || !['helpbtn','mpbtn','wxbtn','chal','reset','lookbtn','menuClose'].includes(b.id)) return;
+    if (!b || !['helpbtn','mpbtn','wxbtn','chal','dvbtn','reset','lookbtn','menuClose'].includes(b.id)) return;
     open(false);
     if (b.id==='helpbtn') hud.showGuide();
   });
@@ -17106,23 +17109,21 @@ function npcBuild() {
   NPC.home = [165.5, 47.2];                       // the backpackers live in the bunks at the dongas now (the shed keeps its pigs and wallabies)
   NPC_LOOKS.forEach((L, i) => {
     const P = buildFarmer(L), s = 0.9 * lookH(L); scene.add(P.root);
-    const pack = new THREE.Group(); P.torso.add(pack);
-    const bm = new THREE.MeshLambertMaterial({ color: [0x5f6b45, 0xb8574a, 0x2f5f8a][i] });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.5, 0.22), bm); body.position.set(0, 0.32, -0.27); pack.add(body);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.4, 10), new THREE.MeshLambertMaterial({ color: 0xd9c37a })); top.rotation.z = Math.PI / 2; top.position.set(0, 0.62, -0.27); pack.add(top);
-    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.08), bm); pocket.position.set(0, 0.2, -0.4); pack.add(pocket);
+    const pack = backpack(L.name, [0x5f6b45, 0xb8574a, 0x2f5f8a][i]); P.torso.add(pack);
     const n = { npc: true, name: L.name, sniper: L.name === 'Alexandre', P, root: P.root, pack, look: L, s, pos: new THREE.Vector3(), yaw: 0, vel: new THREE.Vector3(), sp: 0, st: 'wander', t: 0, hp: 60, max: 60, tilt: 0, gy: 0, gT: 0, ph: Math.random() * 6, side: 1, stuck: 0, tgt: null,
       veh: null, vehT: 6 + i * 7 + Math.random() * 6, driveT: 0, mode: 'zig', modeT: 0, atk: 0, atkPh: '', hitsDone: 0, sayT: 0, downT: 0, aware: 0, farT: 0, wpt: null };
     npcBubble(n); NPC.list.push(n); npcPlace(n, i);
   });
   NPC.shedWait = 0;
 }
+// their pack on, or off. (Long hair goes down inside the straps, out of sight)
+function npcPack(n, on) { if (!n.pack) return; n.pack.visible = on; if (n.P.fall) n.P.fall.visible = !(on && n.pack.isMesh); }
 // the ground someone would stand on here: from high up the first thing hit can be a roof (the breezeway's), so look under it
 function standY(x, z) { let g = groundAt(x, z, 30, 0); for (let k = 0; k < 3; k++) { const b = groundAt(x, z, g - 0.25, -1e9); if (b < -1e8 || g - b < 1.6) break; g = b; } return g; }
 function npcPlace(n, i) {
   const p = faPick(NPC.home[0], NPC.home[1], 12, 0.8, 2) || [NPC.home[0], NPC.home[1]];
   if (n.root.parent !== scene) scene.attach(n.root);
-  n.pos.set(p[0], 0, p[1]); n.gy = n.pos.y = standY(p[0], p[1]); n.yaw = Math.random() * 6.28; n.st = 'wander'; n.t = 0; n.hp = n.max; n.tilt = 0; n.sp = 0; n.tgt = null; n.veh = null; n.pack.visible = true;
+  n.pos.set(p[0], 0, p[1]); n.gy = n.pos.y = standY(p[0], p[1]); n.yaw = Math.random() * 6.28; n.st = 'wander'; n.t = 0; n.hp = n.max; n.tilt = 0; n.sp = 0; n.tgt = null; n.veh = null; npcPack(n, true);
   n.vehT = 8 + (i || 0) * 6 + Math.random() * 8; n.root.scale.setScalar(n.s);
   if (n.sniper) snPlace(n);                 // (Alexandre's up on the hill with his rifle)
 }
@@ -17143,13 +17144,16 @@ function npcFloor(n, dt, up = 1, k = 14) {
 }
 // nobody walks through anybody else: round the side they're already passing on
 function npcApart(n, dt) {
-  const P = n.pos; for (const o of NPC.list) {
+  const P = n.pos, x0 = P.x, z0 = P.z; for (const o of NPC.list) {
     if (o === n || o.veh || !o.root.visible || o.root.parent !== scene || Math.abs(o.pos.y - P.y) > 1.2) continue;
     const dx = P.x - o.pos.x, dz = P.z - o.pos.z, d = Math.hypot(dx, dz) || 0.001, k = 0.52 - d; if (k <= 0) continue;
     const c = Math.cos(n.yaw), s = Math.sin(n.yaw), t = (dx * c - dz * s < 0 ? -1 : 1) * Math.max(0.3, n.sp) * dt;
     P.x += dx / d * k + c * t; P.z += dz / d * k - s * t;
   }
+  npcEase(n, x0, z0, (n.sp + 2) * dt);
 }
+// They ease apart: however many of them there are on the one spot, nobody's flung off it in one go.
+function npcEase(n, x0, z0, most) { const dx = n.pos.x - x0, dz = n.pos.z - z0, d = Math.hypot(dx, dz); if (d > most) { n.pos.x = x0 + dx / d * most; n.pos.z = z0 + dz / d * most; } }
 /* ---------- on foot the long way round: A* over the 1 m walk grid, string-pulled, so nobody walks into a shed wall for a minute ---------- */
 function walkLOS(ax, az, bx, bz) { const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 0.4), px = -(bz - az) / (L || 1) * 0.32, pz = (bx - ax) / (L || 1) * 0.32;
   for (let k = 0; k <= n; k++) { const u = k / Math.max(1, n), x = ax + (bx - ax) * u, z = az + (bz - az) * u; if (!faFree(x, z, 0) || !faWalk(x + px, z + pz) || !faWalk(x - px, z - pz)) return false; } return true; }      // (faFree down the middle: a parked machine blocks the line)
@@ -17221,7 +17225,7 @@ function vehDoorSpot(v, o, x, z, out = 0.6) {
 }
 function npcEnter(n, v) {
   doorSwing(v,v.door,.84);
-  n.veh = v; v.npc = n; v.coast = false; n.st = 'drive'; n.driveT = 28 + Math.random() * 34; n.mode = 'zig'; n.bpts = null; n.backN = 0; n.route = null; n.modeT = 0; n.sp = 0; n.pack.visible = false;
+  n.veh = v; v.npc = n; v.coast = false; n.st = 'drive'; n.driveT = 28 + Math.random() * 34; n.mode = 'zig'; n.bpts = null; n.backN = 0; n.route = null; n.modeT = 0; n.sp = 0; npcPack(n, false);
   const s = v.seat; (v.kind === 'ground' ? v.model.body : v.model.tilt).add(n.root); sitDown(n.P, s);
   if (!n.thief) npcSay(n, npcPick(NPC_L.enter)); sfx && sfx('thud', v.state.pos, 0.25, 1.3, 6);
 }
@@ -17301,7 +17305,7 @@ function npcDriveBack(n, v, dt) {
 // out of the machine: bored, kicked out, or the thing blew up
 function npcEject(n, why) {
   const v = n.veh; if (!v) return;
-  const st = v.state, o = vehicleOBB(v); v.npc = null; n.veh = null; n.pack.visible = true;
+  const st = v.state, o = vehicleOBB(v); v.npc = null; n.veh = null; npcPack(n, true);
   scene.attach(n.root); n.root.scale.setScalar(n.s);
   if (st) { const k = why === 'kick' ? 0.15 : 0.5; st.v *= k; st.vx *= k; st.vz *= k; }
   v.coast = true;
@@ -17542,6 +17546,7 @@ function npcPose(n, dt) {
     R.position.copy(n.pos); _fe.set(n.tilt, n.yaw, 0, 'YXZ'); R.quaternion.setFromEuler(_fe);
     if (n.tilt < -0.2) R.position.y = n.pos.y + Math.min(n.pack && n.pack.visible ? 0.2 : 0.13, -n.tilt * 0.14);      // (on top of their pack, if they've got one)
   }
+  if (H && H.pin && !n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);      // (hands that are on something out in the world stay on it, wherever the walk's just put the rest of them)
   npcSlip(n, R, dt);
   n.far = !seated && n.st !== 'twIn' && faCamD(n.pos) >= 180; R.visible = seated || (n.st !== 'twIn' && !n.far);
   // speech bubble follows their head and fades
@@ -21027,8 +21032,9 @@ function mtYaw(du, dv) { const D = mtD(), t = D.ang * Math.PI / 180, c = Math.co
 function mtFloor(x, z) { const f = shedFloorAt(x, z); return f !== null ? f : groundAt(x, z, 30, 0); }
 function mtGround(x, z) { const sk = STRUCTS.skip; STRUCTS.skip = MT.rk ? MT.rk.gr : sk; try { return mtFloor(x, z); } finally { STRUCTS.skip = sk; } }      // (under the rocket: not its own box)
 // where Matt works ([u, v, facing du, dv]), the welding spot, the trolley's way out to the pad and the control box
-const MT_SPOT = { meet: [-3.1, 21, 0, 1], bench: [-5, -14.35, 0, -1], board: [14.3, -10, 1, 0], lathe: [4.8, -14.3, 0, -1], rocket: [1.25, -8, -1, 0], watch: [9.9, -12.5, -0.5, 1], box: [6.4, 18.8, -0.8, 0.6], trolley: [0, -9.2, 0, 1] };
+const MT_SPOT = { meet: [-3.1, 21, 0, 1], bench: [-5, -14.35, 0, -1], board: [14.3, -10, 1, 0], lathe: [4.8, -14.3, 0, -1], rocket: [1.25, -8, -1, 0], watch: [9.9, -12.5, -0.5, 1], box: [6.4, 18.8, -0.8, 0.6], trolley: [0, -9.02, 0, 1] };
 const MT_AISLE = -12.9, MT_WELD = [8, -11.9], MT_TABLE = [8, -11], MT_ROCK = [0, -8], MT_PAD = [0, 30], MT_BOX = [5, 18];
+const MT_BAR = [0.98, -0.62];      // (the bar across the back of the trolley: how high and how far back)
 const MT_ROLL = [[0, -8], [0, 3], [0, 17], [0, 30]];
 const MT_PARTS = [
   { id: 'pump', name: 'the fuel pump', at: () => [-145.6, 50.2] },
@@ -21299,6 +21305,7 @@ function mtRocketBuild() {
   const tr = new THREE.Group(); const top = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.07, 1.0), M.dark); top.position.y = 0.42; tr.add(top);
   for (const dx of [-0.42, 0.42]) for (const dz of [-0.42, 0.42]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.05), M.dark); l.position.set(dx, 0.22, dz); tr.add(l); const w = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10), M.black); w.rotation.z = Math.PI / 2; w.position.set(dx, 0.05, dz); tr.add(w); }
   const cr = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 14), M.grey); cr.position.y = 0.5; tr.add(cr); scene.add(tr);
+  for (const dx of [-0.36, 0.36]) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.56, 8), M.dark); h.position.set(dx, 0.71, -0.55); h.rotation.x = -0.25; tr.add(h); } { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.76, 10), M.black); h.rotation.z = Math.PI / 2; h.position.set(0, MT_BAR[0], MT_BAR[1]); tr.add(h); }      // (and the bar he pushes it by)
   const gr = { id: 'mtRocket', root: null, parts: [], ctr: new THREE.Vector3(), rad: 3, gy: 0, fixed: true, keep: true }; STRUCTS.groups.push(gr);
   const part = addPart(gr, { kind: 'donga', obj: null, fixed: true }); boxPart(part, new THREE.Vector3(), eXw, eYw, eZw, 0.5, 1.9, 0.5);
   MT.rk = { r, body, nose, fins, flame, glow, chute, tr, part, gr, smoke: [], smT: 0, roar: null };
@@ -21545,7 +21552,7 @@ function mtThink(n, dt) {
   if (q && q.kind === 'launch') {
     if (q.ph === 'fetch') { if (n.st !== 'mtWalk' || MT.spot !== 'trolley') { MT.spot = 'trolley'; MT.path = mtPathTo(MT_SPOT.trolley[0], MT_SPOT.trolley[1]); n.st = 'mtWalk'; }
       if (!mtWalk(n, dt)) { q.ph = 'roll'; R.ph = 'roll'; R.s = 0; } return; }
-    if (q.ph === 'roll') { R.s = Math.min(MT_ROLL_L, R.s + 1.6 * dt); const a = mtRollAt(R.s, _mtV), b = mtRollAt(R.s - 1.15, _mtV2), [tx, tz] = mtW(a.x, a.z), [mx, mz] = mtW(b.x, b.z);
+    if (q.ph === 'roll') { R.s = Math.min(MT_ROLL_L, R.s + 1.6 * dt); const a = mtRollAt(R.s, _mtV), b = mtRollAt(R.s - 1, _mtV2), [tx, tz] = mtW(a.x, a.z), [mx, mz] = mtW(b.x, b.z);
       const gy = mtGround(tx, tz); R.tr.set(tx, R.s < 0.05 ? gy : R.tr.y + (gy - R.tr.y) * Math.min(1, dt * 6), tz); R.pos.set(tx, R.tr.y + 0.56, tz);      // (eased over steps, like the lip of the shed floor)
       n.yaw += faAng(Math.atan2(tx - mx, tz - mz) - n.yaw) * Math.min(1, dt * 6); n.pos.x = mx; n.pos.z = mz; n.sp = 1.6; n.st = 'mtPush';
       n.gT -= dt; if (n.gT <= 0) { n.gT = 0.1; n.gy = mtFloor(mx, mz); } n.pos.y += (n.gy - n.pos.y) * Math.min(1, dt * 12); return; }
@@ -21573,7 +21580,7 @@ function mtThink(n, dt) {
 }
 function mtPoseHook(n, Q) {
   const w = Math.sin(NPC.t * 7 + n.ph), w2 = Math.sin(NPC.t * 3.1 + n.ph);
-  if (n.st === 'mtPush') { Q.L = Q.R = 'push'; Q.torsoX = 0.3; return; }
+  if (n.st === 'mtPush') { Q.L = Q.R = ['rail', _mtV.set(0, MT_BAR[0], MT_BAR[1]).applyAxisAngle(eYw, mtYaw(0, 1)).add(MT.R.tr)]; Q.lock = 1; Q.pin = true; Q.torsoX = 0.2; return; }
   if (n.st === 'mtCheer') { Q.shLx = -2.9 + w * 0.25; Q.shRx = -2.9 - w * 0.25; Q.shLz = 0.35; Q.shRz = -0.35; Q.elL = Q.elR = -0.2; Q.gL = Q.gR = 'fist'; Q.headX = -0.25; Q.bodyY += Math.max(0, Math.sin(NPC.t * 9)) * 0.06; return; }
   if (n.st === 'mtFace') { Q.R = 'face'; Q.headX = 0.35; Q.torsoX = 0.15; return; }
   if (n.st === 'mtWatchPad') { Q.L = Q.R = 'hip'; Q.headX = -0.2; return; }
@@ -26373,7 +26380,7 @@ function yardSetStructures(data) {
 
 /* ---------- host: what everyone else needs to see ---------- */
 function mpwNpcSnap(n, joints = true) {
-  const R = n.root, inV = R.parent && R.parent !== scene && n.veh ? n.veh.name : '', h = joints && armsOut(n.P);
+  const R = n.root, inV = R.parent && R.parent !== scene && n.veh ? n.veh.name : '', h = joints && armsOut(n.P, n.gw > 0.01);
   return [n.name, inV, mpC(R.position.x), mpC(R.position.y), mpC(R.position.z), mpR(R.quaternion.x), mpR(R.quaternion.y), mpR(R.quaternion.z), mpR(R.quaternion.w), mpJ(R.scale.x),
     joints ? MP_JOINTS(n.P).map(mpJ).concat(n.gw > 0.01 ? mpGaitSnap(n.gph || 0, n.sp || 0, n.gw, n.gArms) : []) : 0, n.st, (n.angry ? 1 : 0) | (n.ko ? 2 : 0) | (R.visible || n.far ? 4 : 0) | (n.pack && n.pack.visible ? 8 : 0), Math.round(n.hp || 0)].concat(
     !h && !inV && R.parent === scene && Math.abs(n.pos.x - R.position.x) + Math.abs(n.pos.y - R.position.y) + Math.abs(n.pos.z - R.position.z) < 0.02 ? [] : [mpC(n.pos.x), mpC(n.pos.y), mpC(n.pos.z)], h ? [h] : []);      // (where they stand, only when it isn't where the body is, or there's more to say about their arms: that goes last)
@@ -26389,14 +26396,14 @@ function mpwHostSend(dt) {
   // how far the nearest guest is from a spot (NPCs and pigs nobody's near get sent less, or not at all)
   const near = (x, z) => { let d = 1e9; for (const p of MP.peers.values()) d = Math.min(d, Math.hypot(p.av.root.position.x - x, p.av.root.position.z - z)); return d; };
   if (MPW.sendT <= 1e-8) { MPW.sendT = nextSend(MPW.sendT,0.1); MPW.wN = (MPW.wN || 0) + 1;
-    // the people, ten times a second; past 160 m from every guest (where they're not drawn) twice a second, and past 50 m without
-    // their joints (too far to see the limbs; the guest keeps the last pose)
+    // the people, ten times a second; past 160 m from every guest (where they're not drawn) twice a second, and past 50 m with
+    // their joints only once a second, a few of them at a time (that far off it's plenty: the guest keeps the last pose, and walks them along)
     const N = [];
-    for (const n of NPC.list) {
+    for (const [i, n] of NPC.list.entries()) {
       const d = n.st === 'twIn' && n.door ? near(...townPoint(n.door.u, n.door.v)) : near(n.pos.x, n.pos.z);
       if (n.tw && d > 400 && MPW.wN % 20 && MPW.wN !== 1) continue;      // (Warren, and nobody else is there: just enough to know they've gone off somewhere)
       if (d > 160 && MPW.wN % 5 && MPW.wN !== 1) continue;
-      const pose = mpwNpcSnap(n,d<=50);
+      const pose = mpwNpcSnap(n,d<=50 || (d<=160 ? MPW.wN+i : MPW.wN/5+i)%(d<=160 ? 10 : 4)===0);
       if (sendNpcPose(MPW.npcSent,pose,MP.clock)) N.push(pose);
     }
     // One late NPC packet must not discard the whole weather and quest update.
@@ -26615,28 +26622,30 @@ function mpwRt() { return YARD.world.time(MP.now); }
 function mpwCliNpc(dt) {
   spkStep(); const rt = mpwRt();
   for (const n of NPC.list) {
-    const s = mpwSample(MPW.buf.get(n.name), rt); if (s) mpwApplyNpc(n, s.a.e, s.b ? s.b.e : null, s.k);
+    const s = mpwSample(MPW.buf.get(n.name), rt); if (s) mpwApplyNpc(n, s.a.e, s.b ? s.b.e : null, s.k, dt, s.b ? (s.b.t - s.a.t) / 1000 : 0);
     const B = n.bub, R = n.root; if (B.time > 0) { B.time -= dt; bubPlace(n, B, R); B.sp.material.opacity = Math.min(1, B.time * 2.5); if (B.time <= 0) B.sp.visible = false; }
   }
 }
-function mpwApplyNpc(n, a, b, k) {
+function mpwApplyNpc(n, a, b, k, dt = 0, gap = 0) {      // (gap: how long from one to the other)
   const vn = a[1], v = vn ? VEH[vn] : null, par = v ? (v.kind === 'ground' ? v.model.body : v.model.tilt) : scene;
   if (b && b[1] !== vn) { b = null; k = 0; }
+  if (b && !v && ((a[12] ^ b[12]) & 4 || Math.hypot(b[2] - a[2], b[4] - a[4]) > 3 + 30 * gap)) { if (k > 0.5) a = b; b = null; k = 0; }      // (gone in somewhere, or put somewhere else: they don't fly there)
   const R = n.root; if (R.parent !== par) par.add(R);
   const L = (i) => b ? a[i] + (b[i] - a[i]) * k : a[i];
   R.position.set(L(2), L(3), L(4)); _mpwQ.set(a[5], a[6], a[7], a[8]); if (b) { _mpwQ2.set(b[5], b[6], b[7], b[8]); R.quaternion.slerpQuaternions(_mpwQ, _mpwQ2, k); } else R.quaternion.copy(_mpwQ); R.scale.setScalar(L(9));
   const ja = a[10], jb = b && Array.isArray(b[10]) ? b[10] : ja, P = n.P;
-  if (Array.isArray(ja)) {                     // (far from you the host leaves the joints out: the last pose stays)
+  if (Array.isArray(ja)) {                     // (far from you the host leaves the joints out, but for once a second: the last pose stays)
     const J = [P.hipL.rotation, 'x', P.hipR.rotation, 'x', P.kneeL.rotation, 'x', P.kneeR.rotation, 'x', P.shL.rotation, 'x', P.shL.rotation, 'z', P.shR.rotation, 'x', P.shR.rotation, 'z', P.elL.rotation, 'x', P.elR.rotation, 'x',
       P.torso.rotation, 'x', P.torso.rotation, 'y', P.body.rotation, 'z', P.head.rotation, 'x', P.head.rotation, 'y', P.body.position, 'y', P.belly.scale, 'y'];
     const N = []; for (let q = 0; q < 17; q++) J[q * 2][J[q * 2 + 1]] = N[q] = ja[q] + (jb[q] - ja[q]) * k;
-    const ha = a[17] || ARM_REST, hb = b ? b[17] || ARM_REST : ha, hc = (b && k > 0.5 ? b : a)[17], Q = armsIn(N, ARM_REST.map((x, q) => ha[q] + (hb[q] - ha[q]) * k), hc && hc[8], hc && hc[9]);
+    const far = b && !Array.isArray(b[10]), ha = a[17] || ARM_REST, hb = b && !far ? b[17] || ARM_REST : ha, hc = (b && !far && k > 0.5 ? b : a)[17]; P.body.position.x = 0; P.body.position.z = P.bz + (hc && hc[10] || 0); const Q = armsIn(N, ARM_REST.map((x, q) => ha[q] + (hb[q] - ha[q]) * k), hc && hc[8], hc && hc[9]);
     if (n.sniper && P.gun) { n.st = (b && k > 0.5 ? b : a)[11]; snPoseHook(n, Q); } if (n.tin && n.mm) n.tin.visible = !v && !!Q.gR && Q.gR[0] === 'hold' && Q.gR[1] > 0.95; armsTo(P, Q, 1);
     if (P.mc) pplSettle(P, 1);
-    if (ja.length > 17) mpGaitPlay(P, ja.slice(17), jb.length > 17 ? jb.slice(17) : null, k); }      // (walking or running: the motion-captured cycle, in step)
+    if (ja.length > 17) { n.mpTop = ja[20]; if (far) { n.gph = ja[17] + pplGaitRate(P, ja[18]) * gap * k; pplGait(P, n.gph, ja[18], ja[19], n.mpTop); } else mpGaitPlay(P, ja.slice(17), jb.length > 17 ? jb.slice(17) : null, k); } }      // (walking or running: the motion-captured cycle, in step)
+  else if (b && !v && gap > 0) { const sp = Math.hypot(b[2] - a[2], b[4] - a[4]) / gap; if (sp > 0.4 && sp < 9) { n.gph = (n.gph || 0) + dt * pplGaitRate(P, sp); pplGait(P, n.gph, sp, 1, n.mpTop); } }      // (and it goes on from there till the next one)
   if (P.vest) P.vest.scale.y = P.belly.scale.y;
   const cur = b && k > 0.5 ? b : a, fl = cur[12];
-  n.st = cur[11]; n.angry = !!(fl & 1); n.ko = !!(fl & 2); R.visible = !!(fl & 4) && (!!v || faCamD(R.position) < 180); if (n.pack) n.pack.visible = !!(fl & 8); n.hp = cur[13];
+  n.st = cur[11]; n.angry = !!(fl & 1); n.ko = !!(fl & 2); R.visible = !!(fl & 4) && (!!v || faCamD(R.position) < 180); npcPack(n, !!(fl & 8)); n.hp = cur[13];
   if (a.length > 14) { if (b && b.length > 14) n.pos.set(L(14), L(15), L(16)); else n.pos.set(a[14], a[15], a[16]); } else n.pos.copy(R.position);
   if ((n.veh && n.veh !== v) || (!v && n.veh)) { if (n.veh.npc === n) n.veh.npc = null; n.veh = null; }
   if (v) { n.veh = v; v.npc = n; }
@@ -26967,7 +26976,7 @@ function thfPeople() {
 function thfPeopleOut() {
   const L = [...THF.n, ...THF.cops]; npcRetire(L); for (const n of L) n.st = 'thGone';
 }
-function thfPlace(n, x, z, yaw, st) { if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); n.veh = null; n.pos.set(x, 0, z); n.gy = n.pos.y = standY(x, z); n.yaw = yaw; n.sp = 0; n.vel.set(0, 0, 0); n.tilt = 0; n.st = st; n.t = 0; n.hp = n.max; n.route = null; n.root.visible = true; n.downs = 0; n.ko = false; n.angry = false; n.caught = false; n.hide = null; n.stam = undefined; n.corner = 0; n.leader = null; n.job = null; n.sqT = 0; n.sayT = 2; }
+function thfPlace(n, x, z, yaw, st) { if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); n.veh = null; n.pos.set(x, 0, z); n.gy = n.pos.y = standY(x, z); n.rm = null; n.yaw = yaw; n.sp = 0; n.vel.set(0, 0, 0); n.tilt = 0; n.st = st; n.t = 0; n.hp = n.max; n.route = null; n.root.visible = true; n.downs = 0; n.ko = false; n.angry = false; n.caught = false; n.hide = null; n.stam = undefined; n.corner = 0; n.leader = null; n.job = null; n.sqT = 0; n.sayT = 2; }
 
 /* ---------- the car ---------- */
 function thfCarHide() {
@@ -27619,12 +27628,13 @@ function twWallGrid() {
     const hx = Math.abs(e[0]) * q.h[0] + Math.abs(e[8]) * q.h[2] + 0.6, hz = Math.abs(e[2]) * q.h[0] + Math.abs(e[10]) * q.h[2] + 0.6;
     for (let i = Math.floor((e[12] - hx) / 8); i <= Math.floor((e[12] + hx) / 8); i++) for (let j = Math.floor((e[14] - hz) / 8); j <= Math.floor((e[14] + hz) / 8); j++) { const k = twKey(i * 8, j * 8); if (!G.has(k)) G.set(k, []); G.get(k).push(q); } }
 }
-// push somebody out of anything they've walked, or been knocked, into
-function twWalls(n, r = 0.3) {
+// push somebody out of anything they've walked, or been knocked, into. most: no further than this at once (off a seat, say)
+function twWalls(n, r = 0.3, most = 1e9) {
   const L = TW.grid && TW.grid.get(twKey(n.pos.x, n.pos.z)); let hit = false; if (!L) return hit;
   for (const q of L) { if (!q.alive) continue; _w4.set(n.pos.x, n.pos.y + 0.9, n.pos.z).applyMatrix4(q.inv);
-    const px = q.h[0] + r - Math.abs(_w4.x), pz = q.h[2] + r - Math.abs(_w4.z); if (px <= 0 || pz <= 0 || _w4.y - 0.5 > q.h[1] || _w4.y + 0.7 < -q.h[1]) continue;
-    const e = q.m.elements, k = px < pz ? 0 : 8, by = px < pz ? px * (_w4.x < 0 ? -1 : 1) : pz * (_w4.z < 0 ? -1 : 1); n.pos.x += e[k] * by; n.pos.z += e[k + 2] * by; hit = true; }
+    const px = q.h[0] + r - Math.abs(_w4.x), pz = q.h[2] + r - Math.abs(_w4.z); if (px <= 0 || pz <= 0 || _w4.y - 0.5 > q.h[1] || _w4.y + 0.7 < -q.h[1]) continue; const e = q.m.elements, { x, z } = _w4;
+    if (q.h[0] < 0.35 && q.h[2] < 0.35) { const d = Math.hypot(x, z) || 1e-3, by = Math.min(Math.max(q.h[0], q.h[2]) * 1.15 + r - d, most) / d; if (by > 0) { n.pos.x += (e[0] * x + e[8] * z) * by; n.pos.z += (e[2] * x + e[10] * z) * by; hit = true; } continue; }      // (a post's as good as round, so they slide off it instead of leaning on it)
+    const k = px < pz ? 0 : 8, by = Math.min(px, pz, most) * ((px < pz ? _w4.x : _w4.z) < 0 ? -1 : 1); n.pos.x += e[k] * by; n.pos.z += e[k + 2] * by; hit = true; }
   return hit;
 }
 // a clear line between two spots, at about the height of a windscreen
@@ -27640,16 +27650,23 @@ function twHidden(x, z, far = 260) { for (const q of plList()) { const d = Math.
 /* ---------- getting about on foot ---------- */
 // by the footpaths and the crossings. Inside a door, they come out of it first; with a door to go in, that's where they end up, round to one side of the room behind it
 function twRoute(n, u, v, door) {
-  const at = TWN.toStreet(n.pos.x, n.pos.z), out = TWN.roomAt(...at), way = TWN.walkRoute(out ? out.walk : at, door ? door.walk : [u, v]) || [[u, v]]; n.uv = [at, ...out ? [TWN.doorWay(out).in, out.walk] : [], ...way];
+  const at = TWN.toStreet(n.pos.x, n.pos.z), out = n.rm, way = TWN.walkRoute(out ? out.walk : at, door ? door.walk : [u, v]) || [[u, v]]; n.uv = [at, ...out ? [TWN.doorWay(out).in, out.walk] : [], ...way];
   if (door) { const w = TWN.doorWay(door); n.uv.push(w.in, w.aside); } n.thru = !!(out || door); n.way = n.uv.map(p => townPoint(...p)); n.wi = 1; n.stall = n.stuck = 0; n.keep = 1; n.wayD = 1e9; n.kerbT = 0;
 }
-const twRoom = n => n.thru ? TWN.roomAt(...TWN.toStreet(n.pos.x, n.pos.z)) : null;      // (in a doorway they're using: the walls don't count there)
+// The doorway they're in, or the room behind it (n.rm): the building's walls don't count there. The only way in is by the doorway, with the door open, however fast they're going. And a room's got walls too
+function twRoom(n) {
+  if (!n.thru && !n.rm) return null; const [u, v] = TWN.toStreet(n.pos.x, n.pos.z), d = n.rm || TWN.roomAt(u, v); if (!d) return null;
+  const a = u - d.u, k = (v - d.v) * d.side, mid = Math.abs(a) < d.w / 2 - 0.2, s = d.w / 2 + 0.7;
+  if (!n.rm) { if (!mid || n.root.visible && Math.abs(warren?.doors.spots[d.id].k ?? 1) < 0.75) return null; if (k > 0) n.rm = d; return d; }
+  if (mid && k <= 0) { n.rm = null; return d; } if (Math.hypot(a, k) > 6) return (n.rm = null);
+  const A = Math.max(d.over - s, Math.min(d.over + s, a)), K = Math.max(mid ? 0 : 0.3, Math.min(2.4, k)); if (A !== a || K !== k) [n.pos.x, n.pos.z] = townPoint(d.u + A, d.v + K * d.side); return d;
+}
 // a step towards a spot, round the others and not through anything
 function twMove(n, x, z, sp, dt, thru) {
-  npcWalk(n, Math.atan2(x - n.pos.x, z - n.pos.z), sp, dt, 7);
+  npcWalk(n, Math.atan2(x - n.pos.x, z - n.pos.z), sp, dt, 7); const { x: x0, z: z0 } = n.pos;
   for (const m of NPC.list) { if (m === n || !m.tw || !m.root.visible) continue; const dx = n.pos.x - m.pos.x, dz = n.pos.z - m.pos.z, d = Math.hypot(dx, dz); if (d > 0.62 || d < 1e-3) continue;
     const k = (0.62 - d) / d, s = 0.8 * (0.62 - d); n.pos.x += dx * k + Math.cos(n.yaw) * s; n.pos.z += dz * k - Math.sin(n.yaw) * s; }      // (and a bit to the left, or two of them would stand there nose to nose)
-  if (!thru) twWalls(n);
+  npcEase(n, x0, z0, (n.sp + 2) * dt); if (!thru || !twRoom(n)) twWalls(n);
 }
 // along their way at this speed; true once they're there
 function twFollow(n, sp, dt) {
@@ -27659,7 +27676,7 @@ function twFollow(n, sp, dt) {
   // at the kerb: let a car that's coming go first (though not all day)
   if (sp < 3 && L > 8 && left > L - 1.5 && n.kerbT < 9) { const [a, b] = [n.uv[n.wi - 1], n.uv[n.wi]]; if (TWN.onCrossing((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) && twCarComing((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) { n.kerbT += dt; n.sp *= 0.8; npcFace(n, p[0], p[1], 4, dt); return false; } }
   if (d < n.wayD - 0.2) { n.wayD = d; n.stall = 0; } else if ((n.stall += dt) > 2) { n.stall = 0; n.keep = n.keep === 1 ? -1 : 1; if (++n.stuck > 3) { n.stuck = 0; n.wi++; n.wayD = 1e9; return n.wi >= W.length; } }      // (stuck behind something: try the other side of it, then give up and head for the next corner)
-  const off = last ? 0 : Math.min(0.34, left * 0.07, (L - left) * 0.07 + 0.02) * (n.keep || 1); twMove(n, p[0] + fz * off, p[1] - fx * off, sp, dt, !!twRoom(n)); return false;      // keeping left
+  const off = last ? 0 : Math.min(0.34, left * 0.07, (L - left) * 0.07 + 0.02) * (n.keep || 1); twMove(n, p[0] + fz * off, p[1] - fx * off, sp, dt, true); return false;      // keeping left
 }
 function twCarComing(x, z) { for (const t of FA.threats) { if (t.kind !== 'veh' || t.sp < 3) continue; const dx = x - t.x, dz = z - t.z, on = (dx * t.fx + dz * t.fz) * t.dir; if (on > 0 && on < Math.min(55, 6 + t.sp * 3.2) && Math.abs(dx * t.fz - dz * t.fx) < 9) return true; } return false; }
 
@@ -27687,10 +27704,10 @@ function twThink(n, dt) {
   if (n.st === 'drive' || n.st === 'thRide' || n.st === 'cpSeat') { n.root.visible = true; n.pos.copy(n.veh.state.pos); return; }
   if (n.st === 'twIn') { thfPark(n); n.pos.x -= TW.n.indexOf(n) * 3; if (n.t > n.inT) twComeOut(n); return; }
   if (n.st === 'twDodge') { n.vel.y -= 13 * dt; n.pos.addScaledVector(n.vel, dt); n.gT -= dt; if (n.gT <= 0) { n.gT = 0.08; n.gy = groundAt(n.pos.x, n.pos.z, n.pos.y + 1, n.gy); }
-    if (n.pos.y <= n.gy) { n.pos.y = n.gy; n.vel.y = 0; n.vel.multiplyScalar(Math.exp(-9 * dt)); } if (!twRoom(n)) twWalls(n); if (n.t > 0.85) { n.st = 'twMad'; n.t = n.sp = 0; } return; }
+    if (n.pos.y <= n.gy) { n.pos.y = n.gy; n.vel.y = 0; n.vel.multiplyScalar(Math.exp(-9 * dt)); } if (!twRoom(n)) twWalls(n, 0.3, 6.5 * dt); if (n.t > 0.85) { n.st = 'twMad'; n.t = n.sp = 0; } return; }
   const car = twCars(n);
   if (car && car.hit) { const { t, l } = car, s = Math.sign(l) || 1; npcLaunch(n, t.fx * t.dir * t.sp * 0.9 + t.fz * s * t.sp * 0.2, t.fz * t.dir * t.sp * 0.9 - t.fx * s * t.sp * 0.2, 8 + t.sp * 4); return; }
-  if (car) { if (!(n.duckT > NPC.t)) { n.duckT = NPC.t + 1.5; n.quick = car.t.npc || Math.random() < (car.t.sp > 24 ? 0.6 : 0.88); } if (n.quick) { twDodge(n, car); return; } }
+  if (car && !n.rm) { if (!(n.duckT > NPC.t)) { n.duckT = NPC.t + 1.5; n.quick = car.t.npc || Math.random() < (car.t.sp > 24 ? 0.6 : 0.88); } if (n.quick) { twDodge(n, car); return; } }
   if (n.st === 'twMad') { const p = plNearest(n.pos.x, n.pos.z); if (p) npcFace(n, p.pos.x, p.pos.z, 8, dt); n.sp = 0; if (n.t > 1.7) twCarryOn(n); return; }
   if (n.st === 'twRun') { if (twFollow(n, 4.3, dt)) twGoIn(n, 12 + Math.random() * 12, dt); return; }
   if (n.st === 'twTalk') { const p = twPl(n.talkId); n.sp = 0; if (p && !twSits(n)) npcFace(n, p.pos.x, p.pos.z, 6, dt); if (n.t > n.talkT || !p) twCarryOn(n); return; }
@@ -27711,10 +27728,10 @@ function twWalkThink(n, dt) {
 }
 const twDoorShut = d => !warren?.doors.spots[d.id].k;
 // round to the side of the room, and gone once the door's shut behind them
-function twGoIn(n, secs, dt) { n.sp = 0; if (!twDoorShut(n.door) && (n.lateT = (n.lateT || 0) + dt) < 4) return; n.lateT = 0; n.st = 'twIn'; n.t = 0; n.inT = secs; n.thru = false; n.way = null; n.root.visible = false; }
+function twGoIn(n, secs, dt) { n.sp = 0; if (!twDoorShut(n.door) && (n.lateT = (n.lateT || 0) + dt) < 4) return; n.lateT = 0; n.st = 'twIn'; n.t = 0; n.inT = secs; n.thru = false; n.rm = n.way = null; n.root.visible = false; }
 function twComeOut(n) {
   const d = n.door || twDoor(n), [x, z] = townPoint(...TWN.doorWay(d).aside); if (plMinD(...townPoint(d.u, d.v)) < 1.6 || !twDoorShut(d)) { n.t = n.inT - 1; return; }
-  thfPlace(n, x, z, TWN.streetYaw(0, -d.side), 'twWalk'); n.hpWas = n.hp; n.gy = n.pos.y = groundAt(x, z, padHeight(x, z) + 1.9, n.pos.y); n.jug = false;
+  thfPlace(n, x, z, TWN.streetYaw(0, -d.side), 'twWalk'); n.hpWas = n.hp; n.gy = n.pos.y = groundAt(x, z, padHeight(x, z) + 1.9, n.pos.y); n.jug = false; n.rm = d;
   if (n.tw.walk) { n.door = twDoor(n, d); twRoute(n, n.door.u, n.door.v, n.door); } else { n.st = 'twBack'; n.way = null; }
 }
 // The shop doors: they swing open for anybody going in or out, and shut behind them. Everybody's game does its own, from where the people are
@@ -27727,7 +27744,7 @@ function twDoorStep(dt) {
 function twBackThink(n, dt) {
   const [x, z] = twPostOf(n), d = Math.hypot(x - n.pos.x, z - n.pos.z);
   if (d < (twSits(n) ? 1.3 : 0.4) || n.t > 90 || (d > 30 && (n.hidT = (n.hidT || 0) - dt) < 0 && (n.hidT = 0.5, twHidden(n.pos.x, n.pos.z, 190) && twHidden(x, z, 190)))) { const yaw = n.yaw, at = [n.pos.x, n.pos.z]; twPut(n); if (!twSits(n)) n.yaw = yaw; if (d < 1.3) { n.settle = { at, yaw, t: 0 }; n.pos.x = at[0]; n.pos.z = at[1]; n.yaw = yaw; } return; }
-  if (!n.way) { n.thru = true; const room = twRoom(n); n.thru = false; if (room || d > 14 && n.tw.at[1] < 20) twRoute(n, ...d > 14 && n.tw.at[1] < 20 ? n.tw.at : room.walk); else { n.uv = [[0, 0], [0, 0]]; n.way = [[n.pos.x, n.pos.z], [x, z]]; n.wi = 1; n.stall = 0; n.wayD = 1e9; n.kerbT = 0; } }
+  if (!n.way) { const room = n.rm; n.thru = false; if (room || d > 14 && n.tw.at[1] < 20) twRoute(n, ...d > 14 && n.tw.at[1] < 20 ? n.tw.at.slice(0, 2) : room.walk); else { n.uv = [[0, 0], [0, 0]]; n.way = [[n.pos.x, n.pos.z], [x, z]]; n.wi = 1; n.stall = 0; n.wayD = 1e9; n.kerbT = 0; } }
   if (twFollow(n, d > 10 ? 2.6 : 1.4, dt)) { if (d < 2.5) twPut(n); else n.way = null; }
 }
 function twPostThink(n, dt) {
@@ -27789,8 +27806,8 @@ function twPoseHook(n, Q) {
 const twDoorOf = (v, side) => { const st = v.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); return [st.pos.x + fz * side * 1.45 + fx * 1.2, st.pos.z - fx * side * 1.45 + fz * 1.2]; };
 // run round to their door and get in. The driver's on the right
 function twBoard(n, dt) {
-  const v = n.ride, side = n.drv ? -1 : 1, [x, z] = twDoorOf(v, side); if (Math.hypot(x - n.pos.x, z - n.pos.z) < 0.9 || n.t > 6) { twSeat(n, v, n.drv); return; }
-  twMove(n, x, z, 4.2, dt, true);
+  const v = n.ride, [x, z] = twDoorOf(v, n.drv ? -1 : 1), o = vehicleOBB(v); if (Math.hypot(x - n.pos.x, z - n.pos.z) < 0.9 || n.t > 6) { twSeat(n, v, n.drv); return; }
+  twMove(n, ...o ? dvRoundIt(o, n.pos.x, n.pos.z, x, z)[0] : [x, z], 4.2, dt);
 }
 function twSeat(n, v, drv) {
   n.veh = v; n.st = v === VEH.bomb ? (drv ? 'drive' : 'thRide') : 'cpSeat'; if (drv) v.npc = n; n.sp = 0; v.model.body.add(n.root); sitDown(n.P, drv ? v.seat : RIDERS.bomb[0]); n.root.visible = true;
@@ -29352,7 +29369,7 @@ function dvThink(n, dt) {
   // walking off, till there's nobody to see him
   n.gone = n.t > 2.5 && (n.lookT -= dt) <= 0 ? (n.lookT = .3, dvHid(n.pos.x, n.pos.z)) ? n.gone + 1 : 0 : n.gone || 0; if (n.gone > 2 || (n.t > 100 && plMinD(n.pos.x, n.pos.z) > 45)) { dvAway(n); return; }
   const hurry = DV.st === 'wait' ? 2.3 : 1;      // (there's another one to get)
-  if (n.st === 'dvIn') { if (twFollow(n, 1.7 * hurry, dt)) { n.sp = 0; if (twDoorShut(n.door) || (n.lateT = (n.lateT || 0) + dt) > 4) { n.lateT = 0; n.thru = false; dvAway(n); } } return; }
+  if (n.st === 'dvIn') { if (twFollow(n, 1.7 * hurry, dt)) { n.sp = 0; if (twDoorShut(n.door) || (n.lateT = (n.lateT || 0) + dt) > 4) { n.lateT = 0; n.thru = false; n.rm = null; dvAway(n); } } return; }
   if (!n.dest || (n.dest.far && n.t > n.dest.far)) n.dest = dvExit(n); const D = n.dest, W = n.spot ||= [n.pos.x, n.pos.z, n.t]; let r = dvStride(n, D.x, D.z, (n.t > 14 ? 2.4 : 1.7) * hurry, dt);
   if (n.t - W[2] > 3) { if (Math.hypot(n.pos.x - W[0], n.pos.z - W[1]) < .8) r = 'fail'; n.spot = null; } if (r !== 'go') { if (r === 'fail') (n.nope ||= []).push(D); n.dest = n.route = n.spot = null; }      // (can't get there: somewhere else, then)
 }
@@ -29861,7 +29878,7 @@ function syAim(v, R, i) {
   const st = v.state; let { x, z } = st.pos, [tx, tz] = R[i]; for (let k = i, left = 7 + Math.abs(st.v) * .9; k < R.length && left > 0; k++) { const [a, b] = R[k], L = Math.hypot(a - x, b - z), u = Math.min(1, left / Math.max(L, .01)); tx = x + (a - x) * u; tz = z + (b - z) * u; left -= L; x = a; z = b; }
   const e = faAng(Math.atan2(tx - st.pos.x, tz - st.pos.z) - st.yaw); return { fast: 40 * (1 - Math.min(.92, Math.abs(e) * 1.1)), str: THREE.MathUtils.clamp(-e * 1.9, -1, 1) };
 }
-/* Somebody else at the wheel, along a list of places. cap: how fast they'd like to go. rams: how many good hits it's had. It slows for the
+/* Somebody else at the wheel, along a list of places. cap: how fast they'd like to go. pushed: it's going nowhere but forwards. rams: how many good hits it's had. It slows for the
    bends, steers round what's parked in the way, wobbles when it's hit and backs off if it's stuck. */
 function syDriver(name, R, o = {}) {
   const v = VEH[name], D = { v, R, i: 1, at: 0, cap: o.cap ?? 17, halt: false, rams: 0, hit: 0, touch: 0, boost: 0, cd: 0, hp: vd(name).hp, wob: 0, stuck: 0, prog: 0, best: 1e9, rev: 0, L: [0] }; for (let k = 1; k < R.length; k++) D.L[k] = D.L[k - 1] + Math.hypot(R[k][0] - R[k - 1][0], R[k][1] - R[k - 1][1]);
@@ -29871,7 +29888,7 @@ function syDriver(name, R, o = {}) {
     const [tx, tz] = R[D.i], dW = far(D.i), aim = CARS[name] ? aimCar(v, tx, tz, R, D.i) : syAim(v, R, D.i), fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); D.at = D.L[D.i] - dW; const cap = D.halt || D.done() ? 0 : Math.min(D.cap + (D.boost > 0 ? 7 : 0), aim.fast); let thr = Math.abs(st.v) < cap ? 1 : st.v > cap + 1 ? (cap ? -.5 : -.8) : 0, str = aim.str;
     for (const q of Object.values(VEH)) { if (q === v || q.kind !== 'ground' || !q.state || !q.model.root.visible) continue; const b = vehicleOBB(q); if (!b) continue; const dx = b.cx - st.pos.x, dz = b.cz - st.pos.z, ahead = dx * fx + dz * fz, lat = dx * fz - dz * fx; if (ahead > 2 && ahead < 16 && Math.abs(lat) < b.hw + 2.2) { str += (lat > 0 ? 1 : -1) * .9 * (1 - ahead / 16); thr = Math.min(thr, .7); } }
     D.wob = Math.max(0, D.wob - dt); str += Math.sin(SY.t * 9) * D.wob * .35; if (D.was !== D.i || dW < D.best - 1) { D.was = D.i; D.best = dW; D.prog = 0; } else D.prog += dt;
-    if (D.rev > 0) { D.rev -= dt; thr = -.8; str = -str; } else if (cap > 0 && (Math.abs(st.v) < 1.2 || D.prog > 4)) { D.stuck += dt; if (D.stuck > 1.8 || D.prog > 4) { D.stuck = D.prog = 0; D.best = dW; D.rev = 1.2; } } else D.stuck = Math.max(0, D.stuck - dt);
+    if (D.rev > 0) { D.rev -= dt; thr = -.8; str = -str; } else if (cap > 0 && !o.pushed && (Math.abs(st.v) < Math.min(1.2, cap * .5) || D.prog > 4)) { D.stuck += dt; if (D.stuck > 1.8 || D.prog > 4) { D.stuck = D.prog = 0; D.best = dW; D.rev = 1.2; } } else D.stuck = Math.max(0, D.stuck - dt);
     npcDrive(v, dt, THREE.MathUtils.clamp(thr, -1, 1), THREE.MathUtils.clamp(str, -1, 1)); D.cd = Math.max(0, D.cd - dt); D.boost = Math.max(0, D.boost - dt); D.hit = 0;
     // hit hard, or shoved along for a second or so: either way they've felt it, and they put their foot down
     const me = activeVeh(), on = me?.kind === 'ground' && !D.halt && syGap(vehicleOBB(v), vehicleOBB(me)) < .95 && Math.abs(st.v) > 5; D.touch = on ? D.touch + dt : Math.max(0, D.touch - dt * 2); if ((B.hp < D.hp - 3 || D.touch > 1) && !D.cd) { D.hit = Math.max(8, D.hp - B.hp); D.cd = .8; D.touch = 0; D.boost = 1.5; D.rams++; D.wob = Math.min(1.6, D.wob + D.hit / 20); } if (o.tough && B.hp < B.max * o.tough) B.hp = B.max * o.tough; D.hp = B.hp; D.v = v;

@@ -46,19 +46,20 @@ export const TRUCK_HOME = [-49.6, -534.2, .69, -.72];            // the urea tru
 export const TRUCKIE_AT = [-43.9, -545.6, .55, .83];
 
 /* ---------- the footpaths ---------- */
-const NORTH = -13.7, SOUTH = 12.9, WEST = -13.35, EAST = 13.4;
+const NORTH = -13.7, SOUTH = 12.9, WEST = -13.35, EAST = 13.4, SE = 14.2, RAMP = 13.55;      // (SE: in behind the chain on that corner)
 export const WALKS = [
-  [[EAST, NORTH], [300, NORTH]], [[EAST, SOUTH], [218, SOUTH]], [[-54, NORTH], [WEST, NORTH]], [[-150, SOUTH], [WEST, SOUTH]],     // both sides of Dubbo Street
-  [[EAST, NORTH], [EAST, -31.3]], [[WEST, NORTH], [WEST, -31.3]], [[EAST, SOUTH], [EAST, 30.8]], [[WEST, SOUTH], [WEST, 30.8]],     // and round the corners into Burton Street
-  [[31.9, NORTH], [31.9, SOUTH]], [[-31.2, NORTH], [-31.2, SOUTH]], [[WEST, -31.3], [EAST, -31.3]], [[WEST, 30.8], [EAST, 30.8]],   // the four zebra crossings
+  [[EAST, NORTH], [300, NORTH]], [[SE, SOUTH], [53.8, SOUTH]], [[68.9, SOUTH], [218, SOUTH]], [[-54, NORTH], [WEST, NORTH]], [[-150, SOUTH], [WEST, SOUTH]],     // both sides of Dubbo Street
+  [[53.8, SOUTH], [53.8, RAMP]], [[53.8, RAMP], [68.9, RAMP]], [[68.9, SOUTH], [68.9, RAMP]],     // (up behind the rail outside the council's offices)
+  [[EAST, NORTH], [EAST, -31.3]], [[WEST, NORTH], [WEST, -31.3]], [[SE, SOUTH], [SE, 30.8]], [[WEST, SOUTH], [WEST, 30.8]],     // and round the corners into Burton Street
+  [[31.9, NORTH], [31.9, SOUTH]], [[-31.2, NORTH], [-31.2, SOUTH]], [[WEST, -31.3], [EAST, -31.3]], [[WEST, 30.8], [SE, 30.8]],   // the four zebra crossings
 ];
 // Every door somebody can go in or out of: where it is, and what it's called. Those marked late are open at night.
 export const DOORS = [
   [22.8, -15.2, 'newsagency'], [30.6, -15.2, 'accountant'], [37.8, -15.2, 'cafe'], [44.9, -15.2, 'gifts'], [54.4, -15.2, 'hair'], [81.4, -15.2, 'Club House', 'late'],
   [94.2, -15.2, 'books'], [101.4, -15.2, 'museum'], [111.4, -15.2, 'op shop'], [120.7, -15.2, 'fashion'], [132.2, -15.2, 'workwear'],
-  [83.8, 14.3, 'bakery'], [75.9, 14.3, 'bakery side'], [91.1, 14.3, 'garden'], [101.9, 14.3, 'Royal'], [112.4, 14.3, 'Royal', 'late'], [130, 14.3, 'Royal shop'], [145.6, 14.3, 'takeaway'],
+  [83.8, 14.3, 'bakery'], [75.9, 14.3, 'bakery side'], [91.1, 14.3, 'garden'], [101.9, 14.3, 'Royal'], [112.4, 14.3, 'Royal', 'late'], [130, 14.3, 'Royal shop'], [145.6, 14.3, 'takeaway', '', .55],
   [201, 14.3, 'mowers'], [212.1, 14.3, 'pumps'], [-43.5, -15.3, 'pharmacy'], [-58.6, 14.3, 'solicitor'], [-70.6, 14.3, 'agent'],
-].map(([u, v, name, late], id) => ({ id, u, v, name, late: !!late, side: Math.sign(v), w: 1.6 }));      // (w, how wide the doorway is: warren/doors.mjs measures it)
+].map(([u, v, name, late, over = 0], id) => ({ id, u, v, name, late: !!late, over, side: Math.sign(v), w: 1.6 }));      // (over: how far along the street the room is from its door, if the shop stops just beside it. w, how wide the doorway is: warren/doors.mjs measures it)
 // Through a door: the middle of the room just inside, and round to one side of it, where nobody in the street can see.
 export const doorWay = d => ({ in: [d.u, d.v+d.side*1.55], aside: [d.u+d.side*(d.id%2 ? 1 : -1)*(d.w/2+.5), d.v+d.side*1.8] });
 // The door whose doorway, or the room behind it, this spot is in.

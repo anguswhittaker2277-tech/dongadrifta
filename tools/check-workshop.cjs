@@ -95,7 +95,7 @@ function install() {
       // Step Matt and the mission at normal speed without simulating the rest of the farm.
       const dt=1/30;
       for (let i=0;i<1600 && MT.q?.ph!=='pad';i++) {
-        mtThink(MT.n,dt); mtSolid(MT.n); mtStep(dt);
+        mtThink(MT.n,dt); npcSolid(MT.n); mtStep(dt);
       }
       expect(MT.q?.ph==='pad' && MT.R.ph==='pad','trolley to pad');
       const [x,z]=mtW(...MT_BOX);

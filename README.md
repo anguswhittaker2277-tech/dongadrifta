@@ -112,6 +112,10 @@ Nobody else can pinch what he's brought you for the first few minutes. With mate
 
 [delivery.mjs](delivery.mjs) has what he says, what he can bring, the list, how he lines up the last bit so it ends up beside you, and how the aircraft come in. The rest is under "GET IT DELIVERED" in `index.html`.
 
+### Hands, seats and what people have on
+
+[hands.mjs](hands.mjs) puts hands where they belong: on a wheel or a set of bars, round a tin, a gun or an axe, or flat on a boot lid that needs a shove. [seats.mjs](seats.mjs) has where each machine's wheel, levers, seat and floor are, and how anybody sits on a chair, a bench or a stool. [backpack.mjs](backpack.mjs) is the backpackers' packs, fitted to each of them by [tools/fit-packs.mjs](tools/fit-packs.mjs) (run it again if their builds in `NPC_LOOKS` change). Warren's shop doors and the rooms behind them are in [warren/doors.mjs](warren/doors.mjs). [tools/check-people.cjs](tools/check-people.cjs) looks over the lot.
+
 If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return to start on foot**. You keep your jobs and leave the vehicles where you parked them. **Reset everything** still restarts the yard.
 
 ## Around the dongas
@@ -271,6 +275,9 @@ node tools/check-light-machines.cjs --mobile
 node tools/check-light-machines.cjs --high
 node tools/check-delivery.cjs places
 node tools/check-delivery.cjs awkward
+node tools/check-people.cjs yard
+node tools/check-people.cjs town
+node tools/check-people.cjs mates
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
 node tools/check-games.cjs

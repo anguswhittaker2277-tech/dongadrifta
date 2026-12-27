@@ -67,9 +67,9 @@ export function hangDoors({xy}) {
     const P=[],C=[],I=[], c=new THREE.Color();
     for (const s of spots) {
       if (!s.hole) continue;
-      const pub=/Royal$|Club/.test(s.d.name), n=s.d.id, W=s.w/2+.95, H=s.top+.42, F=-JAMB, B=-3.3, lamp=[0,H-.25,-1.9];
+      const pub=/Royal$|Club/.test(s.d.name), n=s.d.id, W=s.w/2+.95, H=s.top+.42, F=-JAMB, B=-3.3, lamp=[0,H-.25,-1.9], over=-s.d.over*s.d.side;
       const shade=(col,a,y,t,k)=>{ const d=Math.hypot(a-lamp[0],y-lamp[1],t-lamp[2]), l=k*(.2+.95/(1+(d/1.7)**2)+.22*Math.exp((t+.2)/.9)); c.setHex(col); return [c.r*l,c.g*l*.95,c.b*l*.86]; };
-      const face=(col,pts,k=1)=>{ const i=P.length/3; for (const [a,y,t] of pts) { P.push(...at(s,a,y,t)); C.push(...shade(col,a,y,t,k)); } I.push(i,i+1,i+2,i,i+2,i+3); };
+      const face=(col,pts,k=1)=>{ const i=P.length/3; for (const [a,y,t] of pts) { P.push(...at(s,a+over,y,t)); C.push(...shade(col,a,y,t,k)); } I.push(i,i+1,i+2,i,i+2,i+3); };
       const wide=(col,y0,y1,t,a0=-W,a1=W,k=1)=>{ const m=(a0+a1)/2; face(col,[[a0,y0,t],[m,y0,t],[m,y1,t],[a0,y1,t]],k); face(col,[[m,y0,t],[a1,y0,t],[a1,y1,t],[m,y1,t]],k); };
       const crate=(col,a0,a1,y0,y1,t0,t1)=>{ wide(col,y0,y1,t1,a0,a1); face(col,[[a0,y1,t1],[a1,y1,t1],[a1,y1,t0],[a0,y1,t0]],1.15); face(col,[[a0,y0,t0],[a0,y0,t1],[a0,y1,t1],[a0,y1,t0]],.8); face(col,[[a1,y0,t1],[a1,y0,t0],[a1,y1,t0],[a1,y1,t1]],.8); };
       const hue=pub?[0x9a6a3c,0x47301f,0x5b2f1c,0xd8c7a0]:[[0xcdbf9f,0x8d7a5c],[0xb9c4bf,0x5f7470],[0xd2c3b4,0x7c5a48],[0xc6c8d0,0x565f78]][n%4].concat(0x8a8178,0xe2ded2);
@@ -85,7 +85,7 @@ export function hangDoors({xy}) {
         const w=n%2?1:-1, a=w*(W-.55); crate(0x8a6844,Math.min(a-.52,a+.52),Math.max(a-.52,a+.52),0,.92,-2.8,-2.1); crate(0x2a2d31,a-.2,a+.2,1.0,1.28,-2.5,-2.46);
       } else {
         for (const y of [.55,1.05,1.55]) { crate(0xded6c6,-W+.1,W-.1,y,y+.03,B,B+.32); for (let i=0;i<9;i++) { const k=(i*5+n*7+y*20|0)%7, a=-W+.25+(2*W-.5)*(i+.5)/9, h=.16+.04*k; crate([0xa8483a,0x3f6f8a,0xd4a844,0x5a7d4a,0xe6e0d0,0x7a4a6a,0xc87a3a][k],a-.11,a+.1,y+.03,y+.03+h,B+.04,B+.26); } }
-        const w=n%2?1:-1, a=w*(W-.42); crate(0x9b7a52,Math.min(a-.4,a+.4),Math.max(a-.4,a+.4),0,.95,-2.75,-1.95); crate(0xe8e2d4,Math.min(a-.43,a+.43),Math.max(a-.43,a+.43),.95,.99,-2.78,-1.92);
+        const w=n%2?1:-1, a=w*(W-.46); crate(0x9b7a52,Math.min(a-.4,a+.4),Math.max(a-.4,a+.4),0,.95,-2.75,-1.95); crate(0xe8e2d4,Math.min(a-.43,a+.43),Math.max(a-.43,a+.43),.95,.99,-2.78,-1.92);
       }
       crate(0xfff0c8,-.28,.28,H-.09,H-.03,-2.15,-1.65);
     }

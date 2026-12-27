@@ -184,6 +184,8 @@ const _r = new THREE.Quaternion();
 export function fromWorld(P, s, v, way) { const R = P.root; v.x *= s; if (!way) v.sub(R.position); v.applyQuaternion(_r.copy(R.quaternion).conjugate()); if (!way) v.divideScalar(R.scale.x); v.x *= s; return toChest(P, s, 'root', v, way); }
 const spot = (P, s, name, out, dx = 0, dy = 0, dz = 0) => { const [on, m, f, wu, wd, mu] = SPOTS[name], b = P.look.g === 'f' && !P.look.cr ? f : m, w = P.look.w ?? .5, up = Math.max(0, (w - .5) * 2), dn = Math.max(0, (.5 - w) * 2), M = P.look.m || 0, at = i => b[i] + (wu ? wu[i] * up + wd[i] * dn + mu[i] * M : 0); return toChest(P, s, on, out.set(at(0) + dx, at(1) + dy, at(2) + dz)); };
 const mix = (a, b, k) => a.lerp(b, k);
+// a place in the world, and that far out to this arm's side of it; and a way to face that doesn't tip with the chest
+const ahead = (P, s, v, at, out) => { const R = P.root; v.copy(at).sub(R.position).applyQuaternion(_r.copy(R.quaternion).conjugate()).divideScalar(R.scale.x); v.x = v.x * s + out; return toChest(P, s, 'root', v); }, level = (P, s, v) => toChest(P, s, 'root', v, true);
 // What a hand can be doing. Each says where it goes (t, see armTo) and gives back the shape of the hand, and how much of it. o: how far through, where it matters
 const go = (t, at, f, p, e, part) => { if (at) t.at.set(...at); t.f.set(...f); t.p.set(...p); t.e.set(...e); if (part) t.part = part; };
 const head = (P, s, t) => { toChest(P, s, 'head', t.f, true); toChest(P, s, 'head', t.p, true); };
@@ -223,8 +225,10 @@ export const HOLDS = {
   // a clipboard: held in one arm, and written on with the other hand
   clip(P, s, t) { spot(P, s, 'belly', t.at); t.at.x = -.02; t.at.y += .13; t.at.z += .165; go(t, 0, [-.72, .05, .66], [-.1, .99, 0], [.65, -.75, -.1]); return ['hold', .5]; },
   pen(P, s, t, o = 0) { spot(P, s, 'belly', t.at); t.at.x = .025 + .02 * o; t.at.y += .215; t.at.z += .20; go(t, 0, [-.55, -.35, .72], [-.6, -.75, -.2], [.75, -.6, -.2], 'tip'); return ['hold', .75]; },
-  // shoulder to it: both palms on the back of something
-  push(P, s, t) { go(t, [.2, .30, .53], [-.05, .95, .3], [0, 0, 1], [.75, -.65, 0]); return ['flat', .9]; },
+  // shoulder to it: both palms on the back of something. (o: the very spot on it, out in the world, between the two hands. They're square on to it)
+  push(P, s, t, o) { go(t, [.2, .30, .53], [-.05, .95, .3], [0, 0, 1], [.75, -.65, 0]); if (o) { ahead(P, s, t.at, o, .2); level(P, s, t.f.set(-.05, .93, .36)); level(P, s, t.p.set(0, -.36, .93)); } return ['flat', .9]; },
+  // walking along behind something with a bar across the back of it to push it by. o: the middle of the bar, out in the world
+  rail(P, s, t, o) { go(t, 0, [0, -.2, .98], [0, -.98, -.2], [.6, -.75, -.3], 'bar'); ahead(P, s, t.at, o, .22); level(P, s, t.f); level(P, s, t.p); return ['fist', 1]; },
   // something big, up over your head
   haul(P, s, t) { go(t, [.24, .97, .08], [-.45, .05, -.85], [0, 1, 0], [.95, 0, .3]); return ['flat', 1]; },
   // nose to the glass, a hand each side of the eyes

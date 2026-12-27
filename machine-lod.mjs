@@ -75,7 +75,7 @@ function soup(geos, pieces, paints, errs, clear) {
   const put = (v, x, y, z) => {
     for (let q = made[v]; q >= 0; q = older[q]) if (on[q * 4] * x + on[q * 4 + 1] * y + on[q * 4 + 2] * z > 126.2) return q;      // (near enough the same corner as one that's there already)
     older.push(made[v]); made[v] = n; const g = groups[own[v]], c = paints[g.paint], T = tint[v]; op.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); on.push(s8(x), s8(y), s8(z), 0);
-    oa.push(b8(Math.sqrt(c[0] * (T >> 16 & 255) / 255)), b8(Math.sqrt(c[1] * (T >> 8 & 255) / 255)), b8(Math.sqrt(c[2] * (T & 255) / 255)), g.part);
+    oa.push(b8(Math.sqrt(c[0] * (T >> 16 & 255) / 255)), b8(Math.sqrt(c[1] * (T >> 8 & 255) / 255)), b8(Math.sqrt(c[2] * (T & 255) / 255)), g.part + g.wet);
     const thin = clear ? (T >>> 24) / 255 : 1, old = c.length > 7; ob.push(b8(c[3]), b8(c[4]), b8(c[5]), b8(old ? c[6] : c[6] * thin)); if (old) oc.push(b8(c[7]), b8(c[8]), b8(c[9]), b8(c[10] * thin)); return n++; };
   // which way a corner faces: whichever way it used to that's nearest to square with what's left of the panel, or if there's nothing
   // like it, worked out from the panels round it that carry on from this one
@@ -113,7 +113,7 @@ onmessage = async ({ data: J }) => {
     await S.ready; const t0 = performance.now(), geos = J.geos.map(g => ({ n: g.pos.n, pos: read(g.pos, 3), nor: read(g.nor, 3), col: read(g.col, 4), uv: read(g.uv, 2), idx: g.idx }));
     const of = k => J.pieces.filter(p => p.kind === k), out = { id: J.id, solid: soup(geos, of(0), J.paints, J.errs), sheet: soup(geos, of(1), J.paints, J.errs), glass: soup(geos, of(2), J.paints, J.errs, true), pane: soup(geos, of(3), J.paints, J.errs, true), pics: J.pics.map((_, i) => picture(geos, of(4 + i))) }, sets = [out.solid, out.sheet, out.glass, out.pane, ...out.pics].filter(Boolean);
     // how big each part is: the middle of its box and half its size
-    const box = Array.from({ length: J.parts }, () => [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); for (const S of sets) for (let i = 0; i < S.pos.length; i += 3) { const b = box[S.a[i / 3 * 4 + 3]]; for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], S.pos[i + k]); b[k + 3] = Math.max(b[k + 3], S.pos[i + k]); } }
+    const box = Array.from({ length: J.parts }, () => [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); for (const S of sets) for (let i = 0; i < S.pos.length; i += 3) { const b = box[S.a[i / 3 * 4 + 3] & 63]; for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], S.pos[i + k]); b[k + 3] = Math.max(b[k + 3], S.pos[i + k]); } }
     out.boxes = box.map(b => b[0] > b[3] ? null : [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2, (b[3] - b[0]) / 2, (b[4] - b[1]) / 2, (b[5] - b[2]) / 2]); out.ms = performance.now() - t0;
     postMessage(out, sets.flatMap(S => Object.values(S).filter(a => a && a.buffer).map(a => a.buffer)));
   } catch (e) { postMessage({ id: J.id, fail: String(e && e.message || e) }); }
@@ -123,22 +123,23 @@ onmessage = async ({ data: J }) => {
    One paint for the lot: colour, how rough, how much like metal, how much of the sky it shows and how much it glows are all on the
    corners. The machines that were built by hand are in an older sort of paint, with a shine of its own colour, so theirs is too: the
    shine's colour and how tight it is, and the glow's colour. mParts is where each moving part is, in the machine's own space, as three
-   rows. */
+   rows. Which part a corner's on is the bottom six bits of mA.w, and the next one up says it goes darker in the rain: how much is mWet,
+   the material's own colour, which the weather sees to. */
 const HEAD = `attribute vec4 mA; uniform vec4 mParts[${PARTS * 3}];
-vec3 mTo(vec4 p){ int i = int(mA.w * 255.0 + 0.5) * 3; return vec3(dot(mParts[i], p), dot(mParts[i + 1], p), dot(mParts[i + 2], p)); }
+vec3 mTo(vec4 p){ int i = (int(mA.w * 255.0 + 0.5) & 63) * 3; return vec3(dot(mParts[i], p), dot(mParts[i + 1], p), dot(mParts[i + 2], p)); }
 `;
 function moved(material, U, paint, old) {          // paint: read it off the corners too
   const was = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : null, key = was ? material.customProgramCacheKey() : '';
   material.onBeforeCompile = function (sh, r) {
-    was?.call(this, sh, r); sh.uniforms.mParts = U;
-    sh.vertexShader = HEAD + (paint ? 'attribute vec4 mB; varying vec3 mTint; varying vec4 mPaint;\n' : '') + (old ? 'attribute vec4 mC; varying vec4 mGlow;\n' : '') + sh.vertexShader
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mTo(vec4(normal, 0.0)));').replace('#include <begin_vertex>', 'vec3 transformed = mTo(vec4(position, 1.0));' + (paint ? ' mTint = mA.rgb * mA.rgb; mPaint = mB;' : '') + (old ? ' mGlow = mC;' : ''));
+    was?.call(this, sh, r); sh.uniforms.mParts = U; if (paint) sh.uniforms.mWet = { value: material.color };
+    sh.vertexShader = HEAD + (paint ? 'attribute vec4 mB; uniform vec3 mWet; varying vec3 mTint; varying vec4 mPaint;\n' : '') + (old ? 'attribute vec4 mC; varying vec4 mGlow;\n' : '') + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mTo(vec4(normal, 0.0)));').replace('#include <begin_vertex>', 'vec3 transformed = mTo(vec4(position, 1.0));' + (paint ? ' mTint = mA.rgb * mA.rgb; if (mA.w > 0.25) mTint *= mWet; mPaint = mB;' : '') + (old ? ' mGlow = mC;' : ''));
     if (old) sh.fragmentShader = 'varying vec3 mTint; varying vec4 mPaint; varying vec4 mGlow;\n' + sh.fragmentShader
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= mTint;' + (paint === 'glass' ? ' diffuseColor.a = mGlow.w;' : '')).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += mGlow.rgb * mGlow.rgb;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = mTint;' + (paint === 'glass' ? ' diffuseColor.a = mGlow.w;' : '')).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += mGlow.rgb * mGlow.rgb;')
       .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\nmaterial.specularColor = mPaint.rgb * mPaint.rgb; material.specularShininess = max(1.0, mPaint.w * 255.0);')
       .replace('#include <opaque_fragment>', (paint === 'glass' ? '' : 'if (mGlow.w > 0.97) outgoingLight = diffuseColor.rgb;\n') + '#include <opaque_fragment>');
     else if (paint) sh.fragmentShader = 'varying vec3 mTint; varying vec4 mPaint;\n' + sh.fragmentShader
-      .replace('#include <color_fragment>', 'diffuseColor.rgb *= mTint;' + (paint === 'glass' ? ' diffuseColor.a = mPaint.w;' : ''))
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = mTint;' + (paint === 'glass' ? ' diffuseColor.a = mPaint.w;' : ''))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mPaint.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mPaint.y;')
       .replace('#include <emissivemap_fragment>', paint === 'glass' ? '' : 'totalEmissiveRadiance += diffuseColor.rgb * min(mPaint.w, 0.9) * 2.0;')
       .replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replaceAll('envMapIntensity', '(envMapIntensity * mPaint.z * 2.0)'))
@@ -208,7 +209,7 @@ export function createMachineLod(o) {
         else if (bakes(n) || n.isInstancedMesh && !Array.isArray(n.material)) {
           const m = n.material, g = n.geometry, pic = !!m.map && !!g.attributes.uv, clear = m.transparent && (m.opacity < .995 || !m.depthWrite), col = m.vertexColors && !!g.attributes.color; let kind = (clear ? 2 : 0) + (m.side === THREE.DoubleSide ? 1 : 0);
           if (pic) { let k = pmats.indexOf(m); if (k < 0) { k = pmats.length; pmats.push(m); J.pics.push(0); } kind = 4 + k; }
-          const id = shape(g, pic, col), base = { g: id, part, paint: pic ? 0 : paint(m, clear), kind, flat: m.flatShading ? 1 : 0, belt: 0 };
+          const id = shape(g, pic, col), base = { g: id, part, paint: pic ? 0 : paint(m, clear), kind, flat: m.flatShading ? 1 : 0, belt: 0, wet: m.userData.wet ? 64 : 0 };
           if (n.isInstancedMesh) { belts.push(n); for (let k = 0; k < n.count; k++) { n.getMatrixAt(k, _m); J.pieces.push({ ...base, belt: 1, m: Float32Array.from(new M4().multiplyMatrices(mat, _m).elements) }); } } else { J.pieces.push({ ...base, m: Float32Array.from(mat.elements) }); baked.add(n); }
           left--;
         } else hoses.push(n);
@@ -220,8 +221,8 @@ export function createMachineLod(o) {
     const used = new Set(J.pieces.map(p => p.part)), to = new Map(); used.add(0); let n = 0; parts.forEach((q, i) => { if (used.has(i)) to.set(i, n++); }); for (const p of J.pieces) p.part = to.get(p.part); J.parts = n;
     if (n > PARTS) { if (M.moves.size) { M.moves.clear(); return 'later'; } M.fail = n + ' moving parts'; return null; }      // (too many: forget the ones it's found out about, and whichever of them's still at it will turn up again)
     if (baked.size + belts.length < FEW) { M.fail = 'only ' + (baked.size + belts.length) + ' pieces'; return null; }
-    const most = f => cans.reduce((s, c) => s + (f(c.m) ? c.n : -c.n), 0) > 0, old = !most(m => m.isMeshStandardMaterial); J.paints = cans.map(c => mix(c, old));
-    return { old, wet: most(m => m.userData.wet) ? 1 : 0, J, move, rec, parts: parts.filter((_, i) => used.has(i)), pmats, baked, belts, hoses, held: [...moves] };
+    const most = clear => cans.reduce((s, c) => s + (!c.clear === clear ? 0 : c.m.isMeshStandardMaterial ? c.n : -c.n), 0) > 0, old = !most(false), oldGlass = !most(true); J.paints = cans.map(c => mix(c, c.clear ? oldGlass : old));      // (burnt out, it's all the older sort but the windows)
+    return { old, oldGlass, wet: cans.some(c => c.m.userData.wet) ? 1 : 0, J, move, rec, parts: parts.filter((_, i) => used.has(i)), pmats, baked, belts, hoses, held: [...moves] };
   }
   function send(K, M) {
     if (!worker) {
@@ -237,12 +238,12 @@ export function createMachineLod(o) {
     strip(M); const U = { value: new Float32Array(PARTS * 12) }, group = new THREE.Group(), ball = new THREE.Sphere(), sets = []; for (let i = 0; i < PARTS; i++) U.value[i * 12] = U.value[i * 12 + 5] = U.value[i * 12 + 10] = 1;
     group.name = 'lightMachine'; group.userData = { light: true, noWreck: true, nodent: true, noMap: true }; group.matrixAutoUpdate = false; group.visible = false;
     const mesh = (S, mat, paint) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(S.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(S.nor, 4, true)); g.setAttribute('mA', new THREE.BufferAttribute(S.a, 4, true)); for (const [q, k] of [['b', 'mB'], ['c', 'mC']]) if (S[q]) g.setAttribute(k, new THREE.BufferAttribute(S[q], 4, true)); if (S.uv) g.setAttribute('uv', new THREE.BufferAttribute(S.uv, 2)); if (S.tint) g.setAttribute('color', new THREE.BufferAttribute(S.tint, 4, true)); if (S.idx) g.setIndex(new THREE.BufferAttribute(S.idx, 1));
-      g.boundingSphere = ball; const m = new THREE.Mesh(g, moved(mat, U, paint, paint && K.old)); m.name = 'lightMachine'; m.userData = { light: true, noWreck: true, nodent: true }; m.matrixAutoUpdate = false; m.raycast = () => {}; if (S.levels) { sets.push({ g, levels: S.levels, p: 0 }); g.setDrawRange(S.levels[0].at, S.levels[0].n); }
+      g.boundingSphere = ball; const m = new THREE.Mesh(g, moved(mat, U, paint, paint && (paint === 'glass' ? K.oldGlass : K.old))); m.name = 'lightMachine'; m.userData = { light: true, noWreck: true, nodent: true }; m.matrixAutoUpdate = false; m.raycast = () => {}; if (S.levels) { sets.push({ g, levels: S.levels, p: 0 }); g.setDrawRange(S.levels[0].at, S.levels[0].n); }
       if (o.shadows && !mat.transparent) { m.castShadow = m.receiveShadow = true; m.customDepthMaterial = moved(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map || null, alphaTest: mat.alphaTest }), U); } group.add(m); return m; };
-    const can = q => { const m = K.old ? new THREE.MeshPhongMaterial(q) : new THREE.MeshStandardMaterial({ envMap: o.env, envMapIntensity: 1, ...q }); m.userData.wet = K.wet; return m; };
+    const can = (q, old = K.old) => { const m = old ? new THREE.MeshPhongMaterial(q) : new THREE.MeshStandardMaterial({ envMap: o.env, envMapIntensity: 1, ...q }); m.userData.wet = K.wet; return m; };
     for (const [S, side] of [[R.solid, THREE.FrontSide], [R.sheet, THREE.DoubleSide]]) if (S) mesh(S, can({ side }), 'paint');
     R.pics.forEach((S, i) => { const src = K.pmats[i], m = src.clone(), [c, sky] = o.dry(src); if (Object.hasOwn(src, 'onBeforeCompile')) { m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; } m.color.copy(c); if (m.envMap) m.envMapIntensity = sky; if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; mesh(S, m); });
-    for (const [S, side] of [[R.glass, THREE.FrontSide], [R.pane, THREE.DoubleSide]]) if (S) { const m = can({ transparent: true, depthWrite: false, side }); m.forceSinglePass = true; mesh(S, m, 'glass'); }
+    for (const [S, side] of [[R.glass, THREE.FrontSide], [R.pane, THREE.DoubleSide]]) if (S) { const m = can({ transparent: true, depthWrite: false, side }, K.oldGlass); m.forceSinglePass = true; mesh(S, m, 'glass'); }
     M.light = { group, U, ball, sets, boxes: R.boxes, box: new Float64Array(6), parts: K.parts, tris: L.errs.map(e => sets.reduce((s, { levels: l }) => s + (l.findLast(q => q.err <= e) || l[0]).n / 3, 0)) }; M.rec = K.rec; M.baked = K.baked; M.belts = K.belts; M.hoses = K.hoses; M.held = K.held; M.stale = false; M.fail = ''; M.at = 0; M.root.add(group); sort(M); place(M);
     if (!same(M)) M.stale = true;      // (something's happened to it while that was being worked out)
     L.built++; o.dressed?.(group.children.map(m => m.material)); const t = renderer.getRenderTarget(); renderer.setRenderTarget(o.target?.() || null); renderer.compile(group, camera, scene); renderer.setRenderTarget(t);
