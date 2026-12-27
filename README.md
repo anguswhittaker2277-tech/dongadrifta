@@ -21,7 +21,7 @@ Tap the **star** up the top (or **Menu → Things to do**) and pick a game. You'
 
 Every game has three stars. The results say what the next one takes, and **Go again** (or **Space**) has you back at the start in a second. **Today's go** is a new target every day, the same one for everybody. Stars add up to a rank, from **Blow-in** to **Local legend**. With mates in the yard, their bests are beside yours and you hear about it when they beat you.
 
-The board also has the **jobs** people have for you, 30 things **to try** that tick themselves off as you do them, and your **lap times** in every machine. **Show me** draws a blue line to where something is.
+The board also has the **jobs** people have for you, 31 things **to try** that tick themselves off as you do them, and your **lap times** in every machine. **Show me** draws a blue line on the map to where something is.
 
 Somebody new gets a card with a few games to pick from when they first wake up, then the first six things to try, one at a time. All of it can be shut. To see it again, add `?welcome=1` to the address. `?welcome=0` leaves it out.
 
@@ -92,6 +92,7 @@ Tap the **hand** or **keyboard** icon beside the menu, or press **?** for help w
 | Interact or exit | E | Tap the action beside the vehicle |
 | Change camera | Q in a vehicle | Camera icon |
 | Open the map | N | Tap the minimap |
+| Get a vehicle delivered | U | Phone icon |
 | Tilly’s tricks | Y on foot | Tap the paw in the emote wheel |
 | Throw the ball | Shift+N | Choose Fetch in the paw menu or Throw Tilly the ball in a vehicle |
 | Open settings | P | Menu icon |
@@ -102,6 +103,14 @@ On foot, use **Shift** to run, **Space** to jump, **Q** to punch and **X** to ki
 Choose **Menu → Driving** for touch steering, car slide and slide help. **Slide help** steers into a slide for you and catches it before it spins: **Loose** lets the back out a long way first, **Tidy** hardly at all. With it **Off**, the car can spin. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
 
 In a solo yard, opening the main menu pauses play, including the clock on a job or time trial. A multiplayer yard stays live. Switching apps no longer resets a running yard. Reloading the page still starts a new session.
+
+### Getting a vehicle delivered
+
+Tap the **phone** up the top (or press **U**), pick anything in the yard, and a young bloke called Spud brings it to you. He walks up to it if you can see it, drives it over from wherever it really is, by the road if you're in Warren or at Dustwater Springs, parks beside you, walks round and holds out the keys. The aircraft fly in and land. If it's a wreck he fixes it first. The phone stays gold while he's coming, and the thing's name follows it on the screen. Tap the phone again to call it off. He'll tell you if you've walked off, if you're standing where he's trying to park, or if there's nowhere to put it.
+
+Nobody else can pinch what he's brought you for the first few minutes. With mates online, one order at a time, and the host's device does the driving.
+
+[delivery.mjs](delivery.mjs) has what he says, what he can bring, the list, how he lines up the last bit so it ends up beside you, and how the aircraft come in. The rest is under "GET IT DELIVERED" in `index.html`.
 
 If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return to start on foot**. You keep your jobs and leave the vehicles where you parked them. **Reset everything** still restarts the yard.
 
@@ -260,6 +269,8 @@ node tools/check-vehicles.cjs --mobile
 node tools/check-light-machines.cjs
 node tools/check-light-machines.cjs --mobile
 node tools/check-light-machines.cjs --high
+node tools/check-delivery.cjs places
+node tools/check-delivery.cjs awkward
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
 node tools/check-games.cjs
@@ -402,6 +413,7 @@ Matt's voice was made in Voicebox from his own voice profile (the recordings are
 The diesel thieves and the cops were generated with Kokoro-82M too, into their own small pack (`voices-thf.bin`). The game loads it when the mission starts.
 Everybody in Warren was too (`voices-town.bin`, fetched when you get near town), along with what the thieves, the cops and the truckie say while they're there.
 So was everybody in the story (`voices-story-v1.bin`, fetched when you start a mission), except Matt and Angus, who use their own recordings there as well.
+And so was Spud, who brings you vehicles (`voices-spud.bin`, fetched the first time you ring him).
 
 ## The BMW
 
