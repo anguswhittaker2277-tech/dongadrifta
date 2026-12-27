@@ -87,7 +87,7 @@ function install() {
     }, ()=>shoot(true)],
   };
 
-  const worn=()=>{ const u=DAZZA.ppl?.u; return JSON.stringify([DAZZA.hat.visible,DAZZA.hipL.rotation.z,u && [u.uSt.value.toArray(),...['uSh','uSh2','uPa','uShoe'].map(k=>u[k].value.getHex())]]); };      // (what Dazza's got on)
+  const worn=()=>{ const u=DAZZA.ppl?.u; return JSON.stringify([DAZZA.hat.visible,Math.round(DAZZA.hipL.rotation.z*1000)/1000+0,u && [u.uSt.value.toArray(),...['uSh','uSh2','uPa','uShoe'].map(k=>u[k].value.getHex())]]); };      // (what Dazza's got on)
   window.yard={
     run(code) { return eval(code); },      // (the game's a module: this reaches inside it)
     step(seconds) { for (let i=Math.round(seconds*60);i-->0;) updateWorld(dt,dt); },
