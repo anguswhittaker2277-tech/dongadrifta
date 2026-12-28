@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve: (s, c, next) => next(s === 'three' ? new URL('../vendor/three.module.min.js', import.meta.url).href : s, c) });      // (it only wants to know what things look like)
-const { ACTS } = await import('../story-acts.mjs?v=6'), { CHAPTER, MISSIONS, MISSION, CAST, LINES, Book, Thread, Run, Quips, say, shot, must, play, chat, readSecs, money } = await import('../story.mjs?v=3');
-const { PLACE, AT, spot, local, facing, inside, drivable } = await import('../story-place.mjs?v=2'), { tally, FunBook } = await import('../fun.mjs');
+const { ACTS } = await import('../story-acts.mjs?v=7'), { CHAPTER, MISSIONS, MISSION, CAST, LINES, Book, Thread, Run, Quips, say, shot, must, play, chat, readSecs, money } = await import('../story.mjs?v=4');
+const { PLACE, AT, spot, local, facing, inside, drivable } = await import('../story-place.mjs?v=3'), { tally, FunBook } = await import('../fun.mjs');
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url)), head = f => { const b = read(f); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))); };
 const norm = t => t.replace(/[’‘]/g, "'").toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/'/g, '');      // (voxNorm, in index.html)
 const csv = f => read(f).toString().trim().split(/\r?\n/).slice(1).map(l => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map(m => m[1].replace(/^"|"$/g, '').replace(/""/g, '"')));

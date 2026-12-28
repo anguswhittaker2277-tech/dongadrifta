@@ -30,7 +30,7 @@ export const MISSION = Object.fromEntries(MISSIONS.map(m => [m.id, m]));
 export const CAST = {
   boss: ['The Boss', '#ffd166'], dazza: ['Dazza', '#8fd3ff'], madman: ['Madman', '#ff9d5c'], matt: ['Matt', '#9be28a'], angus: ['Angus', '#7fe0cf'], dima: ['Dima', '#e6a3ff'],
   shaz: ['Shaz', '#ffb3c7'], merv: ['Merv', '#d9c7a0'], robbo: ['Robbo', '#ffe27a'], jaxon: ['Jaxon', '#ff8f8f'], brayden: ['Brayden', '#ffc0a8'], reid: ['Sgt Reid', '#9fc2ff'], nguyen: ['Const. Nguyen', '#9fc2ff'],
-  crispin: ['Crispin', '#ffffff'], bigsteve: ['Big Steve', '#c9ced2'], lilsteve: ['Little Steve', '#c9ced2'], steve: ['Steve', '#c9ced2'], mummy: ['Mummy', '#ffffff'],
+  simon: ['Simon', '#d9f26b'], crispin: ['Crispin', '#ffffff'], bigsteve: ['Big Steve', '#c9ced2'], lilsteve: ['Little Steve', '#c9ced2'], steve: ['Steve', '#c9ced2'], mummy: ['Mummy', '#ffffff'],
   pig: ['The pig', '#ffb3a8'], boar: ['Pig with a gun', '#ff8f8f'], moon: ['The moon', '#e6d9ff'], giant: ['Really big Steve', '#c9ced2'],
 };
 

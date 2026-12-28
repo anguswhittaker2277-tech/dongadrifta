@@ -39,8 +39,8 @@ FX.update({
   'bigsteve': TRIM + ",asetrate=24000*1.14,aresample=24000,atempo=0.9,highpass=f=150,equalizer=f=1900:t=q:w=1.1:g=4,acompressor=threshold=0.1:ratio=4:attack=4:release=60,volume=2.4,asoftclip=type=tanh", 'lilsteve': TRIM + ",asetrate=24000*0.8,aresample=24000,atempo=1.16,equalizer=f=100:t=q:w=0.9:g=5,equalizer=f=2400:t=q:w=1.2:g=2,acompressor=threshold=0.14:ratio=2.5:attack=6:release=90,volume=1.9,lowpass=f=7000",
   'steve0': TRIM + ",equalizer=f=1600:t=q:w=1.1:g=3,acompressor=threshold=0.12:ratio=3:attack=4:release=70,volume=2.2", 'steve1': TRIM + ",asetrate=24000*0.95,aresample=24000,atempo=1.04,equalizer=f=150:t=q:w=1:g=3,acompressor=threshold=0.12:ratio=3:attack=4:release=70,volume=2.2", 'steve2': TRIM + ",asetrate=24000*1.04,aresample=24000,atempo=0.98,equalizer=f=1300:t=q:w=1.1:g=4,acompressor=threshold=0.12:ratio=3:attack=4:release=70,volume=2.2",
 })
-# Spud: first year out of school, up in his nose
-FX['spud'] = TRIM + ",asetrate=24000*1.08,aresample=24000,atempo=0.95,highpass=f=120,equalizer=f=1700:t=q:w=1.1:g=3.5,acompressor=threshold=0.12:ratio=3:attack=4:release=70,volume=2.2"
+# Simon: nineteen, up in his nose
+FX['simon'] = TRIM + ",asetrate=24000*1.08,aresample=24000,atempo=0.95,highpass=f=120,equalizer=f=1700:t=q:w=1.1:g=3.5,acompressor=threshold=0.12:ratio=3:attack=4:release=70,volume=2.2"
 # what's in the soup: a pig who's Madman all over, the one in charge of the pigs, a moon a long way up, and a very big Steve (the game slows him down)
 FX.update({'pig': FX['madman'], 'boar': FX['bigsteve'], 'moon': FX['crispin'] + ',aecho=0.8:0.75:190|410:0.28|0.16', 'giant': FX['steve1']})
 src, out = sys.argv[1], sys.argv[2]; idx = json.load(open(os.path.join(src, 'index.json')))
