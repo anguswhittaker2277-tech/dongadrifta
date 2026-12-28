@@ -8167,7 +8167,7 @@ function updateActions() {
   if (activeName === 'foot') {
     if (canPlayDarts()) {
       items.push({id:'darts', label:'Play darts', cls:'warn'});
-      items.push({id:'radio', label:RAD.st ? '♪ '+RADIO_ST[RAD.st-1].short : 'Stereo', cls:'ghost', pressed:!!RAD.st});
+      items.push(radioButton('Stereo'));
     }
     rideActions(items); ladderActions(items); npcActions(items); mmActions(items); mhActions(items); saActions(items); bbActions(items); bpActions(items); mtActions(items); agActions(items); hpItems(items); thfItems(items); twItems(items); funItems(items); syItems(items);
     if ((F.mode === 'walk' || F.mode === 'air') && !seqBusy()) {
@@ -8190,7 +8190,7 @@ function updateActions() {
       const two = v.name === 'scooter' || v.name === 'bike' || v.name === 'dirtbike';
       items.push({ id: 'out', label: two ? 'Get off' : 'Get out', cls: 'dark' });
       items.push({ id: 'horn', label: v.name === 'scooter' || v.name === 'bike' ? 'Bell' : v.name === 'truck' ? 'Air horn' : 'Horn', cls: 'ghost' });
-      if (v.name === 'bmw') items.push({ id: 'radio', label: RAD.st ? '\u266a ' + RADIO_ST[RAD.st - 1].short : 'Radio', cls: 'ghost', pressed: !!RAD.st });
+      if (v.name === 'bmw') items.push(radioButton('Radio'));
       if (MX.ready && v.name !== 'truck' && !implOn(v.name)) items.push(mxIn(S.pos.x, S.pos.z) && !insideYard(S.pos.x, S.pos.z) ? { id: 'mxhome', label: 'Back to the yard', cls: 'ghost' } : { id: 'mxgo', label: 'Homestead →', cls: 'mx' });
       if (isTractor(v.name)) {
         const I = implOn(v.name), near = implNear();
@@ -10980,7 +10980,7 @@ function synthGroove(style, bpm) {
   }
   return normRms(d, 0.16);
 }
-/* MUSIC: real tracks (CC0, from Freesound; credits in the README), one file each in music/, fetched the first time it's wanted.
+/* DANCE MUSIC: real tracks (CC0, from Freesound; credits in the README), one file each in music/, fetched the first time it's wanted.
    Each is cut as a seamless loop. If a file can't be fetched (index.html opened straight from disk), the old generated music plays. */
 const MUSIC_V = 1;
 function musicGet(name) {
@@ -17751,87 +17751,70 @@ function npcTrace(o, d, best) {
 }
 
 /* ================================================================
-   BMW RADIO: two stations playing real tracks (music/techno.mp3, music/house.mp3; see radioReal). The generated music below only plays
-   if those files can't be fetched.
-   BMW radio and rec room stereo cycle Off > Tallinn Techno FM > Pärnu House Radio > Off.
+   Pub Rock. The BMW and rec room share one tuner. Stream full tracks
+   from this game so a phone never has to decode the whole playlist.
    ================================================================ */
-const RAD = { st: 0, next: 0, step: 0, bar: 0, bus: null, duck: null, noise: null, timer: 0, fade: 0 };
-const RADIO_ST = [            // (the generated stations below are only the fallback now: radioReal() plays real tracks)
-  { name: 'Tallinn Techno FM', short: 'Techno', bpm: 134, root: 55, swing: 0 },
-  { name: 'Pärnu House Radio', short: 'House', bpm: 124, root: 43.65, swing: 0.1 }
-];
-function radioNoise() { if (RAD.noise) return RAD.noise; const c = AU.ctx, b = c.createBuffer(1, c.sampleRate, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return (RAD.noise = b); }
-function radioBus() {
-  if (RAD.bus && RAD.bus.context === AU.ctx) return;
-  const c = AU.ctx; RAD.bus = c.createGain(); RAD.bus.gain.value = 0; RAD.bus.connect(AU.master);
-  RAD.duck = c.createGain(); RAD.duck.connect(RAD.bus); RAD.noise = null;
+const RADIO_TRACKS = ['Punk', 'Grunge', 'Classic', 'Americana'];
+const RAD = { st: 0, index: -1, player: null, misses: 0 };
+function radioButton(label) {
+  return { id: 'radio', label: RAD.st ? '♪ Pub Rock' : label, sub: RAD.st ? RADIO_TRACKS[RAD.index] : '', cls: 'ghost', pressed: !!RAD.st };
 }
-const rdEnv = (g, t, a, d, v) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); };
-function rdKick(t, v) {
-  const c = AU.ctx, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(165, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.11);
-  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.38); o.connect(g); g.connect(RAD.bus); o.start(t); o.stop(t + 0.4);
-  const d = RAD.duck.gain; d.cancelScheduledValues(t); d.setValueAtTime(0.35, t); d.linearRampToValueAtTime(1, t + 0.2);
+function radioOff() {
+  RAD.st = 0;
+  RAD.player.pause();
+  RAD.player.removeAttribute('src');
+  RAD.player.load();
+  actKey = '';
 }
-function rdNoiseHit(t, dur, type, f, q, v, dest) {
-  const c = AU.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = radioNoise(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
-  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(fl); fl.connect(g); g.connect(dest || RAD.bus); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+function radioPlay() {
+  RAD.player.play().catch(e => {
+    if (!RAD.st || e.name === 'AbortError' || RAD.player.error) return;
+    radioOff();
+    toast('Tap the radio to try again', 1.8);
+  });
 }
-function rdSynth(t, f, dur, o) {
-  const c = AU.ctx, g = c.createGain(), fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = o.q || 1;
-  fl.frequency.setValueAtTime(o.cut0 || o.cut, t); fl.frequency.exponentialRampToValueAtTime(Math.max(60, o.cut), t + dur * 0.9);
-  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(o.v, t + (o.a || 0.005)); g.gain.setValueAtTime(o.v, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  for (const dt of (o.det || [0])) { const s = c.createOscillator(); s.type = o.type || 'sawtooth'; s.frequency.value = f; s.detune.value = dt; s.connect(fl); s.start(t); s.stop(t + dur + 0.05); }
-  fl.connect(g); g.connect(o.raw ? RAD.bus : RAD.duck);
-}
-const MIN = [0, 3, 5, 7, 10, 12, 15, 17];      // minor pentatonic-ish steps
-const nt = (root, semi) => root * Math.pow(2, semi / 12);
-function radioStep() {
-  const S = RADIO_ST[RAD.st - 1], t = RAD.next, st = RAD.step % 16, bar = Math.floor(RAD.step / 16), sec = bar % 16, tt = 60 / S.bpm / 4, R = S.root;
-  const techno = RAD.st === 1, drums = true, bass = sec >= 2 && sec !== 15, lead = sec >= 6 && sec < 14, brk = sec === 15;
-  const beat = st % 4 === 0;
-  if (beat && !brk) rdKick(t, 0.95);
-  if (st === 4 || st === 12) { if (!brk || st === 12) rdNoiseHit(t, techno ? 0.16 : 0.22, 'bandpass', 1500, 0.8, techno ? 0.35 : 0.5); }
-  if (st % 4 === 2 && !brk) rdNoiseHit(t, 0.12, 'highpass', 7500, 0.5, 0.22);                       // open hat on the off-beat
-  if (!techno || st % 2 === 1 || sec > 3) rdNoiseHit(t, 0.03, 'highpass', 9000, 0.5, (st % 2 ? 0.1 : 0.06) + (st % 4 === 3 ? 0.04 : 0));
-  if (bass) {
-    if (techno) { if (st % 4 === 2) rdSynth(t, R, tt * 3, { cut: 180, cut0: 500, q: 4, v: 0.5 }); }
-    else { const pat = [0, -1, -1, 12, -1, 0, -1, 7, -1, 0, -1, 12, -1, 3, 5, -1][st]; if (pat >= 0) rdSynth(t, nt(R, pat), tt * 1.7, { cut: 260, cut0: 900, q: 3, v: 0.45 }); }
-  }
-  if (lead) {
-    if (techno) { const r = (Math.sin((bar * 16 + st) * 12.9898) * 43758.5453) % 1, k = Math.abs(Math.floor(r * 8)) % 8; if (st % 4 !== 0 && (r > -0.35 && r < 0.6)) rdSynth(t, nt(R * 2, MIN[k]), tt * 1.5, { cut: 400 + 3000 * Math.abs(Math.sin(RAD.step * 0.05)), cut0: 4200, q: 12, v: 0.22 }); }
-    else if ([0, 3, 6, 10].includes(st)) { const ch = bar % 4 < 2 ? [0, 3, 7, 10] : [-4, 0, 3, 7]; rdSynth(t, nt(R * 4, ch[0]), tt * 2.2, { type: 'square', cut: 1500, cut0: 3200, q: 1, v: 0.07, det: [-6, 6], a: 0.01 }); for (const c of ch.slice(1)) rdSynth(t, nt(R * 4, c), tt * 2.2, { type: 'square', cut: 1500, cut0: 3200, v: 0.06, det: [-6, 6], a: 0.01 }); }
-  }
-  if (techno && st === 3 && bar % 2 === 1 && sec > 3 && !brk) for (const c of [0, 3, 7, 12]) rdSynth(t, nt(R * 4, c), tt * 2.5, { cut: 900, cut0: 2500, q: 2, v: 0.08, det: [-8, 8] });
-  if (brk && st === 0) for (const c of [0, 7, 12, 15]) rdSynth(t, nt(R * 4, c), tt * 16, { type: 'triangle', cut: 2000, cut0: 2000, v: 0.09, a: 0.5, raw: true });
-  RAD.step++; RAD.next += tt * ((st % 2 === 0) ? 1 + S.swing : 1 - S.swing);
+function radioNext() {
+  if (!RAD.st) return;
+  RAD.index = (RAD.index + 1) % RADIO_TRACKS.length;
+  RAD.player.src = 'music/radio/' + RADIO_TRACKS[RAD.index].toLowerCase() + '.mp3?v=1';
+  actKey = '';
+  radioPlay();
 }
 function radioTick() {
   if (!RAD.st) return;
-  if ((activeName !== 'bmw' && !inRecRoom()) || !AU.ctx) { radioSet(0, true); return; }
-  const c = AU.ctx; if (c.state === 'suspended') c.resume();
-  if (RAD.real) { RAD.next = c.currentTime + 0.08; return; }          // a real track is playing (or on its way): no generated music
-  while (RAD.next < c.currentTime + 0.12) radioStep();
+  if (activeName !== 'bmw' && !inRecRoom()) { radioOff(); return; }
+  // The media clock is independent of the game's AudioContext.
+  if (paused || document.hidden || !AU.on) {
+    if (!RAD.player.paused) RAD.player.pause();
+  } else if (RAD.player.paused && !RAD.player.ended && !RAD.player.error) radioPlay();
 }
-function radioSet(i, quiet) {
-  const was = RAD.st; RAD.st = i;
-  if (RAD.bus) { const c = AU.ctx; RAD.bus.gain.cancelScheduledValues(c.currentTime); RAD.bus.gain.setTargetAtTime(i ? 0.55 : 0, c.currentTime, i ? 0.05 : 0.12); }
-  if (i && i !== was) { RAD.step = 0; RAD.next = AU.ctx.currentTime + 0.08; }
-  if (i !== was) radioReal(i);
-  if (!quiet) toast(i ? '♪ ' + RADIO_ST[i - 1].name : 'Radio off', 1.8);
-  actKey = '';
+function radioCycle() { radioSet(!RAD.st); }
+function radioSet(on, quiet = false) {
+  if (!!on === !!RAD.st) return;
+  if (!on) { radioOff(); if (!quiet) toast('Radio off', 1.4); return; }
+  audioInit();
+  if (!AU.ctx) { toast('No audio on this device', 1.6); return; }
+  if (!RAD.player) {
+    const player = RAD.player = new Audio();
+    const gain = AU.ctx.createGain();
+    gain.gain.value = .55;
+    AU.ctx.createMediaElementSource(player).connect(gain);
+    gain.connect(AU.master);
+    player.onplaying = () => { RAD.misses = 0; };
+    player.onended = radioNext;
+    player.onerror = () => {
+      if (!RAD.st) return;
+      if (++RAD.misses < RADIO_TRACKS.length) radioNext();
+      else { radioOff(); toast('Pub Rock unavailable', 1.8); }
+    };
+  }
+  RAD.st = 1;
+  RAD.misses = 0;
+  radioNext();
+  if (!quiet) toast('Pub Rock · ' + RADIO_TRACKS[RAD.index], 1.8);
 }
-// the stations play real tracks: Techno FM and House Radio, each its own file in music/, dropped in part way through like a real radio
-function radioReal(i) {
-  if (RAD.src) { const s0 = RAD.src; RAD.src = null; try { s0.stop(AU.ctx.currentTime + 0.25); } catch (_) {} }
-  RAD.real = false; if (!i || !AU.ctx) return; RAD.real = 'loading';
-  musicGet(['techno', 'house'][i - 1]).then(b => { if (RAD.st !== i || RAD.src) return; radioBus(); const s = src(b, true); s.connect(RAD.bus); s.start(0, Math.random() * b.duration * 0.8); RAD.src = s; RAD.real = true; },
-    () => { if (RAD.st === i) RAD.real = false; });
-}
-function radioCycle() {
-  audioInit(); if (!AU.ctx) { toast('No audio on this device', 1.6); return; }
-  radioBus(); AU.ctx.resume(); radioSet((RAD.st + 1) % (RADIO_ST.length + 1));
-}
-if (!RAD.timer) RAD.timer = setInterval(radioTick, 30);
+setInterval(radioTick, 150);
+document.addEventListener('visibilitychange', radioTick);
 
 /* ================================================================
    CAR SLIDE: how much the cars slide, from planted (0) to tail-out (100). 50 is how they always were.
@@ -30193,9 +30176,9 @@ const syAway = () => MP.on && !MP.pub && MP.peers.size > 0;      // (in a mates'
 function syNo() { if (syAway()) return 'The story’s a one-player thing. Leave your mates’ yard first'; if (SY.busy || SY.run) return 'You’re in the middle of one'; return funNo(); }
 async function syStart(id, from = 0) {
   const M = ST.MISSION[id]; if (!M) return; const no = syNo(); if (no) { toast(no, 2.4); return; } if (!SY.book.open(id)) { toast('That one comes later. Do the ones before it first', 2.4); return; }
-  SY.busy = true; SY.hold = true; SY.M = M; SY.end = null; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); FUN.ui.hi?.classList.remove('show'); if (!BOOK.m.met) { BOOK.m.met = true; BOOK.keep(); } syShut(); audioInit(); releaseControls();
+  SY.busy = true; SY.hold = true; SY.M = M; if (RAD.st) radioOff(); SY.end = null; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); FUN.ui.hi?.classList.remove('show'); if (!BOOK.m.met) { BOOK.m.met = true; BOOK.keep(); } syShut(); audioInit(); releaseControls();
   const U = syUi(), [a, b, c] = U.black.firstChild.children; a.textContent = `Chapter ${ST.CHAPTER.n} · ${ST.CHAPTER.name}`; b.textContent = M.name; c.textContent = ''; U.black.classList.add('title'); SY.want = 1; const slow = setTimeout(() => { if (SY.busy) c.textContent = 'Getting everybody in place…'; }, 2500), nap = ms => new Promise(ok => setTimeout(ok, ms));
-  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=7'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
+  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=8'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
   SY.busy = false; const late = syAway() || F.dead > 0 || THF.meOn; if (late) { SY.hold = false; SY.want = 0; return; } SY.x = [false, false]; SY.bill = new Map(); syBegin(from);
 }
 // Somewhere near a clean slate, and off it goes. from: the stage to pick it up at, if you're having another crack
@@ -30206,7 +30189,7 @@ function syBegin(from) {
 }
 // Everybody and everything let go of. over: that's it, not just a retry. home: and you're off home, so nothing's left out there for you
 function syLet(over, home) {
-  const R = SY.run, G = SY.G; SY.run = null; if (R) try { R.stop(); } catch (e) { console.warn('story', e); } SY.scene = SY.skip = SY.hold = SY.tune = SY.quiet = false; SY.cam = SY.goal = SY.view = null; SY.btns = []; syPick(null); syFx(null); SY.tags = []; SY.said = ''; syTagStep(); syHush(); twMark(null); syMeUp(); syDisarm(); SY.ui?.snap.classList.remove('show');
+  const R = SY.run, G = SY.G; SY.run = null; if (R) try { R.stop(); } catch (e) { console.warn('story', e); } SY.scene = SY.skip = SY.hold = SY.tune = SY.quiet = false; syTune(); SY.cam = SY.goal = SY.view = null; SY.btns = []; syPick(null); syFx(null); SY.tags = []; SY.said = ''; syTagStep(); syHush(); twMark(null); syMeUp(); syDisarm(); SY.ui?.snap.classList.remove('show');
   syCarsHome(over && !home); for (const k of [...SY.ppl.keys()]) syFree(k); for (const o of SY.props) { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.keep) m.geometry.dispose(); }); } SY.props = []; SY.has = null; if (SY.crew) { SY.crew = false; TW.crew = false; if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } }
   if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); if (VEH.ute.model.box) VEH.ute.model.box.visible = true; SY.ui?.bar.classList.remove('show'); SY.barOn = false; syLow(false); if (GOLF.place) GOLF.place.hold = false; if (over) golfBall(); for (const w of GOLF.bugs) w.root.visible = false; for (const b of WPN.burns) wpnBurnEnd(b); WPN.burns = []; BANG.clear(); if (DN.root) DN.root.rotation.set(0, DN.yaw, 0); syGunsBack(); if (SY.shiny) G?.shine(false); G?.pad(false); G?.nose(false); G?.lamp(null); if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
   if (over) { const w = SY.was; if (w) { WX.hour = w.hour; WX.cycle = w.cycle; WX.mode = w.mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); SY.was = null; } if (SY.pub) { SY.pub = false; PUB.wanted = true; if (PUB.booted) PUB.retryT = 1; } SY.G = null; } syHud(); actKey = '';
@@ -30299,18 +30282,57 @@ function syPhone(on, P = DAZZA) { let p = P.tel; if (!p) { if (!on) return; p = 
 const sySfx = (k, pos, vol = .9, rate = 1, ref = 20) => sfx('sy_' + k, pos || camera.position, vol, rate, ref);
 // (real recordings, CC0 from Freesound: see README. They're fetched the first time you start a mission)
 function sySounds() {
-  if (!AU.ctx) return Promise.resolve(); return SY.sndP ||= Promise.all([fetchLater('story-sfx-v1.bin?v=3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
-    const n = new DataView(ab).getUint32(0, true), L = {}; await Promise.all(JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))).map(async ([k, o, l, loop]) => { const b = await new Promise((ok, bad) => { const r = AU.ctx.decodeAudioData(ab.slice(4 + n + o, 4 + n + o + l), ok, bad); if (r && r.catch) r.catch(bad); }); if (loop) { SY.banjo = { b, loop }; return; } L['sy_' + k] = realTrim(b); }));
+  if (!AU.ctx) return Promise.resolve(); return SY.sndP ||= Promise.all([fetchLater('story-sfx-v1.bin?v=4').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
+    const n = new DataView(ab).getUint32(0, true), L = {}; await Promise.all(JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))).map(async ([k, o, l]) => { const b = await new Promise((ok, bad) => { const r = AU.ctx.decodeAudioData(ab.slice(4 + n + o, 4 + n + o + l), ok, bad); if (r && r.catch) r.catch(bad); }); L['sy_' + k] = realTrim(b); }));
     // (name_1, name_2 … are takes of the one sound)
     AU.realVar ||= {}; for (const k in L) { const m = /^(.+)_\d$/.exec(k); if (!m) continue; (AU.realVar[m[1]] ||= []).push(L[k]); L[m[1]] ||= L[k]; delete L[k]; }
     AU.real = Object.assign(AU.real || {}, L); if (AU.var) realAssign();
   }).catch(e => { SY.sndP = null; console.warn('story sounds', e); });
 }
-// the banjo: on while there's somebody to get after (G.music), under the talking, and it knows when to stop
+// Chapter 1. Only the active cue is decoded. A slow download can fill
+// its own slot, but only the game loop can start playback.
 function syTune() {
-  const J = SY.banjo, on = SY.tune && SY.run && !SY.end && !SY.scene && twVoxOk(), t = AU.ctx?.currentTime; if (!J || !!J.s === !!on && !on) return;
-  if (on && !J.s) { const s = J.s = AU.ctx.createBufferSource(), g = J.g = AU.ctx.createGain(); s.buffer = J.b; s.loop = true; s.loopStart = .5; s.loopEnd = .5 + J.loop; s.playbackRate.value = SY.tuneR || 1; g.gain.value = 0; s.connect(g); g.connect(AU.master); s.start(0, .5); J.k = 0; }
-  const k = on ? SY.line ? .3 : .6 : 0; if (k !== J.k) { J.k = k; J.g.gain.setTargetAtTime(k, t, on ? .25 : .3); } if (!on) { try { J.s.stop(t + 1.6); } catch (_) {} J.s = J.g = null; }
+  const cue = SY.run && !SY.end && SY.tune;
+  let track = SY.score;
+  if (track && track.name !== cue) {
+    track.request.abort();
+    if (track.source) {
+      const now = AU.ctx.currentTime;
+      track.gain.gain.setTargetAtTime(0, now, .09);
+      track.source.stop(now + .55);
+    }
+    SY.score = track = null;
+  }
+  if (!cue || !AU.ctx || !AU.on || document.hidden) return;
+  if (!track) {
+    track = SY.score = { name: cue, request: new AbortController() };
+    fetch('music/story/' + cue + '.mp3?v=1', { signal: track.request.signal })
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(data => AU.ctx.decodeAudioData(data))
+      .then(buffer => { track.buffer = buffer; })
+      .catch(e => { if (e.name !== 'AbortError') console.warn('Story music', cue, e); });
+    return;
+  }
+  if (!track.buffer) return;
+  if (!track.source) {
+    if (SY.scene) return;
+    const source = track.source = src(track.buffer, true);
+    // cut-chapter-music.py puts a quarter second of the loop at either
+    // end so decoder padding stays outside the whole-second repeat.
+    source.loopStart = .25;
+    source.loopEnd = .25 + Math.floor(track.buffer.duration);
+    const gain = track.gain = AU.ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(gain);
+    gain.connect(AU.master);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start(0, source.loopStart);
+  }
+  const level = SY.scene ? 0 : SY.line && VOX.on ? .19 : .52;
+  if (level !== track.level) {
+    track.level = level;
+    track.gain.gain.setTargetAtTime(level, AU.ctx.currentTime, level < .52 ? .055 : .2);
+  }
 }
 
 /* ---------- what a mission can ask for (G, in story-acts.mjs) ---------- */
@@ -30325,7 +30347,7 @@ function syHost() {
     *black(fn) { SY.want = 1; yield () => SY.black >= 1; const g = fn && fn(G); if (g && typeof g.next === 'function') yield* g; yield .06; SY.want = 0; }, *shut() { SY.want = 1; yield () => SY.black >= 1; }, open() { SY.want = 0; },
     who: syWho, put: syPut, walk: syWalk, free: syFree, seat: sySeat, me0: syMe, meUp: syMeUp, pose(w, p) { const m = w === 'dazza' ? SY.me : syWho(w).sy; if (m) m.pose = p; }, face(w, f) { syWho(w).sy.face = f; }, mind(w, to) { const m = w === 'dazza' ? SY.me : syWho(w).sy; if (m) m.look = to; },
     car: syCar, cars: syCars, clear: syClear, into: syInto, out: funLeave, driver: syDriver, wrecked: syWrecked, hp: name => { const D = WPN.VD[name]; return D ? Math.max(0, D.hp / D.max) : 1; }, vd, obb: vehicleOBB, gap: syGap,
-    goal: syGoal, btn: syBtn, tags(L = []) { SY.tags = L; }, cam(f, bare) { SY.view = f; SY.bare = !!f && !!bare; if (!f) { camInit = false; DTL.fov = 0; } syHud(); }, raw: SY.raw, music(on, rate = 1) { SY.tune = !!on; SY.tuneR = rate; if (SY.banjo?.s) SY.banjo.s.playbackRate.value = rate; }, toast, say: sySay, sfx, twSfx, sySfx, bang(x, y, z) { const p = new THREE.Vector3(x, y, z); sfx('boom', p, .9, 1.25, 40); camShake = Math.max(camShake, .55); for (let i = 0; i < 26; i++) wpnPart(WPN.spark, p, .35 + Math.random() * .5, _syB.set((Math.random() - .5) * 9, 2 + Math.random() * 6, (Math.random() - .5) * 9)); for (let i = 0; i < 16; i++) wpnPart(WPN.flame, p, .3 + Math.random() * .3, _syB.set((Math.random() - .5) * 3, 1 + Math.random() * 3, (Math.random() - .5) * 3)); for (let i = 0; i < 9; i++) { const q = puffs.find(p => p.life <= 0); if (!q) break; q.max = q.life = 1.6 + Math.random() * 1.4; q.load = 3; q.s.position.copy(p); q.s.visible = true; q.vel.set((Math.random() - .5) * 3, 1.5 + Math.random() * 2, (Math.random() - .5) * 3); } }, boom: (x, y, z, r = 5) => wpnBoom(new THREE.Vector3(x, y, z), r, .8, false), dust: (x, y, z, n = 6, k = 1) => dustBurst(new THREE.Vector3(x, y, z), n, k), part: (kind, x, y, z, life, vx = 0, vy = 1, vz = 0) => wpnPart(WPN[kind], _syA.set(x, y, z), life, _syB.set(vx, vy, vz)), shake(k) { camShake = Math.max(camShake, k); },
+    goal: syGoal, btn: syBtn, tags(L = []) { SY.tags = L; }, cam(f, bare) { SY.view = f; SY.bare = !!f && !!bare; if (!f) { camInit = false; DTL.fov = 0; } syHud(); }, raw: SY.raw, music(cue) { SY.tune = cue; }, toast, say: sySay, sfx, twSfx, sySfx, bang(x, y, z) { const p = new THREE.Vector3(x, y, z); sfx('boom', p, .9, 1.25, 40); camShake = Math.max(camShake, .55); for (let i = 0; i < 26; i++) wpnPart(WPN.spark, p, .35 + Math.random() * .5, _syB.set((Math.random() - .5) * 9, 2 + Math.random() * 6, (Math.random() - .5) * 9)); for (let i = 0; i < 16; i++) wpnPart(WPN.flame, p, .3 + Math.random() * .3, _syB.set((Math.random() - .5) * 3, 1 + Math.random() * 3, (Math.random() - .5) * 3)); for (let i = 0; i < 9; i++) { const q = puffs.find(p => p.life <= 0); if (!q) break; q.max = q.life = 1.6 + Math.random() * 1.4; q.load = 3; q.s.position.copy(p); q.s.visible = true; q.vel.set((Math.random() - .5) * 3, 1.5 + Math.random() * 2, (Math.random() - .5) * 3); } }, boom: (x, y, z, r = 5) => wpnBoom(new THREE.Vector3(x, y, z), r, .8, false), dust: (x, y, z, n = 6, k = 1) => dustBurst(new THREE.Vector3(x, y, z), n, k), part: (kind, x, y, z, life, vx = 0, vy = 1, vz = 0) => wpnPart(WPN[kind], _syA.set(x, y, z), life, _syB.set(vx, vy, vz)), shake(k) { camShake = Math.max(camShake, k); },
     h: funH, los: (a, b) => !castHit(_syA.copy(a), _syB.copy(b).sub(a).normalize(), a.distanceTo(b)), cast: castHit, near: (x, z, r) => { const p = plRealPos(); return Math.hypot(p.x - x, p.z - z) < r; }, hidden: syHid,
     prop(o) { scene.add(o); SY.props.push(o); return funSeen(o); }, also: g => SY.run.also(g), fail: why => SY.run.fail(why), star(i, on = true) { SY.x[i] = on; }, bill(what, n) { SY.bill.set(what, (SY.bill.get(what) || 0) + n); },
     // Madman's ute, washed; and a glint off something clean
@@ -30401,7 +30423,7 @@ window.__game = { TL, tlCmd, tlThrow, tlReset, TL_SPOTS, tlSeat, tlSpotIdx, buil
   reset: () => resetAll(), setCamYawF: y => { camYawF = y; lookIdleT = 0; }, setCamPitchF: p => { camPitchF = p; }, enter: n => enterVehicle(n), enterNow: n => enterVehicle(n, true), exit: () => exitVehicle(), seq: () => SEQ.phase + (SEQ.dir ? ':' + SEQ.dir : ''), act: id => doAction(id), active: () => activeName,
   mudLive: () => mud.filter(p => p.life > 0).length, step: dt => updateWorld(dt),
   sim(n) { for (let i = 0; i < n; i++) updateWorld(1 / 60); slodStep(); dtlStep(n / 60); mtTvRender(n / 60); drawFrame(n / 60); bubDom(); } };
-Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioReal, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, resumeSession, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, groundVehicleHit, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
+Object.assign(window.__game, { lookSet, npcBurn, snCompany, mtWeldTier, fpSet, FPS, addMark, markGeo, dmLineLen, DM_: () => DM, mtTvBuild, mtEnd, mtLoad, mtMenuOpen, MTTV, PCL, pclLook, AFK, afkIdle, mpRecv, mpwHostSend, mmPick, mhPick, RAD, radioCycle, musicGet, EM, setActive, MT, MATT_L, mtStart, mtDo, mtChoose, mtMenuOpen, mtW, mtUV, mtWeldEnter, mtWeldExit, mtSend, mtFixLocal, mtReset, mtTalkable, MT_PARTS, MT_SPOT, ILOD, HS, hsFlatten, hsShrubsReset, extractTree, restoreTree, SLOD, slodStep, TREES, DTL, dtlStep, dtlScan, WPN, wpnVehDamage, MPW_UTE, SA, DG, BB, WL, STRUCTS, BP, bpStart, dmUnit, mmBackpackers, melPow, bpWonTest: () => bpWon(), bpDo, bpTap, bpAct, bpTapMode, bpP, bpLying, bpSpotting, DIMA_L, WMAT, input, CRE, creatorOpen, creatorDone, resumeSession, vehSt, vehicleOBB, npcEnter, mmLeanXZ, bubDom, boxSegHit, mmRound, mmEnterRide, npcDrive, SIM, PX, plWith, plList, REAL_SND, DN, dnInside, melStart: (b) => melStart(b), bbQuality: () => bbQuality(), BB, SN, bbIgnite, bbDo, bbNail, bbPileXZ, bbSiteD, snPerch, plList, drvOkXZ, walkPath, walkLOS, npcGoTo, WALK, mmPark, WL, wlSwing: (k) => wlSwing(k), wlQuality: () => wlQuality(), wpnPigShot: (...a) => wpnPigShot(...a), npcShot: (...a) => npcShot(...a), melHitAnimal: (...a) => melHitAnimal(...a), mmChoose: (...a) => mmChoose(...a), activeName: () => activeName, MP, MPW, PX, SPK, plList, plFocus, npcByName, mpStart, mpLeave, mpwCli, MH, FA, NPC, DM, DIMA_L, dmSay, dgVia, brzVia, mmUteHome, CT, tbSlot, tbEdge, tbDogsGo, saSitting, EM, MM, SA, saAct, saChoose, saInside, saOccupants, mmBanter, mmDefend, groundVehicleHit, MM_L, MH_L, MM_C, MH_C, NPC_L, VOX, voxSplit, voxNorm, voxLoad, npcSay, standFarmerAt, DG_UNITS, dgRoom, faWalk, step, HND, wpnHurt, npcShot, mmDrive, mhNavTo, wpnTraceX: (o,d,f)=>wpnTrace(o,d,f), MH, mhStartGuided, mhStartSolo, mhAbort, mhStep, drvPath, mhCam, MM, buildDog, mmDogPose, PH: typeof PH !== 'undefined' ? PH : null, mmStep, mmReset, mmParkHome, mmFixUte, mmMenuOpen, mmChoose, mmSay, mmTalkable, dgWalk, DG, AU, dgSend, UTE_RIG, HV, driftModeSet, AU, FMX, fmxHeight, fmxIn, fmxAir, FMX_RAMPS, SLD, slideSet, RAD, radioCycle, radioTick, radioSet, wpnApplyHit, fsStr: () => farmerStep.toString().slice(0,70), LOOK_REF: () => LOOK, lookSet, lookUIOpen, NPC, npcStep, npcEnter, npcEject, npcKick, npcKickTarget, npcHit, npcPickVehicle, npcSay, ladAct, ladNear, LAD, siloRoofY, SILO, FA, spawnShedPig, STRUCTS, VEH, buildFarmer, lookApply, lookFix, lookCode, lookFromCode, LK, DAZZA, F, scene, camera, renderer });
 Object.assign(window.__game, { agMixStart, agMixAct, agMixSpots, agMixEnd, SK, VIEW, VEHICLES, viewList, camYawSet: y => { camYawF = y; }, vehicleOBB, mtPickStart, mtPickModule, mtPickZone, mtChoose, mtPickAct, mtPickKind, wpnHurt2: (...a) => wpnHurt(...a), agMark2: a => agMark(...a), AG, AG_L, agStart, agEnd, agMenuOpen, agChoose, agSpots, SPAD, sprayStep2: (...a) => sprayStep(...a), GS, gsToggle, UJ, ujAct, mackTip, TK, drvPath, PILES, addToPile, ujMat, M8, m8Act, EX, exAct, exApply, makeExcVoice, realEng: n => realEng(n), CP, CF, CP_CFG, cpAct, cpSetCfg, cpCfgClose, cpPose, cpAnimApply, makePickerVoice, makeEngineVoice, ENG });
 Object.assign(window.__game, { world: dt => updateWorld(dt), THF, THF_VOX, THF_ROUTE, THF_GATE, thfStart, thfEnd, thfAlarm, thfBail, thfTie, thfCopsGo, thfHitCar, thfFinish, thfResults, thfBoard, thfGateToggle, thfFlood, TW, TWN, twDo, twStep, twChaseGo, twRaceSet, twThink, twOpen, twChoose, twGoThere, twJobGo, twPies, twCrime, twNetOut, twNetIn, twBooked, twReset, tkOrder, tkStep, FUN, FUN_G, FUNP, BOOK, FN, funPlay, funEnd, funPress, funTick, funBest, funStars, renderChallenges });
 load().catch(e => { if ($('lerr').hidden) showFatal(e.message || 'Could not prepare the yard'); console.error(e); });

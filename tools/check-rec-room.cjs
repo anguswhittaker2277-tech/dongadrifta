@@ -57,9 +57,9 @@ async function run() {
     const p=await browser.newPage({viewport,screen:viewport,isMobile:mobile,hasTouch:mobile});
     const errors=[];
     p.on('pageerror',e=>{console.error(e.message);errors.push(String(e.stack||e).slice(0,280));});
-    const url='http://127.0.0.1:3000/?solo=1&mp=local';
+    const url='http://127.0.0.1:'+(process.env.PORT||3000)+'/?solo=1&mp=local';
     await p.addInitScript(()=>{
-      (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1'));
+      (localStorage.setItem('wfy.sound','1'),localStorage.setItem('wfy.adult','1'));
       localStorage.setItem('wfy.darts.best','450');
     });
     await p.route(url,async route=>{
@@ -82,6 +82,13 @@ async function run() {
     assert.deepEqual(await p.evaluate(()=>yardTest.state()),['walk',false,false,false,false]);
     await click('#act [data-id=radio]');
     assert.equal(await p.evaluate(()=>yardTest.stereo()),1);
+    await p.waitForFunction(()=>__game.RAD.player.currentTime>.1);
+    await p.evaluate(()=>yardTest.tick());
+    assert.match(await p.innerText('#act [data-id=radio]'),/Pub Rock/);
+    // Let a whole track end and advance on its own, even on a server without seeking.
+    await p.evaluate(()=>{ __game.RAD.player.playbackRate=16; });
+    await p.waitForFunction(()=>__game.RAD.index===1 && __game.RAD.player.currentTime>.1);
+    await p.evaluate(()=>{ __game.RAD.player.playbackRate=1; });
     if (mobile) await click(play);
     else await p.keyboard.press('e');
     assert.ok(await p.isVisible(board));

@@ -156,7 +156,7 @@ The [K-Line Speedtiller](https://k-lineag.com.au/agricultural-machinery/speedtil
 
 The paraglider is on the open ground beside **Bunks**, past the 4WD end of the car park. Walk up to the harness, press **E** or tap the action, then choose **Take off**. The wing stays clear of the parked vehicles when you reset.
 
-Walk into the **Rec Room** across the breezeway from Bunks. Use **Stereo** to switch between Techno, House and off. Music stops when you leave.
+Walk into the **Rec Room** across the breezeway from Bunks. Use **Stereo** here or **Radio** in the BMW to play Pub Rock. The station rotates through four full songs. Tap again to turn it off, then back on to skip to the next song. Music stops when you leave or start a mission.
 
 Press **E** or tap **Play darts** for a nine-dart challenge. Beat Madman’s mark of 210 in three rounds of three throws.
 
@@ -338,9 +338,29 @@ node tools/check-online.mjs
 node tools/check-diesel.cjs
 node tools/check-rec-room.cjs
 node tools/check-rec-room.cjs --mobile
+node tools/check-story.cjs music
+node tools/check-story.cjs --mobile music
 ```
 
 The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The graphics check takes the graphics context away from an emulated phone, both during play and in the background, and makes sure the player’s setting survives. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. The games check has robots play every game on the board, go again and stop. It drives two laps against the ghost, walks somebody new through the welcome and every **Show me**, starts games from awkward places like up a silo or halfway through a lap, and shares scores between two players. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. The online check starts its own yard server and plays the real game in two windows over a line with 40 to 100 ms of lag each way and 220 ms stalls. It checks that no car visibly jumps, that a lap finished during a 10-second dropout still counts, that impossible laps are refused, that cars come apart properly, that 20 cars use under 60 KB a second each, and that the yard survives its host leaving. Run `node tools/check-network.mjs`, `node tools/check-server.mjs` and `node tools/check-yard.mjs` without a browser to exercise motion playback, the server's checks, seat ownership, state recovery and simulated relay disconnections.
+
+## Chapter 1 music and Pub Rock
+
+The Czech National Symphony Orchestra played these works for [Musopen’s 2012 public-domain recording project](https://musopen.org/blog/musopen-kickstarter-project-1-complete/). The game requests one excerpt when its action starts. The music dips under spoken dialogue. The main sound switch controls music independently of the voices setting.
+
+| Mission | Action | Recording |
+| --- | --- | --- |
+| In One Piece | Diesel chase | Beethoven, *Egmont Overture*, Op. 84 |
+| Home Brew | Pig ride | Mendelssohn, *Italian Symphony*, IV. Saltarello |
+| Home Brew | Giant Steves | Beethoven, *Coriolan Overture*, Op. 62 |
+| Home Brew | Giant Crispin | Grieg, *In the Hall of the Mountain King* |
+| Valet Parking | Golf buggies | Brahms, Symphony No. 4, III. Allegro giocoso |
+| Launch Day | Defend the dunny | Brahms, Symphony No. 4, IV. Allegro energico e passionato |
+| Launch Day | Final pursuit | Tchaikovsky, Symphony No. 6, III. Allegro molto vivace |
+
+The BMW and rec room play **HoliznaCC0**’s [Punk](https://freemusicarchive.org/music/holiznacc0/rock-montage/punk/), [Grunge](https://freemusicarchive.org/music/holiznacc0/rock-montage/grunge/), [Classic](https://freemusicarchive.org/music/holiznacc0/rock-montage/classic/) and [Americana](https://freemusicarchive.org/music/holiznacc0/rock-montage/americana-1/) from *Rock Montage* (2022). The artist released all four under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Each song plays from the game server on demand.
+
+To rebuild, unpack the [Musopen MP3 collection](https://archive.org/details/musopen-dvd) and put the four radio originals in a folder named `rock-montage`, with titles in lowercase as filenames. Run `python3 tools/cut-chapter-music.py "Musopen DVD" rock-montage` with NumPy and FFmpeg installed. This normalises loudness, crossfades each orchestral loop and encodes stereo MP3s.
 
 ## Sound credits
 
@@ -433,7 +453,6 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the fishing reel: Old fishing reel fast rewinding (716635) and slow rewinding fishing line (716634) by **AudioPapkin**.
 - The story, also from Freesound, in a small pack fetched with the first mission (`story-sfx-v1.bin`, made by [tools/make-story-sounds.py](tools/make-story-sounds.py)):
   - the slide guitar when you pass: Country Guitar Twang (632723) by **blindhouse99**, and the trombone when you don't: wah wah sad trombone (175409) by **kirbydx**;
-  - the banjo for the chases: Banjo 1 (671464) by **wipeoutpop**;
   - golf balls being hit: Driver hitting golf ball (593483) by **Scottrex05**;
   - the drone's camera: 35mm Film Camera #2 - Shutter (745483) by **artem_uanety**;
   - cake landing: Tomato Squish (684877) by **ominouswhoosh**;
@@ -446,9 +465,9 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the crowd on the roundabout: Voice_Crowd_Small_Expression_Laugh_Stereo (752711) by **Nox_Sound**;
   - when nothing's what it was a second ago: Good answer harp glissando (610703) by **oggraphics**;
   - a Steve being blown up: S38-01 Man eaten by alligator; screams [Wilhelm screams] (675810), the old Hollywood sound effect, digitised by **craigsmith**.
-- Music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
-  - BMW radio, Techno: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
-  - BMW radio, House: ElectroHouse Cheesy (51278) by **RutgerMuller**;
+- Dance music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
+  - Windmill: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
+  - Breakdance and Floor work: ElectroHouse Cheesy (51278) by **RutgerMuller**;
   - The Robot: ElectroDub01 (505) by **geekhorde**;
   - Sprinkler and Dad Point: Disco funk loops 001 remix 1 long loop 120 bpm (572781) by **josefpres**;
   - Boot Scoot: Denver Belle (135128) by **ecfike**;

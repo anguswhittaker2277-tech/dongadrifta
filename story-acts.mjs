@@ -4,7 +4,7 @@
 //
 // Forward is (sin yaw, cos yaw) and somebody's left is (cos yaw, -sin yaw), like everywhere else in the yard.
 import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=4';
-import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=2';
+import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=3';
 import * as PL from './story-place.mjs?v=3';
 import * as FP from './fun-props.mjs?v=4';
 import { SIMON } from './delivery.mjs?v=2';
@@ -122,7 +122,7 @@ const P_NEED = 5;
 function* pieceChase(G, fresh) {
   const T = G.T, R = [...G.THF_ROUTE.map(p => [...p]), ...G.farmRoad.filter((p, i) => i % 2 === 0 && p.z > 415).map(p => [p.x, p.z])], v = G.VEH.bomb, st = () => v.state.pos;
   if (fresh) { G.time(6.6); G.car('bomb', ...P_CAR); v.model.cans.forEach(c => { c.visible = true; }); v.model.boot.rotation.x = -.62; G.seat('jaxon', 'bomb', -1); G.seat('brayden', 'bomb'); G.home('bmw', 164, 47, -HP); G.into('bmw'); G.seat('madman', 'bmw'); yield .2; G.open(); }
-  G.locked = true; G.music(true); const D = G.driver('bomb', R, { cap: 12, tough: .3 }), cans = []; let left = 6, got = 0, far = 0, over_ = false; const me = () => G.S.pos, gap = () => Math.hypot(me().x - st().x, me().z - st().z);
+  G.locked = true; G.music('diesel'); const D = G.driver('bomb', R, { cap: 12, tough: .3 }), cans = []; let left = 6, got = 0, far = 0, over_ = false; const me = () => G.S.pos, gap = () => Math.hypot(me().x - st().x, me().z - st().z);
   const beam = new T.MeshBasicMaterial({ color: 0x2486ff, transparent: true, opacity: .34, depthWrite: false, fog: false, side: T.DoubleSide });
   G.tags([() => [st().x + Math.sin(v.state.yaw) * 1.2, st().y + 1.7, st().z + Math.cos(v.state.yaw) * 1.2]]);
   G.goal('Stop the diesel thieves', { small: () => `Cans ${got}/4`, right: () => Math.round(gap()) + ' m', urgent: () => far > 0 });
@@ -520,7 +520,7 @@ function* buggies(G, L, W) {
 function* valetBugs(G, fresh) {
   const W = { n: 0 }, all = V_CREW.length; let L; if (fresh) { yield* valetSet(G); for (const w of G.GOLF.cars) G.squash(w); G.GOLF.place.tentFall(1, 0); yield* G.black(function* () { truck(G, 62, -6, -HP); G.view(G.S.yaw, .22); roof(G, 60.1, 27.4, -HP); L = bugRow(G); yield .5; }); }
   else { const v = G.VEH.monster; yield* G.black(function* () { G.S.v = G.S.vx = G.S.vz = 0; L = bugRow(G); yield .4; }); G.pose('crispin', 'point'); yield* play(G, [shot('close', 'crispin', { up: -.15 }), V_LOOSE[0], shot('at', G3(18.8, 5.4, 1.35), G3(30, 11.4, 1), { to: [G3(22, 5.2, 1.35), G3(33, 11.4, 1)], secs: 5, fov: 44 }), G => { G.pose('bigsteve', 'up'); }, V_LOOSE[1], shot('close', 'bigsteve', { turn: .3 }), G => { G.pose('bigsteve', ''); }, V_LOOSE[2], shot('at', G3(36.6, 7.4, 1.5), G3(37.1, 11.2, 1.25), { fov: 44 }), V_LOOSE[3]]); G.view(G.S.yaw, .22); }
-  G.locked = true; G.music(true); G.also(valetWatch(G)); W.hit = () => { G.pop(W.n < all ? W.n + (W.n === 1 ? ' buggy!' : ' buggies!') : 'Every last one!', 'good'); V_HIT.say(G, G.t, !G.talking()); }; G.also(buggies(G, L, W)); G.pose('crispin', 'wild'); G.line(V_CARTS.who, V_CARTS.text);
+  G.locked = true; G.music('buggies'); G.also(valetWatch(G)); W.hit = () => { G.pop(W.n < all ? W.n + (W.n === 1 ? ' buggy!' : ' buggies!') : 'Every last one!', 'good'); V_HIT.say(G, G.t, !G.talking()); }; G.also(buggies(G, L, W)); G.pose('crispin', 'wild'); G.line(V_CARTS.who, V_CARTS.text);
   G.goal('Flatten the buggies', { small: () => W.n + '/' + all, bar: truckBar(G) }); G.tags(L.map(w => () => w.out ? null : [w.st.pos.x, w.st.pos.y + 2.05, w.st.pos.z])); yield () => W.n >= V_ENOUGH; yield .8; G.hush(); G.line(V_THERE.who, V_THERE.text);
   const [ux, uz] = PL.spot(V_UTE[0], V_UTE[1] - 9); G.goal('Get to Madman’s ute', { to: [ux, uz], r: 4.6, h: 3, small: () => W.n < all ? W.n + '/' + all + ' buggies' : 'All of them', bar: truckBar(G) }); yield () => G.near(ux, uz, 6.4) && Math.abs(G.S.v) < 10; G.star(0, W.n >= all); G.star(1, G.hp('monster') > .5); G.count = W.n; G.music(false); G.goal(null); G.tags(); G.hold(true); yield .7;
 }
@@ -774,7 +774,7 @@ function* raidSet(G, half) {
 }
 // and off it goes, till this half of it's over (or the dunny is)
 function* fight(G, R, start) {
-  if (start) { G.arm(R.gun); G.perch(R.half ? -.5 : 0, .16); } G.hold(false); G.music(true); G.goal('Save the dunny', { small: () => R.n + '/6', right: () => R.cost ? money(R.cost) : '', urgent: () => R.hurt > 1, bar: ['Damage', () => R.hurt / L_ENOUGH] }); G.tags(R.tags()); R.on = true; R.clock = 0;
+  if (start) { G.arm(R.gun); G.perch(R.half ? -.5 : 0, .16); } G.hold(false); G.music('convoy'); G.goal('Save the dunny', { small: () => R.n + '/6', right: () => R.cost ? money(R.cost) : '', urgent: () => R.hurt > 1, bar: ['Damage', () => R.hurt / L_ENOUGH] }); G.tags(R.tags()); R.on = true; R.clock = 0;
   G.also((function* () { for (;;) { yield G.btn('Back on the roof', () => G.in === 'foot' && !R.up && !G.fell && G.near(...L_DUN, 14)); yield* hopUp(G); } })());
   for (;;) { const dt = yield* tick(); R.step(dt); if (R.dead()) { L_TRY[R.half]++; yield* R.fall(); G.fail('They got the dunny. And Dima'); return; } if (R.last && !R.shown) { R.shown = true; yield* lastShot(G, R); } if (R.done()) { L_TRY[R.half] = 0; return; } }
 }
@@ -872,7 +872,7 @@ function* launchChase(G, fresh) {
   gun.visible = false; G.pose('madman', 'point'); G.face('madman', 'crispin'); G.stand(184.6, 57.4, -1); const Q = [], T = [], men = [], me = G.me, hat = G.own('crispin').hat, left = () => K.slice(0, 4).filter(g => g.ph !== 'gone').length, up = g => g.ph !== 'gone' && g.ph !== 'off'; let n = 0, d = 0, v = 0, sp = 2.2, t = 0, zoom = 0, safe = 0, told = 0, late = false, said = 0, mercy = 0, dead = false, got = false, px = me.x, pz = me.z, vx = 0, vz = 0;
   const from = () => over(xz(G.me), xz(w.st.pos)), tell = (l, as) => { G.hush(); G.line(l.who, l.text, as ? { ...l, as } : l); }, inway = [...Object.keys(L_LEFT).flatMap(k => lump(G.obb(G.VEH[k]))), [186.2, 58.6, 1], [181.2, 62, 1]], land = (x, z, q) => { for (let i = 0; i < 30; i++) { const k = q + (i % 2 ? -1 : 1) * i * .2, r = 6 + Math.random() * 5, a = x + Math.sin(k) * r, b = z + Math.cos(k) * r; if (G.room(a, b, .8) && Math.abs(G.h(a, b) - G.h(x, z)) < 2) return [a, b]; } return [x, z]; };
   for (const g of K) T.push({ on: () => up(g), hot: () => g.ph === 'go', r: 1.1, hit: 1.5, st: g.st, at: p => p.copy(g.st.pos).setY(g.st.pos.y + .95) }); T.push({ on: () => !left() && safe <= 0 && !got, r: 1.2, hit: 1.6, st: w.st, at: p => p.copy(w.st.pos).setY(w.st.pos.y + .95) });
-  G.arm({ load: .9, soft: .16, firm: .7, far: 46, targets: () => T, boom: (P, r) => { Q.push([P.clone(), r]); } }); G.goal('Blow up his bodyguards', { small: () => 4 - left() + '/4', right: () => Math.round(from()) + ' m' }); G.tags([...K.map(g => () => !up(g) ? null : [g.st.pos.x, g.st.pos.y + 2.2, g.st.pos.z]), () => left() ? null : [w.st.pos.x, w.st.pos.y + 2.2, w.st.pos.z]]); G.music(true);
+  G.arm({ load: .9, soft: .16, firm: .7, far: 46, targets: () => T, boom: (P, r) => { Q.push([P.clone(), r]); } }); G.goal('Blow up his bodyguards', { small: () => 4 - left() + '/4', right: () => Math.round(from()) + ' m' }); G.tags([...K.map(g => () => !up(g) ? null : [g.st.pos.x, g.st.pos.y + 2.2, g.st.pos.z]), () => left() ? null : [w.st.pos.x, w.st.pos.y + 2.2, w.st.pos.z]]); G.music('pursuit');
   // two more of them, from somewhere you can't see: up ahead if there's anywhere
   const more = i => { const q0 = face(xz(G.me), xz(w.st.pos)); for (const g of [K[i], K[i + 1]]) for (let k = 0; k < 160; k++) { const j = k % 80, q = q0 + (j % 2 ? -1 : 1) * j * .055, r = 34 + j * 7 % 26, x = G.me.x + Math.sin(q) * r, z = G.me.z + Math.cos(q) * r; if (!G.room(x, z, 2) || x > 118 && x < 146 && z > 28 && z < 84 || !G.hidden(x, z, k < 80 ? 1e9 : 57) || K.some(o => up(o) && over(xz(o.st.pos), [x, z]) < 4)) continue; G.mend(g); g.st.pos.set(x, G.h(x, z), z); g.st.yaw = g.root.rotation.y = face([x, z], xz(G.me)); Object.assign(g, { ph: 'go', on: null, t: 12, y: undefined }); Object.assign(G.seat(g.who, g.v, -1).sy, { solid: true, ow: null, out: true }); break; } G.sfx('beep', w.st.pos, .8, 1.5, 30); };
   // what each one that hits him knocks off

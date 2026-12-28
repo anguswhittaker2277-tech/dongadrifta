@@ -2,7 +2,7 @@
 // from its letter in the world. A moment of each part of a mission, failed, then that part again from scratch and on to the end; what's
 // kept; and everything put back where it was. Then doing nothing, giving up, the phone, an error, and mates about.
 // Serve the checkout on port 3000. --mobile has a look at every part of it on an emulated phone, at five sizes of screen, with taps.
-// Name missions (or idle, or mates) to do only those. (What's said, what's kept and how a mission runs: check-story.mjs)
+// Name missions (or idle, mates, music) to do only those. (What's said, what's kept and how a mission runs: check-story.mjs)
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const mobile = process.argv.includes('--mobile'), only = process.argv.slice(2).filter(a=>!a.startsWith('-')), sizes = mobile?[[844,390],[390,844],[667,375],[320,568],[568,320]]:[[1280,720],[960,540]];
@@ -128,7 +128,7 @@ function install() {
 
 const wait = ms=>new Promise(r=>setTimeout(r,ms));
 async function open(browser,errors,query='?solo=1',viewport=mobile?{width:844,height:390}:{width:960,height:540}) {
-  const context=query.context||await browser.newContext({viewport,screen:viewport,isMobile:mobile,hasTouch:mobile}), p=await context.newPage(), url='http://127.0.0.1:3000/'+(query.q||query);
+  const context=query.context||await browser.newContext({viewport,screen:viewport,isMobile:mobile,hasTouch:mobile}), p=await context.newPage(), url='http://127.0.0.1:'+(process.env.PORT||3000)+'/'+(query.q||query);
   p.on('pageerror',e=>errors.push(String(e.stack||e).slice(0,500))); p.on('console',m=>{ if (m.type()==='error' && !/ERR_|net::|only a test/i.test(m.text())) errors.push(m.text().slice(0,500)); });
   await p.addInitScript(()=>{ (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')); localStorage.setItem('wfy.gfx','"low"'); localStorage.setItem('wfy.owner','"1"'); localStorage.setItem('wfy.mpname','"Tester"'); if (!localStorage.getItem('wfy.fun')) localStorage.setItem('wfy.fun','{"met":true,"hush":{"tip":1,"board":1}}'); });
   await p.route(url,async route=>{ const response=await route.fetch(), body=(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')(); window.oneFrame=frame;'); await route.fulfill({response,body}); });
@@ -223,9 +223,63 @@ async function phone(browser,errors,list,out) {
   assert.ok(taps>=list.length,'lines you can tap past'); out.push('phone: '+list.join(', ')); await p.context().close();
 }
 
+// Unlike the accelerated mission runs, let the audio clock run in real time.
+async function music(browser,errors,out) {
+  const p=await open(browser,errors), {run,step,begun}=tools(p);
+  await run('setSound(true); VOX.on=false; SY.book.open=()=>true; void 0');
+  const until = expr=>p.waitForFunction(code=>yard.run(code),expr,{timeout:15000});
+  const cues=[['piece',1,'diesel'],['brew',1,'pig'],['brew',2,'giants'],['brew',3,'crispin'],
+    ['valet',3,'buggies'],['launch',1,'convoy'],['launch',5,'pursuit']];
+  for (const [mission,part,cue] of cues) {
+    await run('syStart("'+mission+'",'+part+'); void 0');
+    await begun();
+    for (let i=0;i<50 && !await run('!!SY.tune');i++) await step(.2);
+    assert.equal(await run('SY.tune'),cue,mission+' stage '+part);
+    await step(.05);
+    await until('syTune(); !!SY.score?.source');
+    const [name,start,end,duration,rate,level]=await run('(()=>{const s=SY.score.source;return [SY.score.name,s.loopStart,s.loopEnd,s.buffer.duration,s.playbackRate.value,SY.score.level]})()');
+    assert.equal(name,cue);
+    assert.ok(start>0 && end<duration && end-start>=40 && rate===1 && level>0);
+    if (cue==='diesel') {
+      assert.ok(await run('VOX.on=true; syLine("dazza","Testing"); syTune(); SY.score.level')<level);
+      assert.equal(await run('syHush(); VOX.on=false; syTune(); SY.score.level'),level);
+      assert.equal(await run('SY.scene=true; syTune(); SY.score.level'),0);
+      await run('SY.scene=false; syTune()');
+    }
+    await run('syStop()');
+    await step(.6);
+    assert.ok(await run('!SY.score && !SY.tune'));
+  }
+  await run('__game.enterNow("bmw"); radioCycle()');
+  assert.equal(await run('activeName'),'bmw');
+  const tracks=await run('RADIO_TRACKS');
+  for (const [i,title] of tracks.entries()) {
+    await until('RAD.index==='+i+' && !RAD.player.paused && RAD.player.currentTime>.08').catch(async e=>{
+      console.error(title,await run('[RAD.index,RAD.st,activeName,RAD.player.currentTime,RAD.player.paused,AU.ctx.state,RAD.player.error?.message]'));
+      throw e;
+    });
+    assert.ok(await run('RAD.player.duration>80 && !RAD.player.loop'),title);
+    if (!i) {
+      await run('setSound(false); radioTick()');
+      assert.ok(await run('RAD.player.paused'));
+      await run('setSound(true); radioTick()');
+      await until('!RAD.player.paused');
+    }
+    // A simple file server may not support seeking by byte range.
+    if (i<tracks.length-1) await run('RAD.player.dispatchEvent(new Event("ended"))');
+  }
+  await run('radioCycle(); radioCycle()');
+  await until('RAD.index===0 && RAD.player.currentTime>.05');
+  await run('setActive("foot"); radioTick()');
+  assert.ok(await run('!RAD.st && RAD.player.paused'));
+  await p.close();
+  out.push('Seven music cues, voice ducking, cutscene, exit, radio rotation and mute');
+}
+
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader'],proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:'127.0.0.1'}:undefined}), errors=[], out=[];
   try {
+    if (wanted('music')) await music(browser,errors,out);
     if (mobile) { const L=ALL.filter(wanted); await Promise.all([0,1,2].map(k=>L.filter((m,i)=>i%3===k)).filter(l=>l.length).map(l=>phone(browser,errors,l,out))); }
     else await Promise.all([some(browser,errors,['piece','cake','brew'],'board',out),some(browser,errors,['eye','royal'],'letter',out),some(browser,errors,['valet','launch'],'board',out),(async()=>{ if (wanted('idle')) await idle(browser,errors,out); if (wanted('mates')) await mates(browser,errors,out); })()]);
     assert.deepEqual(errors,[]); console.log((mobile?'Phone':'Desktop')+' passed the story'+(only.length?': '+only.join(', '):'')); for (const l of out) console.log('  '+l);
