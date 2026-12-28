@@ -29,6 +29,17 @@ export const dmPhon = async (text) => { let t = text.replace(/[’‘]/g, "'").r
   const parts = []; for (const seg of t.split(/(\bDo svidaniya\b|\bDima\b|\bvodka\b|\bPfft\b|\bda\b|\bLEILX\b)/i)) { if (!seg) continue; const w = RU_WORD[seg.toLowerCase()];
     parts.push(w || russki(await phonemize(seg, 'a'))); }
   return parts.join(' ').replace(/ +/g, ' ').replace(/ ([,.!?])/g, '$1').trim(); };
+// Simon: a German accent on top of British English: "vot" for what, "zis" for this, "nassing" for nothing, "men" for man, "chop" for job, and
+// nothing voiced at the end of a word ("raunt" for round). His r stays the one he came with (a throaty one comes out as an h: "Crispin"
+// was "cusspin"), and an s only turns into a z where it can't be taken for "that". What he says in German is spelt out
+const DE_WORD = { 'ja': 'jˈɑː', 'alles klar': 'ˈaləs klˈɑː', 'wunderbar': 'vˈʊndɐbˌɑː', 'kaputt': 'kapˈʊt', 'bitte schön': 'bˈɪtə ʃˈøːn', 'achtung': 'ˈaxtʊŋ', 'tschüss': 'ʧˈyːs', 'dummkopf': 'dˈʊmkɔpf', 'mutti': 'mˈʊti', 'aua': 'ˈaʊɐ', 'ach': 'ˈax', 'super': 'zˈuːpɐ' };
+const german = (p) => p
+  .replace(/w/g, 'v').replace(/θ/g, 's').replace(/ð/g, 'z').replace(/dʒ/g, 'ʤ').replace(/tʃ/g, 'ʧ')
+  .replace(/əʊ/g, 'oʊ').replace(/ɜː/g, 'œɐ').replace(/a(?![ɪʊː])|æ/g, 'ɛ').replace(/ʌ/g, 'a').replace(/ɒ/g, 'ɔ')
+  .replace(/(^|[ ,.!?;:])([ˈˌ]?)s(?=[ˈˌ]?[aoɔu])/g, '$1$2z').replace(/ʤ/g, 'ʧ')
+  .replace(/(?<=[^ ,.!?;:zˈˌeɛɪʊ])ə(?=[ ,.!?;:]|$)/g, 'ɐ').replace(/[dzvɡb]+(?=[ ,.!?;:]|$)/g, (m) => [...m].map((c) => ({ d: 't', z: 's', v: 'f', ɡ: 'k', b: 'p' })[c]).join(''));
+export const dePhon = async (text) => { const parts = []; for (const seg of text.split(/(Ja|Alles klar|Wunderbar|kaputt|Bitte schön|Achtung|Tschüss|Dummkopf|Mutti|Aua|Ach|super)(?=[ ,.!?])/)) { if (!seg) continue; const w = DE_WORD[seg.toLowerCase()]; parts.push(w || (/[a-z]/i.test(seg) ? german(await phonemize(prep(seg), 'b')) : seg)); }
+  return parts.join(' ').replace(/ +/g, ' ').replace(/ ([,.!?])/g, '$1').trim(); };
 export const prep = (t) => t.replace(/[’‘]/g, "'").replace(/\bG'day\b/gi, 'Gidday').replace(/\bHooroo\b/gi, 'hoo roo').replace(/XXXX/g, 'four ex').replace(/'(em|ere)\b/g, '$1').replace(/\.\.\./g, ', ').replace(/\bfucken\b/gi, "fuckin'").replace(/\bJD\b/g, 'Jay Dee')
   .replace(/(\w)in'(?=\W|$)/g, '$1ing').replace(/\b(?!JD\b)[A-Z]{2,}\b/g, (w) => w.toLowerCase());     // shouted words in capitals are words, not letters
 export function wav(f32, sr) { const n = f32.length, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);

@@ -99,7 +99,9 @@ Matt's and Angus's lines in the story come out of the main pack, so a new one go
 
 ## Simon
 
-What Simon says when you ring him for a vehicle is `LINES` in `delivery.mjs`. It goes in its own pack, `voices-simon.bin` (fetched the first time you ring him).
+What Simon says when you ring him for a vehicle is `LINES` in `delivery.mjs`. It goes in its own pack, `voices-simon.bin` (fetched the first time you ring him). What he says in the story
+is with everybody else's in `voices-story-v1.bin`. He's from Germany: `dePhon` in `accents.mjs` puts the accent on British phonemes ("vot", "zis", "nassing", "ze whole chop"), and
+`DE_WORD` spells out what he says in German, so a new German word has to go in there too.
 From this folder, with the model and voices as above:
 
 1. `node simon-lines.mjs > simon-lines.json`

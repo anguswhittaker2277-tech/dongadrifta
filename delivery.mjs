@@ -3,38 +3,38 @@
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = u => u * u * (3 - 2 * u);
 
 /* ---------- who he is ---------- */
-// nineteen, first-year apprentice, five foot nothing, and it's his old man's hi-vis
+// from Germany, nineteen, first-year apprentice, five foot nothing, and it's his old man's hi-vis
 export const SIMON = { name: 'Simon', look: { h: .12, w: .12, m: .05, skin: 1, hair: 'curls', hc: 3, hat: 'cap', hatc: 3, shirt: 'hivis', sc: 6, legs: 'shorts', lc: 5, shoes: 'boots', shc: 2, gl: 'none', fh: 0 } };
 export const LINES = {
   // on the phone: he's coming
-  go: ['Yeah, g’day. I’ll bring it round.', 'Righto. Don’t go anywhere.', 'Too easy. On me way.', 'No worries, boss. Give us a minute.'],
-  far: ['That’s a fair hike, hey. Righto, I’m comin’.'],
-  slow: ['That thing’s slow as a wet week. Put the kettle on.'],
-  fly: ['I’m flyin’ it over. What’s the worst that could happen?'],
-  remote: ['I’ll fly it over from here. Watch ya head.'],
-  fix: ['Strewth, what’d ya do to it? I’ll patch it up and bring it round.'],
-  ute: ['Does Madman know? Righto. You’re tellin’ him, not me.'],
-  monster: ['You bloody beauty. I’ve always wanted a go of that.'],
+  go: ['Ja, g’day. I bring it round.', 'Alles klar. Do not go anywhere.', 'Too easy. I am on the way.', 'No worries, boss. I am never late.'],
+  far: ['That is very far. But okay. I am coming.'],
+  slow: ['This one is very slow. Put the kettle on.'],
+  fly: ['I am flying it over. What is the worst that can happen?'],
+  remote: ['I fly it over from here. Watch your head.'],
+  fix: ['Strewth! Did I say that right? I fix it, then I bring it.'],
+  ute: ['Does Madman know? Okay. You tell him. Not me.'],
+  monster: ['Wunderbar! I have always wanted to drive this one.'],
   // and he isn't
-  there: ['It’s right there, mate. Use ya legs.'],
-  broke: ['It’s right there. Get a spanner and fix it yaself.'],
-  taken: ['Somebody’s already got that one out.'],
-  busy: ['One at a time, mate. I’ve only got two hands.'],
-  strip: ['There’s nowhere to land it. Find us a bit of open ground.'],
-  room: ['There’s no room for it where you are. Find us a bit of space.'],
+  there: ['It is right there, mate. Use your legs.'],
+  broke: ['It is right there. And it is kaputt. Fix it yourself.'],
+  taken: ['Somebody has already got this one out.'],
+  busy: ['One after the other, please. I have only two hands.'],
+  strip: ['There is nowhere to land it. Find some open ground.'],
+  room: ['There is no room for it where you are. Find some space.'],
   // in person
-  here: ['There ya go. Don’t scratch it.', 'All yours, boss. Keys are in it.', 'Didn’t hit a thing. Much.', 'Handbrake’s a bit dodgy. You’ll be right.'],
-  close: ['This is as close as I can get it, sorry.'],
-  move: ['Oi! You’re standin’ where I’m parkin’!'],
-  moved: ['Where’d ya go? Stay put, will ya!'],
-  down: ['It’s down. Mind the blades.'],
-  boom: ['It was like that when I got it.'],
-  bye: ['Hooroo.', 'I’ll walk back, then. No, no, it’s fine.'],
-  off: ['Make up ya mind, will ya.'],
-  kick: ['Oi! It was comin’ to you anyway, ya drongo!'],
-  hurt: ['Ow! I’m on apprentice wages!', 'What was that for?'],
-  ko: ['Tell me mum I tried.'],
-  sook: ['Get it yaself next time.'],
+  here: ['Bitte schön. Do not scratch it.', 'All yours, boss. The keys are in it.', 'I hit nothing. Nearly nothing.', 'The handbrake is a bit kaputt. You will be right.'],
+  close: ['Closer I cannot get it. Sorry.'],
+  move: ['Achtung! You are standing where I am parking!'],
+  moved: ['Where did you go? Stay there, please!'],
+  down: ['It is down. Mind the blades.'],
+  boom: ['It was like this when I got it.'],
+  bye: ['Tschüss!', 'Hooroo! It means goodbye.', 'I walk back, then. No, no. It is fine.'],
+  off: ['Make up your mind, please.'],
+  kick: ['Hey! It was coming to you anyway, you Dummkopf!'],
+  hurt: ['Aua! I am only an apprentice!', 'What was that for?'],
+  ko: ['Tell my Mutti I tried.'],
+  sook: ['Next time, get it yourself.'],
 };
 export const line = (cat, last) => { const L = LINES[cat], i = Math.floor(Math.random() * L.length); return L[L[i] === last ? (i + 1) % L.length : i]; };
 

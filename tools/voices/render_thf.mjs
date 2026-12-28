@@ -1,5 +1,5 @@
 // render the diesel thieves' and the cops' lines, the Warren people's or the story's, with Kokoro (q8). Usage: node render_thf.mjs lines.json outdir [who,who... [soft.json]]
-import ort from 'onnxruntime-node'; import fs from 'fs'; import { phonemize } from './phonemize.js'; import { ocker, mild, dmPhon, prep, wav } from './accents.mjs';
+import ort from 'onnxruntime-node'; import fs from 'fs'; import { phonemize } from './phonemize.js'; import { ocker, mild, dmPhon, dePhon, prep, wav } from './accents.mjs';
 const vocab = JSON.parse(fs.readFileSync('kokoro-config.json')).vocab;
 const voice = (n) => new Float32Array(fs.readFileSync(n + '.bin').buffer.slice(0));
 const mix = (a, b, k) => a.map((x, i) => x * k + b[i] * (1 - k));
@@ -18,9 +18,9 @@ Object.assign(WHO, {
 });
 // (whoever's in the soup: a pig who's Madman, the one who's in charge of the pigs, a moon who's Crispin, and a very big Steve)
 Object.assign(WHO, { pig: WHO.madman, boar: WHO.bigsteve, moon: WHO.crispin, giant: WHO.steve1 });
-WHO.simon = ['am_liam', 'bm_fable', 0.55, 1.08];      // (Simon, who brings you whatever you've rung up for: see delivery.mjs)
+WHO.simon = ['am_liam', 'bm_fable', 0.55, 0.95];      // (Simon, who brings you whatever you've rung up for, and he's from Germany: see delivery.mjs)
 const sess = await ort.InferenceSession.create('model_q8.onnx', { intraOpNumThreads: +process.env.THREADS || 4 });
-const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'simon', 'boar', 'giant'], POSH = ['crispin', 'mummy', 'moon'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
+const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'boar', 'giant'], POSH = ['crispin', 'mummy', 'moon'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
 
 // one word on its own is over before anybody's caught it: how it's said, and how slowly
 const SAID = { 'Nah.': ['nˈæə.', .85], '…Nah.': ['nˈæə.', .85], '…Yeah, nah.': ['jˈɛː, nˈæə.', .85], '…Golf.': ['ɡˈɒlf.', .8], 'My clipboard!': ['mˈɑɪ klˈɪpbˌoːd!', .85], 'Par.': ['pˈɑː.', .72], 'Fore!': ['fˈɔː!', .75] };
@@ -28,7 +28,7 @@ const L = JSON.parse(fs.readFileSync(process.argv[2])), dir = process.argv[3]; f
 const idx = {}, only = process.argv[4] && process.argv[4] !== 'all' ? process.argv[4].split(',') : null; let i = 0;
 for (const who of Object.keys(L)) { if (only && !only.includes(who)) continue; idx[who] = {}; let j = 0;
   for (const text of L[who]) { const as = WHO[who] ? who : who + j++ % 3, [a, b, k, speed] = WHO[as], V = mix(voice(a), voice(b), k);
-    const ph = SAID[text] ? SAID[text][0] : who === 'dima' ? await dmPhon(text) : POSH.includes(who) ? await phonemize(prep(text), 'b') : (soft.has(text) || MILD.includes(who) ? mild : ocker)(await phonemize(prep(text), 'b')).replace(/ɪŋ(?=[ ,.!?;:]|$)/g, 'ɪn');
+    const ph = SAID[text] ? SAID[text][0] : who === 'dima' ? await dmPhon(text) : who === 'simon' ? await dePhon(text) : POSH.includes(who) ? await phonemize(prep(text), 'b') : (soft.has(text) || MILD.includes(who) ? mild : ocker)(await phonemize(prep(text), 'b')).replace(/ɪŋ(?=[ ,.!?;:]|$)/g, 'ɪn');
     const ids = [...ph].map(c => vocab[c]).filter(x => x !== undefined); if (!ids.length) continue;
     const tok = [0, ...ids.slice(0, 500), 0], row = Math.min(ids.length, 509), style = V.slice(row * 256, row * 256 + 256);
     const out = await sess.run({ input_ids: new ort.Tensor('int64', BigInt64Array.from(tok.map(BigInt)), [1, tok.length]), style: new ort.Tensor('float32', style, [1, 256]), speed: new ort.Tensor('float32', new Float32Array([SAID[text]?.[1] || speed]), [1]) });

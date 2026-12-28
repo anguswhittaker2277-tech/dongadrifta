@@ -53,7 +53,7 @@ Launch Day is played with a rocket launcher, off the roof of the dunny. Drag to 
 
 In Home Brew you steer the pig with the stick (**A** and **D**) and **Jump** (**Space**) over what there's no way round. On the roundabout you get a minigun that never runs out: aim and hold **FIRE**, same as the rocket launcher, and keep moving. A red ring on the ground is where something's about to land. The golf balls can be shot out of the air.
 
-Simon, who brings you vehicles when you ring him, turns up in three of them. He'll bring anything to anyone, and he never asks what for. That's how Madman's ute got to the golf resort.
+Simon, the young German who brings you vehicles when you ring him, turns up in three of them. He'll bring anything to anyone, and he never asks what for. That's how Madman's ute got to the golf resort.
 
 Sometimes Dazza gets a choice of what to say. There are three.
 
@@ -121,7 +121,7 @@ If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return
 
 ### Getting a vehicle delivered
 
-Tap the **phone** up the top (or press **U**), pick anything in the yard, and a young bloke called Simon brings it to you. He walks up to it if you can see it, drives it over from wherever it really is, by the road if you're in Warren or at Dustwater Springs, parks beside you, walks round and holds out the keys. The aircraft fly in and land. A trailer comes too, and so does whatever's hooked up behind a tractor, folded up for the road. If it's a wreck he fixes it first. The phone stays gold while he's coming, and the thing's name follows it on the screen. Tap the phone again to call it off. He'll tell you if you've walked off, if you're standing where he's trying to park, or if there's nowhere to put it.
+Tap the **phone** up the top (or press **U**), pick anything in the yard, and a young German bloke called Simon brings it to you. He walks up to it if you can see it, drives it over from wherever it really is, by the road if you're in Warren or at Dustwater Springs, parks beside you, walks round and holds out the keys. The aircraft fly in and land. A trailer comes too, and so does whatever's hooked up behind a tractor, folded up for the road. If it's a wreck he fixes it first. The phone stays gold while he's coming, and the thing's name follows it on the screen. Tap the phone again to call it off. He'll tell you if you've walked off, if you're standing where he's trying to park, or if there's nowhere to put it.
 
 Nobody else can pinch what he's brought you for the first few minutes. With mates online, one order at a time, and the host's device does the driving.
 
