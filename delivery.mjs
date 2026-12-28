@@ -1,10 +1,10 @@
-// GET IT DELIVERED: Spud, the apprentice. What he looks like and what he says, what he'll bring and how fast he'll bring it, how the
+// GET IT DELIVERED: Simon, the apprentice. What he looks like and what he says, what he'll bring and how fast he'll bring it, how the
 // things that fly come in, and the list you pick from. Nothing in here touches the game: index.html does that (DV).
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = u => u * u * (3 - 2 * u);
 
 /* ---------- who he is ---------- */
-// first year, five foot nothing, and it's his old man's hi-vis
-export const SPUD = { name: 'Spud', look: { h: .12, w: .12, m: .05, skin: 1, hair: 'curls', hc: 3, hat: 'cap', hatc: 3, shirt: 'hivis', sc: 6, legs: 'shorts', lc: 5, shoes: 'boots', shc: 2, gl: 'none', fh: 0 } };
+// nineteen, first-year apprentice, five foot nothing, and it's his old man's hi-vis
+export const SIMON = { name: 'Simon', look: { h: .12, w: .12, m: .05, skin: 1, hair: 'curls', hc: 3, hat: 'cap', hatc: 3, shirt: 'hivis', sc: 6, legs: 'shorts', lc: 5, shoes: 'boots', shc: 2, gl: 'none', fh: 0 } };
 export const LINES = {
   // on the phone: he's coming
   go: ['Yeah, g’day. I’ll bring it round.', 'Righto. Don’t go anywhere.', 'Too easy. On me way.', 'No worries, boss. Give us a minute.'],

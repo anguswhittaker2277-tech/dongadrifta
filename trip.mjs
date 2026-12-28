@@ -2,7 +2,7 @@
 // keep still, a road that rolls like the sea, and what's on it. Only fetched along with the story. None of it touches the game's own
 // materials or its lights: the sky goes over the top of the real one, and the wobble's done to the picture once it's been drawn.
 import * as THREE from 'three';
-import { Kit } from './fun-props.mjs?v=3';
+import { Kit } from './fun-props.mjs?v=4';
 
 const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches, PI = Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };

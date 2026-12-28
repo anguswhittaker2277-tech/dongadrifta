@@ -18,9 +18,9 @@ Object.assign(WHO, {
 });
 // (whoever's in the soup: a pig who's Madman, the one who's in charge of the pigs, a moon who's Crispin, and a very big Steve)
 Object.assign(WHO, { pig: WHO.madman, boar: WHO.bigsteve, moon: WHO.crispin, giant: WHO.steve1 });
-WHO.spud = ['am_liam', 'bm_fable', 0.55, 1.08];      // (Spud, who brings you whatever you've rung up for: see delivery.mjs)
+WHO.simon = ['am_liam', 'bm_fable', 0.55, 1.08];      // (Simon, who brings you whatever you've rung up for: see delivery.mjs)
 const sess = await ort.InferenceSession.create('model_q8.onnx', { intraOpNumThreads: +process.env.THREADS || 4 });
-const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'spud', 'boar', 'giant'], POSH = ['crispin', 'mummy', 'moon'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
+const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'simon', 'boar', 'giant'], POSH = ['crispin', 'mummy', 'moon'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
 
 // one word on its own is over before anybody's caught it: how it's said, and how slowly
 const SAID = { 'Nah.': ['nˈæə.', .85], '…Nah.': ['nˈæə.', .85], '…Yeah, nah.': ['jˈɛː, nˈæə.', .85], '…Golf.': ['ɡˈɒlf.', .8], 'My clipboard!': ['mˈɑɪ klˈɪpbˌoːd!', .85], 'Par.': ['pˈɑː.', .72], 'Fore!': ['fˈɔː!', .75] };

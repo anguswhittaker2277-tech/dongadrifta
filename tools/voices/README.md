@@ -97,13 +97,13 @@ spells out a few one-word lines ("Nah.") by sound, because the model runs them t
 
 Matt's and Angus's lines in the story come out of the main pack, so a new one goes in their CSVs like any other.
 
-## Spud
+## Simon
 
-What Spud says when you ring him for a vehicle is `LINES` in `delivery.mjs`. It goes in its own pack, `voices-spud.bin` (fetched the first time you ring him).
+What Simon says when you ring him for a vehicle is `LINES` in `delivery.mjs`. It goes in its own pack, `voices-simon.bin` (fetched the first time you ring him).
 From this folder, with the model and voices as above:
 
-1. `node spud-lines.mjs > spud-lines.json`
-2. `node render_thf.mjs spud-lines.json out_spud all`
-3. `python3 pack_thf.py out_spud ../../voices-spud.bin`, then change the `?v=` on `DV_VOX.url` in `index.html`.
+1. `node simon-lines.mjs > simon-lines.json`
+2. `node render_thf.mjs simon-lines.json out_simon all`
+3. `python3 pack_thf.py out_simon ../../voices-simon.bin`, then change the `?v=` on `DV_VOX.url` in `index.html`.
 
 `node tools/check-delivery.cjs awkward` says so if there's a line with no recording.

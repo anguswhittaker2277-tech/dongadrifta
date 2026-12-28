@@ -773,15 +773,15 @@ import { TOWN, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAcces
 import { buildWarren } from './warren.mjs?v=4';
 import * as TWN from './townsfolk.mjs?v=4';
 import { BITE, CARS, GAME_GRIP, MODES, SURFACES, STEP, Ticker, Walls, newCar, stepCar, flyCar, hitWalls, outline } from './car-physics.mjs?v=2';
-import * as FN from './fun.mjs?v=3';
-import * as FU from './fun-ui.mjs?v=3';
-import * as FP from './fun-props.mjs?v=3';
-import { Angler, CAN, CAST, Cans, Cricket, FIELD, PITCH, RAILS } from './fun-games.mjs?v=3';
-import * as DL from './delivery.mjs?v=1';
+import * as FN from './fun.mjs?v=4';
+import * as FU from './fun-ui.mjs?v=4';
+import * as FP from './fun-props.mjs?v=4';
+import { Angler, CAN, CAST, Cans, Cricket, FIELD, PITCH, RAILS } from './fun-games.mjs?v=4';
+import * as DL from './delivery.mjs?v=2';
 import { backpack } from './backpack.mjs?v=1';
 import { createBangs } from './bangs.mjs?v=1';
-import * as ST from './story.mjs?v=3';
-import * as PL from './story-place.mjs?v=2';
+import * as ST from './story.mjs?v=4';
+import * as PL from './story-place.mjs?v=3';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
 import { build8R } from './tractor-8r.mjs?v=2';
 import { buildMonsterTruck } from './monster-model.mjs?v=2';
@@ -6204,7 +6204,7 @@ function flightStep(ac, dt, controlled) {
   // rotor animation
   for (const r of M.rotors) { r.blades.rotation.y += r.dir * A.motor * P.spin * dt; r.disc.material.opacity = A.motor * 0.22; r.blades.children[0].visible = A.motor < 0.92; }
   if (M.leds.length) { const on = (A.bob % 1) < 0.5; M.leds[0].visible = on; M.leds[1].visible = !on; }
-  const spud = dvAirOf(ac); if (spud) { dvFlyAt(spud, ac, dt); return; }
+  const simon = dvAirOf(ac); if (simon) { dvFlyAt(simon, ac, dt); return; }
   // parked with nobody aboard and nothing moving: a look every half second is plenty (finding the ground under it is the dear bit)
   if (!controlled && A.landed && !A.autoTO && A.motor <= 0.001 && !(A.ng > 0.001) && Math.abs(A.pitch) + Math.abs(A.roll) < 1e-3 && (!A.vel || A.vel.lengthSq() < 1e-6) && ac.name !== 'spray' && !(A.wing > 0.001)) {
     A.idleT = (A.idleT || 0) - dt; if (A.idleT > 0) return; A.idleT = 0.5;
@@ -6934,9 +6934,9 @@ function makeMonsterVoice(L) {
   return V;
 }
 function mtkAudio(dt) {
-  const V = AU.mkV, veh = VEH.monster, sim = MTK.sim; if (!V) return; const mine = veh === activeVeh(), spud = !!veh.npc?.brings, run = !!sim && (sim.on || spud || (mine && MTK.crank > 0)) && (mine || veh.coast || spud); if (spud && sim && (mpwCli() || sim.rpm < 700)) { sim.rpm = 850 + Math.abs(veh.state.v) * 150; sim.load = .35; }
+  const V = AU.mkV, veh = VEH.monster, sim = MTK.sim; if (!V) return; const mine = veh === activeVeh(), simon = !!veh.npc?.brings, run = !!sim && (sim.on || simon || (mine && MTK.crank > 0)) && (mine || veh.coast || simon); if (simon && sim && (mpwCli() || sim.rpm < 700)) { sim.rpm = 850 + Math.abs(veh.state.v) * 150; sim.load = .35; }
   if (run && !V.on) V.start(MTK.cranked === true); if (!run && V.on) V.stop(); MTK.cranked = false; if (V.on) V.update(dt, sim, (mine ? S : veh.state).pos, mine && VIEW.cur === 'cab');
-  if (sim && !mine && !veh.coast && !spud) sim.rpm = 0;
+  if (sim && !mine && !veh.coast && !simon) sim.rpm = 0;
 }
 const mtkFeels = () => activeName === 'monster' && !SIM.npc;
 function mtkFX(dt, sim, thr, mine, fell, hit) {
@@ -9302,11 +9302,11 @@ function audioUpdate(dt) {
   for (const name of ['tractor', 'suv', 'bmw', 'buggy', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'ute', 'picker', 'rx', 'mack', 'exc', 'cx', 'bomb', 'patrol']) {
     const veh = VEH[name], V = AU.eng[name]; if (!V) continue;
     if (veh.npcOnly && Math.abs(veh.state?.v || 0) > 0.3) veh.goT = AU.ctx.currentTime;      // (the thieves' car and the police car: running while they're going, and a few seconds after)
-    const spud = !!veh.npc?.brings, running = !veh.wrecked && (veh === v || veh.coast || spud || (veh.npcOnly && veh.model.root.visible && (AU.ctx.currentTime - (veh.goT ?? -99) < 4 || (name === 'bomb' && THF.on && (THF.ph === 'escape' || THF.ph === 'chase')))));
+    const simon = !!veh.npc?.brings, running = !veh.wrecked && (veh === v || veh.coast || simon || (veh.npcOnly && veh.model.root.visible && (AU.ctx.currentTime - (veh.goT ?? -99) < 4 || (name === 'bomb' && THF.on && (THF.ph === 'escape' || THF.ph === 'chase')))));
     if (running && !V.on) V.start(); if (!running && V.on) V.stop();
     const st = veh === v ? S : veh.state; if (!st) continue;
     if (!V.on) continue;
-    const thr = veh === v ? (S.thr || 0) : spud ? mpwCli() ? Math.abs(st.v) > 1 ? 0.4 : 0 : DV.thr || 0 : 0;
+    const thr = veh === v ? (S.thr || 0) : simon ? mpwCli() ? Math.abs(st.v) > 1 ? 0.4 : 0 : DV.thr || 0 : 0;
     const spin = veh === v && S.spinRear != null ? (S.spinRear - S.v) * THREE.MathUtils.clamp(((S.slipA || 0) - 1) / 5, 0.15, 1) : 0;   // only real slip spins the revs up
     const vf = name === 'trophy' && veh === v ? Math.hypot(S.vx, S.vz) * Math.sign(S.v || 1) : st.v;
     const r = st.car && !veh.mp && (veh === v || !mpwCli()) ? carDrive(st.car, ENG[name]) : name === 'suv' ? suvDrive(V, thr, st.v, st.v + spin, dt) : name === 'ute' ? suvDrive(V, thr, st.v, st.v + spin, dt, ENG.ute) : veh.npcOnly ? suvDrive(V, Math.abs(st.v) > 2 ? 0.8 : 0.3, st.v, st.v, dt, ENG[name]) : name === 'buggy' ? suvDrive(V, thr, st.v, st.v + spin, dt, ENG.buggy) : name === 'bmw' ? suvDrive(V, thr, st.v, st.v + spin, dt, ENG.bmw) : name === 'dozer' ? dozerDrive(thr, st.v, veh === v) : name === 'dirtbike' ? dirtbikeDrive(V, thr, st.v, dt)
@@ -17180,7 +17180,7 @@ function voxStop(who) { const c = VOX.cur[who]; if (c) { for (const s of c) try 
 const voxNearDima = () => { const n = typeof DM !== 'undefined' && DM.n; if (!n || !npcAlive(n)) return false; const me = activeName === 'foot' ? F.pos : S.pos; return Math.hypot(n.pos.x - me.x, n.pos.z - me.z) < 7 || (SA.sheet && SA.sheet.classList.contains('show')); };
 const voxNearMadman = () => { const n = MM.n; if (!n || !npcAlive(n)) return false; const me = activeName === 'foot' ? F.pos : S.pos, p = n.veh && n.veh.state ? n.veh.state.pos : n.pos; return Math.hypot(p.x - me.x, p.z - me.z) < 5 || (MM.sheet && MM.sheet.classList.contains('show')); };
 function voxSay(n, text, radio) {      // (radio: Angus on the two-way, heard wherever you are)
-  if (n?.brings) return twVoxSay(n, text, 'spud', DV_VOX);
+  if (n?.brings) return twVoxSay(n, text, 'simon', DV_VOX);
   if (n && (n.tk || twWas(n))) { const t = twVoxSay(n, text); if (t || !n.tk) return t; }      // (the people of Warren: another pack again)
   if (n && (n.thief || n.cop)) return thfVoxSay(n, text);      // (the diesel thieves and the cops have their own little pack)
   if (!VOX.on || !text || typeof AU === 'undefined' || !AU.ctx || AU.on === false || document.hidden) return 0;
@@ -17327,7 +17327,7 @@ function npcPickVehicle(n) {
   for (const name of ['bmw', 'tractor', 'suv', 'tele', 'dozer', 'trophy', 'truck']) {
     const v = VEH[name]; if (!v || v.coast || v.mp || v.npc || (DV.st && DV.v === v) || beingDriven(name) || (WPN.VD[name] && WPN.VD[name].wrecked) || !v.state || !v.state.pos) continue;
     if (name === 'tractor' && typeof IMPL !== 'undefined' && IMPL.hooked || name === 'truck' && TIP.model && !TIP.free) continue;      // (not with something on the back)
-    if ((name === 'bmw' || v.yours > NPC.t) && !(n.grudgeT > NPC.t)) continue;                 // the BMW's yours, and so's whatever Spud's just brought you: they leave it alone unless you've had a go at them
+    if ((name === 'bmw' || v.yours > NPC.t) && !(n.grudgeT > NPC.t)) continue;                 // the BMW's yours, and so's whatever Simon's just brought you: they leave it alone unless you've had a go at them
     const d = Math.hypot(v.state.pos.x - n.pos.x, v.state.pos.z - n.pos.z); if (name === 'bmw' && d < 60) return v;          // ...and then it's the first thing they go for
     if (d < bd) { bd = d; best = v; }
   }
@@ -29230,13 +29230,13 @@ function funToDarts() {
 }
 
 /* ================================================================
-   GET IT DELIVERED (Dec 2026). Ring Spud, and whatever you're after gets brought to wherever you are. (What he's like, what he'll bring and
+   GET IT DELIVERED (Dec 2026). Ring Simon, and whatever you're after gets brought to wherever you are. (What he's like, what he'll bring and
    how it's flown is delivery.mjs.) He goes to where the thing really is and brings it by the same roads you would. All that's left out is
    what nobody can see: with nobody looking he's in it already, and further along. Nothing's ever put down, or picked up, in front of you.
    The host runs it, or you do on your own; everybody else draws what they're sent.
    ================================================================ */
 const DV = { st: '', t: 0, n: 0, v: null, p: null, by: '', last: '', way: null, find: null, air: null, net: null, ui: null };
-const DV_VOX = { url: 'voices-spud.bin?v=1', map: null, data: null, base: 0, p: null, bufs: new Map() };
+const DV_VOX = { url: 'voices-simon.bin?v=1', map: null, data: null, base: 0, p: null, bufs: new Map() };
 const _dvA = new THREE.Vector3(), _dvB = new THREE.Vector3(), _dvF = new THREE.Vector3();
 const dvWho = () => MP.on ? plById(DV.by) : plList()[0], dvPos = v => v.kind === 'air' ? v.st.pos : (vehSt(v) || v.state).pos, dvYaw = v => v.kind === 'air' ? v.st.yaw : (vehSt(v) || v.state).yaw;
 const dvBroke = v => v.kind === 'air' ? !!v.st.crashed : !!(v.wrecked || WPN.VD[v.name]?.wrecked || WPN.VD[v.name]?.disabled);
@@ -29247,8 +29247,8 @@ const dvHas = v => !!DV.st && DV.v === v && (DV.st === 'drive' || DV.st === 'fly
 // down the phone, to whoever rang him
 function dvPhone(cat, q = dvWho()) { const text = DV.last = DL.line(cat, DV.last); if (!q || q.local) dvRing(text); else mpSend({ k: 'dv', f: MP.me, to: q.id, ln: text }); }
 function dvRing(text) {
-  toast('Spud: “' + text + '”', Math.max(2.8, text.length * .075));
-  twVoxLoad(DV_VOX).then(() => { const C = twVoxOk() && twVoxClip('spud', text, DV_VOX); if (C) C.p.then(b => { if (!b || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; g.gain.value = .95; let q = s;
+  toast('Simon: “' + text + '”', Math.max(2.8, text.length * .075));
+  twVoxLoad(DV_VOX).then(() => { const C = twVoxOk() && twVoxClip('simon', text, DV_VOX); if (C) C.p.then(b => { if (!b || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; g.gain.value = .95; let q = s;
     for (const [type, f] of [['highpass', 480], ['lowpass', 3100]]) { const k = AU.ctx.createBiquadFilter(); k.type = type; k.frequency.value = f; q.connect(k); q = k; } q.connect(g); g.connect(AU.master); s.start(); }); });
 }
 // or to your face
@@ -29505,8 +29505,8 @@ function dvStraight(n, x, z, sp, dt) {
 
 /* ---------- him ---------- */
 // (nothing if he's still walking off from the last one, in front of somebody)
-function dvSpud() {
-  const n = DV.p ||= thfMakeNpc(DL.SPUD, { brings: true, slipR: 7 }); if (NPC.list.includes(n)) { if (n.st !== 'dvGone' && n.root.visible && !dvHid(n.pos.x, n.pos.z) && DV.t < 40) return null; }
+function dvSimon() {
+  const n = DV.p ||= thfMakeNpc(DL.SIMON, { brings: true, slipR: 7 }); if (NPC.list.includes(n)) { if (n.st !== 'dvGone' && n.root.visible && !dvHid(n.pos.x, n.pos.z) && DV.t < 40) return null; }
   else NPC.list.push(n); if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.hp = n.max; n.angry = n.ko = n.boom = false; n.tilt = n.sp = 0; n.route = n.way = null; n.gone = 0; n.slip = null; return n;
 }
 function dvAway(n) { if (!n) return; if (n.veh) { n.veh.npc = null; n.veh = null; } if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.st = 'dvGone'; n.t = 0; n.pos.set(-2060, -50, -2000); n.root.position.copy(n.pos); n.root.visible = false; n.sp = 0; n.slip = null; }
@@ -29584,7 +29584,7 @@ function dvPlanned(R) {
 function dvWait(dt, v) {
   if (DV.t < 2.2) return; if (v.mp && v.mp !== '#npc' || beingDriven(v.name) || SEQ.veh === v) { dvPhone('taken'); dvDone(); return; } if (v.kind === 'air' && isRemote(v)) { dvLift(); return; } if ((DV.look -= dt) > 0) return; DV.look = .35;
   if (v.npc && v.npc !== DV.p) { if (dvLent(v) && dvHidV(v)) syEmpty(v); else { if (DV.t > 9) { dvPhone('taken'); dvDone(); } return; } }
-  if (DV.p && NPC.list.includes(DV.p) && dvOver(v, DV.p)) return; const n = dvSpud(); if (!n) return; if (dvHidV(v)) { dvBoard(); return; } const c = dvUp(v); if (!c && DV.t < 14) return; if (!c) { dvBoard(); return; } const p = dvPos(v); thfPlace(n, c.x, c.z, Math.atan2(p.x - c.x, p.z - c.z), 'dvWalk'); n.legs = c.legs; n.far = c.legs.length > 1 && Math.hypot(c.legs[0][0] - c.x, c.legs[0][1] - c.z) > 4; n.jams = 0; DV.st = 'walk'; DV.t = 0;
+  if (DV.p && NPC.list.includes(DV.p) && dvOver(v, DV.p)) return; const n = dvSimon(); if (!n) return; if (dvHidV(v)) { dvBoard(); return; } const c = dvUp(v); if (!c && DV.t < 14) return; if (!c) { dvBoard(); return; } const p = dvPos(v); thfPlace(n, c.x, c.z, Math.atan2(p.x - c.x, p.z - c.z), 'dvWalk'); n.legs = c.legs; n.far = c.legs.length > 1 && Math.hypot(c.legs[0][0] - c.x, c.legs[0][1] - c.z) > 4; n.jams = 0; DV.st = 'walk'; DV.t = 0;
 }
 // how far along the way it is, near where it was last time (in lots of two metres)
 function dvAlong(P, x, z, at) { let best = 1e9, to = at; for (let i = Math.max(0, Math.floor(at) - 4); i < Math.min(P.length - 1, at + 16); i++) { const [a, b] = P[i], u = P[i + 1][0] - a, w = P[i + 1][1] - b, k = THREE.MathUtils.clamp(((x - a) * u + (z - b) * w) / (u * u + w * w || 1), 0, 1), d = Math.hypot(a + u * k - x, b + w * k - z); if (d < best) { best = d; to = i + k; } } return to; }
@@ -29740,7 +29740,7 @@ function dvLanded(v, n) {
 function dvNetOut() { const G = DV.st === 'fly' && DV.air, him = DV.p && NPC.list.includes(DV.p); return DV.st || him ? [DV.n, DV.st, DV.v?.name || '', DV.by, Math.round(dvLeft() / 10) * 10, him ? 1 : 0, G ? [G.plan, Math.round(G.s0 || 0), mpR(G.y), ...(G.off || []).map(mpR)] : 0] : null; }
 function dvNetIn(o) {
   if (!Array.isArray(o)) { if (DV.net) { dvNetAir(null); if (DV.p) npcRetire([DV.p]); } DV.net = null; return; } const [n, st, name, by, left, him, G] = o, v = VEH[name] || null, was = DV.net; if (was?.by === MP.me && was.n === n && /drive|fly/.test(was.st) && !st) funTick('ring'); DV.net = { n, st, v, by, left: +left || 0, air: DV.net?.air || null };
-  if (him) { DV.p ||= thfMakeNpc(DL.SPUD, { brings: true, slipR: 7 }); if (!NPC.list.includes(DV.p)) NPC.list.push(DV.p); twVoxLoad(DV_VOX); } else if (DV.p && NPC.list.includes(DV.p)) npcRetire([DV.p]); dvNetAir(v?.kind === 'air' && Array.isArray(G) && Array.isArray(G[0]) && G[0].slice(1).every(Number.isFinite) && G[1] ? { v, plan: G[0], s0: G[1], y: +G[2] || 0, off: [+G[3] || 0, +G[4] || 0] } : null);
+  if (him) { DV.p ||= thfMakeNpc(DL.SIMON, { brings: true, slipR: 7 }); if (!NPC.list.includes(DV.p)) NPC.list.push(DV.p); twVoxLoad(DV_VOX); } else if (DV.p && NPC.list.includes(DV.p)) npcRetire([DV.p]); dvNetAir(v?.kind === 'air' && Array.isArray(G) && Array.isArray(G[0]) && G[0].slice(1).every(Number.isFinite) && G[1] ? { v, plan: G[0], s0: G[1], y: +G[2] || 0, off: [+G[3] || 0, +G[4] || 0] } : null);
 }
 function dvNetAir(G) {
   const was = DV.net?.air; if (was && (!G || was.v !== G.v)) { if (was.v.npc === DV) was.v.npc = null; const A = was.v.st; if (!A.crashed) { A.landed = true; A.spd = 0; A.vel.set(0, 0, 0); } } if (!DV.net) return; if (!G) { DV.net.air = null; return; }
@@ -29759,7 +29759,7 @@ function dvRows() {
 function dvOpen() {
   if (DV.ui?.classList.contains('show')) { dvShut(); return; } if (!window.__game.ready || CRE.on) return; const no = SY.run || SY.busy || FUN.g ? dvNo() : ''; if (no) { toast(no, 2.2); return; } let sh = DV.ui; if (CHAT.open) chatOpen(false);
   if (!sh) { const st = document.createElement('style'); st.textContent = DL.CSS; document.head.appendChild(st); sh = DV.ui = document.createElement('div'); sh.id = 'dvSheet'; sh.className = 'yardOverlay'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.setAttribute('aria-label', 'Get it delivered');
-    sh.innerHTML = '<div class="yardCard"><div class="ch-head"><h2>Get it delivered</h2><button id="dvX" type="button" aria-label="Close">&times;</button></div><p>Pick one and Spud’ll bring it to you.</p><div id="dvList"></div></div>'; document.body.appendChild(sh); sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('#dvX')) { dvShut(); return; } const b = e.target.closest('[data-dv]'); if (b && !b.disabled) dvAsk(b.dataset.dv); }); }
+    sh.innerHTML = '<div class="yardCard"><div class="ch-head"><h2>Get it delivered</h2><button id="dvX" type="button" aria-label="Close">&times;</button></div><p>Pick one and Simon’ll bring it to you.</p><div id="dvList"></div></div>'; document.body.appendChild(sh); sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('#dvX')) { dvShut(); return; } const b = e.target.closest('[data-dv]'); if (b && !b.disabled) dvAsk(b.dataset.dv); }); }
   releaseControls(); DV.listT = 0; dvList(); sh.classList.add('show'); sh.querySelector('.yardCard').scrollTop = 0;
 }
 function dvShut() { DV.ui?.classList.remove('show'); }
@@ -29850,7 +29850,7 @@ addEventListener('keydown', e => {
 function sySay(text, cls = '') { const e = syUi().big; e.className = 'ui sy'; e.innerHTML = text; void e.offsetWidth; e.className = 'ui sy show ' + cls; }
 
 /* ---------- lines: the subtitle, the voice and who's talking ---------- */
-const SY_VOX = { url: 'voices-story-v1.bin?v=3', map: null, data: null, base: 0, p: null, bufs: new Map() };
+const SY_VOX = { url: 'voices-story-v1.bin?v=4', map: null, data: null, base: 0, p: null, bufs: new Map() };
 // Matt's and Angus's recordings are in with the rest of theirs; everybody else's lines for this are in the story's own pack
 function syClip(who, text) {
   if (!twVoxOk()) return null; const key = who === 'dazza' && LOOK.g === 'f' ? 'dazzaf' : who, C = twVoxClip(key, text, SY_VOX); if (C) return C;
@@ -30195,7 +30195,7 @@ async function syStart(id, from = 0) {
   const M = ST.MISSION[id]; if (!M) return; const no = syNo(); if (no) { toast(no, 2.4); return; } if (!SY.book.open(id)) { toast('That one comes later. Do the ones before it first', 2.4); return; }
   SY.busy = true; SY.hold = true; SY.M = M; SY.end = null; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); FUN.ui.hi?.classList.remove('show'); if (!BOOK.m.met) { BOOK.m.met = true; BOOK.keep(); } syShut(); audioInit(); releaseControls();
   const U = syUi(), [a, b, c] = U.black.firstChild.children; a.textContent = `Chapter ${ST.CHAPTER.n} · ${ST.CHAPTER.name}`; b.textContent = M.name; c.textContent = ''; U.black.classList.add('title'); SY.want = 1; const slow = setTimeout(() => { if (SY.busy) c.textContent = 'Getting everybody in place…'; }, 2500), nap = ms => new Promise(ok => setTimeout(ok, ms));
-  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=6'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
+  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=7'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
   SY.busy = false; const late = syAway() || F.dead > 0 || THF.meOn; if (late) { SY.hold = false; SY.want = 0; return; } SY.x = [false, false]; SY.bill = new Map(); syBegin(from);
 }
 // Somewhere near a clean slate, and off it goes. from: the stage to pick it up at, if you're having another crack

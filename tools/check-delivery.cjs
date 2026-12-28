@@ -1,4 +1,4 @@
-// Serve the checkout on port 3000. Ringing Spud for a vehicle: the list on little phones, him bringing all sorts of things
+// Serve the checkout on port 3000. Ringing Simon for a vehicle: the list on little phones, him bringing all sorts of things
 // to all sorts of places, and what happens when it doesn't go to plan. An emulated phone on a controlled clock, no sound.
 // It's two halves that don't need each other: node tools/check-delivery.cjs [places|awkward], or both without.
 const {chromium} = require('playwright');
@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 
 function install() {
-  window.spud = {
+  window.simon = {
     run(code) { return eval(code); },      // (the game's a module: this reaches inside it)
     // (no pigs having you off your feet, and no backpackers out in the machines, getting in his way)
     step() { for (const a of FA.pigs) a.chargeCD=a.ambT=99; for (const n of NPC.list) if (n.vehT) n.vehT=99; updateWorld(1/60,1/60); },
@@ -73,8 +73,8 @@ function install() {
 const root=path.join(__dirname,'..'), half=process.argv[2], places=half!=='awkward', awkward=half!=='places';
 (async()=>{
   // Everything he can say has been recorded.
-  const D=await import(path.join(root,'delivery.mjs')), b=fs.readFileSync(path.join(root,'voices-spud.bin')), clips=JSON.parse(b.subarray(4,4+b.readUInt32LE(0)));
-  assert.deepEqual(Object.values(D.LINES).flat().filter(line=>!(clips.spud?.[line]?.[2]>.3)),[],'these need recording: see tools/voices/README.md');
+  const D=await import(path.join(root,'delivery.mjs')), b=fs.readFileSync(path.join(root,'voices-simon.bin')), clips=JSON.parse(b.subarray(4,4+b.readUInt32LE(0)));
+  assert.deepEqual(Object.values(D.LINES).flat().filter(line=>!(clips.simon?.[line]?.[2]>.3)),[],'these need recording: see tools/voices/README.md');
 
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']}), errors=[];
   try {
@@ -85,20 +85,20 @@ const root=path.join(__dirname,'..'), half=process.argv[2], places=half!=='awkwa
     await page.route(url,async route=>{const response=await route.fetch(); await route.fulfill({response,body:(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();')});});
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
     await page.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors,undefined,{timeout:180000});
-    const ev=(fn,...args)=>page.evaluate(([code,args])=>spud.run('('+code+')')(...args),[String(fn),args]);
-    await page.waitForFunction(()=>spud.run("spud.step(); !!GOLF.place && !!VEH.ute.model.root.userData.ready && MM.ready"),undefined,{timeout:60000,polling:20});
+    const ev=(fn,...args)=>page.evaluate(([code,args])=>simon.run('('+code+')')(...args),[String(fn),args]);
+    await page.waitForFunction(()=>simon.run("simon.step(); !!GOLF.place && !!VEH.ute.model.root.userData.ready && MM.ready"),undefined,{timeout:60000,polling:20});
 
     if (awkward) {
     // The list, by tapping the phone up the top. Everything on it can be hit with a thumb, on the littlest phones too.
-    await ev(()=>spud.stand(188,45,3));
+    await ev(()=>simon.stand(188,45,3));
     for (const [width,height] of [[844,390],[667,375],[568,320],[1024,768]]) {
-      await page.setViewportSize({width,height}); await ev(()=>{spud.tick(.3); dvUi(1);}); await page.tap('#callBtn'); await page.waitForSelector('#dvSheet.show');
+      await page.setViewportSize({width,height}); await ev(()=>{simon.tick(.3); dvUi(1);}); await page.tap('#callBtn'); await page.waitForSelector('#dvSheet.show');
       const L=await page.evaluate(()=>{ const s=document.querySelector('#dvSheet .yardCard'), r=s.getBoundingClientRect(), rows=[...s.querySelectorAll('button')].map(e=>e.getBoundingClientRect()); return {rows:rows.length,small:rows.filter(e=>e.width<40||e.height<40).length,wide:s.scrollWidth-s.clientWidth,off:r.left<0||r.top<0||r.right>innerWidth||r.bottom>innerHeight}; });
       assert.ok(L.rows>=20,'only '+L.rows+' things on the list'); assert.deepEqual([L.small,L.wide>1,L.off],[0,false,false],'the list at '+width+'x'+height+': '+JSON.stringify(L));
       await page.keyboard.press('Escape'); await page.waitForSelector('#dvSheet:not(.show)',{state:'attached'});
     }
     await page.setViewportSize(viewport); await page.tap('#callBtn'); await page.waitForSelector('#dvSheet.show'); await page.locator('#dvSheet [data-dv=tractor]').tap();
-    assert.deepEqual(await ev(()=>{ const on=[document.getElementById('dvSheet').classList.contains('show'),!!DV.st,DV.v?.name]; spud.until(()=>DV.st==='drive',20); dvUi(1); on.push(document.getElementById('callBtn').classList.contains('on')); dvAsk('off'); spud.until(()=>!DV.st,14); spud.home('tractor'); return on; }),[false,true,'tractor',true],'picking the tractor');
+    assert.deepEqual(await ev(()=>{ const on=[document.getElementById('dvSheet').classList.contains('show'),!!DV.st,DV.v?.name]; simon.until(()=>DV.st==='drive',20); dvUi(1); on.push(document.getElementById('callBtn').classList.contains('on')); dvAsk('off'); simon.until(()=>!DV.st,14); simon.home('tractor'); return on; }),[false,true,'tractor',true],'picking the tractor');
     }
 
     // Big, little, slow, towing a trailer, on tracks, on two wheels, and by air. Near you, and not in or through anything.
@@ -106,9 +106,9 @@ const root=path.join(__dirname,'..'), half=process.argv[2], places=half!=='awkwa
     if (places) for (const [where,x,z,yaw,names,near] of [
       ['the dongas',188,45,3,['suv','tractor','dirtbike','dozer','flyer','para'],4],['in front of the shed',0,-8,0,['picker','truck'],5],
       ['a paddock',140,5,1,['monster','spray'],5],['the main street',-515,5023.8,0,['bmw','scooter'],5],['Dustwater Springs',412.9,1292.3,0,['suv','tele'],6],['the farm road',354.1,1270.8,0,['bike'],5]]) {
-      await ev((x,z,yaw)=>{spud.stand(x,z,yaw); spud.tick(2);},x,z,yaw);
+      await ev((x,z,yaw)=>{simon.stand(x,z,yaw); simon.tick(2);},x,z,yaw);
       for (const name of names) {
-        await ev((x,z,yaw)=>spud.stand(x,z,yaw),x,z,yaw); const r=await ev(name=>spud.order(name),name); await ev(name=>spud.home(name),name);
+        await ev((x,z,yaw)=>simon.stand(x,z,yaw),x,z,yaw); const r=await ev(name=>simon.order(name),name); await ev(name=>simon.home(name),name);
         assert.ok(r.gap!==undefined,'the '+name+' never got to '+where); assert.ok(r.planned!==null,'the '+name+' to '+where+': '+r.said); assert.ok(r.empty,'he never got out of the '+name);
         assert.ok(r.gap<(name==='para'?16:near)+Math.max(0,r.planned-2.5),'the '+name+' pulled up '+r.gap.toFixed(1)+' m from you at '+where+' (he was going for '+r.planned.toFixed(1)+')'); assert.deepEqual(r.odd,[],'the '+name+' to '+where); assert.ok(r.left<69,'he hung about for '+r.left.toFixed(0)+' s after bringing the '+name+' to '+where+': '+r.at); runs.push(r.gap);
       }
@@ -116,11 +116,11 @@ const root=path.join(__dirname,'..'), half=process.argv[2], places=half!=='awkwa
     if (places) assert.ok(await ev(()=>!!BOOK.m.did.ring),'it never got ticked off the list of things to try');
 
     if (awkward) {
-    assert.deepEqual(await ev(()=>spud.awkward()),[]);
+    assert.deepEqual(await ev(()=>simon.awkward()),[]);
 
     // And a mission starting while he's on his way.
-    await ev(()=>{ resetAll(); spud.stand(188,45,3); dvAsk('tractor'); spud.until(()=>DV.st==='drive',20); spud.tick(2); SY.book.open=()=>true; syStart('valet'); });
-    await page.waitForFunction(()=>spud.run('!!SY.run'),undefined,{timeout:30000}); assert.deepEqual(await ev(()=>{spud.tick(1); return [DV.st,!!VEH.tractor.npc,NPC.list.includes(DV.p)];}),['',false,false],'he was still about once the mission had started');
+    await ev(()=>{ resetAll(); simon.stand(188,45,3); dvAsk('tractor'); simon.until(()=>DV.st==='drive',20); simon.tick(2); SY.book.open=()=>true; syStart('valet'); });
+    await page.waitForFunction(()=>simon.run('!!SY.run'),undefined,{timeout:30000}); assert.deepEqual(await ev(()=>{simon.tick(1); return [DV.st,!!VEH.tractor.npc,NPC.list.includes(DV.p)];}),['',false,false],'he was still about once the mission had started');
     }
     assert.deepEqual(errors,[]);
     console.log('Delivery passed: voices'+(places ? ', '+runs.length+' brought and handed over, '+Math.max(...runs).toFixed(1)+' m off at the most' : '')+(awkward ? ', the list on four screens, called off, kicked out, beaten to it, blown up, one at a time, hemmed in, towing the tiller, a reset and a mission' : '')+'.');
