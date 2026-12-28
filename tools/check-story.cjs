@@ -243,21 +243,26 @@ async function dialogue(browser,errors,out) {
       const fallback=VOX.cur[who].length===1 && VOX.cur[who][0].buffer===base;
       quick();
       const cooled=!n.bub.bx.textContent.includes(phrase);
-      // A temporary buffer stands in for an unrecorded phrase in this page only.
-      clips[key]=take || clips[who==='mt'?'five':'ow mate'];
+      if (!take) throw Error('Missing recorded line for '+who+': '+phrase);
+      clips[key]=take;
       n.asideUntil=NPC.t; speak();
       const buffers=await Promise.all(info.parts.map(t=>voxBuf(clips[voxNorm(t)])));
       const ordered=VOX.cur[who].length===2 && buffers.every((b,i)=>b && VOX.cur[who][i].buffer===b);
-      results.push({who,full,fallback,cooled,ordered,missing});
-      voxStop(who); if (!take) delete clips[key];
+      voxStop(who);
+      // The same recording plays on its own in Chapter 1.
+      syLine(who==='ag'?'angus':'matt',phrase);
+      const audio=await voxBuf(take);
+      const story=audio?.duration>.3 && SY.src?.buffer===audio;
+      syHush();
+      results.push({who,full,fallback,cooled,ordered,story,missing});
     }
     return results;
   })()`);
   assert.match(spoken[0].full,/ Does that make sense\?$/);
   assert.match(spoken[1].full,/^Aww man… /);
-  for (const {who,fallback,cooled,ordered,missing} of spoken) {
+  for (const {who,fallback,cooled,ordered,story,missing} of spoken) {
     assert.deepEqual(missing,[],who+' original recordings');
-    assert.ok(fallback && cooled && ordered,JSON.stringify(spoken));
+    assert.ok(fallback && cooled && ordered && story,JSON.stringify(spoken));
   }
   await run('setSound(false); SY.book.open=()=>true; void 0');
   for (const [mission,part,line] of [['eye',0,'angus: Does that make sense?'],['valet',0,'matt: Aww man…'],['launch',3,'matt: Aww man…']]) {

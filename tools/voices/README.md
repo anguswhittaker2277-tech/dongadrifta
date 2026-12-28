@@ -58,14 +58,13 @@ Angus just says it in his speech bubble (or as a radio message at the top of the
 
 ### Reusable takes
 
-Record just the words in each row of the two `-lines-to-record.csv` files.
 Angus checks in after an explanation (`rec_ag/ag_122.wav`). Matt sighs before
 a complaint (`rec_mt/mt_148.wav`). Each is also a standalone line in Chapter 1.
 The yard keeps playing the original line if the extra take is missing.
 
-After adding the recordings, run `python3 add_rec.py ../../voices-v1.bin` here,
-bump the `VOX.url` version in `index.html` and remove the completed rows from
-the two pending lists. Keep them in the full CSVs.
+To replace a take, use the same filename and run `python3 add_rec.py ../../voices-v1.bin`
+from this folder. Set the `VOX.url` version in `index.html` to the first eight characters
+of the new pack’s MD5 checksum so returning players get the update.
 
 ## The diesel thieves and the cops
 
