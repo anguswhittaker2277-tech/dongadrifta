@@ -25,7 +25,7 @@ function triangle(ground,op,a,b,c,visit) {
     const k=cell(x,z), before=ground.grid[k];
     if (before & bit) continue;
     // Break edge ties consistently when a boundary runs along a line of
-    // sample centres. Including both outside edges would credit a seventh row.
+    // sample centres. Including both outside edges would credit an extra row.
     const u=x+.5000001-a.x, v=z+.50000001-a.z;
     const s=(u*ez-v*ex)/det, t=(v*dx-u*dz)/det;
     if (s<0 || t<0 || s+t>1) continue;

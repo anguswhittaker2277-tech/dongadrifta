@@ -748,7 +748,7 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 import * as THREE from 'three';
 import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
 import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs';
-import { buildTrailedTool, buildFrontTank, buildGasRig, speedtillerSize } from './implement-models.mjs';
+import { buildTrailedTool, buildFrontTank, buildGasRig, gasRigSize, speedtillerSize } from './implement-models.mjs?v=2';
 import { newGround, cell as cultCell, cultivate, draftForce, RIP, DISC, GAS } from './cultivation.mjs';
 import { readScan } from './scan-loader.mjs';
 import { hold, releasePointers, stickControl } from './controls.mjs';
@@ -11067,7 +11067,7 @@ const IMPL_DEFS = [
   { id: 'tiller', label: 'Speedtiller', ...speedtillerSize, verb: 'Tilled', ...lotParking.tiller, L: 4.25, depth: 6.3, workV: 14 / 3.6, draft: 0.75, tex: 0, color: 0x07a461, mass: 6500 },
   { id: 'disc', label: 'disc plough', verb: 'Ploughed', ...lotParking.disc, L: 4.89, width: 4.2, transport: 4.55, depth: 7.32, workV: 9 / 3.6, draft: 1.0, tex: DISC, color: 0xffc42a, mass: 5200 },
   { id: 'ripper', label: 'deep ripper', verb: 'Ripped', ...lotParking.ripper, L: 3.35, width: 4.5, transport: 4.25, depth: 4.95, workV: 7 / 3.6, draft: 1.55, tex: RIP, color: 0x098a43, mass: 3780 },
-  { id: 'gasRig', label: 'gas rig', verb: 'Fertilised', ...lotParking.gasRig, L: 1.5, width: 6, transport: 6, depth: 2, workV: 10 / 3.6, draft: .8, tex: GAS, mass: 1650 },
+  { id: 'gasRig', ...gasRigSize, verb: 'Fertilised', ...lotParking.gasRig, L: 1.5, depth: 2, workV: 10 / 3.6, draft: .8, tex: GAS, mass: 1650 },
 ];
 const IMPL = { list: [], hooked: null, rx: null, told: {}, ground: newGround() };
 const tractors = ['tractor','rx'];
@@ -11092,7 +11092,7 @@ function implWidth(I) {
 const CULT = { N: 3200, seg: 6, mesh: null, i: 0, used: 0 };
 function cultTex() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'), r = rng(404);
-  // One 128 px panel per operation, including the six narrow gas rig slots.
+  // One 128 px panel per operation, with one slot per gas rig row.
   x.fillStyle = '#5a4430'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#4e3a28'; x.fillRect(128, 0, 128, 128);
   for (let i = 0; i < 900; i++) { const v = 60 + Math.floor(r() * 40); x.fillStyle = `rgba(${v + 30},${v + 12},${v - 8},0.6)`; x.fillRect(r() * 128, r() * 128, 1 + r() * 2, 1 + r() * 2); }
   for (let k = 0; k < 8; k++) { x.fillStyle = 'rgba(40,28,18,0.35)'; x.fillRect(k * 16 + 6, 0, 3, 128); }
@@ -11113,8 +11113,8 @@ function cultTex() {
     x.fillRect(256+r()*126,r()*128,1+r(),1+r()*3);
   }
   x.fillStyle='#71533b'; x.fillRect(384,0,128,128);
-  for (let i=0; i<6; i++) {
-    const a=384+(i+.5)*128/6;
+  for (let i=0; i<gasRigSize.rows; i++) {
+    const a=384+(i+.5)*128/gasRigSize.rows;
     x.fillStyle='#937253'; x.fillRect(a-2,0,4,128);
     x.fillStyle='#483728'; x.fillRect(a-1,0,2,128);
   }
@@ -11369,7 +11369,7 @@ function implWork(I,dt) {
     }
     if (!IMPL.told[D.id]) {
       IMPL.told[D.id]=true;
-      toast(D.tex===GAS ? 'Six rows at a time. Aim for 10 km/h' : D.tex===RIP ? 'Nine shanks in the ground. Aim for 7 km/h' :
+      toast(D.tex===GAS ? `${D.rows} rows at a time. Aim for 10 km/h` : D.tex===RIP ? 'Nine shanks in the ground. Aim for 7 km/h' :
         D.id==='tiller' ? 'The Speedtiller works best at 12–15 km/h' : 'The plough works best at 8–9 km/h',2.2);
     }
   } else I.last=null;

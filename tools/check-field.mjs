@@ -24,9 +24,11 @@ test('coverage survives reloads, retains old scores and ignores corrupt data',()
 
 test('fertiliser credit is separate from tillage and only counts each row once',()=>{
   const g=newGround();
-  const pass=op=>cultivate(g,op,{x:-151,z:-120},{x:-145,z:-120},{x:-151,z:-110},{x:-145,z:-110});
-  pass(GAS); pass(GAS); pass(RIP);
-  assert.deepEqual(g.area,[0,0,60,60]);
+  const pass=(op,x,end)=>cultivate(g,op,{x,z:-120},{x:end,z:-120},{x,z:-110},{x:end,z:-110});
+  pass(GAS,-152,-144); pass(GAS,-144,-152); pass(RIP,-151,-145);
+  assert.deepEqual(g.area,[0,0,60,80]);
+  for (let x=-153;x<=-144;x++)
+    assert.equal(!!(g.grid[cell(x,-119)]&(1<<GAS)),x>=-152 && x< -144,'row '+x);
   assert.equal(g.grid[cell(-149,-119)],(1<<GAS)|(1<<RIP));
 });
 

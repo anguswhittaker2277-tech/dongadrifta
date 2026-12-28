@@ -72,8 +72,8 @@ function install() {
       I.hitch.copy(drawbarPos(S,activeName)); I.yaw=0; I.last=null;
       wait(.3);
     },
-    harvest() {
-      for (let i=0;i<10;i++) for(let j=0;j<25;j++) cfPick(j*CF.rows+i);
+    harvest(rows=10) {
+      for (let i=0;i<rows;i++) for(let j=0;j<25;j++) cfPick(j*CF.rows+i);
     },
     stop() { S.v=S.vx=S.vz=0; wait(.2); },
     report() {
@@ -94,10 +94,14 @@ function install() {
           sections.push(Math.round(mid.x*100)/100);
         }
       });
+      // All coulters share one mesh. Group their vertices by row centre.
+      const points=tool?.root.getObjectByName('Coulters')?.geometry.attributes.position;
+      const rows=new Set();
+      if (points) for (let j=0;j<points.count;j++) rows.add(Math.floor(points.getX(j))+.5);
       const tank=IMPL.tank, weights=VEHICLES.tractor.weights;
       const strip=CULT.mesh.geometry.attributes.position;
       const swath=CULT.used && Math.hypot(strip.getX(0)-strip.getX(CULT.seg),strip.getZ(0)-strip.getZ(CULT.seg));
-      return {swath,hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
+      return {swath,rows:[...rows].sort((a,b)=>a-b),hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
         parked:!tank.on && tank.root.parent===scene && tank.legs.visible && weights.visible,front:SPECS.tractor.front,
         wheel:wheel?.rotation.x,discs,rollers,wings,blades,sections,span:I && implWidth(I),id:I?.D.id,low:I?.low,fold:I?.fold,lower:I?.lowered,area:IMPL.ground.area,
         crop:CF.total-CF.left,cleared:m.elements[0]===0,strip:CULT.used,speed:Math.hypot(S.vx,S.vz)*3.6,
@@ -109,7 +113,7 @@ function install() {
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']});
   const viewport=mobile?{width:844,height:390}:{width:1200,height:720};
   const page=await browser.newPage({viewport,screen:viewport,isMobile:mobile,hasTouch:mobile});
-  const url='http://127.0.0.1:3000/?solo=1', errors=[];
+  const url='http://127.0.0.1:'+(process.env.PORT||3000)+'/?solo=1', errors=[];
   page.on('pageerror',e=>errors.push(String(e.stack||e).slice(0,350)));
   try {
     await page.addInitScript(()=>{ (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')); localStorage.setItem('wfy.gfx','low'); });
@@ -180,6 +184,11 @@ function install() {
       await act('lower',1.5);
       const first=await report();
       assert.ok(!first.lower && !first.crop && !first.strip,'standing crop protected');
+      if (i===3) {
+        await page.evaluate(()=>farm.harvest(7));
+        await act('lower',1.4);
+        assert.equal((await report()).lower,false,'the eighth row still has standing cotton');
+      }
       await page.evaluate(()=>farm.harvest());
       await act('lower',1.4);
       await drive(name,7);
@@ -189,7 +198,10 @@ function install() {
       assert.ok(Math.abs(r.speed-speed)<.8,JSON.stringify(r));
       assert.ok(await page.locator('#cultchip').isVisible() && r.hud.includes('m²'));
       if (i===3) {
-        assert.ok(r.hud.includes('BIG N') && /fertilised/i.test(r.hud),r.hud);
+        assert.equal(r.span,8);
+        assert.ok(Math.abs(r.swath-8)<.01,'eight metres of worked ground');
+        assert.deepEqual(r.rows,[-3.5,-2.5,-1.5,-.5,.5,1.5,2.5,3.5]);
+        assert.ok(r.hud.includes('BIG N') && /8-row gas rig/i.test(r.hud) && /fertilised/i.test(r.hud),r.hud);
         assert.equal(r.cleared,false,'gas slots retain stalks');
       } else assert.ok(r.cleared,'no stalks left behind the tool');
       assert.ok(r.wheel>5,'support wheels rotate');

@@ -599,6 +599,13 @@ export function buildFrontTank() {
   return {root,legs,rails};
 }
 
+// Field 6 has one-metre cotton rows. Keep the outer half-row on each
+// side in the working width, including when checking for standing plants.
+const gasRows=8, gasPitch=1, gasWidth=gasRows*gasPitch;
+export const gasRigSize={
+  label:`${gasRows}-row gas rig`, rows:gasRows, width:gasWidth, transport:gasWidth
+};
+
 // Three-point toolbar. Its short headstock stays square to the tractor,
 // including in reverse. The row units lift together at the headland.
 export function buildGasRig() {
@@ -606,9 +613,10 @@ export function buildGasRig() {
   root.add(bar);
   const b=assembly(bar), wheels=assembly(bar), coulters=assembly(bar);
   const grey=0x849492, rust=0x72523d, worn=0x54483e;
-  for (const z of [-.65,-1.56]) b.rail(grey,5.98,.175,.163,0,0,z);
+  const edge=gasWidth/2;
+  for (const z of [-.65,-1.56]) b.rail(grey,gasWidth-.02,.175,.163,0,0,z);
   for (const s of sides) {
-    for (const x of [.41,1.23,2.77]) {
+    for (const x of [.41,1.23,2.77,edge-.23]) {
       b.rail(grey,.17,.149,1.068,s*x,.034,-1.105);
       for (const z of [-.65,-1.56]) {
         b.box(worn,.216,.026,.24,s*x,.117,z);
@@ -620,7 +628,7 @@ export function buildGasRig() {
     b.pin(steel,.044,.195,s*.27,.334,-.415,0,0,half);
     b.hose([[s*.132,.334,-1.01],[s*.146,.548,-.83],[s*.229,.567,-.476],[s*.212,.334,-.415]],.025);
     // White-rim gauge wheels on the front corners of the toolbar.
-    const x=s*2.79;
+    const x=s*(edge-.21);
     b.plate(grey,x,.104,[[-.825,.028],[-.534,.06],[-.216,-.448],[-.378,-.529]]);
     b.pin(rust,.081,.245,x,-.425,-.329,0,0,half);
     wheels.add(new T.LatheGeometry([[.16,-.113],[.286,-.123],[.326,-.088],[.326,.088],[.286,.123],[.16,.113]]
@@ -632,14 +640,14 @@ export function buildGasRig() {
       const a=i*Math.PI/12;
       wheels.box(steel,.184,.014,.03,x,.326*Math.cos(a),.326*Math.sin(a),a);
     }
-    b.box(0xb12719,.175,.069,.014,s*2.814,.012,-1.648);
+    b.box(0xb12719,.175,.069,.014,s*(edge-.186),.012,-1.648);
   }
   b.pin(steel,.067,.877,0,.43,-.625,0,0,half);
   b.rail(grey,.155,.125,.954,0,.015,-1.12);
   b.pin(grey,.124,.272,0,.176,-1.12);
   b.pin(0x39534f,.171,.082,0,.32,-1.12);
-  for (let i=0;i<6;i++) {
-    const x=i-2.5;
+  for (let i=0;i<gasRows;i++) {
+    const x=(i+.5)*gasPitch-edge;
     b.hose([[.035*x,.331,-1.14],[.41*x,.478,-1.23],[.78*x,.226,-1.26],
       [x,.187,-1.48],[x+.057,.024,-1.854],[x+.04,-.588,-1.897]],.017);
     b.box(rust,.177,.224,.263,x,.007,-1.56);
@@ -655,7 +663,7 @@ export function buildGasRig() {
     coulters.add(new T.TorusGeometry(.218,.007,4,24),0xb8aa96,x,0,0,0,half);
     coulters.pin(rust,.069,.207,x,0,0,0,0,half);
   }
-  b.build('Six row gas rig');
+  b.build(gasRigSize.label);
   const tyre=wheels.build('Gauge wheels',0,-.425,-.329,iron);
   const discs=coulters.build('Coulters',0,-.536,-.923);
   const links=sides.map(s=>ram(root,s*.347,.18));

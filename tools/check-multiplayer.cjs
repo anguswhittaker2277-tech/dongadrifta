@@ -207,7 +207,7 @@ async function run() {
     proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:'127.0.0.1'}:undefined});
   try {
     const context=await browser.newContext({viewport:{width:844,height:390}});
-    const url='http://127.0.0.1:3000/?mp=local&solo=1', errors=[];
+    const url='http://127.0.0.1:'+(process.env.PORT||3000)+'/?mp=local&solo=1', errors=[];
     await context.addInitScript(()=>{(localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1'));localStorage.setItem('wfy.gfx','normal');});
     await context.route(url,async route=>{
       const response=await route.fetch();
@@ -306,7 +306,7 @@ async function run() {
       for (const p of pages) {
         assert.deepEqual(await tools(p),['gasRig','ripper']);
         assert.ok(await p.evaluate(()=>net.tank()),'front and rear together');
-        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,6]);
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,8],'eight gas rig rows on both screens');
       }
       await guest.evaluate(()=>net.dropTank());
       await step(20);

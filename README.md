@@ -144,7 +144,7 @@ Take the **tractor** or **9RX** across the road from the machinery shed to the e
 | Green Speedtiller | 9 m | 14 km/h | Two staggered rows of discs and three open cage rollers finish the seedbed |
 | Yellow offset disc plough | 4.2 m | 9 km/h | Two opposing gangs of scalloped discs turn the soil |
 | Green Rhino deep ripper | 4.5 m | 7 km/h | Nine curved shanks break up compacted ground |
-| Gas rig with BIG N tank | 6 m | 10 km/h | Fertilise six rows per pass with the little tractor |
+| Gas rig with BIG N tank | 8 m | 10 km/h | Fertilise eight rows per pass with the little tractor |
 
 For **fertilising**, take the little wheeled tractor to the white BIG N tank beside the gas rig. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
 
