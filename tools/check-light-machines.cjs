@@ -81,7 +81,8 @@ function install() {
       // Doors open, boom up, wheels turned: whatever state it's in after being worked hard, with you still in it.
       const worked=await ev(n=>light.work(n),name); if (worked==='worked') {
         const m=await ev(async n=>{const M=MLOD.get(n), made=await light.made(n); light.look(n,1,130); const r=await light.pair(n); r.made=made; r.moves=M.light?.parts.length; return r;},name);
-        if (m.made!=='made') bad.push(name+' worked: '+m.made); score(name+' worked',m,7,10);
+        if (m.made!=='made') bad.push(name+' worked: '+m.made); score(name+' worked',m,7,10,14);      // (the drone's only a couple of dozen dots from here, so where its blades happen to be moves the average: 9.7 to 10.9 on the same code)
+       
       } else bad.push(name+': '+worked);
       await ev(n=>{light.out(); light.home(n);},name);
     }
