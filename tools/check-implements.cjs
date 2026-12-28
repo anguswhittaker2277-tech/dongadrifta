@@ -80,7 +80,13 @@ function install() {
       const I=implOn(activeName);
       const k=cfCellAt(-148,-121), [,b,n]=CF.where[k], m=new THREE.Matrix4();
       b.getMatrixAt(n,m);
-      const tool=I?.M, wheel=tool?.root.getObjectByName('Dual compactor wheels') || tool?.root.getObjectByName('Transport wheels') || tool?.root.getObjectByName('Gauge wheels');
+      const tool=I?.M, wheel=tool?.root.getObjectByName('Dual compactor wheels') || tool?.root.getObjectByName('Transport wheels') || tool?.root.getObjectByName('Gauge wheels') ||
+        tool?.root.getObjectByName('Planter gauge wheels');
+      const units=tool?.root.getObjectByName('1705 row units');
+      const seedRows=Array.from({length:units?.count||0},(_,i)=>units.instanceMatrix.array[i*16+12]);
+      const closing=tool?.root.getObjectByName('Closing wheels')?.rotation.x;
+      const driveTyre=tool?.root.getObjectByName('Planter drive tyres')?.rotation.x;
+      const stands=tool?.root.getObjectByName('Parking legs')?.visible;
       const discs=['Front discs','Rear discs'].map(name=>tool?.root.getObjectByName(name)?.rotation.x);
       const rollers=[], wings=[];
       const blades=[],sections=[];
@@ -101,7 +107,7 @@ function install() {
       const tank=IMPL.tank, weights=VEHICLES.tractor.weights;
       const strip=CULT.mesh.geometry.attributes.position;
       const swath=CULT.used && Math.hypot(strip.getX(0)-strip.getX(CULT.seg),strip.getZ(0)-strip.getZ(CULT.seg));
-      return {swath,rows:[...rows].sort((a,b)=>a-b),hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
+      return {swath,seedRows,closing,driveTyre,stands,rows:[...rows].sort((a,b)=>a-b),hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
         parked:!tank.on && tank.root.parent===scene && tank.legs.visible && weights.visible,front:SPECS.tractor.front,
         wheel:wheel?.rotation.x,discs,rollers,wings,blades,sections,span:I && implWidth(I),id:I?.D.id,low:I?.low,fold:I?.fold,lower:I?.lowered,area:IMPL.ground.area,
         crop:CF.total-CF.left,cleared:m.elements[0]===0,strip:CULT.used,speed:Math.hypot(S.vx,S.vz)*3.6,
@@ -152,7 +158,8 @@ function install() {
       await wait(t);
     };
     assert.equal(await page.evaluate(()=>farm.position(['rx',3])),undefined,'gas rig is for the little tractor');
-    for(const [name,i,id,speed] of [['tractor',3,'gasRig',10],['rx',2,'ripper',7],['tractor',1,'disc',9],['rx',0,'tiller',14],['tractor',2,'ripper',7],['rx',1,'disc',9],['tractor',0,'tiller',14]]) {
+    assert.equal(await page.evaluate(()=>farm.position(['rx',4])),undefined,'planter is for the little tractor');
+    for(const [name,i,id,speed] of [['tractor',4,'planter',8],['tractor',3,'gasRig',10],['rx',2,'ripper',7],['tractor',1,'disc',9],['rx',0,'tiller',14],['tractor',2,'ripper',7],['rx',1,'disc',9],['tractor',0,'tiller',14]]) {
       assert.equal(await page.evaluate(a=>farm.position(a),[name,i]),id);
       await act('hook');
       const coupled=await report();
@@ -184,16 +191,22 @@ function install() {
       await act('lower',1.5);
       const first=await report();
       assert.ok(!first.lower && !first.crop && !first.strip,'standing crop protected');
-      if (i===3) {
+      if (i===4) {
+        assert.equal(first.stands,false,'legs stowed when coupled');
+        assert.equal(first.closing,coupled.closing,'closing wheels stop when raised');
+        assert.ok(first.parked,'plants without the front tank');
+      }
+      if (i===3 || i===4) {
         await page.evaluate(()=>farm.harvest(7));
         await act('lower',1.4);
         assert.equal((await report()).lower,false,'the eighth row still has standing cotton');
       }
-      await page.evaluate(()=>farm.harvest());
+      const pickedRows=i===3 || i===4 ? 8 : 10;
+      await page.evaluate(n=>farm.harvest(n),pickedRows);
       await act('lower',1.4);
       await drive(name,7);
       const r=await report();
-      assert.equal(r.crop,250,'no extra cotton picked');
+      assert.equal(r.crop,pickedRows*25,'no extra cotton picked');
       assert.ok(r.strip>4 && r.area[i]>25 && r.low===1,JSON.stringify(r));
       assert.ok(Math.abs(r.speed-speed)<.8,JSON.stringify(r));
       assert.ok(await page.locator('#cultchip').isVisible() && r.hud.includes('m²'));
@@ -204,6 +217,13 @@ function install() {
         assert.ok(r.hud.includes('BIG N') && /8-row gas rig/i.test(r.hud) && /fertilised/i.test(r.hud),r.hud);
         assert.equal(r.cleared,false,'gas slots retain stalks');
       } else assert.ok(r.cleared,'no stalks left behind the tool');
+      if (i===4) {
+        assert.deepEqual(r.seedRows,[-3.5,-2.5,-1.5,-.5,.5,1.5,2.5,3.5]);
+        assert.ok(r.span>8 && Math.abs(r.swath-8)<.01,'the marker discs extend past eight planted metres');
+        assert.equal(r.area[i]%8,0,'eight rows of cotton per pass');
+        assert.ok(r.closing>r.wheel && r.driveTyre>5,'closing and ground drive wheels turn at different speeds');
+        assert.ok(/JD 1705/i.test(r.hud) && /cotton · 8 rows · planting/i.test(r.hud) && /planted/i.test(r.hud),r.hud);
+      }
       assert.ok(r.wheel>5,'support wheels rotate');
       if (i===0) {
         assert.equal(r.span,9);

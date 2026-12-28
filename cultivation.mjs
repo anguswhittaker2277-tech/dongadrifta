@@ -1,13 +1,13 @@
 // One bit per operation per square metre. Includes all of Field 6 west of the old -130 m limit.
 const left = -330, top = -260, width = 600, height = 490;
-export const DISC = 1, RIP = 2, GAS = 3;
+export const DISC = 1, RIP = 2, GAS = 3, PLANT = 4;
 export function cell(x,z) {
   const i = Math.floor(x)-left, j = Math.floor(z)-top;
   return i>=0 && i<width && j>=0 && j<height ? j*width+i : -1;
 }
 
 export function newGround() {
-  return { grid: new Uint8Array(width*height), area: [0,0,0,0] };
+  return { grid: new Uint8Array(width*height), area: Array(PLANT+1).fill(0) };
 }
 
 // Test the two triangles of the actual strip, including in a turn. Never count

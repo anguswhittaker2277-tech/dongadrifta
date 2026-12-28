@@ -33,6 +33,7 @@ export const lotParking={
   // Next bay along, set back to align the shorter ripper with the tiller’s rear roller.
   ripper:{hitch:[58.4,26.7],yaw:-1.287},
   gasRig:{hitch:point(verge,32.35,1.33),yaw:-.505},
+  planter:{hitch:point(verge,42.55,1.65),yaw:-.505},
   tank:{hitch:point(verge,22,0),yaw:Math.PI-.505}
 };
 

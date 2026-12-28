@@ -271,7 +271,7 @@ async function run() {
       for (const p of pages) assert.deepEqual(await tools(p),['disc','ripper'],'simultaneous tractors');
       await guest.evaluate(()=>net.pass('tractor'));
       await step(18);
-      for (const p of pages) assert.deepEqual(await p.evaluate(()=>net.coverage()),[0,5,5,0],'both tools on both screens');
+      for (const p of pages) assert.deepEqual(await p.evaluate(()=>net.coverage()),[0,5,5,0,0],'both tools on both screens');
       await guest.evaluate(()=>net.drop());
       await step(24);
       await host.evaluate(()=>net.staleTool());
@@ -292,7 +292,7 @@ async function run() {
       await step(16);
       for (const p of pages) {
         assert.equal(await p.evaluate(()=>net.span()),9,'full working width');
-        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,0],'three implements on both screens');
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,0,0],'three implements on both screens');
       }
       await guest.evaluate(()=>net.drop());
       await step(18);
@@ -306,13 +306,23 @@ async function run() {
       for (const p of pages) {
         assert.deepEqual(await tools(p),['gasRig','ripper']);
         assert.ok(await p.evaluate(()=>net.tank()),'front and rear together');
-        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,8],'eight gas rig rows on both screens');
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,8,0],'eight gas rig rows on both screens');
       }
       await guest.evaluate(()=>net.dropTank());
       await step(20);
       for (const p of pages) {
         assert.ok(!await p.evaluate(()=>net.tank()),'front detached');
         assert.deepEqual(await tools(p),['gasRig','ripper'],'rear stays attached');
+      }
+      await guest.evaluate(()=>net.drop());
+      await step(18);
+      await guest.evaluate(()=>net.hitch('tractor','planter'));
+      await step(22);
+      await guest.evaluate(()=>net.pass('tractor'));
+      await step(16);
+      for (const p of pages) {
+        assert.deepEqual(await tools(p),['planter','ripper']);
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,8,8],'eight planted rows on both screens');
       }
       await guest.evaluate(()=>net.leave());
       assert.deepEqual(await tools(guest),[null,null],'leaving restores solo tools');
