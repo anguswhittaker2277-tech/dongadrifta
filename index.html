@@ -17179,6 +17179,23 @@ function voxStop(who) { const c = VOX.cur[who]; if (c) { for (const s of c) try 
 // with Dima (his menu open, him talking, or you right beside him) nobody talks over him either
 const voxNearDima = () => { const n = typeof DM !== 'undefined' && DM.n; if (!n || !npcAlive(n)) return false; const me = activeName === 'foot' ? F.pos : S.pos; return Math.hypot(n.pos.x - me.x, n.pos.z - me.z) < 7 || (SA.sheet && SA.sheet.classList.contains('show')); };
 const voxNearMadman = () => { const n = MM.n; if (!n || !npcAlive(n)) return false; const me = activeName === 'foot' ? F.pos : S.pos, p = n.veh && n.veh.state ? n.veh.state.pos : n.pos; return Math.hypot(p.x - me.x, p.z - me.z) < 5 || (MM.sheet && MM.sheet.classList.contains('show')); };
+// Give each of these two a single extra take. Send the whole line through the usual speech queue
+// so mates hear the same version and interrupting a line stops both clips together.
+const FARM_TAKES = new Map();
+function farmTake(base, parts) {
+  const full = parts.join(' ');
+  FARM_TAKES.set(full, { base, parts });
+  return full;
+}
+const agExplain = line => farmTake(line, [line, 'Does that make sense?']);
+const mtGripe = line => farmTake(line, ['Aww man…', line]);
+function farmLine(n, lines, dur) {
+  const full = pickFresh(lines), take = FARM_TAKES.get(full);
+  if (!take) return [full, dur];
+  if (NPC.t < n.asideUntil) return [take.base, dur];
+  n.asideUntil = NPC.t + 40;
+  return [full, dur ? dur + (n.angus ? 1.3 : 1) : dur];
+}
 function voxSay(n, text, radio) {      // (radio: Angus on the two-way, heard wherever you are)
   if (n?.brings) return twVoxSay(n, text, 'simon', DV_VOX);
   if (n && (n.tk || twWas(n))) { const t = twVoxSay(n, text); if (t || !n.tk) return t; }      // (the people of Warren: another pack again)
@@ -17190,7 +17207,11 @@ function voxSay(n, text, radio) {      // (radio: Angus on the two-way, heard wh
   if (d > 32 && !radio) return 0;
   const now = AU.ctx.currentTime;
   let parts;
-  if (who === 'mm') parts = voxSplit(text); else if (who === 'dm' || who === 'mt' || who === 'tk' || who === 'ag') { const e = VOX.head[who] && VOX.head[who][voxNorm(text)]; parts = e ? [e] : null; } else { const e = VOX.head.fr[who][text]; parts = e ? [e] : null; }
+  if (who === 'mm') parts = voxSplit(text);
+  else if (who === 'mt' || who === 'ag') {
+    // The original take still plays if the extra recording isn't in this pack yet.
+    parts = (FARM_TAKES.get(text)?.parts || [text]).map(t => VOX.head[who]?.[voxNorm(t)]).filter(Boolean);
+  } else { const e = who === 'dm' || who === 'tk' ? VOX.head[who]?.[voxNorm(text)] : VOX.head.fr[who][text]; parts = e ? [e] : null; }
   if (!parts || !parts.length) return 0;
   voxStop(who);
   const g = AU.ctx.createGain(); g.gain.value = (radio ? 0.8 : THREE.MathUtils.clamp(1.25 - d / 26, 0.12, 1)) * (who === 'mm' ? 1.15 : 0.95); g.connect(AU.master);
@@ -21066,11 +21087,11 @@ const MATT_LOOK = { name: 'Matt', h: 0.72, w: 0.15, m: 0, skin: 1, hair: 'curls'
 const MATT_L = {
   idle: ["Mind the swarf, it's sharp.", 'Engineering is just maths with a hammer, really.', "I've run the numbers three times. It'll fly.", "If it's not on the whiteboard, it doesn't exist.",
     'Measure twice, cut once. Then measure again, because you probably got it wrong.', 'Point one of a mil tolerance. In a shed. On a farm.', 'Half the farm runs on fencing wire and my good intentions.',
-    "Don't touch the lathe. Seriously. It eats sleeves.", "If Angus asks to borrow the angle grinder again, tell him he's still got the last one.", "That header's held together with zip ties. I'm not proud of it.", "Torque spec says forty Newton metres. I've given it forty-two for luck.", "Who keeps nicking my ten mil socket? Every time.", "Tolerances are more of a guideline out here.", "Note to self: don't weld in thongs again."],
+    "Don't touch the lathe. Seriously. It eats sleeves.", mtGripe("If Angus asks to borrow the angle grinder again, tell him he's still got the last one."), mtGripe("That header's held together with zip ties. I'm not proud of it."), "Torque spec says forty Newton metres. I've given it forty-two for luck.", mtGripe("Who keeps nicking my ten mil socket? Every time."), "Tolerances are more of a guideline out here.", mtGripe("Note to self: don't weld in thongs again.")],
   greet: ["G'day! Come to see the rocket?", "Oh, g'day. Don't mind the mess, it's organised chaos.", "G'day mate! Watch your feet, there's bits everywhere.", "Oh, hey! You're just in time. I've got something to show you.", "G'day! Don't touch anything that's humming."],
   talk: ["It's a rocket. Well, it will be. A hundred and fifty metres, if my sums are right.", 'I did mechatronics at uni. Now I fix headers and build rockets in a shed. Living the dream.',
-    "Madman reckons it's a waste of time. Madman also reckons a ute counts as a personality.", "Dima asked if it can lift him. I said no. He's been sulking all week.", "Angus came in for a drone nozzle. Left with a tow hitch and a theory about bees. Forgot the nozzle.", "Angus has got more spreadsheets than I've got spanners. And I've got a lot of spanners.",
-    "The French lot keep asking if it's a weapon. It's a scientific instrument. That happens to be pointy.", "Madman asked me to fix his ute's aircon. I said it's not rocket science. Then I remembered, I do rocket science.", "Dima wants me to build him a squat rack out of an old header. Honestly? Not the worst idea.", "The Frenchies asked if the rocket could carry a baguette. I said I'd run the numbers.", "Every good engineer has a drawer full of bits from the last project. Mine's a whole shed."],
+    mtGripe("Madman reckons it's a waste of time. Madman also reckons a ute counts as a personality."), mtGripe("Dima asked if it can lift him. I said no. He's been sulking all week."), mtGripe("Angus came in for a drone nozzle. Left with a tow hitch and a theory about bees. Forgot the nozzle."), "Angus has got more spreadsheets than I've got spanners. And I've got a lot of spanners.",
+    mtGripe("The French lot keep asking if it's a weapon. It's a scientific instrument. That happens to be pointy."), mtGripe("Madman asked me to fix his ute's aircon. I said it's not rocket science. Then I remembered, I do rocket science."), "Dima wants me to build him a squat rack out of an old header. Honestly? Not the worst idea.", "The Frenchies asked if the rocket could carry a baguette. I said I'd run the numbers.", "Every good engineer has a drawer full of bits from the last project. Mine's a whole shed."],
   partsStart: ["Righto! I need three bits: the fuel pump off the old header, an oxygen bottle from the machinery shed, and a nose cone. There's one behind the little shed at the house. Don't ask.",
     "Three parts, mate. I've marked them on your map. They're the glowy ones."],
   partsBack: ['Got the lot? Bring them back to the shed!', "That's all three! Get them back here, I'm itching."],
@@ -21079,27 +21100,27 @@ const MATT_L = {
   weldGood: ['Nice bead!', 'Beautiful. Stack of dimes, that.', 'Steady hands, mate.', "Smooth as. You've done this before."],
   weldHot: ['Too hot! Ease off!', "You're cooking it!", "Easy! That's glowing like a barbie!"],
   weldCold: ["Strike it! You're too cold!", "That's not a weld, that's bird poo.", "Get closer! You're welding the air!"],
-  weldHole: ["Ah, you've blown a hole. Keep going, I'll grind it later.", 'Swiss cheese, mate. Ease off a bit.'],
+  weldHole: ["Ah, you've blown a hole. Keep going, I'll grind it later.", mtGripe('Swiss cheese, mate. Ease off a bit.')],
   seam1: ["That's one fin on."], seam2: ['Two down!'], seam3: ['Three! One to go.'],
   weldWin: ["Mate, that's better than mine. Don't tell anyone.", "Four fins, all on. She's ready to fly.", "Textbook welds. I'd frame them if I could."],
-  weldOk: ["Hmm. Bit dodgy, mate. I wouldn't park anything near the fuel tank on launch day.", "That's a dodgy bead. If a fin lets go, she's going anywhere but up.", "Dodgy. Real dodgy. Madman might want to move his ute."],
-  weldUgly: ["Mate, that's pigeon poo, not welding. Dodgiest welds I've ever seen.", "Those fins are held on with hope. Dodgy as. I'll get the fire extinguisher.", "Ugly as sin and twice as dodgy. If she flies straight, I'll eat my hat."],
+  weldOk: ["Hmm. Bit dodgy, mate. I wouldn't park anything near the fuel tank on launch day.", mtGripe("That's a dodgy bead. If a fin lets go, she's going anywhere but up."), mtGripe("Dodgy. Real dodgy. Madman might want to move his ute.")],
+  weldUgly: [mtGripe("Mate, that's pigeon poo, not welding. Dodgiest welds I've ever seen."), mtGripe("Those fins are held on with hope. Dodgy as. I'll get the fire extinguisher."), mtGripe("Ugly as sin and twice as dodgy. If she flies straight, I'll eat my hat.")],
   crashWeld: ["Told ya those welds were dodgy!", "Dodgy welds, mate! That's what dodgy welds do!"],
-  hitTank: ["The fuel tank! I said those welds were dodgy!", "Right into the diesel. Dodgy welds, mate. Dodgy welds."],
-  hitUte: ["Not Madman's ute! He's gonna kill us. Dodgy welds!", "Well, Madman needs a new ute. Should've welded it properly, not dodgy."],
-  weldFail: ["Righto, she's Swiss cheese. We'll grind it back and have another go."],
+  hitTank: [mtGripe("The fuel tank! I said those welds were dodgy!"), mtGripe("Right into the diesel. Dodgy welds, mate. Dodgy welds.")],
+  hitUte: [mtGripe("Not Madman's ute! He's gonna kill us. Dodgy welds!"), mtGripe("Well, Madman needs a new ute. Should've welded it properly, not dodgy.")],
+  weldFail: [mtGripe("Righto, she's Swiss cheese. We'll grind it back and have another go.")],
   launchStart: ["Launch day! I'll wheel her out to the pad.", 'Right, out she goes. Mind your toes.'],
   padReady: ["She's on the rail. Go to the control box and hit the big red button when you're ready."],
   c5: ['Five!'], c4: ['Four!'], c3: ['Three!'], c2: ['Two!'], c1: ['One!'], ign: ['Ignition!'],
   liftoff: ['Look at her go!', 'Go on, go on!', "She's away! She's actually away!"],
   chute: ['Chute! Textbook! Absolutely textbook!'],
   landed: ["I'm putting that on the whiteboard.", 'Did you see that? Did you see that!', "Recovered and reusable. Take that, rocket companies."],
-  crash: ["Oh no. That's a rapid unscheduled disassembly.", "Well, that's data. Expensive data.", "Right. Back to the drawing board. Literally, it's over there."],
+  crash: ["Oh no. That's a rapid unscheduled disassembly.", mtGripe("Well, that's data. Expensive data."), mtGripe("Right. Back to the drawing board. Literally, it's over there.")],
   spare: ['Good thing I printed spares.'],
   busy: ["Bit busy, mate. I'm with your mate.", "Hang on, mate. One job at a time."],
   fixDone: ["She's sweet as now. Try not to roll it again.", 'Leave it with me. Done. Next!', "Fixed. Bit of wire, bit of tape, bit of genius."],
-  fixNone: ["Can't fix what's not here. Bring it to the shed."],
-  fixUte: ["That's Madman's ute. I'm not touching it. I like my fingers."],
+  fixNone: [mtGripe("Can't fix what's not here. Bring it to the shed.")],
+  fixUte: [mtGripe("That's Madman's ute. I'm not touching it. I like my fingers.")],
   pickStart: ["I've built a yield monitor for the cotton picker. Bring her round the front of the shed and I'll bolt it on.", "Got a job for the picker. Drive it round to the shed, I've made it a yield monitor."],
   pickAgain: ["The yield monitor's still on the picker. Go pick me another full module, I want more data."],
   pickHere: ["That's her. Give me a minute, I just need to bolt it on and wire it in.", "Perfect. Engine off, hands off. This won't take long. Probably."],
@@ -21107,7 +21128,7 @@ const MATT_L = {
   pickFitted: ["Done! It logs every boll. Go and pick me a full module.", "Wired in and logging. Off you go, fill a module."],
   pickModule: ["Got a full module? Bring the picker back, I want that data!", "That's a module down. Bring her back to the shed."],
   pickDone: ["Look at that! Four and a half bales a hectare. That's a good crop.", "The numbers check out. My monitor works and the cotton's not bad either.", "Beautiful data. I'm putting this on the whiteboard."],
-  pickWreck: ["You wrecked the picker?! My yield monitor was on that!"],
+  pickWreck: [mtGripe("You wrecked the picker?! My yield monitor was on that!")],
   pickOff: ["No worries. The monitor will keep."],
   clockStart: ["I've tuned the picker's engine. Pick me a full module as fast as you can. The clock starts at the first boll.", "Time trial! My monitor's got a stopwatch now. Fill a module, quick as you like."],
   clockBest: ["New record! The tune works. I'm writing that on the whiteboard."],
@@ -21115,8 +21136,8 @@ const MATT_L = {
   dropStart: ["I'm testing a GPS module drop. I've flagged a spot on the headland. Pick a full module and drop it inside the flags.", "Precision test: one full module, dropped right between the orange flags. No pressure."],
   dropGreat: ["Dead centre! The GPS is spot on. And so are you."],
   dropOk: ["Inside the flags. I'll take it."],
-  dropMiss: ["Missed the flags. The GPS says you were close. The GPS is being kind.", "That's outside the flags, mate. We'll have another go later."],
-  brokeStart: ["Bad news. The picker's thrown its fan belt. There's a spare on my bench, grab it and fit it.", "The picker won't go, the fan belt's shredded. Spare's on my bench. Off you go."],
+  dropMiss: [mtGripe("Missed the flags. The GPS says you were close. The GPS is being kind."), mtGripe("That's outside the flags, mate. We'll have another go later.")],
+  brokeStart: [mtGripe("Bad news. The picker's thrown its fan belt. There's a spare on my bench, grab it and fit it."), mtGripe("The picker won't go, the fan belt's shredded. Spare's on my bench. Off you go.")],
   brokeStuck: ["It won't go anywhere without a belt, mate."],
   brokeGrab: ["That's the one. Mind the grease."],
   brokeFixed: ["Belt's on. Go pick a full module so we know it holds."],
@@ -21541,7 +21562,7 @@ function mtPlace() {
   n.pos.set(x, 0, z); n.gy = n.pos.y = mtFloor(x, z); n.yaw = mtYaw(S0[2], S0[3]); n.st = 'home'; n.t = 0; n.tilt = 0; n.sp = 0; n.hp = n.max; n.angry = false; n.ko = false; n.atkPh = ''; n.bub.sp.visible = false; n.bub.time = 0;
   MT.spot = 'bench'; MT.path = null; MT.spotT = 20 + Math.random() * 20;
 }
-function mtSay(k, dur) { const n = MT.n, L = MATT_L[k]; if (!n || !L || !n.bub || !npcAlive(n)) return; const line = pickFresh(L); dur = dur || Math.max(2.4, Math.min(6, line.length * 0.065)); mmSayBub(n, line, dur); n.lineT = dur; MT.talkT = Math.max(MT.talkT, dur + 8); }
+function mtSay(k, dur) { const n = MT.n, L = MATT_L[k]; if (!n || !L || !n.bub || !npcAlive(n)) return; const [line, secs] = farmLine(n, L, dur); dur = secs || Math.max(2.4, Math.min(6, line.length * 0.065)); mmSayBub(n, line, dur); n.lineT = dur; MT.talkT = Math.max(MT.talkT, dur + 8); }
 function mtSayNpc(n, line) { for (const k in NPC_L) if (NPC_L[k].includes(line)) { const m = { hurt: 'hurt', angry: 'angry', ko: 'ko', win: 'win2' }[k]; if (m) mtSay(m, 2.6); return; } }
 // nobody can walk through the sheds' and dongas' walls or the benches, whatever they're doing (fights included): out of any solid box they've
 // got into, sideways, along whichever of its level sides is nearest. A post or a trunk they go round
@@ -21697,6 +21718,7 @@ function mtPoseHook(n, Q) {
   if (MT.spot === 'rocket') { Q.R = 'chin'; Q.L = 'under'; Q.headX = -0.1; Q.torsoX = -0.03; }                                                                  // hand on chin, admiring it
 }
 function mtReset() {
+  if (MT.n) MT.n.asideUntil = 0;
   MT.pq = null; mtDropFlags(null); mtBelt(false);
   if (MT.w) mtWeldExit(true); MT.q = null; mtLaunchGear(); if (MT.R) mtRocketHome(); if (MT.n) mtPlace(); MT.talkT = 14; MT.hintT = 0;
   if (MT.partG) for (const p of MT.partG) p.g.visible = false;
@@ -21846,7 +21868,7 @@ const mtClock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padSt
 // a line from Matt about your picker job: in his bubble when you're near him, a text up on your screen when you're not
 function mtSayMine(k, dur) {
   const n = MT.n, L = MATT_L[k]; if (!n || !L || !npcAlive(n)) return;
-  const line = pickFresh(L); dur = dur || Math.max(2.6, Math.min(6.5, line.length * 0.062));
+  const [line, secs] = farmLine(n, L, dur); dur = secs || Math.max(2.6, Math.min(6.5, line.length * 0.062));
   const me = plRealPos(); if (Math.hypot(me.x - n.pos.x, me.z - n.pos.z) > 24) { toast('Matt: ' + line, Math.max(3, dur)); return; }
   if (MP.on && !MP.host) { bubDraw(n, line, dur); voxSay(n, line); } else { SPK.allow = true; try { mmSayBub(n, line, dur); } finally { SPK.allow = false; } }
   n.lineT = dur; MT.talkT = Math.max(MT.talkT, dur + 8);
@@ -22187,49 +22209,49 @@ const AG_L = {
   ],
   idle: [
     'Delta T’s sitting on six. Perfect spraying. Also, did you know cotton’s related to hibiscus? Anyway. Spraying.',
-    'Wind’s under ten k’s. Good. Any gustier and the drift goes everywhere and the neighbours ring.',
-    'Rate’s two litres a hectare. I’ve checked it four times. I’ll probably check it again.',
+    agExplain('Wind’s under ten k’s. Good. Any gustier and the drift goes everywhere and the neighbours ring.'),
+    agExplain('Rate’s two litres a hectare. I’ve checked it four times. I’ll probably check it again.'),
     'Squats between jobs. Keeps my brain from chewing on itself.',
     'That green tank hums. Sort of a B flat. You can’t unhear it now. Sorry.',
-    'Droplet size matters heaps. Too fine and it drifts, too coarse and it bounces off the leaf.',
+    agExplain('Droplet size matters heaps. Too fine and it drifts, too coarse and it bounces off the leaf.'),
     'I’ve got a spreadsheet for everything. I’ve also got a spreadsheet of my spreadsheets.',
-    'Inversion layer this morning. Smoke went straight up then flat. No spraying before nine on a morning like that.',
+    agExplain('Inversion layer this morning. Smoke went straight up then flat. No spraying before nine on a morning like that.'),
     'The duster burns more fuel than I drink coffee. That’s saying something.',
     'I’ve got a whiteboard in the chem shed. It just says buy whiteboard markers. In whiteboard marker.',
     'Sunburn, chemical gloves, sweat. The spray pad glamour nobody tells you about.',
   ],
   talk: [
     'Me? Ag science degree, ADHD, decent deadlift. The ADHD’s great in a crisis and useless with paperwork.',
-    'Mixing’s the bit you don’t rush. Water first, then the chem, agitator on. Otherwise you get gunk in the lines.',
-    'The duster does the big blocks fast. The drone does the fiddly bits round the channels where the plane can’t get in.',
+    agExplain('Mixing’s the bit you don’t rush. Water first, then the chem, agitator on. Otherwise you get gunk in the lines.'),
+    agExplain('The duster does the big blocks fast. The drone does the fiddly bits round the channels where the plane can’t get in.'),
     'I’m chasing a two hundred kilo deadlift. Got one-ninety. Then I got distracted by a documentary about bridges.',
-    'Fill up at the black cone tank. The green one’s just water. Mix them up and you’ve watered the cotton very expensively.',
-    'Spray low, keep your runs straight, don’t overlap too much. It’s mowing the lawn, but in the sky.',
-    'The trick with the duster is patience on the take-off roll. Let the speed come up, then ease the stick back.',
+    agExplain('Fill up at the black cone tank. The green one’s just water. Mix them up and you’ve watered the cotton very expensively.'),
+    agExplain('Spray low, keep your runs straight, don’t overlap too much. It’s mowing the lawn, but in the sky.'),
+    agExplain('The trick with the duster is patience on the take-off roll. Let the speed come up, then ease the stick back.'),
     'Matt fixed the drone’s pump for me. He also explained how a rocket works. For forty minutes. I loved it.',
     'Dima’s my training partner. He spots me, I talk the whole time, he pretends he can’t hear me. It works.',
     'Madman reckons spraying’s for soft blokes. Then he asks me to do his fence line. Every time.',
     'The French backpackers think the duster’s a fighter jet. I haven’t corrected them. It’s good for morale.',
-    'Every block gets a record: wind, temperature, rate, time. If it’s not written down, it didn’t happen.',
-    'Rows run nearly north to south out here. Fly along them and your lines stay tidy.',
+    agExplain('Every block gets a record: wind, temperature, rate, time. If it’s not written down, it didn’t happen.'),
+    agExplain('Rows run nearly north to south out here. Fly along them and your lines stay tidy.'),
     'Best part of the job? Sunrise from the duster. Worst part? Everything I forgot to do before sunrise.',
   ],
   jobDrone: [
-    'Drone job! There’s a block out west with orange flags. The tank’s been rinsed, so fill it at the mixing tank first.',
-    'Small one for the drone. Fill her up at the black tank, spray inside the orange flags, bring her back. Easy.',
-    'Fiddly little block for the drone. Fill up, fly out west, find the orange flags, keep it low.',
+    agExplain('Drone job! There’s a block out west with orange flags. The tank’s been rinsed, so fill it at the mixing tank first.'),
+    agExplain('Small one for the drone. Fill her up at the black tank, spray inside the orange flags, bring her back. Easy.'),
+    agExplain('Fiddly little block for the drone. Fill up, fly out west, find the orange flags, keep it low.'),
   ],
   jobDuster: [
-    'Big block for the duster. She loads off the long hose at her spot on the road, then spray between the orange flags.',
-    'Duster’s turn. Load up at the mixing tank, take off down the road and paint that block. Nice straight runs.',
-    'Big paddock job. Load the duster, take off south down the road and spray inside the orange flags.',
+    agExplain('Big block for the duster. She loads off the long hose at her spot on the road, then spray between the orange flags.'),
+    agExplain('Duster’s turn. Load up at the mixing tank, take off down the road and paint that block. Nice straight runs.'),
+    agExplain('Big paddock job. Load the duster, take off south down the road and spray inside the orange flags.'),
   ],
   busy: ['You’ve already got a job on. One thing at a time. Which is advice I should probably take.', 'Finish that one first. I can’t keep track of two. I can barely keep track of one.'],
-  wrongDrone: ['That’s a drone job, mate. The drone’s sitting on the pad by the tanks.'],
-  wrongDuster: ['That’s a duster job. The plane’s parked out on the road.'],
+  wrongDrone: [agExplain('That’s a drone job, mate. The drone’s sitting on the pad by the tanks.')],
+  wrongDuster: [agExplain('That’s a duster job. The plane’s parked out on the road.')],
   filled: ['Full? Beautiful. Orange flags, out west. Low and straight.', 'Good, she’s loaded. Off you go. And don’t spray the dam, the ducks hate it.', 'Loaded and ready. Go get it.'],
   takeoff: ['Off you go! Keep it low over the block.', 'Up and away. Head west, look for orange.'],
-  refill: ['Tank’s dry. Come back to the pad for a refill, then finish the block.', 'You’re empty. Swing back to the pad for a top-up.'],
+  refill: [agExplain('Tank’s dry. Come back to the pad for a refill, then finish the block.'), agExplain('You’re empty. Swing back to the pad for a top-up.')],
   half: ['Halfway! Looks great from here. Well, I can’t actually see it. But I feel like it looks great.', 'That’s half the block. Keep the runs tight.', 'Halfway there. You’re doing better than my last pilot. My last pilot was also me.'],
   off: ['Oi, you’re off the block! That’s just spraying dirt.', 'Outside the flags, mate. The neighbours can see that.', 'That’s the headland, not the crop. Back inside the flags.'],
   done: ['That’s the block done. Bring her home to the pad.', 'Done! Now bring it back before I forget I sent you.', 'Block’s covered. Head home, I’ll put the kettle on. We don’t have a kettle.'],
@@ -22244,8 +22266,8 @@ const AG_L = {
   mixStart: ['Mixing job. Gloves and respirator from the shed first. Water to the six hundred line, agitator on, then granules, concentrate and wetter, in that order. Then top it up to a thousand.', 'Let’s mix a batch. Gear up at the shed, half fill it with water, agitator on, then granules, concentrate, wetter. Top it up and call me over.'],
   mixPPE: ['Whoa, whoa! Gloves and respirator first. That stuff’s nasty.', 'Not without your PPE, mate. Shed, now.'],
   mixNoWater: ['Water first! You can’t put chem into a dry tank.'],
-  mixNoAgit: ['Agitator on before you add anything, or it’ll all settle out.'],
-  mixOrder: ['Wrong order! Granules first, then the concentrate, wetter last.'],
+  mixNoAgit: [agExplain('Agitator on before you add anything, or it’ll all settle out.')],
+  mixOrder: [agExplain('Wrong order! Granules first, then the concentrate, wetter last.')],
   mixOver: ['You’re overflowing it! Shut the valve!'],
   mixGreat: ['Perfect mix. Right rates, right order. I couldn’t have done it better.', 'That’s a textbook batch. You can mix for me any day.'],
   mixOk: ['That’ll spray. A couple of things off, but it’ll do.', 'Not bad. Watch your rates next time.'],
@@ -22308,7 +22330,7 @@ function agPlace() {
 // what he says: in his bubble (and voice) when you're near; a job's news over the radio when you're out flying
 function agSay(k, dur, radio) {
   const n = AG.n, L = AG_L[k]; if (!n || !L || !n.bub || !npcAlive(n)) return '';
-  const line = pickFresh(L); dur = dur || Math.max(2.6, Math.min(6.5, line.length * 0.062));
+  const [line, secs] = farmLine(n, L, dur); dur = secs || Math.max(2.6, Math.min(6.5, line.length * 0.062));
   const me = plRealPos(), far = Math.hypot(me.x - n.pos.x, me.z - n.pos.z) > 22;
   if (radio && far) { toast('Angus (radio): ' + line, Math.max(3, dur)); voxSay(n, line, true); }
   else if (MP.on && !MP.host) { bubDraw(n, line, dur); voxSay(n, line); }                   // (a job is your own: a mate's phone doesn't hear his side of it)
@@ -22372,7 +22394,7 @@ function agPoseHook(n, Q) {
     const a = Math.sin(t * 5.5), L = Math.max(0, a), R = Math.max(0, -a); Q.shLx = -1.2 - L * 0.45; Q.elL = -2.1 + L * 1.9; Q.shRx = -1.2 - R * 0.45; Q.elR = -2.1 + R * 1.9; Q.shLz = 0.2; Q.shRz = -0.2; Q.gL = Q.gR = 'fist'; Q.torsoY = a * 0.25; Q.bodyY += Math.abs(Math.sin(t * 7)) * 0.03; Q.headX = 0.1;
   }
 }
-function agReset() { if (AG.q) agEnd(false, 'reset', true); AG.mx = null; if (AG.mxMark) AG.mxMark.visible = false; if (AG.n) agPlace(); AG.talkT = 8; }
+function agReset() { if (AG.q) agEnd(false, 'reset', true); AG.mx = null; if (AG.mxMark) AG.mxMark.visible = false; if (AG.n) { AG.n.asideUntil = 0; agPlace(); } AG.talkT = 8; }
 // ---- the menu ----
 function agUI() {
   if (AG.ui) return; AG.ui = true; const st = document.createElement('style');
@@ -30178,7 +30200,7 @@ async function syStart(id, from = 0) {
   const M = ST.MISSION[id]; if (!M) return; const no = syNo(); if (no) { toast(no, 2.4); return; } if (!SY.book.open(id)) { toast('That one comes later. Do the ones before it first', 2.4); return; }
   SY.busy = true; SY.hold = true; SY.M = M; if (RAD.st) radioOff(); SY.end = null; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); FUN.ui.hi?.classList.remove('show'); if (!BOOK.m.met) { BOOK.m.met = true; BOOK.keep(); } syShut(); audioInit(); releaseControls();
   const U = syUi(), [a, b, c] = U.black.firstChild.children; a.textContent = `Chapter ${ST.CHAPTER.n} · ${ST.CHAPTER.name}`; b.textContent = M.name; c.textContent = ''; U.black.classList.add('title'); SY.want = 1; const slow = setTimeout(() => { if (SY.busy) c.textContent = 'Getting everybody in place…'; }, 2500), nap = ms => new Promise(ok => setTimeout(ok, ms));
-  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=8'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
+  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=9'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
   SY.busy = false; const late = syAway() || F.dead > 0 || THF.meOn; if (late) { SY.hold = false; SY.want = 0; return; } SY.x = [false, false]; SY.bill = new Map(); syBegin(from);
 }
 // Somewhere near a clean slate, and off it goes. from: the stage to pick it up at, if you're having another crack

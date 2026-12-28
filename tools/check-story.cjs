@@ -2,7 +2,7 @@
 // from its letter in the world. A moment of each part of a mission, failed, then that part again from scratch and on to the end; what's
 // kept; and everything put back where it was. Then doing nothing, giving up, the phone, an error, and mates about.
 // Serve the checkout on port 3000. --mobile has a look at every part of it on an emulated phone, at five sizes of screen, with taps.
-// Name missions (or idle, mates, music) to do only those. (What's said, what's kept and how a mission runs: check-story.mjs)
+// Name missions (or idle, mates, music, dialogue) to do only those. (What's said, what's kept and how a mission runs: check-story.mjs)
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const mobile = process.argv.includes('--mobile'), only = process.argv.slice(2).filter(a=>!a.startsWith('-')), sizes = mobile?[[844,390],[390,844],[667,375],[320,568],[568,320]]:[[1280,720],[960,540]];
@@ -224,6 +224,52 @@ async function phone(browser,errors,list,out) {
 }
 
 // Unlike the accelerated mission runs, let the audio clock run in real time.
+async function dialogue(browser,errors,out) {
+  const p=await open(browser,errors), {run,step,begun,play}=tools(p);
+  await run('setSound(true); VOX.on=true; voxLoad()');
+  await p.waitForFunction(()=>yard.run('!!VOX.head'));
+  const spoken=await run(`(async()=>{
+    const results=[];
+    for (const [who,n,lines,phrase,speak,quick] of [
+      ['ag',AG.n,AG_L,'Does that make sense?',()=>agSay('wrongDrone',4,true),()=>agSay('refill',4,true)],
+      ['mt',MT.n,MATT_L,'Aww man…',()=>mtSay('fixNone'),()=>mtSayMine('pickWreck',4)]
+    ]) {
+      const clips=VOX.head[who], key=voxNorm(phrase), take=clips[key];
+      const missing=Object.values(lines).flat().filter(text=>!clips[voxNorm(FARM_TAKES.get(text)?.base || text)]);
+      F.pos.copy(n.pos); SPK.floor=null; n.asideUntil=0;
+      delete clips[key]; speak();
+      const full=n.bub.bx.textContent, info=FARM_TAKES.get(full);
+      const [base]=await Promise.all([voxBuf(clips[voxNorm(info.base)])]);
+      const fallback=VOX.cur[who].length===1 && VOX.cur[who][0].buffer===base;
+      quick();
+      const cooled=!n.bub.bx.textContent.includes(phrase);
+      // A temporary buffer stands in for an unrecorded phrase in this page only.
+      clips[key]=take || clips[who==='mt'?'five':'ow mate'];
+      n.asideUntil=NPC.t; speak();
+      const buffers=await Promise.all(info.parts.map(t=>voxBuf(clips[voxNorm(t)])));
+      const ordered=VOX.cur[who].length===2 && buffers.every((b,i)=>b && VOX.cur[who][i].buffer===b);
+      results.push({who,full,fallback,cooled,ordered,missing});
+      voxStop(who); if (!take) delete clips[key];
+    }
+    return results;
+  })()`);
+  assert.match(spoken[0].full,/ Does that make sense\?$/);
+  assert.match(spoken[1].full,/^Aww man… /);
+  for (const {who,fallback,cooled,ordered,missing} of spoken) {
+    assert.deepEqual(missing,[],who+' original recordings');
+    assert.ok(fallback && cooled && ordered,JSON.stringify(spoken));
+  }
+  await run('setSound(false); SY.book.open=()=>true; void 0');
+  for (const [mission,part,line] of [['eye',0,'angus: Does that make sense?'],['valet',0,'matt: Aww man…'],['launch',3,'matt: Aww man…']]) {
+    await run('syStart("'+mission+'",'+part+'); void 0'); await begun();
+    const scene=await play(55,{watch:true,idle:true});
+    assert.equal(scene.lines.filter(t=>t===line).length,1,mission+' '+scene.lines.join('\n'));
+    await run('syStop()'); await step(.6);
+  }
+  await p.close();
+  out.push('Angus and Matt in three scenes, extra takes in order, cooldown and original audio fallback');
+}
+
 async function music(browser,errors,out) {
   const p=await open(browser,errors), {run,step,begun}=tools(p);
   await run('setSound(true); VOX.on=false; SY.book.open=()=>true; void 0');
@@ -279,6 +325,7 @@ async function music(browser,errors,out) {
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader'],proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:'127.0.0.1'}:undefined}), errors=[], out=[];
   try {
+    if (wanted('dialogue')) await dialogue(browser,errors,out);
     if (wanted('music')) await music(browser,errors,out);
     if (mobile) { const L=ALL.filter(wanted); await Promise.all([0,1,2].map(k=>L.filter((m,i)=>i%3===k)).filter(l=>l.length).map(l=>phone(browser,errors,l,out))); }
     else await Promise.all([some(browser,errors,['piece','cake','brew'],'board',out),some(browser,errors,['eye','royal'],'letter',out),some(browser,errors,['valet','launch'],'board',out),(async()=>{ if (wanted('idle')) await idle(browser,errors,out); if (wanted('mates')) await mates(browser,errors,out); })()]);
