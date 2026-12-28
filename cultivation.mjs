@@ -39,6 +39,21 @@ export function cultivate(ground,op,a,b,c,d,visit) {
   triangle(ground,op,b,c,d,visit);
 }
 
+// Guide the centre of the row units along the nearest full pass. Field 6
+// has 66 rows, so finish with an overlapping pass tight to the far edge.
+export function rowGuide(field,x,yaw,width) {
+  const first=field.x0+width/2, last=field.x0+field.rows-width/2;
+  const lane=Math.max(0,Math.round((x-first)/width));
+  const centre=Math.min(last,first+lane*width);
+  const target=Math.abs(x-last)<Math.abs(x-centre) ? last : centre;
+  const forward=Math.cos(yaw);
+  if (Math.abs(forward)<.94) return 'GPS align with rows';
+  // Local +X is the driver's left, which reverses on the return pass.
+  const cm=Math.round((target-x)*Math.sign(forward)*100);
+  if (Math.abs(cm)<=4) return Math.abs(forward)>.9998 ? 'GPS on line' : 'GPS straighten';
+  return `GPS ${cm>0 ? '←' : '→'} ${Math.abs(cm)} cm`;
+}
+
 // The governor backs off power at working speed. Drag eases in as the hydraulics
 // lower the frame, and pulls a fast tractor down to speed without locking its tyres.
 export function draftForce(tool,speed,pull) {

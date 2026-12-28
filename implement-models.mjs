@@ -683,10 +683,9 @@ export function buildGasRig() {
   }};
 }
 
-// Deere 1705 wide-row integral planter. The folded marker discs project
-// beyond the working rows. Only the tyres and row units touch the seedbed.
+// Deere 1705 wide-row integral planter set up for GPS guidance.
 export const planterSize={
-  label:'JD 1705 planter', mounted:true, rows:rowCount, width:rowWidth, transport:rowWidth+.66
+  label:'JD 1705 planter', mounted:true, rows:rowCount, width:rowWidth, transport:rowWidth
 };
 const deere=0x138139, darkGreen=0x12542c, maize=0xffcf14, rubber=0x222328;
 
@@ -765,7 +764,7 @@ export function buildPlanter() {
   root.add(bar);
   const b=assembly(bar), drive=assembly(bar), legs=assembly(bar);
   const [gauge,press]=planterUnits(bar);
-  b.rail(deere,rowWidth,.229,.237,0,.703,-.651);
+  b.rail(deere,rowWidth-.036,.229,.237,0,.703,-.651);
   b.pin(black,.055,rowWidth-.45,0,1.269,-.665,0,0,half);
   for (const x of rowCentres) {
     b.pin(steel,.062,.094,x+.152,1.269,-.665,0,0,half);
@@ -799,22 +798,11 @@ export function buildPlanter() {
       const a=i*Math.PI/9;
       drive.box(0x2b2c2c,.204,.021,.043,x,.337*Math.cos(a),.337*Math.sin(a),a,0,0);
     }
-    // Folded row markers with polished rams and marker discs on the outer arms.
+    // Flush end caps and reflective strips keep the toolbar ends low.
     const tip=s*rowWidth/2;
-    b.plate(deere,tip,.118,[[-.84,.632],[-.457,.692],[-.584,2.89],[-.72,2.89]]);
-    b.rail(deere,.086,1.62,.091,tip,2.112,-1.016,.459);
-    b.rail(deere,.371,.128,.137,tip+s*.084,2.868,-.665,0,0,s*.52);
-    b.pin(steel,.058,.183,tip,2.824,-.665,0,0,half);
-    b.pin(silver,.03,.167,tip+s*.182,2.967,-.665,half);
-    b.pin(darkGreen,.052,.82,tip,.99,-.881,-.4);
-    b.pin(silver,.029,.434,tip,1.552,-1.119,-.4);
-    b.pin(steel,.039,.152,tip,1.755,-1.207,0,0,half);
-    b.pin(black,.039,.233,tip+s*.085,1.408,-1.372,0,0,half);
-    b.pin(steel,.193,.025,tip+s*.17,1.395,-1.37,-.28,0,.22*s);
-    b.pin(black,.124,.116,tip+s*.188,1.328,-1.35,-.28,0,.22*s);
-    b.pin(silver,.037,.138,tip+s*.188,1.328,-1.35,-.28,0,.22*s);
-    b.rail(black,.052,.665,.053,tip-s*.15,1.04,-.684);
-    b.box(0xff6522,.104,.264,.061,tip-s*.15,1.31,-.692);
+    b.box(darkGreen,.014,.225,.232,tip-s*.011,.703,-.651);
+    b.box(0xff6522,.004,.068,.181,tip-s*.002,.702,-.651);
+    b.box(0xff6522,.226,.062,.016,tip-s*.142,.704,-.775);
     legs.box(deere,.067,.652,.064,tip-s*.14,.35,-.619);
     legs.box(darkGreen,.161,.038,.164,tip-s*.14,.019,-.619);
   }

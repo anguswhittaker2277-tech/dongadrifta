@@ -1,4 +1,4 @@
-import { cell, newGround, cultivate, draftForce, RIP, DISC, GAS, PLANT } from '../cultivation.mjs';
+import { cell, newGround, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from '../cultivation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coverage, packBits, readBits, paintSwath } from '../field-state.mjs';
@@ -32,6 +32,20 @@ test('planting, fertilising and tillage each count overlapping rows only once',(
   for (let x=-153;x<=-144;x++)
     assert.equal(g.grid[cell(x,-119)] & rows,x>=-152 && x< -144 ? rows : 0,'row '+x);
   assert.equal(g.grid[cell(-149,-119)],(1<<GAS)|(1<<RIP)|(1<<PLANT));
+});
+
+test('row guidance follows the driver on both headings and covers the last two rows',()=>{
+  const guide=(x,yaw=0)=>rowGuide({x0:-152,rows:66},x,yaw,8);
+  assert.equal(guide(-148),'GPS on line');
+  assert.equal(guide(-140.03),'GPS on line');
+  assert.equal(guide(-148.25),'GPS ← 25 cm');
+  assert.equal(guide(-148.25,Math.PI),'GPS → 25 cm');
+  assert.equal(guide(-140.25,Math.PI),'GPS → 25 cm');
+  assert.equal(guide(-140,Math.PI/2),'GPS align with rows');
+  assert.equal(guide(-140,.05),'GPS straighten');
+  assert.equal(guide(-92),'GPS on line');
+  assert.equal(guide(-90),'GPS on line');
+  assert.equal(guide(-90.1),'GPS ← 10 cm');
 });
 
 test('straight pass area is independent of frame rate and world offset',()=>{

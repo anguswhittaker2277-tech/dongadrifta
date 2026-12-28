@@ -748,8 +748,8 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 import * as THREE from 'three';
 import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
 import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs?v=2';
-import { buildTrailedTool, buildFrontTank, buildGasRig, buildPlanter, gasRigSize, planterSize, speedtillerSize } from './implement-models.mjs?v=3';
-import { newGround, cell as cultCell, cultivate, draftForce, RIP, DISC, GAS, PLANT } from './cultivation.mjs?v=2';
+import { buildTrailedTool, buildFrontTank, buildGasRig, buildPlanter, gasRigSize, planterSize, speedtillerSize } from './implement-models.mjs?v=4';
+import { newGround, cell as cultCell, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from './cultivation.mjs?v=3';
 import { readScan } from './scan-loader.mjs';
 import { hold, releasePointers, stickControl } from './controls.mjs';
 import { fitWorkshop, workshopSlab, bay as MT_BAY, layout as MT_LAYOUT } from './workshop.mjs';
@@ -11227,7 +11227,7 @@ function implProxies() {
 function implSync(I) {
   const p = I.part; if (!p) return;
   const w = implWidth(I), fx = Math.sin(I.yaw), fz = Math.cos(I.yaw);
-  const hh = I.D.foldWidth ? 1.04 + 1.16*Math.sin(I.fold*Math.PI/2) : I.D.tex===PLANT ? 1.46 : I.D.id==='ripper' ? .96 : .9;
+  const hh = I.D.foldWidth ? 1.04 + 1.16*Math.sin(I.fold*Math.PI/2) : I.D.id==='ripper' ? .96 : .9;
   const front=I.D.mounted ? .23 : 1;
   const back=I.D.depth+.1, mid=(back+front)/2;
   const c = new THREE.Vector3(I.hitch.x - fx*mid, I.hitch.y + hh, I.hitch.z - fz*mid);
@@ -11454,8 +11454,15 @@ function implChip() {
   const D = I.D, area = IMPL.ground.area[D.tex];
   const state = I.fold!==I.foldT ? (I.foldT ? 'Folding' : 'Unfolding') : I.fold ? 'Transport' :
     I.lowered ? (I.low>.85 ? (IMPL.working ? 'Working' : 'Lowered') : 'Lowering') : I.low ? 'Raising' : 'Raised';
-  const stage=D.tex===PLANT ? `Cotton · ${D.rows} rows · ${IMPL.working ? 'Planting' : state}` :
-    D.tex!==GAS ? state : !IMPL.tank.on ? 'Fit front tank' : 'BIG N · '+(IMPL.working ? 'Applying' : state);
+  const gps=D.rows && hpInField(I.hitch.x,I.hitch.z,6)
+    ? rowGuide(CF,I.hitch.x-Math.sin(I.yaw)*D.L,I.yaw,D.width) : '';
+  let stage=state;
+  if (D.tex===PLANT) {
+    const action=IMPL.working ? 'Planting' : state;
+    stage=gps ? `${D.rows} rows · ${action} · ${gps}` : `Cotton · ${D.rows} rows · ${action}`;
+  } else if (D.tex===GAS) {
+    stage=!IMPL.tank.on ? 'Fit front tank' : 'BIG N · '+(IMPL.working ? 'Applying' : state)+(gps ? ' · '+gps : '');
+  }
   const key = D.id+stage+area;
   if (key===cultShown) return;
   cultShown = key;

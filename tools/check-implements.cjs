@@ -84,6 +84,8 @@ function install() {
         tool?.root.getObjectByName('Planter gauge wheels');
       const units=tool?.root.getObjectByName('1705 row units');
       const seedRows=Array.from({length:units?.count||0},(_,i)=>units.instanceMatrix.array[i*16+12]);
+      // The wheel bounding boxes rotate below ground. Measure from the hitch ground plane.
+      const height=units && new THREE.Box3().setFromObject(tool.root).max.y-tool.root.position.y;
       const closing=tool?.root.getObjectByName('Closing wheels')?.rotation.x;
       const driveTyre=tool?.root.getObjectByName('Planter drive tyres')?.rotation.x;
       const stands=tool?.root.getObjectByName('Parking legs')?.visible;
@@ -107,7 +109,7 @@ function install() {
       const tank=IMPL.tank, weights=VEHICLES.tractor.weights;
       const strip=CULT.mesh.geometry.attributes.position;
       const swath=CULT.used && Math.hypot(strip.getX(0)-strip.getX(CULT.seg),strip.getZ(0)-strip.getZ(CULT.seg));
-      return {swath,seedRows,closing,driveTyre,stands,rows:[...rows].sort((a,b)=>a-b),hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
+      return {swath,seedRows,height,closing,driveTyre,stands,rows:[...rows].sort((a,b)=>a-b),hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
         parked:!tank.on && tank.root.parent===scene && tank.legs.visible && weights.visible,front:SPECS.tractor.front,
         wheel:wheel?.rotation.x,discs,rollers,wings,blades,sections,span:I && implWidth(I),id:I?.D.id,low:I?.low,fold:I?.fold,lower:I?.lowered,area:IMPL.ground.area,
         crop:CF.total-CF.left,cleared:m.elements[0]===0,strip:CULT.used,speed:Math.hypot(S.vx,S.vz)*3.6,
@@ -197,6 +199,8 @@ function install() {
         assert.ok(first.parked,'plants without the front tank');
       }
       if (i===3 || i===4) {
+        assert.doesNotMatch(coupled.hud,/GPS/,'no row guidance in the machinery lot');
+        assert.match(first.hud,/GPS on line/i,'line up before lowering');
         await page.evaluate(()=>farm.harvest(7));
         await act('lower',1.4);
         assert.equal((await report()).lower,false,'the eighth row still has standing cotton');
@@ -219,10 +223,11 @@ function install() {
       } else assert.ok(r.cleared,'no stalks left behind the tool');
       if (i===4) {
         assert.deepEqual(r.seedRows,[-3.5,-2.5,-1.5,-.5,.5,1.5,2.5,3.5]);
-        assert.ok(r.span>8 && Math.abs(r.swath-8)<.01,'the marker discs extend past eight planted metres');
+        assert.ok(r.height<1.85 && r.height>1.5,'low profile, no upright marker arms');
+        assert.ok(r.span===8 && Math.abs(r.swath-8)<.01,'both the frame and planted strip span eight metres');
         assert.equal(r.area[i]%8,0,'eight rows of cotton per pass');
         assert.ok(r.closing>r.wheel && r.driveTyre>5,'closing and ground drive wheels turn at different speeds');
-        assert.ok(/JD 1705/i.test(r.hud) && /cotton · 8 rows · planting/i.test(r.hud) && /planted/i.test(r.hud),r.hud);
+        assert.ok(/JD 1705/i.test(r.hud) && /8 rows · planting · GPS on line/i.test(r.hud) && /planted/i.test(r.hud),r.hud);
       }
       assert.ok(r.wheel>5,'support wheels rotate');
       if (i===0) {
