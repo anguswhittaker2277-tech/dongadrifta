@@ -8,6 +8,43 @@ function install() {
   const wait=seconds=>{ for(let i=Math.round(seconds*30);i-->0;) updateWorld(1/30); };
   window.farm={
     wait,
+    soil() {
+      // Read the actual pixels, without the tractor or standing plants in
+      // front of them. Each centimetre gets one pixel across and along.
+      const w=900,h=200, target=new THREE.WebGLRenderTarget(w,h,{colorSpace:THREE.SRGBColorSpace});
+      const plot=new THREE.Scene(), cam=new THREE.OrthographicCamera(0,9,1,-1,.1,20);
+      plot.background=new THREE.Color(0);
+      plot.add(new THREE.Mesh(CULT.mesh.geometry,CULT.mesh.material));
+      cam.position.set(-145,8,-100); cam.up.set(0,0,-1); cam.lookAt(-145,0,-100);
+      const pixels=new Uint8Array(w*h*4);
+      const mark=(id,clear=true)=>{
+        if (clear) cultClear();
+        const I=IMPL.list.find(i=>i.D.id===id);
+        const point=(x,z)=>new THREE.Vector3(x,.2,z);
+        const end=x=>point(x,-99), start=x=>point(x,-101), right=-145+I.D.width;
+        cultAdd(I,start(-145),start(right),end(-145),end(right),0);
+        renderer.render(plot,cam);
+        renderer.readRenderTargetPixels(target,0,0,w,h,pixels);
+        const cols=Array(w).fill(0),rows=Array(h).fill(0);
+        for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
+          const r=pixels[4*(y*w+x)];
+          cols[x]+=r/h;
+          if (x>=50 && x<250) rows[y]+=r/200;
+        }
+        return {cols,rows};
+      };
+      const old=renderer.getRenderTarget();
+      try {
+        renderer.setRenderTarget(target);
+        // Put the first two passes on opposite sides of the ring boundary.
+        CULT.i=CULT.used=CULT.N-1;
+        const roller=mark('tiller',false), over=mark('gasRig',false);
+        const gas=mark('gasRig'), plough=mark('disc'), ripper=mark('ripper'), seed=mark('planter');
+        return {roller,over,gas,plough,ripper,seed};
+      } finally {
+        renderer.setRenderTarget(old); target.dispose(); cultClear();
+      }
+    },
     reset() {
       // Leave the last implement across the first bay while the tiller is away.
       const rig=IMPL.list.find(I=>I.D.id==='gasRig');
@@ -136,6 +173,25 @@ function install() {
     for(let i=0;i<300 && !await page.evaluate(()=>farm.ready());i++) { await wait(.1); await page.waitForTimeout(60); }
     assert.ok(await page.evaluate(()=>farm.ready()));
     assert.equal(await page.evaluate(()=>farm.lot()),null,'equipment terrain and access lanes');
+    const {roller,over,gas,plough,ripper,seed}=await page.evaluate(()=>farm.soil());
+    // Compare the centre of each row with its neighbours. No screenshot
+    // hashes or exact colours that depend on the GPU or the time of day.
+    for(let i=50;i<800;i+=100) {
+      assert.ok(gas.cols[i]>0 && gas.cols[i+28]===0,'one narrow knife slot per metre');
+      assert.equal(over.cols[i+28],roller.cols[i+28],'inter-row ground left intact');
+      assert.equal(over.cols[i],gas.cols[i],'newest slot on top after wraparound');
+      assert.ok(seed.cols[i]>seed.cols[i-6] && seed.cols[i]>seed.cols[i+6],'two press marks around each crown');
+    }
+    for(let i=25;i<450;i+=50)
+      assert.ok(ripper.cols[i]<ripper.cols[i+12]*.75,'nine open shank cuts');
+    // Periodicity of the long disc furrows and the transverse basket marks.
+    const strength=(line,period)=>{
+      let a=0,b=0,light=0;
+      line.forEach((v,i)=>{const angle=2*Math.PI*i/period; a+=v*Math.cos(angle); b+=v*Math.sin(angle); light+=v;});
+      return Math.hypot(a,b)/light;
+    };
+    assert.ok(strength(plough.cols.slice(0,420),420/17)>.025,'seventeen rear discs');
+    assert.ok(strength(roller.rows,100*2*Math.PI*.29/10)>.02,'crosswise bars of the rolling basket');
     const report=()=>page.evaluate(()=>farm.report());
     const touch=mobile && await page.context().newCDPSession(page);
     async function drive(name,seconds,back=false) {

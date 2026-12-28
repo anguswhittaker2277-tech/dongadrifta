@@ -749,6 +749,7 @@ import * as THREE from 'three';
 import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
 import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs?v=2';
 import { buildTrailedTool, buildFrontTank, buildGasRig, buildPlanter, gasRigSize, planterSize, speedtillerSize } from './implement-models.mjs?v=4';
+import { soilGrain, workedSoil } from './worked-soil.mjs';
 import { newGround, cell as cultCell, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from './cultivation.mjs?v=3';
 import { readScan } from './scan-loader.mjs';
 import { hold, releasePointers, stickControl } from './controls.mjs';
@@ -11089,92 +11090,62 @@ function implWidth(I) {
   return centre+(I.D.width-centre)*Math.cos(a)+(I.D.foldWidth-centre)*Math.sin(a);
 }
 
-// worked ground: one ring-buffered mesh of conformed strips, textures for fine tilth and rough clods
-const CULT = { N: 3200, seg: 6, atlasWidth: 128*(PLANT+1), mesh: null, i: 0, used: 0 };
-function cultTex() {
-  const c = document.createElement('canvas'); c.width = CULT.atlasWidth; c.height = 128; const x = c.getContext('2d'), r = rng(404);
-  // One 128 px panel per operation, with one slot per gas rig row.
-  x.fillStyle = '#5a4430'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#4e3a28'; x.fillRect(128, 0, 128, 128);
-  for (let i = 0; i < 900; i++) { const v = 60 + Math.floor(r() * 40); x.fillStyle = `rgba(${v + 30},${v + 12},${v - 8},0.6)`; x.fillRect(r() * 128, r() * 128, 1 + r() * 2, 1 + r() * 2); }
-  for (let k = 0; k < 8; k++) { x.fillStyle = 'rgba(40,28,18,0.35)'; x.fillRect(k * 16 + 6, 0, 3, 128); }
-  for (let i = 0; i < 260; i++) { const v = 50 + Math.floor(r() * 50); x.fillStyle = `rgba(${v + 34},${v + 16},${v - 6},0.8)`; x.beginPath(); x.ellipse(128 + r() * 128, r() * 128, 2 + r() * 6, 1.5 + r() * 4, r() * 3, 0, 6.3); x.fill(); }
-  for (let k = 0; k < 5; k++) { x.fillStyle = 'rgba(30,20,12,0.45)'; x.fillRect(128 + k * 26 + 8, 0, 6, 128); }
-  // The ripper leaves a narrow trench and a raised lip at each of its nine points.
-  x.fillStyle = '#63472e'; x.fillRect(256,0,128,128);
-  for (let i=0; i<9; i++) {
-    const centre = 256 + (i+.5)*128/9;
-    for (let j=0; j<128; j++) {
-      const a = centre + r()-.5;
-      x.fillStyle='#947051'; x.fillRect(a-3,j,5,1);
-      x.fillStyle='#37291d'; x.fillRect(a-1.75,j,3.5,1);
-    }
-  }
-  for (let i=0; i<2300; i++) {
-    x.fillStyle = r()>.5 ? 'rgba(255,215,150,.16)' : 'rgba(21,12,4,.28)';
-    x.fillRect(256+r()*126,r()*128,1+r(),1+r()*3);
-  }
-  x.fillStyle='#71533b'; x.fillRect(384,0,128,128);
-  for (let i=0; i<gasRigSize.rows; i++) {
-    const a=384+(i+.5)*128/gasRigSize.rows;
-    x.fillStyle='#937253'; x.fillRect(a-2,0,4,128);
-    x.fillStyle='#483728'; x.fillRect(a-1,0,2,128);
-  }
-  for (let i=0; i<1400; i++) {
-    x.fillStyle=r()>.5 ? '#816245' : '#60442f';
-    x.fillRect(384+r()*127,r()*128,1,1+r()*3);
-  }
-  // The closing wheels press two lines beside the covered seed furrow.
-  const seed=128*PLANT;
-  x.fillStyle='#765033'; x.fillRect(seed,0,128,128);
-  for (let i=0;i<planterSize.rows;i++) {
-    const mid=seed+(i+.5)*128/planterSize.rows;
-    x.fillStyle='#4f3624'; x.fillRect(mid-2,0,4,128);
-    x.fillStyle='#956744'; x.fillRect(mid-1,0,2,128);
-    for (let y=0;y<128;y+=4) {
-      x.fillStyle='#60412b'; x.fillRect(mid-1+r(),y,1,2);
-    }
-  }
-  for (let i=0;i<1800;i++) {
-    x.fillStyle=r()>.5 ? 'rgba(255,216,163,.19)' : 'rgba(36,21,15,.31)';
-    x.fillRect(seed+r()*127,r()*128,1,1+r()*2);
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; return t;
-}
+// Each strip shares a material, even where a knife pass exposes older work.
+const CULT = { N: 3200, seg: 6, mesh: null, i: 0, used: 0 };
 function cultInit() {
   if (CULT.mesh) return;
-  const nv = CULT.N * (CULT.seg + 1) * 2, pos = new Float32Array(nv * 3).fill(0), uv = new Float32Array(nv * 2), idx = [];
-  for (let q = 0; q < CULT.N; q++) { const o = q * (CULT.seg + 1) * 2; for (let k = 0; k < CULT.seg; k++) { const a = o + k, b = o + k + 1, c = o + CULT.seg + 1 + k, d = c + 1; idx.push(a, c, b, b, c, d); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 2000);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: cultTex(), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.material.userData.wet = 1;
-  m.frustumCulled = false; m.renderOrder = 1; scene.add(m); CULT.mesh = m;
+  const nv=CULT.N*(CULT.seg+1)*2, g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(nv*3),3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('furrow',new THREE.BufferAttribute(new Float32Array(nv*4),4).setUsage(THREE.DynamicDrawUsage));
+  // Repeat only the indices. A single draw can start at the oldest strip
+  // even after wraparound, so fresh passes always paint over older ones.
+  const count=CULT.N*CULT.seg*6, idx=new Uint16Array(count*2);
+  for (let q=0,j=0;q<CULT.N;q++) for (let k=0;k<CULT.seg;k++) {
+    const a=q*(CULT.seg+1)*2+k, b=a+CULT.seg+1;
+    idx[j++]=a; idx[j++]=b; idx[j++]=a+1;
+    idx[j++]=a+1; idx[j++]=b; idx[j++]=b+1;
+  }
+  idx.copyWithin(count,0,count);
+  g.setIndex(new THREE.BufferAttribute(idx,1));
   g.setDrawRange(0,0);
+  g.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,0,0),2000);
+  const widths=[];
+  for (const D of IMPL_DEFS) widths[D.tex]=D.width;
+  const mat=workedSoil(soilGrain(rng(404)),widths,SUN_DIR,GROUND_LIGHT,GROUND_GLSL,HIGH ? DDSH.u : {},HIGH ? DDSH_GLSL : '');
+  const m=new THREE.Mesh(g,mat);
+  m.frustumCulled=false; m.renderOrder=1; scene.add(m); CULT.mesh=m;
 }
 function cultAdd(I, aL, aR, bL, bR, vOff) {
   // Use identical centimetre coordinates here and on a mate's device. A rounded
   // edge crossing a cell centre would otherwise award different areas.
   const track=[1,IMPL.list.indexOf(I),...yardV(aL),...yardV(aR),...yardV(bL),...yardV(bR),mpR(vOff)];
   yardTrack(track);
-  const g = CULT.mesh.geometry, P = g.attributes.position.array, U = g.attributes.uv.array, q = CULT.i, S1 = CULT.seg + 1, o = q * S1 * 2;
-  const op = I.D.tex;
+  const g=CULT.mesh.geometry, P=g.attributes.position.array, U=g.attributes.furrow.array;
+  const q=CULT.i, S1=CULT.seg+1, o=q*S1*2;
+  // Advance in metres, using the same rounded corner coordinates on both
+  // players. The roller's bar spacing must not depend on speed or frame rate.
+  const run=.5*Math.hypot(track[8]+track[11]-track[2]-track[5],track[10]+track[13]-track[4]-track[7]);
+  const end=mpR(track[14]+run);
   // Only upload the new strip, even when the ring wraps.
   for (let row=0; row<2; row++) {
     const A = row ? bL : aL, B = row ? bR : aR;
-    const dx = (B.x-A.x)/CULT.seg, dz = (B.z-A.z)/CULT.seg;
+    const dx=(B.x-A.x)/CULT.seg, dz=(B.z-A.z)/CULT.seg, angle=Math.atan2(dz,dx);
     for (let k=0; k<=CULT.seg; k++) {
       const x = A.x+dx*k, z = A.z+dz*k, j = o+row*S1+k;
       P[j*3]=x; P[j*3+1]=rawGround(x,z,A.y+2)+.03; P[j*3+2]=z;
-      U[j*2]=(128*op+.5+127*k/CULT.seg)/CULT.atlasWidth; U[j*2+1]=vOff+row*.12;
+      U[j*4]=k/CULT.seg; U[j*4+1]=row ? end : track[14];
+      U[j*4+2]=I.D.tex; U[j*4+3]=angle;
     }
   }
   CULT.i = (q+1)%CULT.N; CULT.used = Math.min(CULT.N,CULT.used+1);
-  g.setDrawRange(0,CULT.used*CULT.seg*6);
-  for (const attr of [g.attributes.position,g.attributes.uv]) {
+  g.setDrawRange((CULT.used===CULT.N ? CULT.i : 0)*CULT.seg*6,CULT.used*CULT.seg*6);
+  for (const attr of [g.attributes.position,g.attributes.furrow]) {
     attr.addUpdateRange(o*attr.itemSize,2*S1*attr.itemSize);
     attr.needsUpdate = true;
   }
   const corner = i=>({x:track[i],z:track[i+2]});
-  cultivate(IMPL.ground,op,corner(2),corner(5),corner(8),corner(11),op===GAS ? null : cultStubble);
+  cultivate(IMPL.ground,I.D.tex,corner(2),corner(5),corner(8),corner(11),I.D.tex===GAS ? null : cultStubble);
+  return end;
 }
 function cultStubble(x,z) {
   const k = cfCellAt(x,z);
@@ -11187,7 +11158,7 @@ function cultClear() {
   if (!CULT.mesh) return;
   CULT.mesh.geometry.setDrawRange(0,0);
   CULT.mesh.geometry.attributes.position.clearUpdateRanges();
-  CULT.mesh.geometry.attributes.uv.clearUpdateRanges();
+  CULT.mesh.geometry.attributes.furrow.clearUpdateRanges();
   CULT.i = CULT.used = 0;
   IMPL.ground = newGround();
   for (let k=0;k<CF.total;k++) if (CF.cut[k]) {
@@ -11375,8 +11346,7 @@ function implWork(I,dt) {
     const L=V3(c.x+fz*hw,c.y,c.z-fx*hw), R=V3(c.x-fz*hw,c.y,c.z+fx*hw);
     const dist=I.last && I.last.c.distanceTo(c);
     if (dist>.7 && dist<3) {
-      cultAdd(I,I.last.L,I.last.R,L,R,I.vOff);
-      I.vOff+=.12;
+      I.vOff=cultAdd(I,I.last.L,I.last.R,L,R,I.vOff);
     }
     if (!I.last || dist>.7) I.last={L,R,c};
     if (Math.random()<dt*(D.tex===PLANT ? 6 : 14)) {
@@ -13321,6 +13291,7 @@ function wxLighting() {
   if (PAD.mat) {
     PAD.mat.uniforms.sunXZ.value.set(SUN_DIR.x, SUN_DIR.z).normalize();
     PAD.mat.uniforms.wet.value = WX.wet;
+    if (CULT.mesh) CULT.mesh.material.uniforms.wet.value = WX.wet;
   }
   // The same light cone illuminates lit objects and the photogrammetry.
   const v = activeVeh(), drive = v && v.kind === 'ground';

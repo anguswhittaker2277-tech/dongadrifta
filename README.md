@@ -139,13 +139,13 @@ Take the **tractor** or **9RX** across the road from the machinery shed to the e
 2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
 3. **Raise** at the headland. Reversing also lifts the tool. Stop to **Unhook** under **More**. Fold the tiller before you transport it.
 
-| Implement | Width | Working speed | Job |
+| Implement | Width | Working speed | Finish on the ground |
 | --- | --- | --- | --- |
-| Green Speedtiller | 9 m | 14 km/h | Two staggered rows of discs and three open cage rollers finish the seedbed |
-| Yellow offset disc plough | 4.2 m | 9 km/h | Two opposing gangs of scalloped discs turn the soil |
-| Green Rhino deep ripper | 4.5 m | 7 km/h | Nine curved shanks break up compacted ground |
-| Gas rig with BIG N tank | 8 m | 10 km/h | Fertilise eight rows per pass with the little tractor |
-| John Deere 1705 cotton planter | 8 m | 8 km/h | Plant eight cotton rows on the same 1 m spacing as the gas rig |
+| Green Speedtiller | 9 m | 14 km/h | Three rolling baskets press fine crosswise ribs into the seedbed |
+| Yellow offset disc plough | 4.2 m | 9 km/h | The rear gang leaves 17 rough furrows in dark turned soil |
+| Green Rhino deep ripper | 4.5 m | 7 km/h | Nine deep splits, each with a bank of broken soil on both sides |
+| Gas rig with BIG N tank | 8 m | 10 km/h | Eight narrow fertiliser slots leave stubble and earlier work visible between rows |
+| John Deere 1705 cotton planter | 8 m | 8 km/h | Eight closed seed rows on the same 1 m spacing as the gas rig, with paired press marks |
 
 For **fertilising**, take the little wheeled tractor to the white BIG N tank beside the gas rig. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
 

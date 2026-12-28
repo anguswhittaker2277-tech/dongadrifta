@@ -51,7 +51,16 @@ function install() {
       // Half-metre boundary whose centimetre representation falls on a row centre.
       const edge=(x,z)=>new THREE.Vector3(x,.2,z);
       const I=implOn(name), x=-200.504, end=x+I.D.width;
-      cultAdd(I,edge(x,-102),edge(end,-102),edge(x,-101),edge(end,-101),0);
+      const mid=-101.63;
+      const phase=cultAdd(I,edge(x,-102),edge(end,-102),edge(x,mid),edge(end,mid),0);
+      cultAdd(I,edge(x,mid),edge(end,mid),edge(x,-101),edge(end,-101),phase);
+    },
+    finishes() {
+      const f=CULT.mesh.geometry.attributes.furrow, n=CULT.seg+1;
+      return Array.from({length:CULT.used},(_,i)=>{
+        const j=i*2*n;
+        return [f.getZ(j),Math.round(f.getY(j)*100),Math.round(f.getY(j+n)*100)];
+      });
     },
     coverage() { return IMPL.ground.area; },
     span() { return implWidth(IMPL.list[0]); },
@@ -323,6 +332,8 @@ async function run() {
       for (const p of pages) {
         assert.deepEqual(await tools(p),['planter','ripper']);
         assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,8,8],'eight planted rows on both screens');
+        assert.deepEqual(await p.evaluate(()=>net.finishes()),[2,1,0,3,4].flatMap(i=>[[i,0,37],[i,37,100]]),
+          'same tool order and continuous roller spacing on host and guest');
       }
       await guest.evaluate(()=>net.leave());
       assert.deepEqual(await tools(guest),[null,null],'leaving restores solo tools');
