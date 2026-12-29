@@ -1,6 +1,7 @@
 // Trailed equipment, in metres. The pin is at x=z=0 and +Z points to the tractor.
 // Batch the paint, weldments and hardware of each rigid part in vertex colours.
 import * as T from 'three';
+import { bladeWidth } from './road-maintenance.mjs';
 import { mergeGeometries, RoundedBoxGeometry } from './vendor/loaders.mjs';
 
 const half = Math.PI/2, steel = 0x383b3e, silver = 0xc8cbd0, black = 0x1c2025;
@@ -8,7 +9,7 @@ const finish = new T.MeshPhongMaterial({vertexColors:true, specular:0x484848, sh
 const iron = new T.MeshPhongMaterial({vertexColors:true, specular:0x373839, shininess:17, side:T.DoubleSide});
 const sides = [-1,1];
 const vec = p => new T.Vector3(...p);
-function assembly(parent) {
+function assembly(parent, centres) {
   const parts = [];
   function add(g,colour,x=0,y=0,z=0,rx=0,ry=0,rz=0) {
     if (!g.attributes.color) {
@@ -39,7 +40,11 @@ function assembly(parent) {
     pin:(c,r,len,...at)=>add(new T.CylinderGeometry(r,r,len,12),c,...at),
     bolt:(x,y,z,...angles)=>add(new T.CylinderGeometry(.024,.024,.026,6),silver,x,y,z,...angles),
     build(name,x=0,y=0,z=0,mat=finish) {
-      const mesh=new T.Mesh(mergeGeometries(parts),mat);
+      const geometry=mergeGeometries(parts);
+      // Row units share one geometry per moving part. Rotation about X
+      // spins every wheel on its own axle without moving its row centre.
+      const mesh=centres ? new T.InstancedMesh(geometry,mat,centres.length) : new T.Mesh(geometry,mat);
+      if (centres) centres.forEach((cx,i)=>mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(cx,0,0)));
       mesh.name=name;
       mesh.position.set(x,y,z);
       parent.add(mesh);
@@ -599,6 +604,14 @@ export function buildFrontTank() {
   return {root,legs,rails};
 }
 
+// Field 6 has one-metre cotton rows. Keep the outer half-row on each
+// side in the working width, including when checking for standing plants.
+const rowCount=8, rowPitch=1, rowWidth=rowCount*rowPitch;
+const rowCentres=Array.from({length:rowCount},(_,i)=>(i+.5)*rowPitch-rowWidth/2);
+export const gasRigSize={
+  label:`${rowCount}-row gas rig`, mounted:true, rows:rowCount, width:rowWidth, transport:rowWidth
+};
+
 // Three-point toolbar. Its short headstock stays square to the tractor,
 // including in reverse. The row units lift together at the headland.
 export function buildGasRig() {
@@ -606,9 +619,10 @@ export function buildGasRig() {
   root.add(bar);
   const b=assembly(bar), wheels=assembly(bar), coulters=assembly(bar);
   const grey=0x849492, rust=0x72523d, worn=0x54483e;
-  for (const z of [-.65,-1.56]) b.rail(grey,5.98,.175,.163,0,0,z);
+  const edge=rowWidth/2;
+  for (const z of [-.65,-1.56]) b.rail(grey,rowWidth-.02,.175,.163,0,0,z);
   for (const s of sides) {
-    for (const x of [.41,1.23,2.77]) {
+    for (const x of [.41,1.23,2.77,edge-.23]) {
       b.rail(grey,.17,.149,1.068,s*x,.034,-1.105);
       for (const z of [-.65,-1.56]) {
         b.box(worn,.216,.026,.24,s*x,.117,z);
@@ -620,7 +634,7 @@ export function buildGasRig() {
     b.pin(steel,.044,.195,s*.27,.334,-.415,0,0,half);
     b.hose([[s*.132,.334,-1.01],[s*.146,.548,-.83],[s*.229,.567,-.476],[s*.212,.334,-.415]],.025);
     // White-rim gauge wheels on the front corners of the toolbar.
-    const x=s*2.79;
+    const x=s*(edge-.21);
     b.plate(grey,x,.104,[[-.825,.028],[-.534,.06],[-.216,-.448],[-.378,-.529]]);
     b.pin(rust,.081,.245,x,-.425,-.329,0,0,half);
     wheels.add(new T.LatheGeometry([[.16,-.113],[.286,-.123],[.326,-.088],[.326,.088],[.286,.123],[.16,.113]]
@@ -632,14 +646,13 @@ export function buildGasRig() {
       const a=i*Math.PI/12;
       wheels.box(steel,.184,.014,.03,x,.326*Math.cos(a),.326*Math.sin(a),a);
     }
-    b.box(0xb12719,.175,.069,.014,s*2.814,.012,-1.648);
+    b.box(0xb12719,.175,.069,.014,s*(edge-.186),.012,-1.648);
   }
   b.pin(steel,.067,.877,0,.43,-.625,0,0,half);
   b.rail(grey,.155,.125,.954,0,.015,-1.12);
   b.pin(grey,.124,.272,0,.176,-1.12);
   b.pin(0x39534f,.171,.082,0,.32,-1.12);
-  for (let i=0;i<6;i++) {
-    const x=i-2.5;
+  for (const x of rowCentres) {
     b.hose([[.035*x,.331,-1.14],[.41*x,.478,-1.23],[.78*x,.226,-1.26],
       [x,.187,-1.48],[x+.057,.024,-1.854],[x+.04,-.588,-1.897]],.017);
     b.box(rust,.177,.224,.263,x,.007,-1.56);
@@ -655,7 +668,7 @@ export function buildGasRig() {
     coulters.add(new T.TorusGeometry(.218,.007,4,24),0xb8aa96,x,0,0,0,half);
     coulters.pin(rust,.069,.207,x,0,0,0,0,half);
   }
-  b.build('Six row gas rig');
+  b.build(gasRigSize.label);
   const tyre=wheels.build('Gauge wheels',0,-.425,-.329,iron);
   const discs=coulters.build('Coulters',0,-.536,-.923);
   const links=sides.map(s=>ram(root,s*.347,.18));
@@ -668,5 +681,241 @@ export function buildGasRig() {
       tyre.rotation.x+=distance/.332;
       discs.rotation.x+=distance/.224;
     }
+  }};
+}
+
+// Deere 1705 wide-row integral planter set up for GPS guidance.
+export const planterSize={
+  label:'JD 1705 planter', mounted:true, rows:rowCount, width:rowWidth, transport:rowWidth
+};
+const deere=0x138139, darkGreen=0x12542c, maize=0xffcf14, rubber=0x222328;
+
+// Two bead seats and rounded shoulders, with the axle along local X.
+function planterTyre(b,x,r,w,rim,colour) {
+  const h=w/2;
+  const profile=[[rim,-h*.88],[r*.84,-h],[r*.96,-h*.86],[r,-h*.56],
+    [r,h*.56],[r*.96,h*.86],[r*.84,h],[rim,h*.88]];
+  b.add(new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),24),rubber,x,0,0,0,0,half);
+  b.pin(colour,rim+.003,w*.86,x,0,0,0,0,half);
+  b.pin(steel,r*.26,w*.97,x,0,0,0,0,half);
+  b.pin(silver,r*.105,w+.014,x,0,0,0,0,half);
+  for (let i=0;i<5;i++) {
+    const a=i*2*Math.PI/5;
+    b.pin(silver,.009,w*.91,x,r*.44*Math.cos(a),r*.44*Math.sin(a),0,0,half);
+  }
+}
+
+function planterUnits(bar) {
+  const u=assembly(bar,rowCentres), openers=assembly(bar,rowCentres), closing=assembly(bar,rowCentres);
+  // Parallel links and the downforce bellows behind each toolbar clamp.
+  u.box(darkGreen,.246,.3,.08,0,.708,-.786);
+  for (const s of sides) {
+    for (const y of [.54,.742]) {
+      u.box(deere,.042,.066,.588,s*.102,y+.049,-1.072,-.17);
+      for (const z of [-.824,-1.32]) u.pin(silver,.022,.05,s*.11,y+(z> -1 ? .091 : .008),z,0,0,half);
+    }
+    u.box(deere,.041,.31,.075,s*.105,.588,-1.322);
+    u.plate(deere,s*.085,.038,[[-1.28,.55],[-1.79,.52],[-1.944,.38],[-1.832,.35],[-1.52,.432],[-1.291,.416]]);
+  }
+  for (const y of [.585,.635,.685]) u.pin(black,.081,.041,0,y,-1.095);
+  u.box(deere,.23,.073,.5,0,.513,-1.565);
+  u.pin(black,.173,.216,0,.676,-1.538,0,0,half);
+  u.pin(steel,.127,.236,0,.676,-1.538,0,0,half);
+  u.pin(black,.066,.249,0,.676,-1.538,0,0,half);
+  // Seed tube, vacuum hose and tapered yellow bin with a rolled lip and lid.
+  u.box(black,.054,.406,.064,0,.31,-1.635,.18);
+  u.hose([[.122,.691,-1.54],[.217,.752,-1.35],[.215,.984,-.867],[.152,1.268,-.665]],.035);
+  u.pin(steel,.044,.127,.152,1.23,-.665);
+  const bin=new RoundedBoxGeometry(.451,.498,.698,2,.052);
+  const pos=bin.attributes.position;
+  for (let k=0;k<pos.count;k++) {
+    const t=pos.getY(k)/.498+.5;
+    pos.setX(k,pos.getX(k)*(.78+.22*t));
+    pos.setZ(k,pos.getZ(k)*(.63+.37*t)+.048*(1-t));
+  }
+  bin.computeVertexNormals();
+  u.add(bin,maize,0,1.032,-1.535);
+  u.rail(0xe7a50c,.46,.028,.704,0,1.265,-1.535);
+  u.rail(black,.48,.055,.73,0,1.302,-1.535);
+  u.rail(steel,.413,.014,.661,0,1.335,-1.535);
+  u.box(black,.113,.054,.036,0,1.288,-1.897);
+  u.box(0xf3edc8,.148,.063,.009,0,1.093,-1.854,-.16);
+  u.box(black,.142,.015,.01,0,1.11,-1.857,-.16);
+  // Paired opener discs between the rubber depth wheels, followed by
+  // the narrower closing wheels on the spring-loaded tail.
+  for (const s of sides) {
+    openers.pin(0x565554,.218,.012,s*.021,0,0,0,s*.074,half);
+    planterTyre(openers,s*.129,.207,.161,.136,steel);
+    u.plate(deere,s*.094,.028,[[-1.76,.469],[-1.78,.377],[-2.18,.124],[-2.246,.188],[-2.012,.41]]);
+    planterTyre(closing,s*.051,.164,.082,.111,0x313235);
+  }
+  u.box(deere,.194,.044,.233,0,.343,-2.026,.47);
+  u.pin(steel,.025,.21,0,.404,-2.023,-.67);
+  u.pin(silver,.016,.14,0,.523,-2.116,-.67);
+  u.pin(black,.022,.097,0,.568,-2.153,0,0,half);
+  u.box(deere,.052,.278,.051,-.106,.614,-1.83);
+  u.box(0xff6630,.045,.217,.012,-.106,.638,-1.862);
+  u.build('1705 row units');
+  return [openers.build('Planter gauge wheels',0,.207,-1.554,iron),
+    closing.build('Closing wheels',0,.164,-2.162,iron)];
+}
+
+export function buildPlanter() {
+  const root=new T.Group(), bar=new T.Group();
+  root.add(bar);
+  const b=assembly(bar), drive=assembly(bar), legs=assembly(bar);
+  const [gauge,press]=planterUnits(bar);
+  b.rail(deere,rowWidth-.036,.229,.237,0,.703,-.651);
+  b.pin(black,.055,rowWidth-.45,0,1.269,-.665,0,0,half);
+  for (const x of rowCentres) {
+    b.pin(steel,.062,.094,x+.152,1.269,-.665,0,0,half);
+    b.rail(deere,.064,.504,.064,x-.076,1.02,-.656);
+  }
+  // Central vacuum blower, ducting and slow-moving vehicle triangle.
+  b.rail(darkGreen,.37,.636,.211,0,1.121,-.648);
+  b.pin(deere,.286,.215,0,1.375,-.619,half);
+  b.pin(black,.222,.24,0,1.375,-.619,half);
+  b.pin(steel,.152,.254,0,1.375,-.619,half);
+  b.hose([[0,1.55,-.612],[.27,1.622,-.636],[.442,1.28,-.663]],.062);
+  for (const [r,c,z] of [[.244,0xc5361c,-.809],[.194,0xff6c1a,-.82]]) {
+    b.add(new T.CylinderGeometry(r,r,.018,3),c,0,1.548,z,-half);
+  }
+  for (const s of sides) {
+    // Lower pins and top link mast.
+    b.plate(deere,s*.347,.07,[[-.76,.637],[-.69,1.05],[-.48,1.152],[.048,.615],[.04,.517]]);
+    b.pin(silver,.036,.223,s*.347,.592,-.03,0,0,half);
+    b.pin(steel,.038,.181,s*.347,1.04,-.515,0,0,half);
+    b.box(steel,.053,.876,.061,s*.891,1.241,-.65);
+    for (const [y,c] of [[1.668,0xf9a41b],[1.55,0xcf2218]]) {
+      b.box(black,.17,.115,.09,s*.891,y,-.65);
+      b.box(c,.135,.079,.103,s*.891,y,-.65);
+    }
+    // Ground drive wheels and tread bars sit in the gaps between rows.
+    const x=s*3;
+    b.plate(deere,x,.095,[[-.544,.624],[-.706,.788],[-1.36,.36],[-1.224,.274]]);
+    b.pin(steel,.054,.266,x,.348,-1.292,0,0,half);
+    planterTyre(drive,x,.337,.207,.19,maize);
+    for (let i=0;i<18;i++) {
+      const a=i*Math.PI/9;
+      drive.box(0x2b2c2c,.204,.021,.043,x,.337*Math.cos(a),.337*Math.sin(a),a,0,0);
+    }
+    // Flush end caps and reflective strips keep the toolbar ends low.
+    const tip=s*rowWidth/2;
+    b.box(darkGreen,.014,.225,.232,tip-s*.011,.703,-.651);
+    b.box(0xff6522,.004,.068,.181,tip-s*.002,.702,-.651);
+    b.box(0xff6522,.226,.062,.016,tip-s*.142,.704,-.775);
+    legs.box(deere,.067,.652,.064,tip-s*.14,.35,-.619);
+    legs.box(darkGreen,.161,.038,.164,tip-s*.14,.019,-.619);
+  }
+  b.pin(steel,.038,.898,0,1.04,-.515,0,0,half);
+  b.build('John Deere 1705');
+  const tyres=drive.build('Planter drive tyres',0,.348,-1.292,iron);
+  const stands=legs.build('Parking legs');
+  for (const s of sides) {
+    decal(bar,'JOHN DEERE',s*3.715,1.063,-1.547,.478,.139,s*half,'#0d5f2c');
+    decal(bar,'1705',s*2.432,.706,-.528,.448,.129,0,'#ffdc27');
+  }
+  const links=sides.map(s=>ram(root,s*.347,.19));
+  return {root,pose(low,tow,distance) {
+    const lift=tow ? 1-low : 0;
+    stands.visible=!tow;
+    bar.position.y=.43*lift;
+    bar.rotation.x=.058*lift;
+    for (const move of links) move(.605,.145,.592+bar.position.y,-.03);
+    if (lift<.12) {
+      gauge.rotation.x+=distance/.207;
+      press.rotation.x+=distance/.164;
+      tyres.rotation.x+=distance/.348;
+    }
+  }};
+}
+
+// Roadking 3600 dragbucket. The bowl pivots about the tractor pin while
+// the trailing arms swing down so all four gauge tyres stay on the road.
+export const dragbucketSize={label:'Roadking 3600',width:bladeWidth,transport:bladeWidth+.08,blade:3.04};
+export function buildDragbucket() {
+  const root=new T.Group(), bowl=new T.Group(), axle=new T.Group(), arms=new T.Group();
+  root.add(bowl,arms,axle);
+  const b=assembly(bowl), a=assembly(arms), wheels=assembly(axle);
+  const lime=0xb7e940, shade=0x8eb828, edge=0x504941, ink='#192117';
+  const halfBlade=dragbucketSize.width/2;
+  // Rolled mouldboard with a replaceable, bolted cutting edge and skids.
+  const back=[[-3.04,.014],[-3.13,.19],[-3.225,.37],[-3.267,.525],
+    [-3.25,.69],[-3.2,.845],[-3.14,.94]];
+  b.plate(lime,0,bladeWidth,[...back,...back.slice().reverse().map(([z,y])=>[z-.052,y])]);
+  b.rail(lime,bladeWidth,.187,.17,0,.914,-3.166);
+  b.plate(edge,0,bladeWidth,[[-3.025,0],[-3.072,0],[-3.156,.165],[-3.103,.17]]);
+  b.box(0x969184,3.59,.026,.018,0,.018,-3.029,-.44);
+  for (let i=-9;i<=9;i++) b.bolt(i*.183,.095,-3.064,half-.45);
+  for (const s of sides) {
+    const x=s*(halfBlade-.028);
+    b.plate(lime,x,.056,[[-1.985,.054],[-2.017,.43],[-2.144,.736],[-2.355,.908],
+      [-2.59,.98],[-3.31,.98],[-3.365,.08],[-3.246,.018]]);
+    b.rail(steel,.101,.068,1.43,x,.039,-2.672);
+    b.box(silver,.104,.058,.08,x,.069,-1.965,-.43);
+    for (const z of [-2.2,-2.51,-2.85,-3.16]) b.pin(steel,.018,.077,x,.1,z,0,0,half);
+    b.rail(shade,.118,.101,1.13,s*1.707,.144,-2.635);
+    b.plate(lime,s*1.682,.114,[[-2.405,.137],[-3.204,.48],[-3.2,.56],[-2.216,.142]]);
+    // Box-section A frame, pinned rear lift brackets and gussets.
+    const angle=s*.815;
+    b.rail(lime,2.315,.195,.147,s*.846,.693,-2.154,0,angle);
+    b.box(shade,.218,.224,.238,s*1.69,.69,-2.953);
+    b.rail(lime,.104,.128,1.066,s*.84,.817,-2.635);
+    b.rail(shade,.165,.036,.222,s*.84,.789,-2.153,0,angle);
+    b.bolt(s*.84,.885,-2.173);
+    b.bolt(s*1.69,.807,-2.953);
+    b.plate(shade,s*.84,.116,[[-3.113,.91],[-3.339,.476],[-3.557,.47],[-3.418,.692],[-3.288,.946]]);
+    b.pin(steel,.065,.226,s*.84,.483,-3.419,0,0,half);
+    b.plate(lime,s*.84,.084,[[-3.23,.93],[-3.296,1.17],[-3.407,1.17],[-3.45,.922]]);
+    b.pin(silver,.04,.148,s*.84,1.109,-3.363,0,0,half);
+    a.rail(shade,.133,.124,.86,s*.84,0,-.43);
+    a.box(lime,.136,.183,.121,s*.84,.069,-.79);
+    b.rail(shade,.116,.135,.81,s*1.44,.51,-3.319,half);
+    b.box(black,.235,.107,.056,s*1.44,.867,-3.397);
+    b.box(0xe42a13,.189,.075,.012,s*1.44,.866,-3.431);
+    b.box(0xff9911,.048,.076,.017,s*1.510,.866,-3.434);
+    for (const offset of [-.171,.171]) {
+      const cx=s*(.84+offset);
+      planterTyre(wheels,cx,.356,.241,.197,0x363735);
+      for (let i=0;i<32;i++) {
+        const t=i*Math.PI/16;
+        wheels.box(0x2a2a27,.211,.014,.041,cx,.354*Math.cos(t),.354*Math.sin(t),t,.085*s);
+      }
+      for(const d of [-.083,.083])
+        wheels.add(new T.TorusGeometry(.343,.013,5,32),rubber,cx+d,0,0,0,half);
+    }
+  }
+  a.pin(steel,.086,2.357,0,0,-.86,0,0,half);
+  b.rail(lime,.201,.217,1.88,0,.676,-2.222);
+  b.rail(lime,.185,.208,1.279,0,.623,-.786,-.086);
+  b.plate(lime,0,.235,[[-.144,.548],[-.598,.539],[-.517,.719],[-.331,.692]]);
+  b.box(lime,.221,.052,.186,0,.55,-.166);
+  b.add(new T.TorusGeometry(.081,.038,8,30),lime,0,.551,0,half);
+  b.add(new T.TorusGeometry(.043,.009,6,24),steel,0,.569,0,half);
+  // Twin hoses run down the drawbar, loop over it and split to the rams.
+  for (const s of sides) {
+    b.hose([[s*.032,.788,-1.01],[s*.035,.819,-1.59],[s*.04,.819,-2.43],
+      [s*.05,1.039,-3.036],[s*.576,1.054,-3.171],[s*.82,1.098,-3.38]],.018);
+    b.pin(silver,.031,.128,s*.037,.82,-1.881,half);
+    for (let i=0;i<2;i++) b.add(new T.TorusGeometry(.257+i*.017,.016,6,36),black,s*.028,.844+.03*i,-1.32,half+.13*s,.12);
+  }
+  b.build('Roadking bowl');
+  a.build('Lift arms');
+  const tyres=wheels.build('Rear gauge tyres',0,0,0,iron);
+  decal(bowl,'ROADKING',-1.057,.923,-3.077,.818,.14,0,ink);
+  decal(bowl,'3600',.64,.923,-3.077,.42,.125,0,ink);
+  decal(bowl,'ULTIMATE AG',-.902,.693,-2.101,1.13,.163,-.815,ink);
+  decal(bowl,'ROADKING 3600',0,.914,-3.255,1.22,.153,Math.PI,ink);
+  const lift=sides.map(s=>ram(root,s*.84,.46));
+  return {root,pose(low,tow,distance) {
+    const t=tow ? (1-low)*.093 : 0, c=Math.cos(t), sn=Math.sin(t);
+    bowl.rotation.x=t;
+    bowl.position.set(0,.55*(1-c),-.55*sn);
+    const pinY=.55-.067*c+3.419*sn, pinZ=-.067*sn-3.419*c;
+    arms.position.set(0,pinY,pinZ);
+    arms.rotation.x=-Math.asin((pinY-.362)/.86);
+    axle.position.set(0,.362,pinZ-.86*Math.cos(arms.rotation.x));
+    for (const move of lift) move(.55+.559*c+3.363*sn,.559*sn-3.363*c,.464,axle.position.z+.047);
+    tyres.rotation.x+=distance/.362;
   }};
 }

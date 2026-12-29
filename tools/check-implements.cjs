@@ -8,6 +8,43 @@ function install() {
   const wait=seconds=>{ for(let i=Math.round(seconds*30);i-->0;) updateWorld(1/30); };
   window.farm={
     wait,
+    soil() {
+      // Read the actual pixels, without the tractor or standing plants in
+      // front of them. Each centimetre gets one pixel across and along.
+      const w=900,h=200, target=new THREE.WebGLRenderTarget(w,h,{colorSpace:THREE.SRGBColorSpace});
+      const plot=new THREE.Scene(), cam=new THREE.OrthographicCamera(0,9,1,-1,.1,20);
+      plot.background=new THREE.Color(0);
+      plot.add(new THREE.Mesh(CULT.mesh.geometry,CULT.mesh.material));
+      cam.position.set(-145,8,-100); cam.up.set(0,0,-1); cam.lookAt(-145,0,-100);
+      const pixels=new Uint8Array(w*h*4);
+      const mark=(id,clear=true)=>{
+        if (clear) cultClear();
+        const I=IMPL.list.find(i=>i.D.id===id);
+        const point=(x,z)=>new THREE.Vector3(x,.2,z);
+        const end=x=>point(x,-99), start=x=>point(x,-101), right=-145+I.D.width;
+        cultAdd(I,start(-145),start(right),end(-145),end(right),0);
+        renderer.render(plot,cam);
+        renderer.readRenderTargetPixels(target,0,0,w,h,pixels);
+        const cols=Array(w).fill(0),rows=Array(h).fill(0);
+        for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
+          const r=pixels[4*(y*w+x)];
+          cols[x]+=r/h;
+          if (x>=50 && x<250) rows[y]+=r/200;
+        }
+        return {cols,rows};
+      };
+      const old=renderer.getRenderTarget();
+      try {
+        renderer.setRenderTarget(target);
+        // Put the first two passes on opposite sides of the ring boundary.
+        CULT.i=CULT.used=CULT.N-1;
+        const roller=mark('tiller',false), over=mark('gasRig',false);
+        const gas=mark('gasRig'), plough=mark('disc'), ripper=mark('ripper'), seed=mark('planter');
+        return {roller,over,gas,plough,ripper,seed};
+      } finally {
+        renderer.setRenderTarget(old); target.dispose(); cultClear();
+      }
+    },
     reset() {
       // Leave the last implement across the first bay while the tiller is away.
       const rig=IMPL.list.find(I=>I.D.id==='gasRig');
@@ -72,15 +109,32 @@ function install() {
       I.hitch.copy(drawbarPos(S,activeName)); I.yaw=0; I.last=null;
       wait(.3);
     },
-    harvest() {
-      for (let i=0;i<10;i++) for(let j=0;j<25;j++) cfPick(j*CF.rows+i);
+    wetRoad() {
+      WX.mode='rain'; wxAdvance(30,true);
+      WX.mode='clear'; wxAdvance(180,true);
+      const I=implOn(activeName), angle=Math.atan2(11,25);
+      funPut(77.15,109,angle);
+      I.hitch.copy(drawbarPos(S,activeName)); I.yaw=angle; I.last=null;
+      wait(.3);
+      return !!ROADWORK.storm && roadMesh.visible && WX.wet===0;
+    },
+    harvest(rows=10) {
+      for (let i=0;i<rows;i++) for(let j=0;j<25;j++) cfPick(j*CF.rows+i);
     },
     stop() { S.v=S.vx=S.vz=0; wait(.2); },
     report() {
       const I=implOn(activeName);
       const k=cfCellAt(-148,-121), [,b,n]=CF.where[k], m=new THREE.Matrix4();
       b.getMatrixAt(n,m);
-      const tool=I?.M, wheel=tool?.root.getObjectByName('Dual compactor wheels') || tool?.root.getObjectByName('Transport wheels') || tool?.root.getObjectByName('Gauge wheels');
+      const tool=I?.M, wheel=tool?.root.getObjectByName('Dual compactor wheels') || tool?.root.getObjectByName('Transport wheels') || tool?.root.getObjectByName('Gauge wheels') ||
+        tool?.root.getObjectByName('Planter gauge wheels');
+      const units=tool?.root.getObjectByName('1705 row units');
+      const seedRows=Array.from({length:units?.count||0},(_,i)=>units.instanceMatrix.array[i*16+12]);
+      // The wheel bounding boxes rotate below ground. Measure from the hitch ground plane.
+      const height=units && new THREE.Box3().setFromObject(tool.root).max.y-tool.root.position.y;
+      const closing=tool?.root.getObjectByName('Closing wheels')?.rotation.x;
+      const driveTyre=tool?.root.getObjectByName('Planter drive tyres')?.rotation.x;
+      const stands=tool?.root.getObjectByName('Parking legs')?.visible;
       const discs=['Front discs','Rear discs'].map(name=>tool?.root.getObjectByName(name)?.rotation.x);
       const rollers=[], wings=[];
       const blades=[],sections=[];
@@ -94,11 +148,17 @@ function install() {
           sections.push(Math.round(mid.x*100)/100);
         }
       });
+      // All coulters share one mesh. Group their vertices by row centre.
+      const points=tool?.root.getObjectByName('Coulters')?.geometry.attributes.position;
+      const rows=new Set();
+      if (points) for (let j=0;j<points.count;j++) rows.add(Math.floor(points.getX(j))+.5);
       const tank=IMPL.tank, weights=VEHICLES.tractor.weights;
       const strip=CULT.mesh.geometry.attributes.position;
       const swath=CULT.used && Math.hypot(strip.getX(0)-strip.getX(CULT.seg),strip.getZ(0)-strip.getZ(CULT.seg));
-      return {swath,hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
+      return {swath,seedRows,height,closing,driveTyre,stands,rows:[...rows].sort((a,b)=>a-b),hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
         parked:!tank.on && tank.root.parent===scene && tank.legs.visible && weights.visible,front:SPECS.tractor.front,
+        tyres:tool?.root.getObjectByName('Rear gauge tyres')?.rotation.x,
+        bowl:tool?.root.getObjectByName('Roadking bowl')?.parent.rotation.x,graded:ROADWORK.area,
         wheel:wheel?.rotation.x,discs,rollers,wings,blades,sections,span:I && implWidth(I),id:I?.D.id,low:I?.low,fold:I?.fold,lower:I?.lowered,area:IMPL.ground.area,
         crop:CF.total-CF.left,cleared:m.elements[0]===0,strip:CULT.used,speed:Math.hypot(S.vx,S.vz)*3.6,
         hud:document.getElementById('cultchip').innerText};
@@ -109,7 +169,7 @@ function install() {
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']});
   const viewport=mobile?{width:844,height:390}:{width:1200,height:720};
   const page=await browser.newPage({viewport,screen:viewport,isMobile:mobile,hasTouch:mobile});
-  const url='http://127.0.0.1:3000/?solo=1', errors=[];
+  const url='http://127.0.0.1:'+(process.env.PORT||3000)+'/?solo=1', errors=[];
   page.on('pageerror',e=>errors.push(String(e.stack||e).slice(0,350)));
   try {
     await page.addInitScript(()=>{ (localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')); localStorage.setItem('wfy.gfx','low'); });
@@ -124,6 +184,25 @@ function install() {
     for(let i=0;i<300 && !await page.evaluate(()=>farm.ready());i++) { await wait(.1); await page.waitForTimeout(60); }
     assert.ok(await page.evaluate(()=>farm.ready()));
     assert.equal(await page.evaluate(()=>farm.lot()),null,'equipment terrain and access lanes');
+    const {roller,over,gas,plough,ripper,seed}=await page.evaluate(()=>farm.soil());
+    // Compare the centre of each row with its neighbours. No screenshot
+    // hashes or exact colours that depend on the GPU or the time of day.
+    for(let i=50;i<800;i+=100) {
+      assert.ok(gas.cols[i]>0 && gas.cols[i+28]===0,'one narrow knife slot per metre');
+      assert.equal(over.cols[i+28],roller.cols[i+28],'inter-row ground left intact');
+      assert.equal(over.cols[i],gas.cols[i],'newest slot on top after wraparound');
+      assert.ok(seed.cols[i]>seed.cols[i-6] && seed.cols[i]>seed.cols[i+6],'two press marks around each crown');
+    }
+    for(let i=25;i<450;i+=50)
+      assert.ok(ripper.cols[i]<ripper.cols[i+12]*.75,'nine open shank cuts');
+    // Periodicity of the long disc furrows and the transverse basket marks.
+    const strength=(line,period)=>{
+      let a=0,b=0,light=0;
+      line.forEach((v,i)=>{const angle=2*Math.PI*i/period; a+=v*Math.cos(angle); b+=v*Math.sin(angle); light+=v;});
+      return Math.hypot(a,b)/light;
+    };
+    assert.ok(strength(plough.cols.slice(0,420),420/17)>.025,'seventeen rear discs');
+    assert.ok(strength(roller.rows,100*2*Math.PI*.29/10)>.02,'crosswise bars of the rolling basket');
     const report=()=>page.evaluate(()=>farm.report());
     const touch=mobile && await page.context().newCDPSession(page);
     async function drive(name,seconds,back=false) {
@@ -148,7 +227,33 @@ function install() {
       await wait(t);
     };
     assert.equal(await page.evaluate(()=>farm.position(['rx',3])),undefined,'gas rig is for the little tractor');
-    for(const [name,i,id,speed] of [['tractor',3,'gasRig',10],['rx',2,'ripper',7],['tractor',1,'disc',9],['rx',0,'tiller',14],['tractor',2,'ripper',7],['rx',1,'disc',9],['tractor',0,'tiller',14]]) {
+    assert.equal(await page.evaluate(()=>farm.position(['rx',4])),undefined,'planter is for the little tractor');
+    for(const name of ['tractor','rx']) {
+      assert.equal(await page.evaluate(n=>farm.position([n,5]),name),'dragbucket');
+      await act('hook');
+      await act('lower',1.5);
+      assert.equal((await report()).lower,false,'no grading before rain');
+      await drive(name,2.5);
+      await page.evaluate(()=>farm.stop());
+      assert.ok((await report()).tyres>5,'tow out of the lot on the rear tyres');
+      assert.ok(await page.evaluate(()=>farm.wetRoad()),'ruts remain after drying');
+      const up=await report();
+      assert.ok(up.bowl>.08 && !up.graded,'blade lifted for transport');
+      await act('lower',1.5);
+      await drive(name,6);
+      const g=await report();
+      assert.ok(g.graded>12 && !g.strip && !g.crop && g.low===1 && g.bowl===0 && g.tyres>up.tyres,JSON.stringify(g));
+      assert.ok(/roadking/i.test(g.hud) && /graded/i.test(g.hud),g.hud);
+      await page.evaluate(()=>farm.stop());
+      await drive(name,1.8,true);
+      assert.equal((await report()).lower,false,'reverse lifts blade');
+      await page.evaluate(()=>farm.stop());
+      if(!await page.locator('#act [data-id=unhook]').isVisible()) await act('more');
+      await act('unhook');
+      assert.equal((await report()).id,undefined);
+      console.log(name,'dragbucket',g.speed.toFixed(1)+' km/h',g.graded+' m²');
+    }
+    for(const [name,i,id,speed] of [['tractor',4,'planter',8],['tractor',3,'gasRig',10],['rx',2,'ripper',7],['tractor',1,'disc',9],['rx',0,'tiller',14],['tractor',2,'ripper',7],['rx',1,'disc',9],['tractor',0,'tiller',14]]) {
       assert.equal(await page.evaluate(a=>farm.position(a),[name,i]),id);
       await act('hook');
       const coupled=await report();
@@ -180,18 +285,42 @@ function install() {
       await act('lower',1.5);
       const first=await report();
       assert.ok(!first.lower && !first.crop && !first.strip,'standing crop protected');
-      await page.evaluate(()=>farm.harvest());
+      if (i===4) {
+        assert.equal(first.stands,false,'legs stowed when coupled');
+        assert.equal(first.closing,coupled.closing,'closing wheels stop when raised');
+        assert.ok(first.parked,'plants without the front tank');
+      }
+      if (i===3 || i===4) {
+        assert.doesNotMatch(coupled.hud,/GPS/,'no row guidance in the machinery lot');
+        assert.match(first.hud,/GPS on line/i,'line up before lowering');
+        await page.evaluate(()=>farm.harvest(7));
+        await act('lower',1.4);
+        assert.equal((await report()).lower,false,'the eighth row still has standing cotton');
+      }
+      const pickedRows=i===3 || i===4 ? 8 : 10;
+      await page.evaluate(n=>farm.harvest(n),pickedRows);
       await act('lower',1.4);
       await drive(name,7);
       const r=await report();
-      assert.equal(r.crop,250,'no extra cotton picked');
+      assert.equal(r.crop,pickedRows*25,'no extra cotton picked');
       assert.ok(r.strip>4 && r.area[i]>25 && r.low===1,JSON.stringify(r));
       assert.ok(Math.abs(r.speed-speed)<.8,JSON.stringify(r));
       assert.ok(await page.locator('#cultchip').isVisible() && r.hud.includes('m²'));
       if (i===3) {
-        assert.ok(r.hud.includes('BIG N') && /fertilised/i.test(r.hud),r.hud);
+        assert.equal(r.span,8);
+        assert.ok(Math.abs(r.swath-8)<.01,'eight metres of worked ground');
+        assert.deepEqual(r.rows,[-3.5,-2.5,-1.5,-.5,.5,1.5,2.5,3.5]);
+        assert.ok(r.hud.includes('BIG N') && /8-row gas rig/i.test(r.hud) && /fertilised/i.test(r.hud),r.hud);
         assert.equal(r.cleared,false,'gas slots retain stalks');
       } else assert.ok(r.cleared,'no stalks left behind the tool');
+      if (i===4) {
+        assert.deepEqual(r.seedRows,[-3.5,-2.5,-1.5,-.5,.5,1.5,2.5,3.5]);
+        assert.ok(r.height<1.85 && r.height>1.5,'low profile, no upright marker arms');
+        assert.ok(r.span===8 && Math.abs(r.swath-8)<.01,'both the frame and planted strip span eight metres');
+        assert.equal(r.area[i]%8,0,'eight rows of cotton per pass');
+        assert.ok(r.closing>r.wheel && r.driveTyre>5,'closing and ground drive wheels turn at different speeds');
+        assert.ok(/JD 1705/i.test(r.hud) && /8 rows · planting · GPS on line/i.test(r.hud) && /planted/i.test(r.hud),r.hud);
+      }
       assert.ok(r.wheel>5,'support wheels rotate');
       if (i===0) {
         assert.equal(r.span,9);
