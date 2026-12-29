@@ -133,7 +133,7 @@ Nobody else can pinch what he's brought you for the first few minutes. With mate
 
 ## Tractor implements
 
-Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller and the green Rhino deep ripper in that order. Across the lot by the far road, look for the white BIG N tank, the grey gas rig and the green John Deere planter with eight yellow seed boxes. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
+Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller, the green Rhino deep ripper and the lime Roadking dragbucket in that order. Across the lot by the far road, look for the white BIG N tank, the grey gas rig and the green John Deere planter with eight yellow seed boxes. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
 
 1. Reverse slowly towards the eye and choose **Hook up**. With the Speedtiller, stop and **Unfold** before lowering.
 2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
@@ -146,6 +146,9 @@ Take the **tractor** or **9RX** across the road from the machinery shed to the e
 | Green Rhino deep ripper | 4.5 m | 7 km/h | Nine deep splits, each with a bank of broken soil on both sides |
 | Gas rig with BIG N tank | 8 m | 10 km/h | Eight narrow fertiliser slots leave stubble and earlier work visible between rows |
 | John Deere 1705 cotton planter | 8 m | 8 km/h | Eight closed seed rows on the same 1 m spacing as the gas rig, with paired press marks |
+| Roadking 3600 dragbucket | 3.6 m | 10 km/h | Scrapes rain ruts flat and leaves a smoother gravel surface |
+
+After a good rain, hitch the **Roadking 3600** to either tractor. Line up with a pair of muddy wheel tracks and tap **Lower**. Drive one pass along the donga track, or one in each direction on opposite sides of the main dirt road past the gate towards Warren. The sealed road needs no grading. The ruts still shake your vehicle once the road dries. Grading removes that extra bounce, though wet gravel stays slippery. Your mates see the same repairs and graded area until the next soaking rain or yard reset.
 
 For **fertilising**, take the little wheeled tractor to the white BIG N tank beside the gas rig. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
 
@@ -322,6 +325,7 @@ node tools/check-people.cjs mates
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
 node tools/check-field.mjs
+node tools/check-road-maintenance.mjs
 node tools/check-implements.cjs
 node tools/check-implements.cjs --mobile
 node tools/check-multiplayer.cjs --mobile --implements

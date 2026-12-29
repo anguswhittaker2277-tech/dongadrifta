@@ -1,6 +1,7 @@
 // Trailed equipment, in metres. The pin is at x=z=0 and +Z points to the tractor.
 // Batch the paint, weldments and hardware of each rigid part in vertex colours.
 import * as T from 'three';
+import { bladeWidth } from './road-maintenance.mjs';
 import { mergeGeometries, RoundedBoxGeometry } from './vendor/loaders.mjs';
 
 const half = Math.PI/2, steel = 0x383b3e, silver = 0xc8cbd0, black = 0x1c2025;
@@ -826,5 +827,95 @@ export function buildPlanter() {
       press.rotation.x+=distance/.164;
       tyres.rotation.x+=distance/.348;
     }
+  }};
+}
+
+// Roadking 3600 dragbucket. The bowl pivots about the tractor pin while
+// the trailing arms swing down so all four gauge tyres stay on the road.
+export const dragbucketSize={label:'Roadking 3600',width:bladeWidth,transport:bladeWidth+.08,blade:3.04};
+export function buildDragbucket() {
+  const root=new T.Group(), bowl=new T.Group(), axle=new T.Group(), arms=new T.Group();
+  root.add(bowl,arms,axle);
+  const b=assembly(bowl), a=assembly(arms), wheels=assembly(axle);
+  const lime=0xb7e940, shade=0x8eb828, edge=0x504941, ink='#192117';
+  const halfBlade=dragbucketSize.width/2;
+  // Rolled mouldboard with a replaceable, bolted cutting edge and skids.
+  const back=[[-3.04,.014],[-3.13,.19],[-3.225,.37],[-3.267,.525],
+    [-3.25,.69],[-3.2,.845],[-3.14,.94]];
+  b.plate(lime,0,bladeWidth,[...back,...back.slice().reverse().map(([z,y])=>[z-.052,y])]);
+  b.rail(lime,bladeWidth,.187,.17,0,.914,-3.166);
+  b.plate(edge,0,bladeWidth,[[-3.025,0],[-3.072,0],[-3.156,.165],[-3.103,.17]]);
+  b.box(0x969184,3.59,.026,.018,0,.018,-3.029,-.44);
+  for (let i=-9;i<=9;i++) b.bolt(i*.183,.095,-3.064,half-.45);
+  for (const s of sides) {
+    const x=s*(halfBlade-.028);
+    b.plate(lime,x,.056,[[-1.985,.054],[-2.017,.43],[-2.144,.736],[-2.355,.908],
+      [-2.59,.98],[-3.31,.98],[-3.365,.08],[-3.246,.018]]);
+    b.rail(steel,.101,.068,1.43,x,.039,-2.672);
+    b.box(silver,.104,.058,.08,x,.069,-1.965,-.43);
+    for (const z of [-2.2,-2.51,-2.85,-3.16]) b.pin(steel,.018,.077,x,.1,z,0,0,half);
+    b.rail(shade,.118,.101,1.13,s*1.707,.144,-2.635);
+    b.plate(lime,s*1.682,.114,[[-2.405,.137],[-3.204,.48],[-3.2,.56],[-2.216,.142]]);
+    // Box-section A frame, pinned rear lift brackets and gussets.
+    const angle=s*.815;
+    b.rail(lime,2.315,.195,.147,s*.846,.693,-2.154,0,angle);
+    b.box(shade,.218,.224,.238,s*1.69,.69,-2.953);
+    b.rail(lime,.104,.128,1.066,s*.84,.817,-2.635);
+    b.rail(shade,.165,.036,.222,s*.84,.789,-2.153,0,angle);
+    b.bolt(s*.84,.885,-2.173);
+    b.bolt(s*1.69,.807,-2.953);
+    b.plate(shade,s*.84,.116,[[-3.113,.91],[-3.339,.476],[-3.557,.47],[-3.418,.692],[-3.288,.946]]);
+    b.pin(steel,.065,.226,s*.84,.483,-3.419,0,0,half);
+    b.plate(lime,s*.84,.084,[[-3.23,.93],[-3.296,1.17],[-3.407,1.17],[-3.45,.922]]);
+    b.pin(silver,.04,.148,s*.84,1.109,-3.363,0,0,half);
+    a.rail(shade,.133,.124,.86,s*.84,0,-.43);
+    a.box(lime,.136,.183,.121,s*.84,.069,-.79);
+    b.rail(shade,.116,.135,.81,s*1.44,.51,-3.319,half);
+    b.box(black,.235,.107,.056,s*1.44,.867,-3.397);
+    b.box(0xe42a13,.189,.075,.012,s*1.44,.866,-3.431);
+    b.box(0xff9911,.048,.076,.017,s*1.510,.866,-3.434);
+    for (const offset of [-.171,.171]) {
+      const cx=s*(.84+offset);
+      planterTyre(wheels,cx,.356,.241,.197,0x363735);
+      for (let i=0;i<32;i++) {
+        const t=i*Math.PI/16;
+        wheels.box(0x2a2a27,.211,.014,.041,cx,.354*Math.cos(t),.354*Math.sin(t),t,.085*s);
+      }
+      for(const d of [-.083,.083])
+        wheels.add(new T.TorusGeometry(.343,.013,5,32),rubber,cx+d,0,0,0,half);
+    }
+  }
+  a.pin(steel,.086,2.357,0,0,-.86,0,0,half);
+  b.rail(lime,.201,.217,1.88,0,.676,-2.222);
+  b.rail(lime,.185,.208,1.279,0,.623,-.786,-.086);
+  b.plate(lime,0,.235,[[-.144,.548],[-.598,.539],[-.517,.719],[-.331,.692]]);
+  b.box(lime,.221,.052,.186,0,.55,-.166);
+  b.add(new T.TorusGeometry(.081,.038,8,30),lime,0,.551,0,half);
+  b.add(new T.TorusGeometry(.043,.009,6,24),steel,0,.569,0,half);
+  // Twin hoses run down the drawbar, loop over it and split to the rams.
+  for (const s of sides) {
+    b.hose([[s*.032,.788,-1.01],[s*.035,.819,-1.59],[s*.04,.819,-2.43],
+      [s*.05,1.039,-3.036],[s*.576,1.054,-3.171],[s*.82,1.098,-3.38]],.018);
+    b.pin(silver,.031,.128,s*.037,.82,-1.881,half);
+    for (let i=0;i<2;i++) b.add(new T.TorusGeometry(.257+i*.017,.016,6,36),black,s*.028,.844+.03*i,-1.32,half+.13*s,.12);
+  }
+  b.build('Roadking bowl');
+  a.build('Lift arms');
+  const tyres=wheels.build('Rear gauge tyres',0,0,0,iron);
+  decal(bowl,'ROADKING',-1.057,.923,-3.077,.818,.14,0,ink);
+  decal(bowl,'3600',.64,.923,-3.077,.42,.125,0,ink);
+  decal(bowl,'ULTIMATE AG',-.902,.693,-2.101,1.13,.163,-.815,ink);
+  decal(bowl,'ROADKING 3600',0,.914,-3.255,1.22,.153,Math.PI,ink);
+  const lift=sides.map(s=>ram(root,s*.84,.46));
+  return {root,pose(low,tow,distance) {
+    const t=tow ? (1-low)*.093 : 0, c=Math.cos(t), sn=Math.sin(t);
+    bowl.rotation.x=t;
+    bowl.position.set(0,.55*(1-c),-.55*sn);
+    const pinY=.55-.067*c+3.419*sn, pinZ=-.067*sn-3.419*c;
+    arms.position.set(0,pinY,pinZ);
+    arms.rotation.x=-Math.asin((pinY-.362)/.86);
+    axle.position.set(0,.362,pinZ-.86*Math.cos(arms.rotation.x));
+    for (const move of lift) move(.55+.559*c+3.363*sn,.559*sn-3.363*c,.464,axle.position.z+.047);
+    tyres.rotation.x+=distance/.362;
   }};
 }

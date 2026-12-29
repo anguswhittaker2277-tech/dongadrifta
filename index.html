@@ -747,8 +747,10 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 <script type="module">
 import * as THREE from 'three';
 import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
-import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs?v=2';
-import { buildTrailedTool, buildFrontTank, buildGasRig, buildPlanter, gasRigSize, planterSize, speedtillerSize } from './implement-models.mjs?v=4';
+import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs?v=3';
+import { farmTracks, roadState } from './road-maintenance.mjs';
+import { roadSurfaceMesh } from './road-surface.mjs';
+import { buildDragbucket, dragbucketSize, buildTrailedTool, buildFrontTank, buildGasRig, buildPlanter, gasRigSize, planterSize, speedtillerSize } from './implement-models.mjs?v=5';
 import { soilGrain, workedSoil } from './worked-soil.mjs';
 import { newGround, cell as cultCell, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from './cultivation.mjs?v=3';
 import { readScan } from './scan-loader.mjs';
@@ -770,7 +772,7 @@ import { createMachineLod } from './machine-lod.mjs?v=1';
 import { GRIPS, HAND_VS, armsTo, bakeHands, fromWorld, giveTo, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=1';
 import { PERCH, RIDERS, SEATS, brakeAt, eyeOf, hangIn, hipsUp, kneel, offSeat, perch, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=2';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
-import { TOWN, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
+import { TOWN, SEAL, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
 import { buildWarren } from './warren.mjs?v=4';
 import * as TWN from './townsfolk.mjs?v=4';
 import { BITE, CARS, GAME_GRIP, MODES, SURFACES, STEP, Ticker, Walls, newCar, stepCar, flyCar, hitWalls, outline } from './car-physics.mjs?v=2';
@@ -4190,6 +4192,12 @@ function rideGround(dt, slip, accelObs, latAcc) {
   // suspension: the body bounces on a spring when the ground jumps under the wheels
   const gVel = THREE.MathUtils.clamp((S.pos.y - prevY) / dt, -8, 8);
   const gAcc = THREE.MathUtils.clamp((gVel - S.gVel) / dt, -60, 60); S.gVel = gVel;
+  // Feed washboard vibration into the sprung body only. Do not change
+  // wheel contact height, the airborne test or grip on wet surfaces.
+  if (ROADWORK.storm && !S.air && Math.abs(S.v)>.25) {
+    const rut=ROADWORK.bump(rlx,rlz)+ROADWORK.bump(rrx,rrz);
+    S.susV+=dt*5.5*Math.min(1,Math.abs(S.v)/2)*rut;
+  }
   S.susV += (-V.susK * S.sus - V.susC * S.susV - gAcc * 1.3) * dt;
   S.sus = THREE.MathUtils.clamp(S.sus + S.susV * dt, -0.12, 0.12);
 
@@ -8301,7 +8309,8 @@ function doAction(id) {
   else if (id === 'unhook' && v && implOn(v.name)) implUnhook();
   else if (id === 'lower' && v && implOn(v.name)) {
     const I = implOn(v.name);
-    if (I.D.tex===GAS && !IMPL.tank.on) toast('Drive up to the white BIG N tank and tap Mount tank',2.5);
+    if (I.D.blade && !ROADWORK.storm && !I.lowered) toast('Roads are smooth. Check back after rain',2);
+    else if (I.D.tex===GAS && !IMPL.tank.on) toast('Drive up to the white BIG N tank and tap Mount tank',2.5);
     else if (I.fold || I.foldT) toast('Unfold it first', 1.4);
     else I.lowered = !I.lowered;
   }
@@ -8452,7 +8461,7 @@ const HINTS = {
   cx: 'Case CX350D, 35 tonnes. <b>Left stick</b>: swing and reach. <b>Right stick</b>: forward lowers the boom, back raises it, left curls, right dumps. <b>Track levers</b> drive it. Swing it through a shed wall, a silo or a car.',
   monster: 'Cotton Crusher. <b>Hold GAS</b>; <b>Brake</b> reverses when stopped. Stopped, hold <b>Handbrake and GAS</b> to build revs, then let the handbrake go for a wheelie. In the air, gas lifts the nose and brake drops it. Drive over the cars.',
   mack:    'The Mack grain truck. Order a load at the grain shed for the <b>urea job</b>: open the shed door, <b>reverse into the marked bay</b> without touching anything, stay under 10 km/h in the shed, and tip. Five levels; three stars each.',
-  rx:      'The 9RX: 690 hp on four tracks. It <b>bends in the middle</b> to steer: the hinge swings over steadily, and at speed it won\u2019t give you full lock, so slow down for tight turns. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. The handbrake is the park brake. Reverse up to a drawbar in the east machinery lot and choose <b>Hook up</b>.',
+  rx:      'The 9RX: 690 hp on four tracks. It <b>bends in the middle</b> to steer: the hinge swings over steadily, and at speed it won\u2019t give you full lock, so slow down for tight turns. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. The handbrake is the park brake. Back up to a drawbar in the east lot and choose <b>Hook up</b>. Use the lime dragbucket after rain.',
   picker:  '<b>Left thumb</b> drives; the <b>back wheels steer</b>, so the tail swings wide. <b>Start picking</b>, <b>Lower header</b> and drive up the cotton rows. The basket dumps into the chamber, a full chamber wraps a <b>module</b> and rolls it onto the handler: <b>Drop module</b> where you want it. <b>Configure</b> (stopped) picks the model and wrap colour.',
   dirtbike: '<b>Left thumb</b> steers and shifts your weight. <b>GAS</b> and <b>Brake</b> on the right. Lean back + gas = <b>wheelie</b>. Jumps: lean back up the face, <b>flick forward at the lip</b>. Stopped? Hold <b>Brake</b> to back up.',
   buggy:   'Polaris Ranger. <b>Hold GAS</b>, steer into a corner and <b>tap Handbrake</b> to hang the tail out. <b>Brake</b> reverses when stopped.',
@@ -8463,7 +8472,7 @@ const HINTS = {
   racer:   'Angle mode, high rates: <b>right stick</b> tilts it, <b>left stick</b> up/down for height and sideways to yaw. <b>Flip</b> for a roll. Starts in the FPV camera: tap the camera to watch from behind.',
   dozer:   '<b>Left stick</b> drives; push it sideways to spin on the tracks. <b>Right stick</b> up/down raises and drops the blade. Drop it and push: dirt, trees, sheds&hellip;',
   foot:    '<b>The stick bottom left</b> walks: push it all the way to jog, keep holding to sprint. <b>Punch, Kick, Headbutt</b> sort out the pigs. <b>Drag anywhere else</b> to look. Walk up to a vehicle and tap <b>Get in</b>.',
-  tractor: '<b>Left thumb</b> to drive. Back up to a tool in the east machinery lot and tap <b>Hook up</b>. Stop to unfold the tiller. Drive nose-first to the white BIG N tank to mount it for the gas rig. The JD 1705 plants eight cotton rows without a tank. Tap <b>Lower</b> on picked ground.',
+  tractor: '<b>Left thumb</b> to drive. Back up to a tool in the east machinery lot and tap <b>Hook up</b>. Stop to unfold the tiller. Drive nose-first to the white BIG N tank to mount it for the gas rig. Lower the JD 1705 on picked ground to plant eight rows. Use the lime dragbucket on rutted roads.',
   suv:     '<b>Hold GAS</b>, steer into a corner and <b>tap Handbrake</b>. <b>Brake</b> reverses when stopped.',
   drone:   '<b>Left stick</b>: up, down and turn. <b>Right stick</b>: fly. Let go to hover. Tap <b>Take off</b> to start.',
   flyer:   '<b>Left stick</b>: up, down and turn. <b>Right stick</b>: fly. Let go to hover. Tap <b>Take off</b> to start.',
@@ -8595,7 +8604,7 @@ function resetAll() {
     toast('Back at the start · Only the host can reset the yard',2.2);return;
   }
   if (MP.on) yardClearPeers();
-  if (!mpwCli()) { fieldTrail.clear();yardClearTracks(); }
+  if (!mpwCli()) { fieldTrail.clear();yardClearTracks(); ROADWORK.reset(); }
   safeFoot=null;
   saveCoverage(); SPRAYFX.last={};
   recGame?.close();
@@ -11070,6 +11079,7 @@ const IMPL_DEFS = [
   { id: 'ripper', label: 'deep ripper', verb: 'Ripped', ...lotParking.ripper, L: 3.35, width: 4.5, transport: 4.25, depth: 4.95, workV: 7 / 3.6, draft: 1.55, tex: RIP, color: 0x098a43, mass: 3780 },
   { id: 'gasRig', ...gasRigSize, verb: 'Fertilised', ...lotParking.gasRig, L: 1.5, depth: 2, workV: 10 / 3.6, draft: .8, tex: GAS, mass: 1650 },
   { id: 'planter', ...planterSize, verb: 'Planted', ...lotParking.planter, L: 1.55, depth: 2.38, workV: 8 / 3.6, draft: .67, tex: PLANT, mass: 2450 },
+  { id: 'dragbucket', ...dragbucketSize, verb:'Graded', ...lotParking.dragbucket, L:4.27, depth:4.67, workV:10/3.6, draft:.75, mass:1350 },
 ];
 const IMPL = { list: [], hooked: null, rx: null, told: {}, ground: newGround() };
 const tractors = ['tractor','rx'];
@@ -11110,7 +11120,7 @@ function cultInit() {
   g.setDrawRange(0,0);
   g.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,0,0),2000);
   const widths=[];
-  for (const D of IMPL_DEFS) widths[D.tex]=D.width;
+  for (const D of IMPL_DEFS) if (D.tex!=null) widths[D.tex]=D.width;
   const mat=workedSoil(soilGrain(rng(404)),widths,SUN_DIR,GROUND_LIGHT,GROUND_GLSL,HIGH ? DDSH.u : {},HIGH ? DDSH_GLSL : '');
   const m=new THREE.Mesh(g,mat);
   m.frustumCulled=false; m.renderOrder=1; scene.add(m); CULT.mesh=m;
@@ -11168,7 +11178,7 @@ function cultClear() {
 
 function buildImplements() {
   for (const D of IMPL_DEFS) {
-    const M = D.tex===GAS ? buildGasRig() : D.tex===PLANT ? buildPlanter() : buildTrailedTool(D);
+    const M = D.blade ? buildDragbucket() : D.tex===GAS ? buildGasRig() : D.tex===PLANT ? buildPlanter() : buildTrailedTool(D);
     scene.add(M.root);
     const I = { D, M, hitch: new THREE.Vector3(), yaw: D.yaw, lowered: false, low: 0, fold: 0, foldT: 0, last: null, vOff: 0, G: null };
     IMPL.list.push(I); implHome(I);
@@ -11198,7 +11208,7 @@ function implProxies() {
 function implSync(I) {
   const p = I.part; if (!p) return;
   const w = implWidth(I), fx = Math.sin(I.yaw), fz = Math.cos(I.yaw);
-  const hh = I.D.foldWidth ? 1.04 + 1.16*Math.sin(I.fold*Math.PI/2) : I.D.id==='ripper' ? .96 : .9;
+  const hh = I.D.foldWidth ? 1.04 + 1.16*Math.sin(I.fold*Math.PI/2) : I.D.id==='ripper' ? .96 : I.D.blade ? .59 : .9;
   const front=I.D.mounted ? .23 : 1;
   const back=I.D.depth+.1, mid=(back+front)/2;
   const c = new THREE.Vector3(I.hitch.x - fx*mid, I.hitch.y + hh, I.hitch.z - fz*mid);
@@ -11312,7 +11322,7 @@ function implHook(I) {
   if (I.D.mounted && activeName!=='tractor') return;
   setImpl(activeName,I);
   metalSound(I.hitch,.5,1.3);
-  toast('Hooked up the '+I.D.label+'. '+(I.foldT ? 'Stop and unfold it first' : I.D.tex===GAS && !IMPL.tank.on ? 'Fit the front tank to fertilise' : 'Lower it and drive'),2.4);
+  toast('Hooked up the '+I.D.label+'. '+(I.D.blade ? 'Grade the dirt roads after rain' : I.foldT ? 'Stop and unfold it first' : I.D.tex===GAS && !IMPL.tank.on ? 'Fit the front tank to fertilise' : 'Lower it and drive'),2.4);
 }
 function implUnhook() {
   const I=implOn(activeName);
@@ -11340,7 +11350,25 @@ function implWork(I,dt) {
     toast(D.rows ? `Still cotton here. Pick all ${D.rows} rows first` : 'Still cotton here. Pick these rows first',2);
   }
   IMPL.working = I.lowered && I.low>.85 && S.v>.2 && !S.air;
-  if (IMPL.working) {
+  if (D.blade) {
+    const x=I.hitch.x-fx*D.blade, z=I.hitch.z-fz*D.blade;
+    I.road=ROADWORK.sample(x,z);
+    IMPL.working=!!(IMPL.working && ROADWORK.storm && I.road>=0);
+    if (!IMPL.working) I.last=null;
+    else if (!I.last) I.last={x,z};
+    else {
+      const d=Math.hypot(x-I.last.x,z-I.last.z);
+      if (d>.52) {
+        if (d<3) {
+          const stroke=[I.last.x,I.last.z,x,z].map(mpC);
+          if (mpwCli()) yardQueue(['grade',activeName,ROADWORK.storm,stroke]);
+          else ROADWORK.grade(...stroke);
+          if (Math.random()>.45 && WX.wet<.6) dirtPuff(V3(x,I.hitch.y+.15,z),.42);
+        }
+        I.last={x,z};
+      }
+    }
+  } else if (IMPL.working) {
     const back=D.tex===RIP ? 4.40 : D.tex===DISC ? 6.88 : D.depth-.22, hw=D.width/2;
     const c=V3(I.hitch.x-fx*back,I.hitch.y,I.hitch.z-fz*back);
     const L=V3(c.x+fz*hw,c.y,c.z-fx*hw), R=V3(c.x-fz*hw,c.y,c.z+fx*hw);
@@ -11421,13 +11449,18 @@ function implChip() {
   const I = implOn(activeName);
   document.body.classList.toggle('has-impl', !!I);
   if (!I) return;
-  const D = I.D, area = IMPL.ground.area[D.tex];
+  const D = I.D, area = D.blade ? ROADWORK.area : IMPL.ground.area[D.tex];
   const state = I.fold!==I.foldT ? (I.foldT ? 'Folding' : 'Unfolding') : I.fold ? 'Transport' :
     I.lowered ? (I.low>.85 ? (IMPL.working ? 'Working' : 'Lowered') : 'Lowering') : I.low ? 'Raising' : 'Raised';
   const gps=D.rows && hpInField(I.hitch.x,I.hitch.z,6)
     ? rowGuide(CF,I.hitch.x-Math.sin(I.yaw)*D.L,I.yaw,D.width) : '';
   let stage=state;
-  if (D.tex===PLANT) {
+  if (D.blade) {
+    stage=!ROADWORK.storm ? 'Smooth roads · Wait for rain' :
+      I.road==null || I.road<0 ? 'Take it to the dirt road' :
+      IMPL.working ? 'Grading · 3.6 m blade' : I.lowered ? state :
+      ROADWORK.fixed(I.road) ? 'Smooth · Move across' : 'Ruts ahead · Lower blade';
+  } else if (D.tex===PLANT) {
     const action=IMPL.working ? 'Planting' : state;
     stage=gps ? `${D.rows} rows · ${action} · ${gps}` : `Cotton · ${D.rows} rows · ${action}`;
   } else if (D.tex===GAS) {
@@ -13391,6 +13424,9 @@ function wxAdvance(dt, instant = false) {
   if (!WX.lightning || wxReduced.matches) WX.flash = 0;
   WX.wet = THREE.MathUtils.clamp(WX.wet + (WX.rain > .05 ? dt*WX.rain/45 : -dt/300), 0, 1);
   WX.grip = 1 - .38 * WX.wet;
+  if (!mpwCli() && ROADWORK.weather(WX.rain,WX.wet) && implOn(activeName)?.D.blade)
+    toast('Rain has cut up the roads. Lower the dragbucket over the ruts',3);
+  syncRoadSurface();
   wxLighting();
 }
 
@@ -13426,7 +13462,7 @@ function buildWeather() {
   WX.lines.userData.noMap = WX.splMesh.userData.noMap = true;
   // puddles in the open yard and in the ruts of the track
   const P = [], parts = [], r = rng(2024);
-  for (let k = 0; k < 400 && P.length < 30; k++) { const x = -80 + r() * 170, z = -95 + r() * 200; if (!faFree(x, z, 2.5)) continue; if (P.some(p => Math.hypot(p[0] - x, p[1] - z) < 9)) continue; P.push([x, z, 0.9 + r() * 1.7]); }
+  for (let k = 0; k < 400 && P.length < 30; k++) { const x = -80 + r() * 170, z = -95 + r() * 200; if (!faFree(x, z, 2.5) || ROADWORK.sample(x,z)>=0) continue; if (P.some(p => Math.hypot(p[0] - x, p[1] - z) < 9)) continue; P.push([x, z, 0.9 + r() * 1.7]); }
   if (MX.S) for (let k = 0; k < 10; k++) { const p = MX.S[Math.floor(r() * MX.S.length)]; if (p.f > 0.05 || Math.abs(p.k) > 0.02) continue; const d = (r() - 0.5) * 5; P.push([p.x + p.nx * d, p.z + p.nz * d, 0.8 + r() * 1.1]); }
   for (const [x, z, R] of P) {
     const n = 18, y = groundAt(x, z, 20, padHeight(x, z)) + 0.035, v = [x, y, z], idx = [];
@@ -25918,13 +25954,14 @@ function yardConnect(id) {
   y.pendingDents.clear();y.painted.clear();y.wild.clear();y.trailAt=0;y.trail=createTrail(trailLimit);
   y.vehicle=null;y.owners={};y.lastRig='';y.seatTime=0;y.sendAt=0;
   if (!y.solo) {
-    y.solo={servo:!!warren?.servo.ruined,cov:SPRAYFX.cov,piles:yardPiles(),shed:[GS.want,GS.door],stack:UJ.stackV||0,
+    y.solo={road:ROADWORK.snapshot(),servo:!!warren?.servo.ruined,cov:SPRAYFX.cov,piles:yardPiles(),shed:[GS.want,GS.door],stack:UJ.stackV||0,
       implements:toolLot(),modules:CP.mods.map(yardModule),picker:yardRig('picker'),trailer:M8.ready?yardTrailer():null};
     saveCoverage();
   }
   for (const name of tractors) setImpl(name,null);
   tankHome();
   servoChangeYard(false);
+  ROADWORK.reset();
   const c=y.solo.cov;
   if (c) SPRAYFX.cov=coverage(c.mask,c.nx,c.x0,c.z0);
   yardClearTracks();
@@ -25935,6 +25972,7 @@ function yardEnd() {
   if (!y) return;
   if (y.solo) {
     servoChangeYard(y.solo.servo);
+    ROADWORK.restore(y.solo.road);
     SPRAYFX.cov=y.solo.cov;
     yardSetPiles(y.solo.piles);
     yardShed(y.solo.shed);
@@ -26366,7 +26404,7 @@ function yardPaint(row,credit) {
     const [,x,z,u,v,w]=row;
     swathQuad(x,z,u,v,w);
     if (credit && paintSwath(SPRAYFX.cov,[x,z],[u,v],w) && MP.host && covSaveT===null) covSaveT=setTimeout(saveCoverage,3000);
-  } else if (row[0]===1 && yardNums(row,15) && IMPL.list[row[1]]) {
+  } else if (row[0]===1 && yardNums(row,15) && IMPL.list[row[1]]?.D.tex!=null) {
     const v=i=>new THREE.Vector3().fromArray(row,i);
     cultAdd(IMPL.list[row[1]],v(2),v(5),v(8),v(11),row[14]);
   } else return;
@@ -26396,6 +26434,10 @@ function yardCapture(pub,slow) {
   pub.set('piles',yardPiles());
   pub.set('stack',mpC(UJ.stackV||0));
   pub.set('implements',toolLot());
+  if (YARD.roadRev!==ROADWORK.revision) {
+    YARD.roadRev=ROADWORK.revision;
+    pub.set('road',ROADWORK.snapshot());
+  }
   for (const name of yardMachines) {
     if (isTractor(name)) continue;
     const a=yardRig(name);
@@ -26431,6 +26473,7 @@ function yardApply(key,data) {
       const v=activeVeh();mpConflict(MP.peers.get(id)||{name:'Your mate'});if(v)v.coast=false;
     }
   } else if (key==='implements') return toolRestore(data);
+  else if (key==='road') return ROADWORK.restore(data);
   else if (key==='shed') return yardShed(data);
   else if (key==='piles') yardSetPiles(data);
   else if (key==='stack') { UJ.stackV=data;if(GS.ready) ujStackBuild(true); }
@@ -26467,6 +26510,10 @@ function yardAction(id,[kind,a,b,c,d]) {
   if (kind==='rig' && yardMachines.includes(a) && YARD.fleet.owner(a)===id) yardSetRig(a,b);
   if (kind==='shed' && (a===0 || a===1)) GS.want=a;
   if (kind==='track') yardPaint(a,true);
+  if (kind==='grade' && isTractor(a) && YARD.fleet.owner(a)===id && b===ROADWORK.storm && yardNums(c,4)) {
+    const I=implOn(a);
+    if (I?.D.blade && I.lowered && Math.hypot(c[2]-I.hitch.x,c[3]-I.hitch.z)<10) ROADWORK.grade(...c);
+  }
   if (kind==='pile' && [a,b,c].every(Number.isFinite) && Math.abs(c)<=30) {
     if (c<0) takeFromPile(a,b,-c);
     else if (c>0) { const p=addToPile(a,b,c); if (d) { p.urea=true;p.mesh.material=ujMat(); } }
@@ -26983,6 +27030,34 @@ const THF_TANK = [46.1, -1.6], THF_CAR0 = { x: 38.3, z: 1.2, yaw: -0.93 }, THF_F
 const THF_SIPHON = [43.3, -0.6], THF_WATCH = [35.2, -3.8];
 // the way out: past the yard on the main dirt road, through the front gate, then south down the road (clear of the duster) and gone
 const THF_ROUTE = [[34.5, 5.5], [34, 14], [46, 43], [61, 72], [74, 98], [90, 135], [101, 160], [108, 176], [118, 195], [130, 214], [150, 250], [166, 290], [181, 322], [192, 346], [186, 377], [190, 404]];      // (down the middle of the road and round the parked duster; the last one: the edge of the place, where the road runs off into the dark)
+const ROADWORK=roadState(farmTracks(THF_ROUTE,farmRoad,SEAL));
+let roadMesh, roadRevision=-1;
+function syncRoadSurface() {
+  if (roadRevision===ROADWORK.revision) return;
+  roadRevision=ROADWORK.revision;
+  if (!ROADWORK.storm) { if (roadMesh) roadMesh.visible=false; return; }
+  if (!roadMesh) {
+    const height=(x,z)=>{
+      if (z>=415) return padHeight(x,z)+.061;
+      // Use only the original road scan, never a vehicle, bucket or gate.
+      ray.set(_o.set(x,2.5,z),DOWN); ray.far=8;
+      return (ray.intersectObject(collider,false)[0]?.point.y ?? padHeight(x,z))+.077;
+    };
+    roadMesh=roadSurfaceMesh(ROADWORK,height,CULT.mesh.material,GROUND_GLSL,HIGH ? DDSH_GLSL : '');
+    scene.add(roadMesh);
+  }
+  roadMesh.visible=true;
+  const repaired=roadMesh.refresh();
+  // Remove fresh tyre marks under the blade without wiping marks elsewhere.
+  if (repaired.size) {
+    const attr=markGeo.attributes.position, p=attr.array;
+    for(let i=0;i<p.length;i+=18) {
+      if (!p[i] && !p[i+2]) continue;
+      const k=ROADWORK.sample((p[i]+p[i+12])/2,(p[i+2]+p[i+14])/2);
+      if (repaired.has(k)) { p.fill(0,i,i+18); attr.needsUpdate=true; }
+    }
+  }
+}
 const THF_GATE = { x: 108, z: 175, yaw: 0.34, half: 5.2, leaf: 5.0, h: 1.3, wing: 14 };
 // where they bolt to on foot: scrub and dark corners round the yard
 const THF_HIDE = [[-62, 112], [-24, 150], [138, 118], [205, -46], [96, -118], [-80, -10], [12, 175], [175, 160]];

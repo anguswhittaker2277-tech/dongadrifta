@@ -44,6 +44,14 @@ function install() {
       doAction('hook');
       if (I.D.foldWidth) doAction('fold');
     },
+    stop() { S.v=S.vx=S.vz=0; },
+    lowerBlade() {
+      const I=implOn('tractor'), yaw=Math.atan2(11,25);
+      funPut(77.15,109,yaw);
+      I.hitch.copy(drawbarPos(S,'tractor')); I.yaw=yaw; I.last=null;
+      doAction('lower');
+    },
+    road() { return {area:ROADWORK.area,data:ROADWORK.snapshot()}; },
     tools() {
       return tractors.map(n=>implOn(n)?.D.id||null);
     },
@@ -271,10 +279,14 @@ async function run() {
     };
     if (process.argv.includes('--implements')) {
       const tools=p=>p.evaluate(()=>net.tools());
+      const road=p=>p.evaluate(()=>net.road());
+      const soloRoad=await road(guest);
       await host.evaluate(()=>{net.hitch('rx','ripper');net.pass('rx');});
       await join();
       await step(12);
       assert.deepEqual(await tools(guest),[null,'ripper'],'late join with the 9RX towing');
+      assert.ok((await road(host)).data[0]>0,'storm has cut up roads');
+      assert.deepEqual(await road(guest),await road(host),'late join with ruts');
       await guest.evaluate(()=>net.hitch('tractor','disc'));
       await step(32);
       for (const p of pages) assert.deepEqual(await tools(p),['disc','ripper'],'simultaneous tractors');
@@ -335,10 +347,25 @@ async function run() {
         assert.deepEqual(await p.evaluate(()=>net.finishes()),[2,1,0,3,4].flatMap(i=>[[i,0,37],[i,37,100]]),
           'same tool order and continuous roller spacing on host and guest');
       }
+      await guest.evaluate(()=>net.drop());
+      await step(18);
+      await guest.evaluate(()=>net.hitch('tractor','dragbucket'));
+      await step(22);
+      await guest.evaluate(()=>net.lowerBlade());
+      await step(40);
+      await guest.keyboard.down('w');
+      await step(84);
+      await guest.keyboard.up('w');
+      await guest.evaluate(()=>net.stop());
+      await step(25);
+      for (const p of pages) assert.deepEqual(await tools(p),['dragbucket','ripper']);
+      assert.ok((await road(host)).area>0,'guest graded a lane');
+      assert.deepEqual(await road(guest),await road(host),'same repairs and area on both screens');
       await guest.evaluate(()=>net.leave());
+      assert.deepEqual(await road(guest),soloRoad,'leaving restores solo road');
       assert.deepEqual(await tools(guest),[null,null],'leaving restores solo tools');
       assert.deepEqual(errors,[]);
-      console.log('Two tractors, late join, unhook, stale motion, seat change and solo tools passed.');
+      console.log('Two tractors, late join, unhook, stale motion, seat change, road grading and solo restoration passed.');
       return;
     }
     if (process.argv.includes('--loss')) {

@@ -109,6 +109,15 @@ function install() {
       I.hitch.copy(drawbarPos(S,activeName)); I.yaw=0; I.last=null;
       wait(.3);
     },
+    wetRoad() {
+      WX.mode='rain'; wxAdvance(30,true);
+      WX.mode='clear'; wxAdvance(180,true);
+      const I=implOn(activeName), angle=Math.atan2(11,25);
+      funPut(77.15,109,angle);
+      I.hitch.copy(drawbarPos(S,activeName)); I.yaw=angle; I.last=null;
+      wait(.3);
+      return !!ROADWORK.storm && roadMesh.visible && WX.wet===0;
+    },
     harvest(rows=10) {
       for (let i=0;i<rows;i++) for(let j=0;j<25;j++) cfPick(j*CF.rows+i);
     },
@@ -148,6 +157,8 @@ function install() {
       const swath=CULT.used && Math.hypot(strip.getX(0)-strip.getX(CULT.seg),strip.getZ(0)-strip.getZ(CULT.seg));
       return {swath,seedRows,height,closing,driveTyre,stands,rows:[...rows].sort((a,b)=>a-b),hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
         parked:!tank.on && tank.root.parent===scene && tank.legs.visible && weights.visible,front:SPECS.tractor.front,
+        tyres:tool?.root.getObjectByName('Rear gauge tyres')?.rotation.x,
+        bowl:tool?.root.getObjectByName('Roadking bowl')?.parent.rotation.x,graded:ROADWORK.area,
         wheel:wheel?.rotation.x,discs,rollers,wings,blades,sections,span:I && implWidth(I),id:I?.D.id,low:I?.low,fold:I?.fold,lower:I?.lowered,area:IMPL.ground.area,
         crop:CF.total-CF.left,cleared:m.elements[0]===0,strip:CULT.used,speed:Math.hypot(S.vx,S.vz)*3.6,
         hud:document.getElementById('cultchip').innerText};
@@ -217,6 +228,31 @@ function install() {
     };
     assert.equal(await page.evaluate(()=>farm.position(['rx',3])),undefined,'gas rig is for the little tractor');
     assert.equal(await page.evaluate(()=>farm.position(['rx',4])),undefined,'planter is for the little tractor');
+    for(const name of ['tractor','rx']) {
+      assert.equal(await page.evaluate(n=>farm.position([n,5]),name),'dragbucket');
+      await act('hook');
+      await act('lower',1.5);
+      assert.equal((await report()).lower,false,'no grading before rain');
+      await drive(name,2.5);
+      await page.evaluate(()=>farm.stop());
+      assert.ok((await report()).tyres>5,'tow out of the lot on the rear tyres');
+      assert.ok(await page.evaluate(()=>farm.wetRoad()),'ruts remain after drying');
+      const up=await report();
+      assert.ok(up.bowl>.08 && !up.graded,'blade lifted for transport');
+      await act('lower',1.5);
+      await drive(name,6);
+      const g=await report();
+      assert.ok(g.graded>12 && !g.strip && !g.crop && g.low===1 && g.bowl===0 && g.tyres>up.tyres,JSON.stringify(g));
+      assert.ok(/roadking/i.test(g.hud) && /graded/i.test(g.hud),g.hud);
+      await page.evaluate(()=>farm.stop());
+      await drive(name,1.8,true);
+      assert.equal((await report()).lower,false,'reverse lifts blade');
+      await page.evaluate(()=>farm.stop());
+      if(!await page.locator('#act [data-id=unhook]').isVisible()) await act('more');
+      await act('unhook');
+      assert.equal((await report()).id,undefined);
+      console.log(name,'dragbucket',g.speed.toFixed(1)+' km/h',g.graded+' m²');
+    }
     for(const [name,i,id,speed] of [['tractor',4,'planter',8],['tractor',3,'gasRig',10],['rx',2,'ripper',7],['tractor',1,'disc',9],['rx',0,'tiller',14],['tractor',2,'ripper',7],['rx',1,'disc',9],['tractor',0,'tiller',14]]) {
       assert.equal(await page.evaluate(a=>farm.position(a),[name,i]),id);
       await act('hook');
