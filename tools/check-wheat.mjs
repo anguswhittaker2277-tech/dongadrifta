@@ -82,3 +82,19 @@ test('Late join, client animation without duplicate harvest, malformed updates a
   assert.deepEqual(peer.snapshot(),host.snapshot());
   assert.ok(peer.restore(solo));assert.equal(peer.cells.size,0);
 });
+
+test('The measured outlets take precedence over level-ground estimates on a slope',()=>{
+  const {st,bin}=machine(),piles=[];
+  const tip={...outlet(st.pos,st.yaw,spout),y:4.45};
+  const auger={...outlet(bin.hitch,bin.yaw,finchSpout),y:5.13};
+  bin.hitch.x+=1.62;
+  tip.x-=.17;
+  auger.z+=1.82;
+  assert.ok(overBin(outlet(st.pos,st.yaw,spout),bin));
+  assert.ok(overStore(outlet(bin.hitch,bin.yaw,finchSpout)));
+  const h=harvestState(()=>{},(p,amount)=>piles.push([p,amount]),cart=>cart?auger:tip);
+  Object.assign(h.state,{litres:100,bin:300,extended:true,binExtended:true,feeding:true,binFeeding:true,pipe:1,arm:1});
+  h.tick(.1,st,bin,true,true);
+  assert.deepEqual(piles,[[tip,9],[auger,30]]);
+  assert.equal(h.state.lost,39);
+});

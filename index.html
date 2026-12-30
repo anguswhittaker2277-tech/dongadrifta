@@ -18452,7 +18452,14 @@ stbUI();
    The EVION cuts the 72 m wheat block. The Finch loads directly under its pipe.
    ================================================================ */
 const HV = {...wheat,ready:false,dustT:0};
-const HARV=harvestState(harvCell,harvSpill);
+const HARV=harvestState(harvCell,harvSpill,harvestTip);
+// Use the same physical outlet for aiming, the falling stream and the pile.
+// A little crossfall on the headland moves the tip several hand spans.
+function harvestTip(cart) {
+  const rig=cart ? HV.cart.M.root : VEHICLES.evion.body;
+  const {x,y,z}=cart ? finchSpout : spout;
+  return rig.localToWorld(V3(x,y,z));
+}
 // stubble under the crop (drawn over Field 6's cotton beds by the paddock shader)
 PADDOCKS.push({ t: 3, row: 0.043, poly: [[HV.x0 - 1, HV.z0 - 1], [HV.x0 + HV.N * HV.C + 1, HV.z0 - 1], [HV.x0 + HV.N * HV.C + 1, HV.z0 + HV.N * HV.C + 1], [HV.x0 - 1, HV.z0 + HV.N * HV.C + 1]] });
 function harvBuild() {
@@ -18556,14 +18563,15 @@ function harvStep(dt) {
       dirtPuff(V3(p.x,st.pos.y+.74,p.z),.82);
     }
   }
-  function pour(flow,draw,p,y,to) {
+  function pour(flow,draw,cart,to) {
     if(!flow){draw(dt,false);return;}
+    const p=harvestTip(cart);
     const bottom=flow===1 ? to : Math.max(pileHeightAt(p.x,p.z),padHeight(p.x,p.z));
-    draw(dt,true,p.x,y,p.z,bottom);
+    draw(dt,true,p.x,p.y,p.z,bottom);
   }
   const binLevel=I.hitch.y+1.8+1.85*Math.sqrt(h.bin/finchCapacity);
-  pour(h.flow,HV.fromTank,outlet(st.pos,st.yaw,spout),st.pos.y+spout.y,binLevel);
-  pour(h.binFlow,HV.fromCart,outlet(I.hitch,I.yaw,finchSpout),I.hitch.y+4.83,HV.store.root.position.y+surface);
+  pour(h.flow,HV.fromTank,false,binLevel);
+  pour(h.binFlow,HV.fromCart,true,HV.store.root.position.y+surface);
 }
 function harvReset() {
   if(!mpwCli())HARV.reset();
@@ -18596,7 +18604,7 @@ function harvestAction(name,key) {
 function harvestChip(cart) {
   if(!HV.store)return;
   const h=HARV.state, I=HV.cart, fill=cart?h.bin:h.litres;
-  const p=cart?outlet(I.hitch,I.yaw,finchSpout):outlet(S.pos,S.yaw,spout);
+  const p=harvestTip(cart);
   const good=cart?overStore(p):overBin(p,I)&&h.bin<finchCapacity;
   const pouring=cart?h.binFeeding:h.feeding, out=cart?h.binExtended:h.extended;
   const percent=Math.floor(100*(HV.total-h.left)/HV.total);

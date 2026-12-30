@@ -6,7 +6,7 @@ export const wheat={x0:-188,z0:-36,N:36,C:2};
 export const capacity=8000, finchCapacity=50000;
 export const combineHome={x:-119,z:49.6,yaw:Math.PI};
 // Discharge node at full extension (-105 degrees), measured from rear axle.
-export const spout={x:6.04,y:4.85,z:3.56}, finchSpout={x:4.49,z:-2.122};
+export const spout={x:6.04,y:4.85,z:3.56}, finchSpout={x:4.75,y:4.98,z:-2.122};
 export const centre=6.16;
 export const binHome={hitch:[combineHome.x-spout.x,combineHome.z-spout.z-centre],yaw:Math.PI};
 export const receival={x:binHome.hitch[0]-finchSpout.x,z:binHome.hitch[1]-finchSpout.z};
@@ -23,7 +23,7 @@ export function overBin(p,bin) {
 }
 export const overStore=p=>Math.hypot(p.x-receival.x,p.z-receival.z)<1.76;
 
-export function harvestState(onCell,spill) {
+export function harvestState(onCell,spill,locate) {
   const state={}, bits=new Uint8Array(Math.ceil(count/8));
   const cut=k=>!!(bits[k>>3] & (1<<(k&7)));
   const controls=['on','down','extended','feeding','binExtended','binFeeding'];
@@ -97,13 +97,15 @@ export function harvestState(onCell,spill) {
     if(driven && state.on && state.rotor>.92 && state.lift<.08 && state.down && !st.air && st.v>.12)reap(st);
     state.flow=state.binFlow=0;
     if(driven && state.feeding && state.pipe===1 && state.litres) {
-      const p=outlet(st.pos,st.yaw,spout), amount=Math.min(state.litres,90*dt);
+      const p=locate ? locate(false) : outlet(st.pos,st.yaw,spout);
+      const amount=Math.min(state.litres,90*dt);
       state.flow=transfer(amount,p,overBin(p,bin),'bin',finchCapacity);
       state.litres-=amount;
       if(!state.litres)state.feeding=false;
     }
     if(towed && state.binFeeding && state.arm===1 && state.bin) {
-      const p=outlet(bin.hitch,bin.yaw,finchSpout), amount=Math.min(state.bin,300*dt);
+      const p=locate ? locate(true) : outlet(bin.hitch,bin.yaw,finchSpout);
+      const amount=Math.min(state.bin,300*dt);
       state.binFlow=transfer(amount,p,overStore(p),'stored',Infinity);
       state.bin-=amount;
       if(!state.bin)state.binFeeding=false;
