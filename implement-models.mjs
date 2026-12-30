@@ -9,7 +9,7 @@ const finish = new T.MeshPhongMaterial({vertexColors:true, specular:0x484848, sh
 const iron = new T.MeshPhongMaterial({vertexColors:true, specular:0x373839, shininess:17, side:T.DoubleSide});
 const sides = [-1,1];
 const vec = p => new T.Vector3(...p);
-function assembly(parent, centres) {
+export function assembly(parent, centres) {
   const parts = [];
   function add(g,colour,x=0,y=0,z=0,rx=0,ry=0,rz=0) {
     if (!g.attributes.color) {

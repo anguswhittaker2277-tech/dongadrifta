@@ -52,6 +52,11 @@ function install() {
       doAction('lower');
     },
     road() { return {area:ROADWORK.area,data:ROADWORK.snapshot()}; },
+    wheat() {
+      const {left,litres,bin,stored,lost,extended,on,down}=HARV.state;
+      return {left,litres,bin,stored,lost,extended,on,down,piles:yardPiles().filter(p=>p[4]===2).length};
+    },
+    harvest(...actions) { for(const action of actions) doAction('wh:'+action); },
     tools() {
       return tractors.map(n=>implOn(n)?.D.id||null);
     },
@@ -277,6 +282,36 @@ async function run() {
       const state=await info(guest);
       assert.ok(state.npc && state.parked>=0 && state.world>=0,'initial full world');
     };
+    if (process.argv.includes('--harvest')) {
+      const wheat=p=>p.evaluate(()=>net.wheat());
+      const solo=await wheat(guest);
+      await host.evaluate(()=>net.hitch('tractor','finch'));
+      await join();
+      await guest.evaluate(()=>__game.enterNow('evion'));
+      await step(32);
+      assert.equal((await info(host)).vehicle,'evion');
+      await guest.evaluate(()=>net.harvest('on','down','extended'));
+      await step(54);
+      assert.ok((await wheat(host)).on && (await wheat(host)).down);
+      await guest.keyboard.down('w');
+      await step(338);
+      await guest.keyboard.up('w');
+      await step(40);
+      const cut=await wheat(host);
+      console.log('Guest cutting',cut);
+      assert.ok(cut.litres>30);
+      assert.deepEqual(await wheat(guest),cut);
+      await guest.evaluate(()=>net.harvest('feeding'));
+      await step(60);
+      const spilled=await wheat(host);
+      assert.ok(spilled.piles>0 && spilled.lost===cut.litres && !spilled.litres);
+      assert.deepEqual(await wheat(guest),spilled);
+      await guest.evaluate(()=>net.leave());
+      assert.deepEqual(await wheat(guest),solo);
+      assert.deepEqual(errors,[]);
+      console.log('Guest EVION, host Finch, shared harvest, spills, and solo restoration passed.');
+      return;
+    }
     if (process.argv.includes('--implements')) {
       const tools=p=>p.evaluate(()=>net.tools());
       const road=p=>p.evaluate(()=>net.road());

@@ -139,7 +139,7 @@ function shortcuts(name) {
     case 'gyro': case 'duster': return [['WASD','Pitch & bank'],['↑ ↓','Throttle'],['Z / X','Rudder'],...common,['V','Hold height'],...(name==='duster'?[['Space','Spray']]:[])];
     case 'para': return [['WASD','Fly'],['T','Take off / land'],...common];
     case 'flyer': case 'spray': case 'drone': case 'racer': return [['WASD','Lift & turn'],['Arrows','Fly'],['T','Take off / land'],...common,...(name==='spray'?[['Space','Spray']]:name==='racer'?[['B','Flip']]:name==='drone'?[['G','Sport mode']]:[])];
-    case 'tractor': case 'rx': case 'picker': return drive;
+    case 'tractor': case 'rx': case 'evion': case 'picker': return drive;
     default: return [...base,['Space','Handbrake'],['H','Horn'],['[ / ]','Adjust slide']];
   }
 }
