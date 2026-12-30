@@ -131,6 +131,14 @@ Nobody else can pinch what he's brought you for the first few minutes. With mate
 
 [hands.mjs](hands.mjs) puts hands where they belong: on a wheel or a set of bars, round a tin, a gun or an axe, or flat on a boot lid that needs a shove. [seats.mjs](seats.mjs) has where each machine's wheel, levers, seat and floor are, and how anybody sits on a chair, a bench or a stool. [backpack.mjs](backpack.mjs) is the backpackers' packs, fitted to each of them by [tools/fit-packs.mjs](tools/fit-packs.mjs) (run it again if their builds in `NPC_LOOKS` change). Warren's shop doors and the rooms behind them are in [warren/doors.mjs](warren/doors.mjs). [tools/check-people.cjs](tools/check-people.cjs) looks over the lot.
 
+## Wingfield fields
+
+Tap the minimap and select **Fields** to open the north-up farm plan. Tap a paddock or use the arrows to see its number, ground cover, playable area and the hectares on the original plan. **Local map** returns to your previous zoom.
+
+Wingfield is about one third of the real driving distances, with 14 paddocks covering roughly 144 playable hectares. Follow the two offset centre tracks and watch for numbered signs at the turn-ins. The smaller western fields wrap around the water storages. The yard and homestead stay on the eastern side. You can work soil across the farm. The harvestable wheat and cotton blocks remain at the eastern end of Field 6.
+
+The field arrows point north, from the head ditches towards the tail drains. Look for the supply channels beside the centre tracks, the slide gates and the crossings at the entrances. The banks lift your wheels, water slows you down and implements stop working over the ditches. In cotton Fields 4, 6 and 8, black siphons arch over the bank into the one-metre furrows between raised rotorbucks. Water runs automatically. Gates and siphons are scenery.
+
 ## Harvesting wheat
 
 Find the **EVION 450** pin at the wheat end of **Field 6**, west of the sheds. The blue **Finch 38T** chaser bin and the silver field bin are beside it. The parked machines start lined up, so you can try the whole job on your own.
@@ -349,6 +357,9 @@ node tools/check-people.cjs mates
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
 node tools/check-field.mjs
+node tools/check-wingfield.mjs
+node tools/check-wingfield.cjs
+node tools/check-wingfield.cjs --mobile
 node tools/check-road-maintenance.mjs
 node tools/check-implements.cjs
 node tools/check-implements.cjs --mobile

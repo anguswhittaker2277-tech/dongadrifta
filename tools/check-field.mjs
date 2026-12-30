@@ -70,7 +70,8 @@ test('ripping and ploughing count their own areas across the western part of Fie
   assert.equal(g.grid[cell(-152,-128)],(1<<RIP)|(1<<DISC));
   pass(DISC,-152,4.2,-128,-48);
   assert.equal(g.area[DISC],4*80);
-  assert.equal(cell(-331,0),-1);
+  assert.ok(cell(-331,0)>=0);
+  assert.equal(cell(-1057,0),-1);
   assert.equal(cell(270,0),-1);
 });
 
