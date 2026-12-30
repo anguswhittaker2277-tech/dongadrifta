@@ -80,7 +80,7 @@ export function bankHeight(c,d){
   const t=(d-c.water)/(c.half-c.water);
   return c.crest*Math.max(0,Math.min(t/.26,1,(1-t)/.48));
 }
-export function irrigationAt(x,z,mode='height'){
+export function irrigationAt(x,z,mode='height',state=null){
   if(x>100 || x< -960 || z< -1275 || z>700)return 0;
   const bin=grid.get(key(x,z));
   if(!bin)return 0;
@@ -91,7 +91,11 @@ export function irrigationAt(x,z,mode='height'){
     const d=Math.abs(u*c.tz-v*c.tx);
     if(d>=c.half)continue;
     if(mode==='bank')return 1;
-    if(mode==='water'){if(d<c.water)return c.level;continue;}
+    if(mode==='water'){
+      const fill=state?state.level(c):1;
+      if(d<c.water && fill>=.055)return c.level*fill;
+      continue;
+    }
     rise=Math.max(rise,bankHeight(c,d));
   }
   return rise;

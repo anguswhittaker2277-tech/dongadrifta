@@ -44,9 +44,12 @@ function grain(ripple){
 }
 
 function buildBanks(scene,height,earth,water){
-  const dirt=strips(),wet=strips();
+  const dirt=strips(),wet=strips(),spans=[];
+  let offset=0;
   for(const c of channels){
     const span=c.half-c.water,steps=Math.ceil(c.length/3);
+    spans.push({c,offset,size:4*(steps+1),last:-1});
+    offset+=4*(steps+1);
     const side=[[0,0x523927],[.26,0x916844],[.52,0xb08c5d],[1,0x8d704d]];
     const profile=[...side.slice().reverse().map(([d,t])=>[-c.water-d*span,t]),
       ...side.map(([d,t])=>[c.water+d*span,t])];
@@ -76,6 +79,19 @@ function buildBanks(scene,height,earth,water){
   const bank=new T.Mesh(dirt.geometry(),earth),stream=new T.Mesh(wet.geometry(),water);
   bank.name='Wingfield channel banks';stream.name='Head ditches, tail drains and supply channels';
   scene.add(bank,stream);
+  const pos=stream.geometry.attributes.position,full=pos.array.slice();
+  stream.geometry.computeBoundingSphere();
+  return state=>{
+    let changed=false;
+    for(const span of spans){
+      const {c,offset,size}=span,h=state.level(c);
+      if(span.last===h)continue;
+      span.last=h;changed=true;
+      const drop=c.level*(1-h)+(h<.055 ? .12 : 0);
+      for(let i=offset;i<offset+size;i++)pos.setY(i,full[3*i+1]-drop);
+    }
+    if(changed)pos.needsUpdate=true;
+  };
 }
 
 // The black siphon crosses the bank, with a short submerged intake and
@@ -93,7 +109,7 @@ function rowUnit(){
   for(const [i,[d,w,h]] of [[2.65,.13,.058],[3.4,.18,.053],[5.7,.127,.031],[8,.06,.019],[9,.002,0]].entries()){
     wet.row([-1,-.7,.7,1].map(f=>[w*f,h,-d,Math.abs(f)===1?0x422b21:0x606e56,f*.17,d]),i>0);
   }
-  const bend=new T.CatmullRomCurve3([[0,.21,.12],[0,.57,-.49],[0,.81,-1.09],[0,.82,-1.67],
+  const bend=new T.CatmullRomCurve3([[0,.047,.12],[0,.57,-.49],[0,.81,-1.09],[0,.82,-1.67],
     [0,.72,-2.12],[0,.25,-2.70],[0,.043,-3.12]].map(p=>new T.Vector3(...p)));
   const ring=(p,n,r,tint,join)=>{
     const pts=[];
@@ -105,7 +121,7 @@ function rowUnit(){
   };
   for(let i=0;i<=12;i++){
     const k=i/12,p=bend.getPoint(k),n=bend.getTangent(k);
-    ring(p,n,.052,i===10?0x50595b:0x202426,i>0);
+    ring(p,n,.052,i===5||i===6?0xffffff:0x363938,i>0);
     if(i===12){
       ring(p,n,.042,0x535955,true);
       ring(p.clone().addScaledVector(n,-.16),n,.041,0x070807,true);
@@ -120,15 +136,15 @@ function farUnit(){
   for(const [i,[z,h]] of [[1.9,.72],[3,.46],[6,.01]].entries()){
     low.row([[.06,.04,-z,0x402a1c,0,0],[.5,h,-z,0xa47246,.5,z],[.94,.04,-z,0x50311d,1,0]],i>0);
   }
-  for(const [i,[z,h]] of [[.30,.49],[1.46,.88],[3.12,.065],[6,.032],[8,.01]].entries()){
-    const t=z<3.2?0x191d1c:0x546954,w=z<3.2?.065:.12;
+  for(const [i,[z,h]] of [[.30,.49],[1.46,.88],[3.12,.065]].entries()){
+    const t=0x191d1c,w=.065;
     low.row([[-w,h,-z,t,0,0],[w,h,-z,t,0,0]],i>0);
   }
   return low.geometry();
 }
 function addRows(scene,height,earth,water,metal){
   const models=rowUnit(),mats=[earth,metal,water],matrix=new T.Matrix4().makeRotationY(rowAngle);
-  const low=farUnit();
+  const low=farUnit(),sections=[];
   for(const c of cottonHeads){
     const rows=siphonRows(c);
     // The distant ground shader already supplies the beds. Cull the
@@ -156,11 +172,28 @@ function addRows(scene,height,earth,water,metal){
           mesh.setMatrixAt(j,m);
           mesh.setColorAt(j,new T.Color().setScalar(.86+.14*Math.cos(seed*4)));
         });
+        if(k!==0)sections.push({id:c.id,start:i,mesh,hose:k===1,rest:mesh.instanceMatrix.array.slice()});
         near.add(mesh);
       });
       lod.addLevel(near,0);lod.addLevel(far,116,.08);lod.addLevel(new T.Group(),750,.05);scene.add(lod);
     }
   }
+  const off=new T.Color(0x47473e),on=new T.Color(0x127794),waiting=new T.Color(0xbb8a4a);
+  return state=>{
+    for(const {id,start,mesh,hose,rest} of sections){
+      const r=state.runFor(id);
+      for(let i=0;i<mesh.count;i++){
+        const j=start+i,primed=r.on[j],live=primed && r.running;
+        const y=i*16+13;
+        // The hose rests on its bank even with the prime broken. Only
+        // the outlet stream drops out of view when flow ceases.
+        if(!hose)mesh.instanceMatrix.array[y]=rest[y]+(live?0:-2);
+        if(hose)mesh.setColorAt(i,live?on:primed?waiting:off);
+      }
+      mesh.instanceMatrix.needsUpdate=true;
+      if(hose)mesh.instanceColor.needsUpdate=true;
+    }
+  };
 }
 
 // Galvanised slide gates at the head of each run, facing the supply.
@@ -200,6 +233,18 @@ function addGates(scene,height,metal){
     pipes.setMatrixAt(pipe++,m.setPosition(x,height(x,z)+.52,z));
   }
   g.name='Irrigation slide gates';scene.add(g,pipes);
+  const base=g.instanceMatrix.array.slice();
+  return state=>{
+    for(const r of state.runs){
+      const i=r.key*parts.length;
+      for(const k of [0,2,3]){
+        const y=(i+k)*16+13;
+        g.instanceMatrix.array[y]=base[y]+r.gate*.31;
+      }
+      g.setColorAt(i+3,new T.Color([0xb34c32,0xddaf40,0x30aa97][r.gate]));
+    }
+    g.instanceMatrix.needsUpdate=g.instanceColor.needsUpdate=true;
+  };
 }
 
 export function buildIrrigation(scene,height){
@@ -207,8 +252,34 @@ export function buildIrrigation(scene,height){
   const metal=new T.MeshPhongMaterial({vertexColors:true,shininess:28,side:T.DoubleSide});
   const ripple=grain(true);
   const water=new T.MeshPhongMaterial({vertexColors:true,map:ripple,specular:0x586c6a,shininess:48,side:T.DoubleSide});
-  buildBanks(scene,height,earth,water);
-  addRows(scene,height,earth,water,metal);
-  addGates(scene,height,new T.MeshLambertMaterial());
-  return ripple;
+  const banks=buildBanks(scene,height,earth,water);
+  const hoses=addRows(scene,height,earth,water,metal);
+  const gates=addGates(scene,height,new T.MeshLambertMaterial());
+  // A texel per furrow, addressed by the same coordinates as the bed
+  // shader. Share one small texture rather than drawing 1,642 long planes.
+  const data=new Float32Array(1024*4*cottonHeads.length);
+  const rows=new T.DataTexture(data,1024,cottonHeads.length,T.RGBAFormat,T.FloatType);
+  let rev=-1,change=-1;
+  function update(state,dt){
+    ripple.offset.y=(ripple.offset.y+dt*.19)%1;
+    if(change!==state.change){
+      change=state.change;
+      gates(state);hoses(state);
+    }
+    if(rev===state.revision)return;
+    rev=state.revision;
+    banks(state);
+    cottonHeads.forEach((c,k)=>{
+      const r=state.runFor(c.id);
+      for(let j=0;j<r.rows.length;j++){
+        const i=4*(k*1024+r.first+768+j),z=r.rows[j][1];
+        data[i]=z;
+        data[i+1]=z-r.wet[j]*(z-r.ends[j]);
+        data[i+2]=r.running && r.on[j]?1:0;
+        data[i+3]=r.wet[j];
+      }
+    });
+    rows.needsUpdate=true;
+  }
+  return {rows,update};
 }

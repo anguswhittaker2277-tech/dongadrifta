@@ -137,7 +137,18 @@ Tap the minimap and select **Fields** to open the north-up farm plan. Tap a padd
 
 Wingfield is about one third of the real driving distances, with 14 paddocks covering roughly 144 playable hectares. Follow the two offset centre tracks and watch for numbered signs at the turn-ins. The smaller western fields wrap around the water storages. The yard and homestead stay on the eastern side. You can work soil across the farm. The harvestable wheat and cotton blocks remain at the eastern end of Field 6.
 
-The field arrows point north, from the head ditches towards the tail drains. Look for the supply channels beside the centre tracks, the slide gates and the crossings at the entrances. The banks lift your wheels, water slows you down and implements stop working over the ditches. In cotton Fields 4, 6 and 8, black siphons arch over the bank into the one-metre furrows between raised rotorbucks. Water runs automatically. Gates and siphons are scenery.
+The field arrows point north, from the head ditches towards the tail drains. Look for the supply channels beside the centre tracks, the slide gates and the crossings at the entrances. The banks lift your wheels, water slows you down and implements stop working over the ditches. In cotton Fields 4, 6 and 8, black siphons arch over the bank into the one-metre furrows between raised rotorbucks.
+
+### Route irrigation water
+
+Open **Minimap → Fields**, pick a field, then choose **Irrigation**. You can also walk up to a slide gate or a siphon and use its action button. Choose **Irrigation** on foot to jump straight to that set.
+
+1. The **850 ML** supply serves Fields 1–8. The **1,400 ML** supply serves Fields 9–14. Select a reservoir or the supply label to isolate or reopen a line. Both lines start on, with the field gates shut.
+2. Choose **Half** or **Open** to fill a head ditch. Fields 1 and 5 have separate gates for their two runs. Opening several gates shares the flow on that supply. Closing a gate stops incoming water and lets the ditch drain.
+3. In Fields **4, 6 and 8**, tap individual numbers, **Start set** for the 12 shown, or **Start all** for the field. The rows are numbered west to east. Use the slider, arrows or a tap across the field to find a set. Amber means primed and waiting. Blue means flowing. Each progress bar shows how far the water has reached.
+4. Follow the blue lines on the plan and the count at the tail drain to time the changeover. **Stop set** and **Stop all** break the prime. Closing a gate alone leaves the siphons primed for when water returns. Wet soil dries gradually.
+
+The field map keeps water moving while solo driving is paused. Settings and wet rows are saved on this device. In multiplayer, everyone works the host’s irrigation layout together. Leaving a shared yard restores the guest’s own settings. Timing and flow are scaled for gameplay and the reservoir sizes are labels, without a water balance or crop yield calculation.
 
 ## Harvesting wheat
 
@@ -358,6 +369,8 @@ node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
 node tools/check-field.mjs
 node tools/check-wingfield.mjs
+node tools/check-water.mjs
+node tools/check-multiplayer.cjs --water
 node tools/check-wingfield.cjs
 node tools/check-wingfield.cjs --mobile
 node tools/check-road-maintenance.mjs

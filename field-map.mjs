@@ -1,3 +1,4 @@
+import {waterPanel,drawFlow} from './water-panel.mjs';
 import {channels} from './irrigation.mjs';
 import {fields,storages,lanes,fieldAt,storageAt,rowAngle} from './wingfield.mjs';
 
@@ -54,31 +55,12 @@ function plan(ctx,project,scale,pixel,selected){
     }
     ctx.stroke();ctx.restore();
   }
-  for(const c of channels){
-    const focus=selected?.id===c.id;
-    ctx.strokeStyle=c.kind==='tail'?'#72abb0':c.kind==='head'?'#8ed7dc':'#54c9e4';
-    ctx.lineWidth=pixel*(focus?2.5:c.kind==='supply'?1.65:c.kind==='head'?1.18:.8);
-    path([c.a,c.b]);ctx.stroke();
-  }
   if(selected){
     path(selected.poly);ctx.closePath();ctx.fillStyle='#fff7b738';ctx.fill();
     ctx.strokeStyle=gold;ctx.lineWidth=2.5*pixel;ctx.stroke();
   }
   const size=Math.max(12*pixel,Math.min(height*.036,23*pixel));
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=3*pixel;ctx.strokeStyle=ink;
-  ctx.font='800 '+size+'px system-ui';
-  for(const f of fields){
-    const [x,y]=project(...f.at);
-    ctx.strokeText(f.id,x,y);ctx.fillStyle=f===selected?gold:cream;ctx.fillText(f.id,x,y);
-  }
-  if(selected?.id){
-    const [sx,sy]=project(...selected.at);
-    ctx.save();ctx.translate(sx+size*1.55,sy);ctx.rotate(-rowAngle);
-    ctx.lineWidth=1.7*pixel;ctx.strokeStyle=cream;ctx.beginPath();
-    ctx.moveTo(0,.48*size);ctx.lineTo(0,-.48*size);ctx.lineTo(-.2*size,-.19*size);
-    ctx.moveTo(0,-.48*size);ctx.lineTo(.2*size,-.19*size);ctx.stroke();
-    ctx.restore();
-  }
   const [x,y]=project(15,18);
   ctx.fillStyle=cream;ctx.font='800 '+Math.max(9*pixel,.62*size)+'px system-ui';
   ctx.fillText('YARD',x,y-14*pixel);
@@ -93,7 +75,30 @@ function plan(ctx,project,scale,pixel,selected){
   ctx.lineTo(sx+250*scale,sy-3*pixel);ctx.stroke();
 }
 
-export function installFieldMap(box,redraw){
+// Labels and the direction arrow must stay above a fully watered block.
+function mapLabels(ctx,project,pixel,selected){
+  const size=Math.max(12*pixel,Math.min(ctx.canvas.height*.036,23*pixel));
+  ctx.save();
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+  ctx.lineWidth=3*pixel;ctx.strokeStyle=ink;
+  ctx.font='800 '+size+'px system-ui';
+  for(const f of fields){
+    const [x,y]=project(...f.at);
+    ctx.strokeText(f.id,x,y);ctx.fillStyle=f===selected?gold:cream;ctx.fillText(f.id,x,y);
+  }
+  if(selected?.id){
+    const [sx,sy]=project(...selected.at);
+    ctx.save();ctx.translate(sx+size*1.55,sy);ctx.rotate(-rowAngle);
+    ctx.lineWidth=3*pixel;ctx.strokeStyle=ink;ctx.beginPath();
+    ctx.moveTo(0,.48*size);ctx.lineTo(0,-.48*size);ctx.lineTo(-.2*size,-.19*size);
+    ctx.moveTo(0,-.48*size);ctx.lineTo(.2*size,-.19*size);ctx.stroke();
+    ctx.lineWidth=1.55*pixel;ctx.strokeStyle=cream;ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function installFieldMap(box,redraw,state,send){
   const panel=box.querySelector('.mapC'),canvas=panel.querySelector('canvas');
   const label=canvas.getAttribute('aria-label'),base=document.createElement('canvas');
   panel.insertAdjacentHTML('beforeend',`
@@ -102,12 +107,17 @@ export function installFieldMap(box,redraw){
       <header>FIELD MAP<h2>Wingfield</h2></header>
       <div class="fieldKey">${[1,2,3,5].map(t=>`<span><i style="background:${colours[t]}"></i>${names[t]}</span>`).join('')}</div>
       <div class="fieldDetail" aria-live="polite"></div>
+      <button type="button" class="waterOpen">Irrigation</button>
       <div class="fieldNav"><button type="button" aria-label="Previous field">‹</button><span>SELECT FIELD</span><button type="button" aria-label="Next field">›</button></div>
     </section>`);
   const toggle=panel.querySelector('.fieldToggle'),detail=panel.querySelector('.fieldDetail');
   let selected=null,dirty=true,scale=1,ox=0,oy=0;
   const project=(x,z)=>[ox+scale*x,oy+scale*z];
-  function select(f){
+  const controls=waterPanel(panel,state,send,redraw,(item,row,open)=>{select(item,row,open);redraw();});
+  const watering=()=>box.classList.contains('watering');
+  function select(f,row=-1,open=watering()){
+    box.classList.toggle('watering',open);
+    if(open)controls.show(f,row);
     selected=f;dirty=true;
     if(!f)detail.innerHTML='<b>14 fields</b>Tap a field or water storage for details';
     else if(f.t===5)detail.innerHTML='<b>Reservoir</b>'+(f.ml?f.ml.toLocaleString('en-AU')+' ML':'Field 1 storage');
@@ -118,11 +128,15 @@ export function installFieldMap(box,redraw){
     toggle.setAttribute('aria-pressed',String(on));
     toggle.textContent=on?'Local map':'Fields';
     canvas.setAttribute('aria-label',on?'Wingfield field map, north up':label);
+    box.classList.remove('watering');
     if(on)select(null);
   }
   const map={
     get active(){return box.classList.contains('fields');},
     close(){if(map.active)show(false);},
+    irrigate(id,row=-1){
+      show(true);select(fields[id-1],row,true);redraw();
+    },
     draw(me,heading,crew){
       const pixel=Math.min(2,devicePixelRatio||1);
       const w=Math.round(canvas.clientWidth*pixel),h=Math.round(canvas.clientHeight*pixel);
@@ -136,6 +150,9 @@ export function installFieldMap(box,redraw){
       if(dirty){plan(base.getContext('2d'),project,scale,pixel,selected);dirty=false;}
       const ctx=canvas.getContext('2d');
       ctx.drawImage(base,0,0);
+      drawFlow(ctx,state,project,pixel);
+      mapLabels(ctx,project,pixel,selected);
+      if(watering())controls.draw(ctx,project,pixel);
       ctx.save();crew(ctx,project,pixel);
       ctx.translate(...project(me.x,me.z));ctx.rotate(-heading);ctx.scale(pixel,pixel);
       ctx.beginPath();ctx.moveTo(0,10);ctx.lineTo(-7,-7);ctx.lineTo(0,-4);ctx.lineTo(7,-7);ctx.closePath();
@@ -143,6 +160,9 @@ export function installFieldMap(box,redraw){
       ctx.restore();
     }
   };
+  panel.querySelector('.waterOpen').addEventListener('click',()=>{
+    select(selected||fields[5],-1,true);redraw();
+  });
   toggle.addEventListener('click',()=>{show(!map.active);redraw();});
   window.addEventListener('resize',()=>{if(map.active){dirty=true;redraw();}});
   canvas.addEventListener('click',e=>{
@@ -150,7 +170,9 @@ export function installFieldMap(box,redraw){
     const r=canvas.getBoundingClientRect();
     const x=((e.clientX-r.left)*canvas.width/r.width-ox)/scale;
     const z=((e.clientY-r.top)*canvas.height/r.height-oy)/scale;
-    select(fieldAt(x,z)||storageAt(x,z)||null);redraw();
+    const item=fieldAt(x,z)||storageAt(x,z)||null;
+    if(watering()&&!item)return;
+    select(item,watering()?controls.rowAt(item,x,z):-1);redraw();
   });
   panel.querySelectorAll('.fieldNav button').forEach((btn,i)=>btn.addEventListener('click',()=>{
     const current=selected?.id||(i?0:fields.length+1);
@@ -161,19 +183,22 @@ export function installFieldMap(box,redraw){
 
 // The world texture is too coarse to show a narrow tail drain when the
 // local dial is zoomed right in. Keep the channels in metre coordinates.
-let waterways;
-export function localWater(ctx,me,ppm,radius){
+let waterways,waterRev=-1;
+export function localWater(ctx,me,ppm,radius,state){
   if(radius>700 || me.x-radius>100 || me.z-radius>700 || me.z+radius< -1280)return;
-  if(!waterways){
-    waterways=['head','tail','supply'].map(kind=>{
-      const path=new Path2D();
-      for(const c of channels)if(c.kind===kind){path.moveTo(...c.a);path.lineTo(...c.b);}
-      return {path,width:2*channels.find(c=>c.kind===kind).water};
-    });
+  if(waterRev!==state.revision){
+    waterRev=state.revision;
+    waterways=new Map();
+    for(const c of channels){
+      const wet=state.level(c)>=.055,key=c.kind+wet;
+      if(!waterways.has(key))waterways.set(key,{path:new Path2D(),width:2*c.water,wet});
+      const {path}=waterways.get(key);
+      path.moveTo(...c.a);path.lineTo(...c.b);
+    }
   }
   ctx.save();ctx.scale(ppm,ppm);ctx.translate(-me.x,-me.z);
-  ctx.strokeStyle='#63b1c3';
-  for(const {path,width} of waterways){
+  for(const {path,width,wet} of waterways.values()){
+    ctx.strokeStyle=wet?'#63b1c3':'#584536';
     ctx.lineWidth=Math.max(1/ppm,width);ctx.stroke(path);
   }
   ctx.restore();

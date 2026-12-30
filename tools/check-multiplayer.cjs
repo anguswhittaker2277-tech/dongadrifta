@@ -156,6 +156,12 @@ function install() {
         time:MP.clock, sent:this.sent, boom:TB.ext, bmw:VEH.bmw.model.root.position.toArray()};
     },
     pick(k) { return cfPick(k); },
+    water(gate,group){
+      const r=WATER.runFor(6);
+      if(gate!=null)waterCommand(['gate',r.key,gate]);
+      if(group)waterCommand(['rows',6,...group]);
+      return {gate:r.gate,count:r.count,first:r.on[0],last:r.on[450],depth:r.level,wet:r.wet[0]};
+    },
     cotton() { return [CF.total-CF.left,CF.cut[2],CF.cut[7],CF.cut[9]]; },
     park() { VEH.drone.st.pos.x+=7; return VEH.drone.st.pos.x; },
     fly() {
@@ -284,6 +290,35 @@ async function run() {
       const state=await info(guest);
       assert.ok(state.npc && state.parked>=0 && state.world>=0,'initial full world');
     };
+    if(process.argv.includes('--water')){
+      const read=p=>p.evaluate(()=>net.water());
+      await guest.evaluate(()=>net.water(1,[400,51,1]));
+      await host.evaluate(()=>net.water(2,[0,12,1]));
+      await join();
+      let a=await read(guest);
+      assert.equal(a.gate,2);
+      assert.equal(a.count,12);
+      await guest.evaluate(()=>net.water(null,[450,1,1]));
+      await step(34);
+      const b=await read(host);
+      assert.equal(b.count,13);
+      assert.equal(b.last,1);
+      a=await read(guest);
+      assert.equal(a.count,13);
+      assert.ok(a.wet>0 && b.wet>0 && Math.abs(a.wet-b.wet)<.1);
+      await guest.evaluate(()=>net.water(0,[0,12,0]));
+      await step(20);
+      for(const p of [host,guest]){
+        const s=await read(p);
+        assert.equal(s.gate,0);assert.equal(s.count,1);assert.equal(s.first,0);
+      }
+      await guest.evaluate(()=>net.leave());
+      const solo=await read(guest);
+      assert.equal(solo.count,51);assert.equal(solo.gate,1);
+      assert.deepEqual(errors,[]);
+      console.log('Shared gate, late join, guest row routing, wet fronts and solo restoration passed.');
+      return;
+    }
     if (process.argv.includes('--harvest')) {
       const wheat=p=>p.evaluate(()=>net.wheat());
       const solo=await wheat(guest);

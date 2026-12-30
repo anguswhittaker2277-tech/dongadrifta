@@ -524,7 +524,7 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 </style>
 
 <link rel="stylesheet" href="./hud.css?v=2">
-<link rel="stylesheet" href="./menus.css">
+<link rel="stylesheet" href="./menus.css?v=2">
 <link rel="stylesheet" href="./darts.css">
 <link rel="stylesheet" href="./fun.css?v=4">
 <link rel="stylesheet" href="./story.css?v=3">
@@ -748,9 +748,10 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 import * as THREE from 'three';
 import { fields as farmFields, storages, lanes as farmLanes, onFarm, storageAt, farmMask, farmCoverage, jobs as AG_BLOCKS, rowAngle as AG_ROW, contains as ptInPoly } from './wingfield.mjs';
 import { irrigationAt } from './irrigation.mjs';
-import { buildIrrigation } from './field-water.mjs';
+import { buildIrrigation } from './field-water.mjs?v=2';
+import { createWater } from './water-control.mjs';
 import { farmFurniture } from './field-edges.mjs';
-import { installFieldMap, fieldNumbers, localWater } from './field-map.mjs';
+import { installFieldMap, fieldNumbers, localWater } from './field-map.mjs?v=2';
 import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
 import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs?v=3';
 import { farmTracks, roadState } from './road-maintenance.mjs';
@@ -3615,6 +3616,8 @@ function setupWorld(root, parser) {
   buildPaddocks(); mxPaint(); hsBuild();
   farmFurniture(scene,padHeight,HSM.water);
   HS.flow=buildIrrigation(scene,padHeight);
+  HS.flow.update(WATER,0);
+  PAD.mat.uniforms.furrows.value=HS.flow.rows;
   buildWeather(); buildWarrenRoad();
   funInit(); buildPins(); buildSprayFX(); teleApply(); syncThrottle();
   for (const name of ['rx','picker','tele','mack','cx','exc','dirtbike']) {
@@ -8230,7 +8233,7 @@ function updateActions() {
     if ((F.mode === 'walk' || F.mode === 'air') && !seqBusy()) {
       const jk = mpJackable(); if (jk) items.push({ id: 'jack:' + jk.v.name, label: 'Pull ' + jk.p.name + ' out', cls: 'neg' });
       if (wpnLockerNear()) items.push({ id: 'locker', label: wpnMmLockerNear() ? 'Open Madman\u2019s gun locker' : 'Open the gun locker', cls: 'warn' });
-      cpFootItems(items); gsItems(items); ujItems(items); m8Items(items);
+      waterItems(items); cpFootItems(items); gsItems(items); ujItems(items); m8Items(items);
       const wk = vfixNear(); if (wk) items.push({ id: 'fix:' + wk.name, label: 'Fix ' + vfixName(wk), cls: 'warn' });
       const v = nearestVehicle();
       if (v) {
@@ -8295,7 +8298,7 @@ function updateActions() {
   // keep the right-hand column short: the essentials up front, everything else behind a ⋯ button
   if (activeName !== ACT.for) { ACT.for = activeName; ACT.more = false; }
   const fun = activeName === 'dirtbike' || activeName === 'trophy';
-  const pri = it => it.id==='darts' || (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|fitTank|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp|thf|tw|fix|fun|sy):|^radio$|^wh:|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:|^mk:/.test(it.id) || it.id === 'fold' || (it.id === 'mxgo' && fun);
+  const pri = it => it.id==='waterQuick' || it.id==='waterMap' || it.id==='darts' || (activeName==='foot' && it.id==='doors') || /^(out|to|land|in:|jack:|hook|fitTank|lower|tip|unload|extOut|extIn|spray|flip|locker)$|^(in|jack|lad|npc|mm|mh|sa|px|mt|ag|hp|thf|tw|fix|fun|sy):|^radio$|^wh:|^cp:(on|hdr|drop|wrap)$|^gs:|^uj:|^m8:|^tip:|^ex:|^mk:/.test(it.id) || it.id === 'fold' || (it.id === 'mxgo' && fun);
   if (items.length <= 3) ACT.more = false;
   else {
     const keep = items.filter(pri).slice(0,3), rest = items.filter(it => !keep.includes(it));
@@ -8314,6 +8317,7 @@ function updateActions() {
 }
 function doAction(id) {
   if (seqBusy() || F.dead > 0 || SY.scene) return;
+  if(id==='waterQuick'||id==='waterMap')return waterAction(id);
   if (TALK_WHO[id]) funTick('talk');
   const v = activeVeh();
   if (id === 'doors') { toggleVehicleDoors(); return; }
@@ -8592,7 +8596,7 @@ function drawMinimap(cvArg, rFix) {
   if (PAD.mapCanvas) { const [u0, v0] = mapPx(PAD.x0, PAD.z0), k = mmW.N / (2 * mmW.half); ctx.drawImage(PAD.mapCanvas, u0 - pu, v0 - pv, PAD.sx * k, PAD.sz * k); }
   ctx.drawImage(mmBase, -pu, -pv);
   ctx.scale(1 / scale, 1 / scale);
-  localWater(ctx,me,ppm,rFix||mmR);
+  localWater(ctx,me,ppm,rFix||mmR,WATER);
   golfOnMap(ctx, me, ppm, dpr); drawWarrenMap(ctx, me.x, me.z, ppm, dpr, THF_ROUTE, !!rFix);
   guideOnMap(ctx, me, ppm, dpr);
   ctx.restore();
@@ -9430,6 +9434,54 @@ const STORE = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
 };
+const WATER=createWater();
+WATER.restore(STORE.get('wfy.irrigation',null));
+let waterSaved=WATER.revision,waterAge=0;
+function saveWater(){
+  if(mpwCli()||YARD?.solo||waterSaved===WATER.revision)return;
+  STORE.set('wfy.irrigation',WATER.snapshot());
+  waterSaved=WATER.revision;waterAge=0;
+}
+window.addEventListener('pagehide',saveWater);
+function waterStep(dt){
+  WATER.step(dt);
+  HS.flow?.update(WATER,dt);
+  if((waterAge+=dt)>8 && !mpwCli())saveWater();
+}
+function waterCommand(op){
+  if(mpwCli()){
+    if(!YARD?.id || !YARD.ready || YARD.queue.length>=512){
+      toast('Waiting for the shared farm',1.5);return;
+    }
+    yardQueue(['water',op]);
+    return;
+  }
+  if(WATER.apply(op)){
+    HS.flow?.update(WATER,0);
+    saveWater();
+  }
+}
+function waterItems(items){
+  const hit=WATER.nearby(F.pos.x,F.pos.z);
+  if(!hit)return;
+  const {r,row}=hit;
+  const label=row<0?(r.gate?'Close':'Open')+' gate · Field '+r.id:
+    (r.on[row]?'Stop':'Start')+' siphon '+(row+1);
+  items.push({id:'waterQuick',label,cls:'warn'},{id:'waterMap',label:'Irrigation',cls:'ghost'});
+}
+function waterAction(id){
+  const hit=WATER.nearby(F.pos.x,F.pos.z);
+  if(!hit||activeName!=='foot')return;
+  const {r,row}=hit;
+  if(id==='waterMap'){
+    chatOpen(true);CHAT.fields.irrigate(r.id,row);return;
+  }
+  if(row<0)waterCommand(['gate',r.key,r.gate?0:2]);
+  else waterCommand(['rows',r.id,row,1,1-r.on[row]]);
+  if(!mpwCli()&&row>=0&&r.on[row]&&!r.running)
+    toast('Siphon primed · '+(!r.gate?'Open the head gate':!r.rate?'Turn on supply':'Filling the ditch'),2);
+  updateActions();
+}
 const fmtT = s => { const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); };
 const fmtT2 = s => { const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(2); };
 
@@ -9735,10 +9787,10 @@ function buildPaddocks() {
   g.computeBoundingSphere();
   const fogC = scene.fog.color;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { farm: {value:farm}, farmRect: {value:new THREE.Vector4(x0,z0,width,height)}, lay: { value: lay }, lay0: { value: new THREE.Vector2(PAD.x0, PAD.z0) }, laySize: { value: new THREE.Vector2(PAD.sx, PAD.sz) }, fogColor: { value: fogC }, fogNear: { value: 110 }, fogFar: { value: 360 }, wet: { value: 0 }, sunXZ: { value: new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize() } },
+    uniforms: { furrows: {value:null}, farm: {value:farm}, farmRect: {value:new THREE.Vector4(x0,z0,width,height)}, lay: { value: lay }, lay0: { value: new THREE.Vector2(PAD.x0, PAD.z0) }, laySize: { value: new THREE.Vector2(PAD.sx, PAD.sz) }, fogColor: { value: fogC }, fogNear: { value: 110 }, fogFar: { value: 360 }, wet: { value: 0 }, sunXZ: { value: new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize() } },
     vertexShader: `varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `
-      uniform sampler2D farm; uniform vec4 farmRect;
+      uniform sampler2D farm,furrows; uniform vec4 farmRect;
       uniform sampler2D lay; uniform vec2 lay0; uniform vec2 laySize; uniform vec3 fogColor; uniform float fogNear, fogFar, wet; uniform vec2 sunXZ; varying vec3 vW;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -9778,6 +9830,18 @@ function buildPaddocks() {
           vec3 rows = mix(bedc, green, plant);
           vec3 far = mix(soil * 0.96, green, 0.1);
           col = mix(rows, far, smoothstep(0.07, 0.3, fw));
+          // Match each wet front to the same one-metre gap as the hose.
+          int row=int(floor(u+.5))+768;
+          if(row>=0 && row<1024){
+            for(int j=0;j<3;j++){
+              vec4 f=texelFetch(furrows,ivec2(row,j),0);
+              if(f.w>0. && vW.z<=f.x && vW.z>=f.y){
+                float trough=1.-smoothstep(.10,.32,min(ph,1.-ph));
+                float water=mix(trough,.31,smoothstep(.08,.45,fw))*f.z;
+                col=mix(col*vec3(.64,.68,.73),vec3(.30,.43,.42)+.05*n,water*.76);
+              }
+            }
+          }
         } else if (t < 2.5) {                                                                   // fallow, worked up
           vec3 soil = mix(vec3(0.50,0.40,0.31), vec3(0.60,0.50,0.38), n) * tint;
           float bed = 0.5 + 0.5 * cos((fract(u) - 0.5) * 6.2832);                    // beds formed up, nothing planted yet
@@ -12127,6 +12191,12 @@ function frame() {
       }
     }
     if (stop) {
+      // The steering and world stay paused while planning a solo run.
+      if(!document.hidden && CHAT.open && CHAT.fields?.active){
+        const before=WATER.revision;
+        waterStep(Math.min(raw,.2));
+        if(WATER.revision!==before)drawMinimap(CHAT.map,CHAT.R);
+      }
       if (RSZ.want) { applyResize(); drawFrame(0); }
       return;
     }
@@ -14152,7 +14222,7 @@ function chatLog() { const L = CHAT.logEl; if (!L) return; L.textContent = ''; f
   box.addEventListener('click', e => { if (e.target === box) chatOpen(false); });          // tap outside: close
   box.querySelectorAll('.q button').forEach(b => b.addEventListener('click', () => { if (chatSend(b.textContent)) chatLog(); }));
   box.querySelectorAll('.zm button').forEach(b => b.addEventListener('click', () => { CHAT.R = THREE.MathUtils.clamp(CHAT.R * (+b.dataset.z > 0 ? 0.6 : 1.65), 40, 7800); drawMinimap(CHAT.map, CHAT.R); }));
-  CHAT.fields=installFieldMap(box,()=>drawMinimap(CHAT.map,CHAT.R));
+  CHAT.fields=installFieldMap(box,()=>drawMinimap(CHAT.map,CHAT.R),WATER,waterCommand);
   const mm = $('minimap'); if (mm) mm.addEventListener('click', () => chatOpen(!CHAT.open));
   addEventListener('keydown', e => { if (e.key === 'Enter' && MP.on && !CHAT.open && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { e.preventDefault(); chatOpen(true, true); } });
   setInterval(() => { if (CHAT.open) CHAT.box.classList.toggle('mp', !!MP.on); }, 500);
@@ -16866,7 +16936,7 @@ const HS_LIGHT = ['buggy', 'ute', 'bmw', 'suv', 'trophy', 'dirtbike', 'bike', 's
 function hsStep(dt) {
   if (!HS.ready) return;
   HS.t += dt; hsDucks(dt);
-  if(HS.flow)HS.flow.offset.y=HS.t*.19%1;
+  waterStep(dt);
   const v = activeVeh();
   if (v && v.kind === 'ground') {
     const x = S.pos.x, z = S.pos.z, heavy = (VEH_MASS[activeName] || 0) >= 7000;
@@ -16881,7 +16951,7 @@ function hsStep(dt) {
         if (!HS.told.scrub && sp > 2) { HS.told.scrub = 1; toast('Thick scrub. Work a track with the tractor and an implement, or stick to the tracks', 3.4); }
       }
     }
-    const depth=irrigationAt(x,z,'water');
+    const depth=irrigationAt(x,z,'water',WATER);
     if(!S.air && (depth || storageAt(x,z) || (HS.water && hsIn(x,z) && hsInDam(x,z)))) {
       const surface=depth?padHeight(x,z)+depth:hsIn(x,z)?HS.waterY:PAD.y0+.12;
       const sp=Math.abs(S.v),k=Math.max(0,1-dt*(heavy ? .8 : 2.2));
@@ -26212,7 +26282,7 @@ function yardConnect(id) {
   y.pendingDents.clear();y.painted.clear();y.wild.clear();y.trailAt=0;y.trail=createTrail(trailLimit);
   y.vehicle=null;y.owners={};y.lastRig='';y.seatTime=0;y.sendAt=0;
   if (!y.solo) {
-    y.solo={harvest:HARV.snapshot(),road:ROADWORK.snapshot(),servo:!!warren?.servo.ruined,cov:SPRAYFX.cov,piles:yardPiles(),shed:[GS.want,GS.door],stack:UJ.stackV||0,
+    y.solo={water:WATER.snapshot(),harvest:HARV.snapshot(),road:ROADWORK.snapshot(),servo:!!warren?.servo.ruined,cov:SPRAYFX.cov,piles:yardPiles(),shed:[GS.want,GS.door],stack:UJ.stackV||0,
       implements:toolLot(),modules:CP.mods.map(yardModule),picker:yardRig('picker'),trailer:M8.ready?yardTrailer():null};
     saveCoverage();
   }
@@ -26231,6 +26301,7 @@ function yardEnd() {
   if (y.solo) {
     servoChangeYard(y.solo.servo);
     ROADWORK.restore(y.solo.road);
+    WATER.restore(y.solo.water);HS.flow?.update(WATER,0);
     HARV.restore(y.solo.harvest);
     SPRAYFX.cov=y.solo.cov;
     yardSetPiles(y.solo.piles);
@@ -26694,6 +26765,12 @@ function yardCapture(pub,slow) {
   pub.set('stack',mpC(UJ.stackV||0));
   pub.set('implements',toolLot());
   pub.set('harvest',HARV.snapshot());
+  // Send commands promptly. While water moves, periodically correct
+  // the guests' locally simulated fronts without traffic for idle fields.
+  if(YARD.waterChange!==WATER.change || (slow && YARD.waterRev!==WATER.revision)){
+    pub.set('water',WATER.snapshot());
+    YARD.waterRev=WATER.revision;YARD.waterChange=WATER.change;
+  }
   if (YARD.roadRev!==ROADWORK.revision) {
     YARD.roadRev=ROADWORK.revision;
     pub.set('road',ROADWORK.snapshot());
@@ -26733,7 +26810,10 @@ function yardApply(key,data) {
       const v=activeVeh();mpConflict(MP.peers.get(id)||{name:'Your mate'});if(v)v.coast=false;
     }
   } else if (key==='implements') return toolRestore(data);
-  else if (key==='road') return ROADWORK.restore(data);
+  else if (key==='water') {
+    if(!WATER.restore(data))return false;
+    HS.flow?.update(WATER,0);
+  } else if (key==='road') return ROADWORK.restore(data);
   else if (key==='harvest') return HARV.restore(data);
   else if (key==='shed') return yardShed(data);
   else if (key==='piles') yardSetPiles(data);
@@ -26770,6 +26850,7 @@ function yardApply(key,data) {
 function yardAction(id,[kind,a,b,c,d]) {
   if (kind==='rig' && yardMachines.includes(a) && YARD.fleet.owner(a)===id) yardSetRig(a,b);
   if (kind==='shed' && (a===0 || a===1)) GS.want=a;
+  if (kind==='water') waterCommand(a);
   if (kind==='track') yardPaint(a,true);
   if (kind==='wheat' && YARD.fleet.owner(a)===id) harvestAction(a,b);
   if (kind==='grade' && isTractor(a) && YARD.fleet.owner(a)===id && b===ROADWORK.storm && yardNums(c,4)) {

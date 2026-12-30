@@ -18,7 +18,21 @@ function install(){
       };
     },
     chatMode(on){MP.on=on;CHAT.box.classList.toggle('mp',on);},
+    water(t=0){
+      for(let i=0;i<t*10;i++)waterStep(.1);
+      if(CHAT.open)drawMinimap(CHAT.map,CHAT.R);
+      const r=WATER.runFor(6);
+      return {gate:r.gate,level:r.level,count:r.count,through:r.through,flowing:r.running,source:WATER.sources[0],
+        wet:r.wet[0],saved:JSON.parse(localStorage.getItem('wfy.irrigation')||'null')?.[3+r.key]?.[0]};
+    },
+    walk(row){
+      const r=WATER.runFor(6),[x,z]=row<0?r.gateAt:r.rows[row];
+      if(activeName!=='foot')setActive('foot');
+      F.mode='walk';F.pos.set(x,groundAt(x,z,5,0),z-1.6);
+      updateActions();
+    },
     hitch(){
+      enterVehicle('tractor',true);wait(.2);
       const i=IMPL.list.find(q=>q.D.id==='disc'),d=drawbarBack('tractor');
       funPut(i.hitch.x+Math.sin(i.yaw)*d,i.hitch.z+Math.cos(i.yaw)*d,i.yaw);
       wait(.4);doAction('hook');wait(.35);
@@ -44,7 +58,7 @@ function install(){
         updateWorld(1/30);
         const {x,z}=S.pos;
         rise=Math.max(rise,groundAt(x,z,5,0)-padHeight(x,z));
-        if(irrigationAt(x,z,'water'))wet++;
+        if(irrigationAt(x,z,'water',WATER))wet++;
       }
       keys.delete('w');
       return {rise,wet,z:S.pos.z};
@@ -108,6 +122,35 @@ function install(){
     await page.getByRole('button',{name:'Previous field'})[click]();
     assert.match(await page.locator('.fieldDetail').innerText(),/Field 14\b/);
     await capture(mobile?'Wingfield-phone-selected':'Wingfield-selected');
+    await pick(-342,14);
+    await page.locator('.waterOpen')[click]();
+    const op=key=>page.locator('[data-water="'+key+'"]')[click]({timeout:5000});
+    const water=t=>page.evaluate(t=>checkFarm.water(t),t);
+    const gate=n=>page.locator('.waterGate button').nth(n)[click]();
+    await op('setOn');
+    assert.equal((await water(2)).flowing,false);
+    await gate(1);
+    let w=await water(7);
+    assert.ok(w.level>.5 && w.flowing && w.count===12 && w.saved===1);
+    await op('row2');await op('row7');
+    assert.equal((await water()).count,10);
+    await capture(mobile?'Irrigation-phone':'Irrigation');
+    await op('next');await op('setOn');await op('prev');
+    assert.equal((await water()).count,22);
+    await op('source');await op('feed0');
+    w=await water(4);
+    assert.equal(w.source,0);assert.equal(w.level,0);
+    await op('feed0');await op('back');
+    const after=await page.locator('#mapSheet canvas').boundingBox();
+    assert.equal(after.width,rect.width);
+    await pick(-342,14);
+    await page.locator('.waterOpen')[click]();
+    await gate(2);await op('allOn');
+    w=await water(30);
+    assert.equal(w.through,451);
+    await capture(mobile?'Irrigation-phone-full':'Irrigation-full');
+    await op('allOff');
+    assert.equal((await water()).count,0);
     await toggle[click]();
     assert.ok(await page.locator('#mapSheet .zm').isVisible());
     // The chat normally opens beside the radar. It must not squeeze the
@@ -118,6 +161,18 @@ function install(){
     await toggle[click]();
     assert.equal(await page.locator('#mapSheet .chat').isVisible(),true);
     await page.evaluate(()=>checkFarm.chatMode(false));
+    await page.locator('#mapSheet .x')[click]();
+    const quick=()=>page.locator('[data-id=waterQuick]')[click]({timeout:5000});
+    await page.evaluate(()=>checkFarm.walk(-1));
+    await quick();
+    assert.equal((await water()).gate,0);
+    await quick();
+    await page.evaluate(()=>checkFarm.walk(100));
+    await quick();
+    assert.equal((await water()).count,1);
+    await page.locator('[data-id=waterMap]')[click]({timeout:5000});
+    await op('setOn');await water(4);
+    assert.equal((await water()).count,12);
     await page.locator('#mapSheet .x')[click]();
     assert.ok(await page.evaluate(()=>checkFarm.hitch()));
     for(const id of [13,1]){
