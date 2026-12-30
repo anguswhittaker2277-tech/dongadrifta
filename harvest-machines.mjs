@@ -1,7 +1,8 @@
 // CLAAS EVION 450 with VARIO 620. The rear axle is at zero, +Z forward, +X left.
 import {GLTFLoader, MeshoptDecoder, mergeGeometries} from './vendor/loaders.mjs';
 import * as T from 'three';
-import {capacity,centre} from './wheat.mjs';
+import {capacity,centre} from './wheat.mjs?v=2';
+import {weathered,painted,dustUV} from './farm-paint.mjs';
 import {assembly} from './implement-models.mjs?v=6';
 
 const pi=Math.PI, half=pi/2, tau=2*pi, sides=[-1,1];
@@ -29,68 +30,6 @@ function sign(parent,text,x,y,z,w,h,angle=0,color='#ce231e') {
   const map=new T.CanvasTexture(c); map.colorSpace=T.SRGBColorSpace; map.anisotropy=4;
   const label=mesh(parent,new T.PlaneGeometry(w,h),new T.MeshLambertMaterial({map,alphaTest:.4}),x,y,z);
   label.rotation.y=angle;
-}
-
-// A tiled film of red soil, straw dust, rain streaks and chipped paint. UVs are
-// baked in the parked pose so the dirt stays on rotating rims and folding parts.
-let patina;
-function weathered(env) {
-  if(!patina){
-    const c=document.createElement('canvas');c.width=c.height=512;
-    const ctx=c.getContext('2d');
-    let seed=8327;
-    const random=()=> (seed=seed*16807%2147483647)/2147483647;
-    ctx.fillStyle='#888';ctx.fillRect(0,0,512,512);
-    for(const size of [56,19,6,2,1]){
-      for(let i=0;i<1e5/(size**1.5);i++){
-        const x=random()*512,y=random()*512;
-        ctx.fillStyle=random()<.5?'#faf1dd31':'#2018102b';
-        if(size<4){ctx.fillRect(x,y,1+random()*size,1+random()*size);continue;}
-        const r=size*random(), f=ctx.createRadialGradient(x,y,0,x,y,r);
-        f.addColorStop(0,ctx.fillStyle);f.addColorStop(1,'transparent');
-        ctx.fillStyle=f;ctx.fillRect(x-r,y-r,r*2,r*2);
-      }
-    }
-    for(let i=0;i<1390;i++){
-      const x=random()*512,y=random()*512;
-      ctx.fillStyle='#2a211838';ctx.fillRect(x,y,random()*2,3+random()*52);
-      ctx.fillStyle='#fbe4b576';ctx.fillRect(x,y,random()*4,1.5);
-    }
-    patina=new T.CanvasTexture(c);
-    patina.wrapS=patina.wrapT=T.RepeatWrapping;
-    patina.anisotropy=4;
-  }
-  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.16,
-    envMap:env,envMapIntensity:.46,side:T.DoubleSide});
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.soil={value:patina};
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <color_fragment>',`
-        #include <color_fragment>
-        float muck = texture2D(soil,dustCoord).r;
-        float dust = (1.0 - smoothstep(.08,2.5,vHeight)) * .51 + .08;
-        diffuseColor.rgb *= .52 + muck*.81;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.285,.167,.086),
-          clamp(dust*(.4+smoothstep(.38,.78,muck)) + .68*smoothstep(.73,.94,muck),0.,.86));
-      `);
-    shader.vertexShader='varying vec2 dustCoord; varying float vHeight;\n'+shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\ndustCoord=uv; vHeight=(modelMatrix*vec4(transformed,1.)).y;');
-    shader.fragmentShader='uniform sampler2D soil; varying vec2 dustCoord; varying float vHeight;\n'+shader.fragmentShader;
-  };
-  return mat;
-}
-function dustUV(g,transform) {
-  const v=new T.Vector3(), p=g.attributes.position, uv=new T.BufferAttribute(new Float32Array(2*p.count),2);
-  for(let i=0;i<p.count;i++){
-    v.fromBufferAttribute(p,i).applyMatrix4(transform);
-    uv.setXY(i,(v.z+.83*v.x)*.53,(v.y+.31*v.x-.24*v.z)*.49);
-  }
-  g.setAttribute('uv',uv);
-}
-function painted(g,color) {
-  const rgb=new T.BufferAttribute(new Float32Array(3*g.attributes.position.count),3);
-  for(let i=0;i<rgb.count;i++)rgb.setXYZ(i,color.r,color.g,color.b);
-  g.setAttribute('color',rgb);
 }
 
 // Replace the three start-up screens on the supplied cab with live readouts.
@@ -520,4 +459,88 @@ export function wheatStand(low) {
     strips.push(g);
   }
   return {geometry:mergeGeometries(strips),mat};
+}
+// Walkabout MotherBin 6000. Hitch 12.58 m ahead of the mod origin.
+// The tyre file lives in the simulator. Rebuild its 385/65R22.5 wheels
+// as one instanced mesh for all nine steerable axle pairs.
+export function buildWalkabout(fetchLater,env) {
+  const root=new T.Group(), paint=weathered(env), wheels=new T.Group();
+  root.name='Walkabout MotherBin 6000';
+  const rim=assembly(wheels), radius=.536;
+  const profile=[[.28,-.144],[.311,-.181],[.44,-.193],[.512,-.165],[.529,-.13],
+    [.529,.13],[.512,.165],[.44,.193],[.311,.181],[.28,.144]].map(p=>new T.Vector2(...p));
+  rim.add(new T.LatheGeometry(profile,32),tyre,0,0,0,0,0,half);
+  for(let i=-2;i<=2;i++)rim.pin(0x303033,radius,.05,.063*i,0,0,0,0,half);
+  rim.pin(cream,.296,.29,0,0,0,0,0,half);
+  rim.pin(steel,.211,.26,.031,0,0,0,0,half);
+  rim.pin(silver,.163,.304,.032,0,0,0,0,half);
+  rim.pin(blue,.084,.321,.055,0,0,0,0,half);
+  for(let j=0;j<10;j++){
+    const t=tau*j/10;
+    rim.pin(steel,.016,.041,.192,.123*Math.sin(t),.123*Math.cos(t),0,0,half);
+  }
+  const wheel=rim.build('385/65 R22.5');
+  const set=new T.InstancedMesh(wheel.geometry,wheel.material,18);
+  set.name='Walkabout running gear';
+  root.add(set);
+  const axles=[8.59,6.92,5.24,3.56,1.89,-6.34,-8.02,-9.7,-11.37];
+  const pose=new T.Object3D();
+  let model,turn=0,towing=false,drawAngle=0;
+  function roll(distance,angle){
+    turn+=distance/radius;
+    let i=0;
+    for(const z of axles)for(const side of sides){
+      pose.position.set(1.51*side,radius,z-12.58);
+      pose.rotation.set(turn*side,angle*(z+1.44)/14+(side<0?pi:0),0,'YXZ');
+      pose.updateMatrix();
+      set.setMatrixAt(i++,pose.matrix);
+    }
+    set.instanceMatrix.needsUpdate=true;
+  }
+  roll(0,0);
+  const grain=mesh(root,new T.SphereGeometry(1,32,10,0,tau,0,half),grainMaterial(),0,1,-14.02);
+  grain.visible=false;
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  fetchLater('walkabout-6000.glb').then(r=>{
+    if(!r.ok)throw Error(r.status);
+    return r.arrayBuffer();
+  }).then(bytes=>loader.parseAsync(bytes,'')).then(({scene})=>{
+    // In FS these are particle emitters and material masks, not solid meshes.
+    for(const key of ['effect','alphaGrid','alphaGrid1'])scene.getObjectByName(key)?.removeFromParent();
+    model=batchModel(scene,['drawbar','supportArm','augerArm02','augerArm02Holder','screen','covers_opened','covers_closed'],paint,null,env);
+    model.base.position.set(0,.216,-12.58);
+    root.add(model.base);
+    for(const s of sides){
+      sign(root,'WALKABOUT',s*2.097,2.82,-13.96,4.51,.54,s*half,'#174884');
+      sign(root,'MOTHER BIN   6000',s*2.097,2.413,-13.96,3.53,.207,s*half,'#333c41');
+    }
+    apply();
+    root.userData.ready=true;
+  }).catch(e=>console.error('Walkabout MotherBin',e));
+  let arm=0,covered=false;
+  function apply(){
+    if(!model)return;
+    model.augerArm02.rotation.z=2.5976*(1-arm);
+    model.augerArm02Holder.rotation.z=1.14*Math.max(0,1-arm*6);
+    model.screen.rotation.z=-half*Math.max(0,1-arm*6);
+    model.drawbar.rotation.x=drawAngle;
+    model.supportArm.rotation.z=towing?0:half;
+    model.covers_opened.visible=!covered;
+    model.covers_closed.visible=covered;
+    grain.visible=fill>0 && !covered;
+    grain.position.y=1.07+2.21*Math.sqrt(fill);
+    grain.scale.set(.77+1.16*Math.sqrt(fill),.173+.133*fill,10.72);
+  }
+  let fill=0;
+  return {root,pose(low,tow,distance,fold,angle=0,pitch=0){
+    towing=!!tow;
+    // Follow the Model A pin down as the tractor rears up. The frame
+    // stays level on all nine axles behind the 1.83 m hinged drawbar.
+    drawAngle=tow==='deereA'?Math.asin((.063-.75*Math.sin(pitch)-.298*(1-Math.cos(pitch)))/1.83):0;
+    roll(distance,angle);
+    apply();
+  },update(extension,amount,closed){
+    if(arm===extension && fill===amount && covered===closed)return;
+    arm=extension;fill=amount;covered=closed;apply();
+  }};
 }

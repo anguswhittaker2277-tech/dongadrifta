@@ -3,7 +3,9 @@ import {packBits,readBits} from './field-state.mjs';
 // The existing 72 m wheat tile in Field 6. Three litres per four-square-metre
 // cell at 760 kg/m³ works out to 5.7 tonnes per hectare.
 export const wheat={x0:-188,z0:-36,N:36,C:2};
-export const capacity=8000, finchCapacity=50000;
+export const capacity=8000, finchCapacity=50000, motherCapacity=220000;
+export const motherHome={hitch:[-145,47],yaw:Math.PI/2};
+export const motherSpout={x:4.55,y:4.636,z:-2.59};
 export const combineHome={x:-119,z:49.6,yaw:Math.PI};
 // Discharge node at full extension (-105 degrees), measured from rear axle.
 export const spout={x:6.04,y:4.85,z:3.56}, finchSpout={x:4.75,y:4.98,z:-2.122};
@@ -21,13 +23,18 @@ export function overBin(p,bin) {
   const x=p.x-bin.hitch.x,z=p.z-bin.hitch.z,s=Math.sin(bin.yaw),c=Math.cos(bin.yaw);
   return Math.abs(x*c-z*s)<1.696 && Math.abs(x*s+z*c+centre)<3.616;
 }
+export function overMother(p,bin) {
+  if(!bin)return false;
+  const x=p.x-bin.hitch.x,z=p.z-bin.hitch.z,s=Math.sin(bin.yaw),c=Math.cos(bin.yaw);
+  return Math.abs(x*c-z*s)<1.72 && Math.abs(x*s+z*c+14.02)<10.55;
+}
 export const overStore=p=>Math.hypot(p.x-receival.x,p.z-receival.z)<1.76;
 
 export function harvestState(onCell,spill,locate) {
   const state={}, bits=new Uint8Array(Math.ceil(count/8));
   const cut=k=>!!(bits[k>>3] & (1<<(k&7)));
-  const controls=['on','down','extended','feeding','binExtended','binFeeding'];
-  const amounts=['litres','bin','stored','lost'];
+  const controls=['on','down','extended','feeding','binExtended','binFeeding','motherExtended','motherFeeding','covered'];
+  const amounts=['mother','litres','bin','stored','lost'];
   function replace(next) {
     state.left=count;
     for(let i=0;i<count;i++) {
@@ -41,7 +48,7 @@ export function harvestState(onCell,spill,locate) {
     replace(new Uint8Array(bits.length));
     for(const key of controls)state[key]=false;
     for(const key of amounts)state[key]=0;
-    Object.assign(state,{rotor:0,open:0,lift:1,pipe:0,arm:0,flow:0,binFlow:0,crop:1});
+    Object.assign(state,{rotor:0,open:0,lift:1,pipe:0,arm:0,flow:0,binFlow:0,boom:0,motherFlow:0,crop:1});
   }
   reset();
   function toggle(key) {
@@ -53,9 +60,11 @@ export function harvestState(onCell,spill,locate) {
     if(!controls.includes(key))return;
     if(key==='feeding' && (!state.extended || !state.litres)) return;
     if(key==='binFeeding' && (!state.binExtended || !state.bin)) return;
+    if(key==='motherFeeding' && (!state.motherExtended || !state.mother)) return;
     state[key]=!state[key];
     if(!state.extended)state.feeding=false;
     if(!state.binExtended)state.binFeeding=false;
+    if(!state.motherExtended)state.motherFeeding=false;
   }
   function reap(st) {
     const {N,C,x0,z0}=wheat;
@@ -79,47 +88,58 @@ export function harvestState(onCell,spill,locate) {
     state[target]+=caught;
     const waste=amount-caught;
     if(waste>0){state.lost+=waste;spill(p,waste);}
-    return waste>0?2:1;
+    return waste>0?2:target==='mother'?3:1;
   }
   // Only the host changes the crop, loads and piles. Other players animate
   // the moving parts locally and receive one atomic snapshot of the harvest.
-  function tick(dt,st,bin,driven,towed,authoritative=true) {
+  function tick(dt,st,bin,driven,towed,authoritative=true,mother=null,pulling=false) {
     if(authoritative) {
       if(!driven) state.on=state.feeding=false;
       if(!towed) state.binFeeding=false;
+      if(!pulling) state.motherFeeding=false;
     }
     state.rotor=move(state.rotor,+state.on,dt*.77);
     state.lift=move(state.lift,state.down?0:1,dt*.88);
     state.open=move(state.open,+(state.on || state.extended || state.litres>0),dt*.73);
     state.pipe=move(state.pipe,+state.extended,dt/6);
     state.arm=move(state.arm,+state.binExtended,dt*.395);
+    state.boom=move(state.boom,+state.motherExtended,dt/6);
     if(!authoritative)return;
     if(driven && state.on && state.rotor>.92 && state.lift<.08 && state.down && !st.air && st.v>.12)reap(st);
-    state.flow=state.binFlow=0;
+    state.flow=state.binFlow=state.motherFlow=0;
     if(driven && state.feeding && state.pipe===1 && state.litres) {
       const p=locate ? locate(false) : outlet(st.pos,st.yaw,spout);
       const amount=Math.min(state.litres,90*dt);
-      state.flow=transfer(amount,p,overBin(p,bin),'bin',finchCapacity);
+      state.flow=overMother(p,mother) ? transfer(amount,p,!state.covered,'mother',motherCapacity) :
+        transfer(amount,p,overBin(p,bin),'bin',finchCapacity);
       state.litres-=amount;
       if(!state.litres)state.feeding=false;
     }
     if(towed && state.binFeeding && state.arm===1 && state.bin) {
       const p=locate ? locate(true) : outlet(bin.hitch,bin.yaw,finchSpout);
       const amount=Math.min(state.bin,300*dt);
-      state.binFlow=transfer(amount,p,overStore(p),'stored',Infinity);
+      state.binFlow=overMother(p,mother) ? transfer(amount,p,!state.covered,'mother',motherCapacity) :
+        transfer(amount,p,overStore(p),'stored',Infinity);
       state.bin-=amount;
       if(!state.bin)state.binFeeding=false;
     }
+    if(pulling && state.motherFeeding && state.boom===1 && state.mother) {
+      const p=locate ? locate('mother') : outlet(mother.hitch,mother.yaw,motherSpout);
+      const amount=Math.min(state.mother,4000*dt);
+      state.motherFlow=transfer(amount,p,overStore(p),'stored',Infinity);
+      state.mother-=amount;
+      if(!state.mother)state.motherFeeding=false;
+    }
   }
   // Include positions for joining while the auger is already out or running.
-  const flags=[...controls,'flow','binFlow','crop','rotor','lift','open','pipe','arm'];
+  const flags=[...controls,'flow','binFlow','crop','rotor','lift','open','pipe','arm','boom','motherFlow'];
   function snapshot() {
     return [packBits(bits),...flags.map(k=>+state[k]),...amounts.map(k=>Math.round(state[k]*1000)/1000)];
   }
   function restore(row) {
     if(!Array.isArray(row)||row.length!==1+flags.length+amounts.length||!row.slice(1).every(v=>Number.isFinite(v)&&v>=0))return false;
     const next=readBits(row[0],bits.length);
-    if(!next||row.at(-4)>capacity||row.at(-3)>finchCapacity)return false;
+    if(!next||row.at(-5)>motherCapacity||row.at(-4)>capacity||row.at(-3)>finchCapacity)return false;
     replace(next);
     [...flags,...amounts].forEach((k,i)=>state[k]=i<controls.length?!!row[i+1]:row[i+1]);
     return true;

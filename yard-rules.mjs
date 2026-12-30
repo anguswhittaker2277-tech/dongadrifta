@@ -26,7 +26,7 @@ const SPEEDS = [
   ['bmw', 69.4], ['buggy', 65.3], ['tractor', 11.1], ['suv', 44.4], ['tele', 13.3], ['scooter', 6.9], ['bike', 9.7],
   ['dozer', 2.9], ['dirtbike', 34.7], ['trophy', 45.8], ['truck', 27.8], ['ute', 48.6], ['picker', 6.9], ['rx', 11.1],
   ['mack', 27.8], ['exc', 2.5], ['cx', 1.5], ['monster', 30], ['bomb', 45.8],
-  ['drone', 18], ['flyer', 28.3], ['spray', 13], ['duster', 73.6], ['gyro', 44], ['racer', 42], ['para', 14], ['evion', 8.34],
+  ['drone', 18], ['flyer', 28.3], ['spray', 13], ['duster', 73.6], ['gyro', 44], ['racer', 42], ['para', 14], ['evion', 8.34], ['deereA', 5.84],
 ];
 export const FLEET = SPEEDS.map(([name]) => name);
 export const TOP = Object.fromEntries(SPEEDS);

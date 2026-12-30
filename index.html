@@ -750,8 +750,9 @@ import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
 import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs?v=3';
 import { farmTracks, roadState } from './road-maintenance.mjs';
 import { roadSurfaceMesh } from './road-surface.mjs';
-import { buildEvion, buildFinch, finchSize, buildFieldBin, wheatStand, grainMaterial, grainStream } from './harvest-machines.mjs';
-import { wheat, harvestState, spout, finchSpout, combineHome, binHome, outlet, overBin, overStore, receival, finchCapacity } from './wheat.mjs';
+import { buildDeereA } from './deere-a.mjs';
+import { buildWalkabout, buildEvion, buildFinch, finchSize, buildFieldBin, wheatStand, grainMaterial, grainStream } from './harvest-machines.mjs?v=2';
+import { wheat, harvestState, spout, finchSpout, combineHome, binHome, outlet, overBin, overStore, receival, finchCapacity, motherCapacity, motherHome, motherSpout, overMother } from './wheat.mjs?v=2';
 import { buildDragbucket, dragbucketSize, buildTrailedTool, buildFrontTank, buildGasRig, buildPlanter, gasRigSize, planterSize, speedtillerSize } from './implement-models.mjs?v=6';
 import { soilGrain, workedSoil } from './worked-soil.mjs';
 import { newGround, cell as cultCell, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from './cultivation.mjs?v=3';
@@ -761,18 +762,18 @@ import { fitWorkshop, workshopSlab, bay as MT_BAY, layout as MT_LAYOUT } from '.
 import { buildRecRoom } from './rec-room.mjs?v=2';
 import { missionHud } from './diesel-hud.mjs';
 import { patrolSiren } from './siren.mjs?v=2';
-import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs?v=2';
+import { createHud, actionVisual, placePins, wheelIcon } from './hud.mjs?v=3';
 import { fitBMW, bmwDoors, cutOut, installDoors } from './vehicle-doors.mjs?v=5';
 import { updateCab, renderMirrors } from './interiors.mjs?v=4';
 import { createPublisher, createReplica, createFleet, createTrail, batches } from './yard-sync.mjs';
 import { openYardLink } from './yard-transport.mjs?v=3';
-import { CARRY, SILENT, SharedClock, Timeline, Track, nextSend, packAircraft, packCar, poseGroups, readCar, readPlace, sampleAt, sendNpcPose, skipSnapshot } from './multiplayer.mjs?v=4';
+import { CARRY, SILENT, SharedClock, Timeline, Track, nextSend, packAircraft, packCar, poseGroups, readCar, readPlace, sampleAt, sendNpcPose, skipSnapshot } from './multiplayer.mjs?v=5';
 import { LapBook, joinServer } from './server-link.mjs?v=2';
-import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=2';
+import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=3';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { createMachineLod } from './machine-lod.mjs?v=1';
 import { GRIPS, HAND_VS, armsTo, bakeHands, fromWorld, giveTo, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=1';
-import { PERCH, RIDERS, SEATS, brakeAt, eyeOf, hangIn, hipsUp, kneel, offSeat, perch, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=3';
+import { PERCH, RIDERS, SEATS, brakeAt, eyeOf, hangIn, hipsUp, kneel, offSeat, perch, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=4';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
 import { TOWN, SEAL, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
 import { buildWarren } from './warren.mjs?v=4';
@@ -3150,6 +3151,10 @@ const VEHICLES = { bmw: buildE70(), tractor: build8R(SPECS.tractor, fetchLater, 
   model.glows = headlampGlows(model.body, model.lamps, model.headlamp);
   fitVehicleDoors('tractor');
 }), suv: buildSuv(), tele: buildTele(), scooter: buildScooter(), bike: buildBike(), dozer: buildDozer(), dirtbike: buildDirtBike(), trophy: buildTrophy(), truck: buildTruck() };
+SPECS.deereA={...SPECS.tractor,top:21/3.6,rev:6/3.6,accel:1.35,brake:4.2,wb:2.23,steer:.56,steerRate:1.25,
+  front:2.67,rear:.96,halfW:1.09,lanes:[-.91,0,.91],rayH:[.34,.89,1.43],rF:.356,rR:.755,trackR:.85,trackF:.14,step:.31,
+  camBack:6.8,camUp:3.42,camPivot:1.42,look:1.53,lookH:1.23};
+VEHICLES.deereA=buildDeereA(fetchLater,cpEnv(),cpTyre);
 SPECS.evion={...SPECS.picker,top:30/3.6,rev:12/3.6,wb:3.56,accel:1.48,steer:.684,hydro:true,
   front:7.61,rear:2.83,halfW:1.79,lanes:[-3.2,-1.7,0,1.7,3.2],noseLane:.36,trackR:1.44,trackF:1.31,
   rR:.69,rF:.91,camBack:13.6,camUp:6.87,look:4.97,lookH:2.1};
@@ -3774,6 +3779,7 @@ SPECS.buggy = Object.assign({}, SPECS.x5, { top: 235 / 3.6, rev: 24 / 3.6, accel
    fw = share of weight on the front, h = height of the centre of mass (m), drv = driven axle(s).
    ================================================================ */
 const HND = {
+  deereA: { g: 1, cs: 9, fw: .34, h: .89, drv: 'r', lk: 1 },
   tractor: { g: 1.0, cs: 11, fw: 0.42, h: 1.1, drv: 'a', lk: 1.1 },
   tele:    { g: 1.0, cs: 11, fw: 0.5, h: 1.2, drv: 'a', lk: 1.1 },     truck:   { g: 0.85, cs: 10, fw: 0.45, h: 1.3, drv: 'r', lk: 1.1 },
   picker:  { g: 0.72, cs: 9, fw: 0.55, h: 1.9, drv: 'a', lk: 1 },       rx:      { g: 0.95, cs: 12, fw: 0.55, h: 1.3, drv: 'a', lk: 1 },       mack:    { g: 0.85, cs: 10, fw: 0.42, h: 1.3, drv: 'r', lk: 1.05 },
@@ -3788,8 +3794,14 @@ function carMotion(dt, throttle, steerIn, braking, handbrake) {
   if (ART && handbrake) { braking = true; handbrake = false; }
   const H = HND[activeName] || HND.def, DS = V.drift, dm = DMG.v[activeName];
   const m = VEH_MASS[activeName] || 1500, wb = V.wb, a = wb * (1 - H.fw), b = wb - a, g = 9.8, Iz = m * a * b * 0.95;
+  const implement = implOn(activeName);
+  const overloaded = activeName==='deereA' && implement?.D.mother;
+  const fill = overloaded ? HARV.state.mother/motherCapacity : 0;
   const harvesting = activeName==='evion' && (HARV.state.on || HARV.state.down);
-  const top = harvesting ? Math.min(V.top,10/3.6) : DS ? DS.top : V.top, rev = DS ? DS.rev : V.rev, pull = DS ? DS.drive : V.accel, loose = DRIFTM && !!DS && !ART;
+  // The Model A needs its lowest gear to get the nine axles rolling.
+  const top = overloaded ? 2.25-fill : harvesting ? Math.min(V.top,10/3.6) : DS ? DS.top : V.top;
+  const rev = overloaded ? .94 : DS ? DS.rev : V.rev, pull = overloaded ? 8.4 : DS ? DS.drive : V.accel;
+  const loose = DRIFTM && !!DS && !ART;
   const MU = H.g * WX.grip * slideGm() * (dm && dm.s0 ? V.grip / dm.s0.grip : 1) * (loose ? 0.88 : 1), rearK = loose ? 0.72 : 1;
   // the wheel eases toward the stick (quicker coming off than going on); the lock shrinks with speed
   // (keys are all-or-nothing so they get eased; a stick or the steering buttons are already smooth, so they go nearly straight through)
@@ -3801,10 +3813,15 @@ function carMotion(dt, throttle, steerIn, braking, handbrake) {
   const n = Math.max(2, Math.ceil(dt / 0.005)), h = dt / n, RS = !!V.rs;      // RS: the back wheels steer (the cotton picker)
   // the machine's origin is its rear axle; the sums are done at its centre of mass, b ahead of that, so it turns about its middle
   let yaw = S.yaw, r = S.r || 0, vx = S.vx + r * b * Math.cos(yaw), vz = S.vz - r * b * Math.sin(yaw), x = S.pos.x + b * Math.sin(yaw), z = S.pos.z + b * Math.cos(yaw), vF = 0, vL = 0, axF = S.axF || 0, d = 0, slipR = 0, spin = false;
-  const implement = implOn(activeName);
-  // Wheat is 0.76 kg/L. The tow vehicle has to get the loaded tandem rolling.
-  const cargo=implement?.D.bin ? implement.D.mass+HARV.state.bin*.76 :
+  // Wheat is 0.76 kg/L. The tow vehicle has to get the loaded bin rolling.
+  const cargo=implement?.D.bin ? implement.D.mass+(implement.D.mother?HARV.state.mother:HARV.state.bin)*.76 :
     activeName==='evion' ? HARV.state.litres*.76 : 0;
+  // Drawbar torque unloads the twins on takeoff. Ease off to settle them
+  // back onto the track. Keep terrain pitch separate from this rotation.
+  const effort=overloaded && !braking && S.v>-.3 ? Math.max(0,throttle)*(1-Math.min(1,Math.max(0,S.v)/top)**1.6) : 0;
+  const lift=Math.max(0,effort-.58+.13*fill)*.51;
+  const contact=overloaded ? THREE.MathUtils.clamp(1+S.bodyPitch*32,0,1) : 1;
+  const turn=overloaded ? contact*(.53-.2*fill) : 1;
   const grade = -g * Math.sin(-S.pitch) * 0.6;              // gravity along the slope
   for (let k = 0; k < n; k++) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw), lx = Math.cos(yaw), lz = -Math.sin(yaw);
@@ -3814,7 +3831,7 @@ function carMotion(dt, throttle, steerIn, braking, handbrake) {
     if (ART) { dA += THREE.MathUtils.clamp(d - dA, -V.artRate * h, V.artRate * h); d = dA; }
     if (loose && vF > 3 && !handbrake) d = THREE.MathUtils.clamp(d + (0.42 + 0.55 * (1 - Math.abs(steerIn))) * slideHelp() / 0.8 * THREE.MathUtils.clamp(beta, -0.6, 0.6), -V.steer * (H.lk || 1), V.steer * (H.lk || 1));   // drift mode's counter-steer assist
     // weight on each axle: braking loads the front, power the rear
-    const shift = THREE.MathUtils.clamp(m * axF * H.h / wb * 0.32, -0.2 * m * g, 0.2 * m * g), Nf = m * g * b / wb - shift, Nr = m * g * a / wb + shift;
+    const shift = THREE.MathUtils.clamp(m * axF * H.h / wb * 0.32, -0.2 * m * g, 0.2 * m * g), Nf = (m * g * b / wb - shift)*contact, Nr = m * g - Nf;
     const Nd = H.drv === 'a' ? Nf + Nr : H.drv === 'f' ? Nf : Nr;
     // along the car: engine, brakes, handbrake, drag
     let Fd = 0, Fb = 0;
@@ -3824,11 +3841,11 @@ function carMotion(dt, throttle, steerIn, braking, handbrake) {
     if(cargo){Fd*=m/(m+cargo);Fb*=m/(m+cargo*.4);}
     const grip = MU * Nd; spin = Math.abs(Fd) > grip; Fd = THREE.MathUtils.clamp(Fd, -grip, grip);
     Fb = Math.min(Fb, MU * (Nf + Nr) * 0.97);
-    const coast = Math.abs(throttle) < 0.02 && !braking ? (V.hydro ? 4.5 : 0.55) : 0.12;
+    const coast = Math.abs(throttle) < 0.02 && !braking ? (V.hydro ? 4.5 : overloaded ? .22 : .55) : overloaded ? .025 : .12;
     const Fhb = handbrake ? MU * Nr * 0.3 : 0, roll = Math.sign(vF) * Math.min(1, Math.abs(vF) / 0.4);
     const Fx = Fd - roll * (Fb + Fhb + m * coast) - 0.0022 * m * vF * Math.abs(vF) - m * draftForce(implement,vF,Fd/m);
     // across the car: each axle's tyres against its own sideways slip
-    const dF = RS ? 0 : d, dR = RS ? -d : 0, vyf = vL + r * a, vyr = vL - r * b, cd = Math.cos(dF), sd = Math.sin(dF), cR = Math.cos(dR), sR = Math.sin(dR), den = Math.max(Math.abs(vF), 2.5);
+    const dF = RS ? 0 : d*turn, dR = RS ? -d : 0, vyf = vL + r * a, vyr = vL - r * b, cd = Math.cos(dF), sd = Math.sin(dF), cR = Math.cos(dR), sR = Math.sin(dR), den = Math.max(Math.abs(vF), 2.5);
     const slipF = Math.atan2(vyf * cd - vF * sd, Math.max(Math.abs(vF * cd + vyf * sd), 2.5)); slipR = RS ? Math.atan2(vyr * cR - vF * sR, Math.max(Math.abs(vF * cR + vyr * sR), 2.5)) : Math.atan2(vyr, den);
     // power through an axle uses up some of its cornering grip (rear-drive cars step out, front-drive push; all-wheel drive only in drift mode)
     const used = Math.min(1, Math.abs(Fd) * (loose && H.drv === 'a' ? 0.8 * (Nf + Nr) / Nr : 1) / Math.max(1, grip)), ck = loose ? 1 : 0.55, cut = Math.sqrt(Math.max(0.2, 1 - ck * used * used));
@@ -3842,7 +3859,7 @@ function carMotion(dt, throttle, steerIn, braking, handbrake) {
     vF += aF * h; vL += aL * h; r += torque / Iz * h;
     axF += ((Fx - Fyf * sd - Fyr * sR) / m - axF) * Math.min(1, 9 * h);
     // at walking pace it just rolls where the wheels point, and it sits still once it's stopped
-    if (speed < 2.5) { const kk = (1 - Math.exp(-12 * h)) * (1 - speed / 2.5), rk = vF / wb * Math.tan(d); r += (rk - r) * kk; vL += ((RS ? -r * a : r * b) - vL) * kk; }
+    if (speed < 2.5) { const kk = (1 - Math.exp(-12 * h)) * (1 - speed / 2.5), rk = vF / wb * Math.tan(d*turn); r += (rk - r) * kk; vL += ((RS ? -r * a : r * b) - vL) * kk; }
     if (Math.abs(vF) < 0.12 && Math.abs(vL) < .35 && Math.abs(throttle) < 0.02 && Math.abs(grade) < 1.2) { vF = 0; vL *= 0.8; r *= 0.8; }
     r = THREE.MathUtils.clamp(r, -4.5, 4.5);
     yaw += r * h;
@@ -3852,7 +3869,7 @@ function carMotion(dt, throttle, steerIn, braking, handbrake) {
   }
   S.steer = d; S.axF = axF; S.wspin = spin; S.rearSliding = Math.abs(slipR) > 1.6 / H.cs;
   const sy = Math.sin(yaw), cy = Math.cos(yaw);
-  return { yaw, vx: vx - r * b * cy, vz: vz + r * b * sy, r, x: x - b * sy, z: z - b * cy, vF, vL: vL - r * b, ax: axF };
+  return { yaw, vx: vx - r * b * cy, vz: vz + r * b * sy, r, x: x - b * sy, z: z - b * cy, vF, vL: vL - r * b, ax: axF, lift };
 }
 
 /* NPC / coasting vehicle steps run the same physics in a sandbox: their own throttle and steering, none of the
@@ -4180,7 +4197,7 @@ function driveMachine(dt, throttle, steerIn, braking, handbrake) {
   }
   if (!slip) { S.vx = Math.sin(S.yaw) * S.v; S.vz = Math.cos(S.yaw) * S.v; S.r = yawRate; }
   vehApart(dt); impact = Math.max(impact, mateContact(dt));
-  return { ground: rideGround(dt, slip, accelObs, latAcc), slip, impact, accelObs };
+  return { ground: rideGround(dt, slip, accelObs, latAcc,D?.lift), slip, impact, accelObs };
 }
 
 // Where the tyres meet the ground: rear left, rear right, front left, front right.
@@ -4189,7 +4206,7 @@ function tyrePoints() {
   return [[V.trackR, 0], [-V.trackR, 0], [V.trackF, V.wb], [-V.trackF, V.wb]].map(([lx, lz]) => [S.pos.x + sy * lz + cy * lx, S.pos.z + cy * lz - sy * lx]);
 }
 // Sit the wheels on the ground and the body on its springs. Returns the height of the ground under each tyre.
-function rideGround(dt, slip, accelObs, latAcc) {
+function rideGround(dt, slip, accelObs, latAcc, lift=0) {
   const from = S.pos.y + 2.2;
   const [[rlx, rlz], [rrx, rrz], [flx, flz], [frx, frz]] = tyrePoints();
   const hRL = groundAt(rlx, rlz, from, S.pos.y), hRR = groundAt(rrx, rrz, from, S.pos.y);
@@ -4215,9 +4232,10 @@ function rideGround(dt, slip, accelObs, latAcc) {
   // body roll in turns / pitch under accel (sprung mass)
   if (slip) {
     // the body is a weight on springs: it leans out of a corner, dives on the brakes, squats on the power, and takes a moment to settle
-    const hh = (HND[activeName] || HND.def).h, rT = THREE.MathUtils.clamp(latAcc * hh * 0.0125, -0.11, 0.11), pT = THREE.MathUtils.clamp(-accelObs * 0.0075, -0.055, 0.055), sdt = Math.min(dt, 0.03);
+    const hh = (HND[activeName] || HND.def).h, rT = THREE.MathUtils.clamp(latAcc * hh * 0.0125, -0.11, 0.11), pT = THREE.MathUtils.clamp(-accelObs * 0.0075, -0.055, 0.055)-lift, sdt = Math.min(dt, 0.03);
     S.rollV = (S.rollV || 0) + ((rT - S.bodyRoll) * 60 - (S.rollV || 0) * 6.6) * sdt; S.bodyRoll += S.rollV * sdt;
     S.bpV = (S.bpV || 0) + ((pT - S.bodyPitch) * 70 - (S.bpV || 0) * 7.8) * sdt; S.bodyPitch += S.bpV * sdt;
+    if(activeName==='deereA' && S.bodyPitch>0){S.bodyPitch=0;S.bpV=0;}
   } else {
     S.bodyRoll = damp(S.bodyRoll, THREE.MathUtils.clamp(latAcc * V.roll, -V.rollMax, V.rollMax), 4, dt);
     S.bodyPitch = damp(S.bodyPitch, THREE.MathUtils.clamp(-accelObs * 0.008, -0.045, 0.045), 5, dt);
@@ -4261,7 +4279,7 @@ function showVehicle(dt, { ground: [hRL, hRR, hFL, hFR], slip, impact, accelObs 
   const load = Math.max(Math.abs(throttle), 0.12) * (braking ? 0.5 : 1);
   puffAcc += dt * (4 + 22 * load + (Math.abs(accelObs) > 0.5 ? 8 : 0));
   if (!T.exhaustTip) puffAcc = 0;
-  const tip = T.exhaustTip ? T.exhaustTip.clone().applyMatrix4(T.root.matrixWorld) : null;
+  const tip = T.exhaustTip ? T.exhaustTip.clone().applyMatrix4((T.exhaustParent||T.root).matrixWorld) : null;
   while (puffAcc >= 1) {
     puffAcc -= 1;
     const p = puffs.find(p => p.life <= 0); if (!p) break;
@@ -4297,6 +4315,7 @@ function showVehicle(dt, { ground: [hRL, hRR, hFL, hFR], slip, impact, accelObs 
   const wheelsMud = [[rlx, rlz, hRL, wr, spinRear, 1, true], [rrx, rrz, hRR, wr, spinRear, -1, true], [flx, flz, hFL, wf, S.v, 1, false], [frx, frz, hFR, wf, S.v, -1, false]];
   for (let k = 0; k < 4; k++) {
     const [wx, wz, gy, rad, surf, sideS, isRear] = wheelsMud[k];
+    if(!isRear && activeName==='deereA' && S.bodyPitch<-.03)continue;
     const as = Math.abs(surf);
     let rate = isRear ? (sliding ? 30 + rearSlip * 7 : Math.max(0, as - 4.5) * 2.6) : Math.max(0, as - 6) * 1.1;
     if (isRear && slip && S.wspin && throttle > 0.6 && Math.hypot(S.vx, S.vz) > 0.5) rate += 45;   // wheelspin
@@ -6439,7 +6458,7 @@ const PARK = {
   flyer:   { at: [26, -38],  dir: [0, 1] },
   duster:  { at: [192, -332], dir: [0.131, -0.991] },     // (on the road just past the spray pad turn-off, out of the way, lined up south for the take-off run on down the road and out over the paddock, inside the big gum ~30 m down on the left)
 };
-const HOME = {evion:combineHome};
+const HOME = {evion:combineHome,deereA:{x:-139,z:53,yaw:Math.PI*.78}};
 const MTK_HOME = [1.5, -23.2];      // where the monster truck lives, in the big shed's own measurements (along the wall, then out behind it): change these to move it
 // THE SPRAY PAD (the spray pad flight, 29 Nov): the black cone mixing tank on its stand beside the chem shed, the concrete pad, the duster's
 // spot on the road and where Angus hangs about. Source (scan) coordinates like PARK; world positions in SPAD once the scan is in
@@ -6574,7 +6593,7 @@ for (const n of ['tractor', 'suv']) { VEH[n].range = 4; VEH[n].coast = false; }
 VEH.flyer.range = 3;
 
 /* ---------- the new machines join the yard ---------- */
-const GROUND = ['bmw', 'buggy', 'tractor', 'suv', 'tele', 'scooter', 'bike', 'dozer', 'dirtbike', 'trophy', 'truck', 'ute', 'picker', 'rx', 'mack', 'exc', 'cx','evion'], AIRS = ['drone', 'flyer', 'spray', 'duster', 'gyro', 'racer', 'para'];
+const GROUND = ['bmw', 'buggy', 'tractor', 'suv', 'tele', 'scooter', 'bike', 'dozer', 'dirtbike', 'trophy', 'truck', 'ute', 'picker', 'rx', 'mack', 'exc', 'cx','evion','deereA'], AIRS = ['drone', 'flyer', 'spray', 'duster', 'gyro', 'racer', 'para'];
 VEH.tractor.pose = VEH.suv.pose = 'wheel'; VEH.flyer.pose = 'stick';
 Object.assign(VEH, {
   tele:    { name: 'tele', kind: 'ground', label: 'the telehandler', model: VEHICLES.tele, spec: SPECS.tele, state: null, pose: 'wheel', coast: false,
@@ -6595,6 +6614,8 @@ Object.assign(VEH, {
              seat: SEATS.trophy, exit: [[-1.9, 1.8], [1.9, 1.8], [0, -2.4]], range: 3.4, top: 2.2, icon: ['7', '#1b4fb3'] },
   ute:     { name: 'ute', kind: 'ground', label: 'Madman\u2019s ute', model: VEHICLES.ute, spec: SPECS.ute, state: null, pose: 'wheel', coast: false, owner: 'madman',
              seat: SEATS.ute, exit: [[-1.95, UTE_RIG.door.z], [1.95, UTE_RIG.door.z], [0, -2.4]], range: 3.0, top: UTE_RIG.size.top, icon: ['U', '#8a5a2b'] },
+  deereA: { name:'deereA',kind:'ground',label:'the John Deere A',model:VEHICLES.deereA,spec:SPECS.deereA,state:null,pose:'wheel',coast:false,
+             seat:SEATS.deereA,exit:[[1.32,.58],[-1.32,.58],[0,-1.55]],range:2.1,top:2.24,icon:['A','#367c2b'] },
   evion:  { name:'evion', kind:'ground',label:'the CLAAS EVION 450',model:VEHICLES.evion,spec:SPECS.evion,state:null,pose:'wheel',coast:false,
              seat:SEATS.evion,exit:[[2.79,3.91],[-2.76,4],[0,-3.68]],range:5.9,top:4.41,icon:['E','#a5bb24'] },
   picker:  { name: 'picker', kind: 'ground', label: 'the cotton picker', model: VEHICLES.picker, spec: SPECS.picker, state: null, pose: 'wheel', coast: false,
@@ -7061,6 +7082,9 @@ Object.assign(DOORS, {
     inn: v => ({ end: 2.1, ev: [], keys: [K(0, 2.4, 0, 2.45, -HP), K(0.35, 2.3, 0, 2.45, -HP, { reach: 1 }), K(0.9, 1.85, 1.05, 2.45, -HP, { climb: 1 }),
       K(1.45, 1.1, 2.15, 2.5, -1.2, { climb: 0.5, duck: 0.3, sc: 0.85 }), seatKey(v, 2.1)] }),
     out: v => ({ end: 1.8, ev: [], keys: [seatKey(v, 0), seatKey(v, 0.3), K(0.8, 1.1, 2.15, 2.5, 1.2, { duck: 0.3, sc: 0.85 }), K(1.3, 1.85, 1.05, 2.45, HP, { climb: 1 }), K(1.8, 2.4, 0, 2.45, HP)] }) },
+  deereA: {side:1,max:0,bail:[1.22,1.02,.63],
+    inn:v=>({end:1.1,ev:[],keys:[K(0,1.32,0,.68,-HP),K(.52,.6,.44,.48,-HP,{climb:1}),seatKey(v,1.1)]}),
+    out:v=>({end:1.1,ev:[],keys:[seatKey(v,0),K(.58,.6,.44,.48,HP,{climb:1}),K(1.1,1.32,0,.68,HP)]})},
   evion: {side:1,max:0,bail:[2.65,2.3,3.91],
     inn:v=>({end:2.7,ev:[[.66,1],[2.49,0]],keys:[K(0,2.78,0,3.91,-HP),K(.62,2.12,.46,3.91,-HP,{climb:1}),K(1.5,2.07,1.83,3.91,-HP,{climb:1}),K(1.94,1.54,2.3,3.91,-HP),seatKey(v,2.7)]}),
     out:v=>({end:2.49,ev:[[0,1],[1.91,0]],keys:[seatKey(v,0),K(.66,1.54,2.3,3.91,HP),K(1.12,2.07,1.83,3.91,-HP,{climb:1}),K(1.91,2.12,.46,3.91,-HP,{climb:1}),K(2.49,2.78,0,3.91,HP)]})},
@@ -7189,7 +7213,7 @@ function doorRestoreAll() { for (const v of Object.values(VEH)) if (v.kind === '
 
 /* ---------- easy to spot: a name pin over every vehicle you're not in, and a tall whip flag on the drone ---------- */
 const PINS = {};
-const PIN_NAMES = { evion:'EVION 450', bomb: 'Thieves', patrol: 'Police', monster: 'Monster truck', ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Ranger', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: '8R 410', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
+const PIN_NAMES = { deereA:'John Deere A', evion:'EVION 450', bomb: 'Thieves', patrol: 'Police', monster: 'Monster truck', ute: 'Madman\u2019s ute', picker: 'Cotton picker', rx: '9RX', mack: 'Mack', exc: 'Excavator', cx: 'Case CX350D', bmw: 'BMW', buggy: 'Ranger', dirtbike: 'Dirt bike', trophy: 'Trophy truck', truck: 'Truck', gyro: 'Gyro', racer: 'Racing drone', dozer: 'Dozer', tractor: '8R 410', suv: '4WD', tele: 'Telehandler', scooter: 'E-scooter', bike: 'Bike', drone: 'Drone', flyer: 'Flyer', spray: 'Spray drone', duster: 'Crop duster', para: 'Paraglider' };
 function pinTex(letter, color, label) {
   const c = document.createElement('canvas'); c.width = 320; c.height = 88; const x = c.getContext('2d');
   const FONT = '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif'; x.font = '800 34px ' + FONT;
@@ -8139,6 +8163,10 @@ function snapshotS() {
 }
 function loadS(st) { const p = S.pos; S.steerN = S.axF = S.rollV = S.bpV = 0; S.car = null; Object.assign(S, st); S.pos = p; S.pos.copy(st.pos); S.shake = 0; S.air = !!st.air && !!st.launch; S.vy = st.vy || 0; S.pitchV = st.pitchV || 0; S.airT = st.airT || 0; }
 function engineOff(v) {
+  if(v.name==='deereA' && v.state){
+    v.state.bodyPitch=v.state.bpV=0;
+    v.model.body.rotation.x=v.model.body.position.z=0;
+  }
   v.model.setBraking?.(false, 0, 0);
   if (v.model.halo) { v.model.halo.material.opacity = 0; v.model.dome.material.color.setRGB(0.55, 0.32, 0.05); }
 }
@@ -8203,7 +8231,7 @@ function updateActions() {
       const v = nearestVehicle();
       if (v) {
         const far = isRemote(v) ? F.pos.distanceTo(v.st.pos) : 0;
-        const LBL = { evion:'Drive the EVION 450', tractor: 'Drive the 8R 410', monster: 'Drive the monster truck', ute: 'Get in Madman\u2019s ute', picker: 'Drive the cotton picker', rx: 'Drive the 9RX', mack: 'Drive the Mack', exc: 'Drive the excavator', cx: 'Drive the Case CX350D', bmw: 'Drive the BMW', buggy: 'Drive the Polaris Ranger', drone: 'Fly the drone', spray: 'Fly the spray drone', suv: 'Drive the 4WD', scooter: 'Ride the e-scooter', bike: 'Ride the bike', duster: 'Fly the crop duster', tele: 'Drive the telehandler', dozer: 'Drive the dozer', dirtbike: 'Ride the dirt bike', trophy: 'Drive the trophy truck', truck: 'Drive the truck', gyro: 'Fly the gyro', racer: 'Fly the racing drone', para: 'Fly the paraglider' };
+        const LBL = { deereA:'Drive the John Deere A', evion:'Drive the EVION 450', tractor: 'Drive the 8R 410', monster: 'Drive the monster truck', ute: 'Get in Madman\u2019s ute', picker: 'Drive the cotton picker', rx: 'Drive the 9RX', mack: 'Drive the Mack', exc: 'Drive the excavator', cx: 'Drive the Case CX350D', bmw: 'Drive the BMW', buggy: 'Drive the Polaris Ranger', drone: 'Fly the drone', spray: 'Fly the spray drone', suv: 'Drive the 4WD', scooter: 'Ride the e-scooter', bike: 'Ride the bike', duster: 'Fly the crop duster', tele: 'Drive the telehandler', dozer: 'Drive the dozer', dirtbike: 'Ride the dirt bike', trophy: 'Drive the trophy truck', truck: 'Drive the truck', gyro: 'Fly the gyro', racer: 'Fly the racing drone', para: 'Fly the paraglider' };
         items.push({ id: 'in:' + v.name, label: LBL[v.name] || 'Get in ' + v.label, sub: far > 10 ? Math.round(far / 5) * 5 + ' m away' : '' });
         const action=F.mode==='walk' && !RIDE.v && !MH.pax && doorControl(v);
         if (action) items.push({id:'doors',label:action.label,cls:'ghost'});
@@ -8226,7 +8254,7 @@ function updateActions() {
         if (near) items.push({ id: 'hook', label: 'Hook up the ' + near.D.label, cls: 'warn' });
         if (I) {
           if (I.D.foldWidth) items.push({ id: 'fold', label: I.foldT > 0.5 ? (I.fold < 0.98 ? 'Folding\u2026' : 'Unfold') : (I.fold > 0.02 ? 'Unfolding\u2026' : 'Fold up'), cls: 'ghost' });
-          if (I.D.bin) harvestItems(items,true);
+          if (I.D.bin) harvestItems(items,I.D.mother?'mother':true);
           else if (I.foldT === 0 && I.fold === 0) items.push({ id: 'lower', label: I.lowered ? 'Raise' : 'Lower', cls: 'ghost', pressed: I.lowered });
           items.push({ id: 'unhook', label: 'Unhook', cls: 'ghost' });
         }
@@ -8482,6 +8510,7 @@ const HINTS = {
   monster: 'Cotton Crusher. <b>Hold GAS</b>; <b>Brake</b> reverses when stopped. Stopped, hold <b>Handbrake and GAS</b> to build revs, then let the handbrake go for a wheelie. In the air, gas lifts the nose and brake drops it. Drive over the cars.',
   mack:    'The Mack grain truck. Order a load at the grain shed for the <b>urea job</b>: open the shed door, <b>reverse into the marked bay</b> without touching anything, stay under 10 km/h in the shed, and tip. Five levels; three stars each.',
   rx:      'The 9RX: 690 hp on four tracks. It <b>bends in the middle</b> to steer: the hinge swings over steadily, and at speed it won\u2019t give you full lock, so slow down for tight turns. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. The handbrake is the park brake. Back up to a drawbar in the east lot and choose <b>Hook up</b>. Use the lime dragbucket after rain.',
+  deereA: 'John Deere Model A · 34 hp. Grade roads with the <b>dragbucket</b> or try pulling the <b>Walkabout</b>. Ease off the throttle to get the front wheels down to steer.',
   evion:  'Cut the wheat in Field 6. <b>Start separator</b>, <b>Lower header</b> and drive forward. Swing the pipe over the blue Finch on your left. <b>Unload</b> keeps running if you miss. Check the pipe camera with Q.',
   picker:  '<b>Left thumb</b> drives; the <b>back wheels steer</b>, so the tail swings wide. <b>Start picking</b>, <b>Lower header</b> and drive up the cotton rows. The basket dumps into the chamber, a full chamber wraps a <b>module</b> and rolls it onto the handler: <b>Drop module</b> where you want it. <b>Configure</b> (stopped) picks the model and wrap colour.',
   dirtbike: '<b>Left thumb</b> steers and shifts your weight. <b>GAS</b> and <b>Brake</b> on the right. Lean back + gas = <b>wheelie</b>. Jumps: lean back up the face, <b>flick forward at the lip</b>. Stopped? Hold <b>Brake</b> to back up.',
@@ -9004,7 +9033,7 @@ function spatial() {
       ramp(pan.pan, THREE.MathUtils.clamp((dx * rx + dz * rz) / Math.max(3, d), -0.7, 0.7), 0.05); }
   } };
 }
-const CRANK_REAL = { evion:'crankBig', bomb: 'crankCar', patrol: 'crankCar', tractor: 'crankDiesel', truck: 'crankBig', dozer: 'crankDiesel', tele: 'crankDiesel', picker: 'crankDiesel', rx: 'crankDiesel', mack: 'crankBig', exc: 'crankDiesel', cx: 'crankBig', ute: 'crankDiesel',
+const CRANK_REAL = { deereA:'crankCar', evion:'crankBig', bomb: 'crankCar', patrol: 'crankCar', tractor: 'crankDiesel', truck: 'crankBig', dozer: 'crankDiesel', tele: 'crankDiesel', picker: 'crankDiesel', rx: 'crankDiesel', mack: 'crankBig', exc: 'crankDiesel', cx: 'crankBig', ute: 'crankDiesel',
   suv: 'crankCar', trophy: 'crankCar', buggy: 'crankCar', dirtbike: 'crankCar', gyro: 'crankCar' };
 // real engine recordings (idling, so the recording's pitch is the engine's idle): which one each engine uses. The BMW has its own
 const REAL_ENG = { evion:'e_cp', truck: 'e_rt', tractor: 'e_trac', picker: 'e_cp', rx: 'e_doz', mack: 'e_mack', exc: 'e_exc', cx: 'e_doz', dozer: 'e_doz', tele: 'e_tele', ute: 'e_ute', suv: 'e_car',
@@ -9034,6 +9063,10 @@ function makeEngineVoice(name, loops) {
   bus.connect(tone); tone.connect(sp.in);
   const V = { E, sp, bus, tone, on: false, loops: [], rpm: 0, boost: 0, load: 0, gear: 1, shiftT: 0, crankT: 0, startT: 0, stopT: 0 };
   V.loops = loops; if (name === 'bmw') { bmwStartLoad(); bmwLoopsLoad(); bmwApply(V); } else realEngApply(V, name);
+  // The pack reuses its running recording across four RPM bands.
+  if(name==='deereA')loops.forEach((L,i)=>fetch('machinery/deere-a-'+i+'.ogg')
+    .then(r=>r.arrayBuffer()).then(b=>c.decodeAudioData(b))
+    .then(b=>L.off=L.on=realLoop(b,[.24,.036])).catch(()=>{}));
   // turbo: compressor whistle plus intake rush
   V.tOsc = realOsc('whistle'); V.tOsc.type = 'sine'; V.tG = gn(0); V.tOsc.connect(V.tG); V.tG.connect(bus); V.tOsc.start();
   V.tN = src(AU.buf.noise, true); V.tBp = filt('bandpass', 1500, 1.1); V.tNG = gn(0); V.tN.connect(V.tBp); V.tBp.connect(V.tNG); V.tNG.connect(bus); V.tN.start();
@@ -9253,7 +9286,7 @@ function audioInit() {
     () => { AU.buf.noise = AU.buf.noise || toBuf(noiseLoop(4.3, 1)); }, () => { AU.buf.gravel = AU.buf.gravel || toBuf(gravelLoop(5, 900, 1)); }, () => { AU.buf.scrab = AU.buf.scrab || toBuf(gravelLoop(6, 5200, 1.25)); },
     () => { AU.buf.lug = AU.buf.lug || toBuf((() => { const sr = AU.sr, n = Math.round(sr / 40) * 40, d = new Float32Array(n), lp = bq('lp', 160, 0.9, sr), r = rng(8); for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const t = (i % (n / 40)) / sr; const y = lp(Math.exp(-t / 0.004) * (1 + 0.2 * (r() - 0.5)) + (r() - 0.5) * 0.05); if (k) d[i] = y; } return normRms(d, 0.25); })()); }, () => shotBufs(0), () => shotBufs(1), () => shotBufs(4), () => shotBufs(2), () => shotBufs(3), () => shotBufs(5),
     () => { AU.tyre = makeTyreVoice(); AU.wind = makeWindVoice(); },
-    ...['suv', 'bmw', 'buggy', 'tractor', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'gyro', 'ute', 'picker', 'evion', 'rx', 'mack', 'exc', 'cx', 'bomb', 'patrol'].flatMap(name => {
+    ...['suv', 'bmw', 'buggy', 'tractor', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'gyro', 'ute', 'picker', 'evion', 'deereA', 'rx', 'mack', 'exc', 'cx', 'bomb', 'patrol'].flatMap(name => {
       const L = ENG[name].rpms.map(r => ({ r, on: null, off: null }));
       return [...L.flatMap(l => [() => { if (!realEng(name)) l.on = toBuf(synthEngineLoop(ENG[name], l.r, true)); }, () => { if (!realEng(name)) l.off = toBuf(synthEngineLoop(ENG[name], l.r, false)); }]),   // (no made-up loops for an engine with a real recording)
               () => { AU.eng[name] = makeEngineVoice(name, L); }];
@@ -9331,7 +9364,7 @@ function audioUpdate(dt) {
   if (!AU.ctx || AU.busy || AU.ctx.state !== 'running') return;
   harvestAudio();
   const v = activeVeh();
-  for (const name of ['tractor', 'suv', 'bmw', 'buggy', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'ute', 'picker', 'evion', 'rx', 'mack', 'exc', 'cx', 'bomb', 'patrol']) {
+  for (const name of ['tractor', 'suv', 'bmw', 'buggy', 'tele', 'dozer', 'dirtbike', 'trophy', 'truck', 'ute', 'picker', 'evion', 'deereA', 'rx', 'mack', 'exc', 'cx', 'bomb', 'patrol']) {
     const veh = VEH[name], V = AU.eng[name]; if (!V) continue;
     if (veh.npcOnly && Math.abs(veh.state?.v || 0) > 0.3) veh.goT = AU.ctx.currentTime;      // (the thieves' car and the police car: running while they're going, and a few seconds after)
     const simon = !!veh.npc?.brings, running = !veh.wrecked && (veh === v || veh.coast || simon || (veh.npcOnly && veh.model.root.visible && (AU.ctx.currentTime - (veh.goT ?? -99) < 4 || (name === 'bomb' && THF.on && (THF.ph === 'escape' || THF.ph === 'chase')))));
@@ -9901,7 +9934,7 @@ const BOX_DEFS = [
   { id: 'redbox', kind: 'container', cx: 49.8, cz: 3.7, ang: -18.4, L: 6.06, W: 2.44, H: 2.59, mass: 2300, color: 0x9e2a1f },
   { id: 'tank', kind: 'tank', cx: 46.1, cz: -1.6, ang: 84, L: 4.1, W: 2.3, H: 2.6, mass: 3000 },
 ];
-const VEH_MASS = { evion:11500, monster: 5200, picker: 26000, rx: 24000, mack: 14000, exc: 4900, cx: 35000, dirtbike: 110, truck: 26000, gyro: 450, racer: 0.75, dozer: 18000, tractor: 11000, tele: 7500, scooter: 110, bike: 95, drone: 1, flyer: 120, spray: 80, duster: 3200, foot: 85, para: 120 };
+const VEH_MASS = { deereA:1700, evion:11500, monster: 5200, picker: 26000, rx: 24000, mack: 14000, exc: 4900, cx: 35000, dirtbike: 110, truck: 26000, gyro: 450, racer: 0.75, dozer: 18000, tractor: 11000, tele: 7500, scooter: 110, bike: 95, drone: 1, flyer: 120, spray: 80, duster: 3200, foot: 85, para: 120 };
 for (const name in CARS) VEH_MASS[name] = CARS[name].mass;
 const STRUCTS = { ready: false, parts: [], groups: [], debris: [], boxes: {}, fx: [], fires: [], blown: false, slowT: 0, scorch: null };
 
@@ -11103,16 +11136,19 @@ const IMPL_DEFS = [
   { id: 'planter', ...planterSize, verb: 'Planted', ...lotParking.planter, L: 1.55, depth: 2.38, workV: 8 / 3.6, draft: .67, tex: PLANT, mass: 2450 },
   { id: 'dragbucket', ...dragbucketSize, verb:'Graded', ...lotParking.dragbucket, L:4.27, depth:4.67, workV:10/3.6, draft:.75, mass:1350 },
   { id:'finch', ...finchSize,...binHome,verb:'Wheat',draft:0,mass:9150 },
+  { id:'walkabout',label:'Walkabout 6000',...motherHome,mother:true,bin:true,width:4.48,transport:4.6,L:14.02,depth:25.25,verb:'Wheat',draft:0,mass:22000 },
 ];
-const IMPL = { list: [], hooked: null, rx: null, told: {}, ground: newGround() };
-const tractors = ['tractor','rx'];
-const isTractor = name => name === 'tractor' || name === 'rx';
-const implOn = name => name === 'tractor' ? IMPL.hooked : name === 'rx' ? IMPL.rx : null;
-const implOwner = I => I === IMPL.hooked ? 'tractor' : I === IMPL.rx ? 'rx' : null;
+const IMPL = { list: [], hooked: null, rx: null, deereA: null, told: {}, ground: newGround() };
+const tractors = ['tractor','rx','deereA'];
+const isTractor = name => tractors.includes(name);
+const canHitch = (name,I) => name==='deereA' ? !!(I.D.blade || I.D.mother) : name==='tractor' || (name==='rx' && !I.D.mounted);
+const implOn = name => name === 'tractor' ? IMPL.hooked : name === 'rx' ? IMPL.rx : name === 'deereA' ? IMPL.deereA : null;
+const implOwner = I => I === IMPL.hooked ? 'tractor' : I === IMPL.rx ? 'rx' : I === IMPL.deereA ? 'deereA' : null;
 function setImpl(name,I) {
   const prev = implOn(name);
   if (name === 'tractor') IMPL.hooked = I;
   else if (name === 'rx') IMPL.rx = I;
+  else if (name === 'deereA') IMPL.deereA = I;
   else return;
   if (prev && prev !== I) { prev.lowered = false; prev.last = null; implPlace(prev); }
   if (I) { I.last = null; implPlace(I); }
@@ -11201,7 +11237,7 @@ function cultClear() {
 
 function buildImplements() {
   for (const D of IMPL_DEFS) {
-    const M = D.bin ? buildFinch(cpEnv()) : D.blade ? buildDragbucket() : D.tex===GAS ? buildGasRig() : D.tex===PLANT ? buildPlanter() : buildTrailedTool(D);
+    const M = D.mother ? buildWalkabout(fetchLater,cpEnv()) : D.bin ? buildFinch(cpEnv()) : D.blade ? buildDragbucket() : D.tex===GAS ? buildGasRig() : D.tex===PLANT ? buildPlanter() : buildTrailedTool(D);
     scene.add(M.root);
     const I = { D, M, hitch: new THREE.Vector3(), yaw: D.yaw, lowered: false, low: 0, fold: 0, foldT: 0, last: null, vOff: 0, G: null };
     IMPL.list.push(I); implHome(I);
@@ -11249,7 +11285,10 @@ function implPlace(I, distance=0) {
   STRUCTS.skip = skip;
   M.root.position.copy(I.hitch);
   M.root.rotation.set(Math.atan2(gw-I.hitch.y,axle),I.yaw,0,'YXZ');
-  M.pose(I.low,tow,distance,I.fold);
+  if(D.mother && tow) {
+    const angle=(vehSt(VEH[tow])?.yaw??I.yaw)-I.yaw;
+    M.pose(I.low,tow,distance,I.fold,Math.sin(angle),VEH[tow].model.body.rotation.x);
+  } else M.pose(I.low,tow,distance,I.fold);
   implSync(I);
 }
 /* When it's the game that's moving them (a mission wants the tractor, or the spot one's standing on) */
@@ -11265,7 +11304,7 @@ function toolHome(I) {
 // a tractor with nothing on the front or the back of it
 function toolsOff(v) { const I = implOn(v.name); if (I) toolHome(I); if (v.name === 'tractor' && IMPL.tank?.on) toolHome(IMPL.tank); }
 // Measured from the rear axle, not the 9RX's articulated cab.
-const drawbarBack = name => name==='rx' ? 1.74428 : 1.45;
+const drawbarBack = name => name==='rx' ? 1.74428 : name==='deereA' ? .75 : 1.45;
 function drawbarPos(st,name) {
   const d=drawbarBack(name);
   return new THREE.Vector3(st.pos.x-Math.sin(st.yaw)*d, st.pos.y, st.pos.z-Math.cos(st.yaw)*d);
@@ -11333,7 +11372,7 @@ function implNear() {
   if (!isTractor(activeName) || implOn(activeName)) return null;
   const d=drawbarPos(S,activeName);
   for (const I of IMPL.list) {
-    if (I.D.mounted && activeName!=='tractor') continue;
+    if (!canHitch(activeName,I)) continue;
     if (implOwner(I) || Math.cos(I.yaw-S.yaw)<Math.cos(.7)) continue;
     if (d.distanceTo(I.hitch)<1.6) return I;
   }
@@ -11342,10 +11381,10 @@ function implNear() {
 function implHook(I) {
   if (!isTractor(activeName) || implOn(activeName) || implOwner(I)) return;
   if (Math.abs(S.v)>1.6) { toast('Slow down to hitch up',1.4); return; }
-  if (I.D.mounted && activeName!=='tractor') return;
+  if (!canHitch(activeName,I)) return;
   setImpl(activeName,I);
   metalSound(I.hitch,.5,1.3);
-  toast('Hooked up the '+I.D.label+'. '+(I.D.bin ? 'Catch grain on the left of the EVION' : I.D.blade ? 'Grade the dirt roads after rain' : I.foldT ? 'Stop and unfold it first' : I.D.tex===GAS && !IMPL.tank.on ? 'Fit the front tank to fertilise' : 'Lower it and drive'),2.4);
+  toast('Hooked up the '+I.D.label+'. '+(I.D.mother ? (activeName==='deereA' ? 'Ease off to bring the nose down and steer' : 'Catch grain from the Finch or EVION') : I.D.bin ? 'Catch grain on the left of the EVION' : I.D.blade ? 'Grade the dirt roads after rain' : I.foldT ? 'Stop and unfold it first' : I.D.tex===GAS && !IMPL.tank.on ? 'Fit the front tank to fertilise' : 'Lower it and drive'),2.4);
 }
 function implUnhook() {
   const I=implOn(activeName);
@@ -11453,7 +11492,7 @@ function implStep(dt) {
   }
 }
 function resetImplements() {
-  IMPL.hooked=IMPL.rx=null;
+  IMPL.hooked=IMPL.rx=IMPL.deereA=null;
   // A tool left across another bay must not become its floor during reset.
   for (const I of IMPL.list) I.part.alive=false;
   tankHome();
@@ -11473,7 +11512,7 @@ function implChip() {
   const I = implOn(activeName);
   const grain=activeName==='evion' || I?.D.bin;
   document.body.classList.toggle('has-impl', !!I || grain);
-  if(grain) { harvestChip(!!I); return; }
+  if(grain) { harvestChip(I?.D.mother?'mother':!!I); return; }
   if (!I) return;
   const D = I.D, area = D.blade ? ROADWORK.area : IMPL.ground.area[D.tex];
   const state = I.fold!==I.foldT ? (I.foldT ? 'Folding' : 'Unfolding') : I.fold ? 'Transport' :
@@ -11525,6 +11564,7 @@ const VIEWS = {
   tractor: ['chase', 'close', 'cab', 'rear', 'cine'],
   dozer: ['chase', 'close', 'cab', 'cine'],
   dirtbike: ['chase', 'close', 'cab', 'cine'],
+  deereA: ['chase','cab','rear','cine'],
   evion: ['chase','cab','header','pipe','tank','rear','cine'],
   picker: ['chase', 'close', 'cab', 'rear', 'cine'],
   rx: ['chase', 'close', 'cab', 'rear', 'cine'],
@@ -11625,6 +11665,12 @@ function applyView(dt) {
     const fx = Math.sin(S.yaw), fz = Math.cos(S.yaw), I = implOn(v.name);
     const want = _vC.set(S.pos.x - fx * 2.0, S.pos.y + 4.6, S.pos.z - fz * 2.0);     // just behind the cab, over the drawbar
     const tgt = I ? _vA.set(I.hitch.x - Math.sin(I.yaw) * I.D.depth * 0.6, I.hitch.y + 0.4, I.hitch.z - Math.cos(I.yaw) * I.D.depth * 0.6) : _vA.set(S.pos.x - fx * 7, S.pos.y, S.pos.z - fz * 7);
+    if(I?.D.mother) {
+      // Look along the hopper when folded, then follow the auger out to its target.
+      const a=HARV.state.boom;
+      I.M.root.localToWorld(want.set(2.6+4.4*a,8.1,3.1));
+      I.M.root.localToWorld(tgt.set(motherSpout.x*a,2.1,-12+(12+motherSpout.z)*a));
+    }
     if (!VIEW.rPos) VIEW.rPos = want.clone(); VIEW.rPos.lerp(want, 1 - Math.exp(-10 * dt));
     if (!viewSm) viewSm = tgt.clone(); viewSm.lerp(tgt, 1 - Math.exp(-6 * dt));
     camera.position.copy(VIEW.rPos); camera.lookAt(viewSm); setFov(62, dt); setNear(0.2);
@@ -11816,7 +11862,9 @@ function updateCamera(dt) {
   const near = closeCam(activeName, cp, spd, dt); if (near) closeFit(activeName, rc);
   const pivot = tmp.set(cp.x, cp.y + V.camPivot, cp.z), back = near ? CLOSE.back : V.camBack;
   const pc = PCL || { vyaw: 0, vpitch: 0 }; if (PCL) pclVehStep(dt); const cy = camYaw + pc.vyaw, up = (near ? CLOSE.up : V.camUp) + pc.vpitch * back;          // (on a PC, the mouse swings it round the machine)
-  const desired = tmp2.set(cp.x - Math.sin(cy) * back, cp.y + up, cp.z - Math.cos(cy) * back);
+  // Keep the sightline above the 25 m hopper, including in close chase.
+  const height = !rc && implOn(activeName)?.D.mother ? Math.max(up,near?7.6:9.4) : up;
+  const desired = tmp2.set(cp.x - Math.sin(cy) * back, cp.y + height, cp.z - Math.cos(cy) * back);
   // pull in if a shed or tree is between the tractor and the camera
   const dir = desired.clone().sub(pivot); const full = dir.length(); dir.normalize();
   const hit = castHit(pivot, dir, full + 0.6);
@@ -13380,6 +13428,8 @@ function wxLighting() {
         !damage?.sc.some(shade => shade < 1);
     }
   }
+  const vintage=VEH.deereA;
+  vintage.model.lamps.emissiveIntensity=!vintage.wrecked && (v===vintage || vintage.mp) ? 3*lightLevel : 0;
   const combine=VEH.evion;
   combine.model.lamps.emissiveIntensity=!combine.wrecked && (v===combine || combine.mp) ? 3*lightLevel : 0;
   const power = (v && !drive) || (lamps && v.wrecked) ? 0 : lightLevel;
@@ -14970,7 +15020,7 @@ const WPN_ORDER = ['pistol', 'shotgun', 'rifle', 'sniper', 'minigun', 'grenade',
 const WPN = { owned: {}, ammo: {}, mag: {}, cur: null, fire: false, firePrev: false, cd: 0, reloadT: 0, spin: 0, scope: false, shots: 0, flameT: 0,
               proj: [], sticks: [], fires: [], booms: [], decals: [], splats: [], hops: [], smoke: [], burns: [], VD: {}, hitT: 0, hitKind: '', netT: 0, told: {}, locker: null, ready: false };
 const LOCKER = { x: 41.6, z: -6.4, yaw: -Math.PI / 2 };
-const VEH_HP = { evion:258, bomb: 200, patrol: 320, monster: 1500, buggy: 180, ute: 300, picker: 560, rx: 690, mack: 505, exc: 36, cx: 271, bmw: 260, tractor: 420, suv: 230, tele: 360, scooter: 60, bike: 45, dozer: 650, dirtbike: 95, trophy: 280, truck: 520, drone: 12, flyer: 90, spray: 70, duster: 220, gyro: 100, racer: 8, para: 25 };
+const VEH_HP = { deereA:34, evion:258, bomb: 200, patrol: 320, monster: 1500, buggy: 180, ute: 300, picker: 560, rx: 690, mack: 505, exc: 36, cx: 271, bmw: 260, tractor: 420, suv: 230, tele: 360, scooter: 60, bike: 45, dozer: 650, dirtbike: 95, trophy: 280, truck: 520, drone: 12, flyer: 90, spray: 70, duster: 220, gyro: 100, racer: 8, para: 25 };
 const _w1 = new THREE.Vector3(), _w2 = new THREE.Vector3(), _w3 = new THREE.Vector3(), _w4 = new THREE.Vector3(), _wq = new THREE.Quaternion();
 
 /* ---------- textures and shared materials ---------- */
@@ -18456,8 +18506,8 @@ const HARV=harvestState(harvCell,harvSpill,harvestTip);
 // Use the same physical outlet for aiming, the falling stream and the pile.
 // A little crossfall on the headland moves the tip several hand spans.
 function harvestTip(cart) {
-  const rig=cart ? HV.cart.M.root : VEHICLES.evion.body;
-  const {x,y,z}=cart ? finchSpout : spout;
+  const rig=cart==='mother' ? HV.mother.M.root : cart ? HV.cart.M.root : VEHICLES.evion.body;
+  const {x,y,z}=cart==='mother' ? motherSpout : cart ? finchSpout : spout;
   return rig.localToWorld(V3(x,y,z));
 }
 // stubble under the crop (drawn over Field 6's cotton beds by the paddock shader)
@@ -18505,7 +18555,9 @@ function harvSetup() {
   const G={root,keep:true,id:'wheatBin',parts:[],ctr:V3(x,y+1.69,z),rad:3.5};
   STRUCTS.groups.push(G);
   boxPart(addPart(G,{kind:'wheatBin',fixed:true}),G.ctr,V3(1,0,0),V3(0,1,0),V3(0,0,1),1.91,1.69,1.91);
-  HV.cart=IMPL.list.find(i=>i.D.bin);
+  HV.cart=IMPL.list.find(i=>i.D.id==='finch');
+  HV.mother=IMPL.list.find(i=>i.D.mother);
+  HV.fromMother=grainStream(scene);
   HV.fromTank=grainStream(scene); HV.fromCart=grainStream(scene);
 }
 // Load the pack's machinery loops on first use, spatialised like the engines.
@@ -18542,6 +18594,7 @@ function harvestAudio(){
   harvestVoice('separator','separator',p,speed*.57,.47+speed*.53);
   harvestVoice('reel','vario',p,speed*(HV.dustT>0?.53:.21),.49+speed*.51);
   harvestVoice('tube','grain-auger',p,AU.on && h.flow?.73:0,1);
+  harvestVoice('mother','grain-auger',HV.mother.hitch,AU.on && h.motherFlow?.89:0,.73);
   harvestVoice('bin','grain-auger',HV.cart.hitch,AU.on && h.binFlow?.83:0,.85);
 }
 function harvStep(dt) {
@@ -18551,9 +18604,10 @@ function harvStep(dt) {
   if(!st)return;
   const driven=n=>n && !VEH[n].wrecked && (activeName===n || !!VEH[n].mp || !!YARD?.fleet.owner(n));
   const before=h.left;
-  HARV.tick(dt,st,I,driven('evion'),driven(owner),!mpwCli());
+  HARV.tick(dt,st,I,driven('evion'),driven(owner),!mpwCli(),HV.mother,driven(implOwner(HV.mother)));
   v.model.animate(h,st,dt,activeName==='evion');
   I.M.update(h.arm,h.bin/finchCapacity);
+  HV.mother.M.update(h.boom,h.mother/motherCapacity,h.covered);
   const surface=HV.store.fill(h.stored);
   if(h.left!==before)HV.dustT=.77;
   if(HV.dustT>0) {
@@ -18566,11 +18620,13 @@ function harvStep(dt) {
   function pour(flow,draw,cart,to) {
     if(!flow){draw(dt,false);return;}
     const p=harvestTip(cart);
-    const bottom=flow===1 ? to : Math.max(pileHeightAt(p.x,p.z),padHeight(p.x,p.z));
+    const bottom=flow===3 ? HV.mother.hitch.y+1.2+2.2*Math.sqrt(h.mother/motherCapacity) :
+      flow===1 ? to : Math.max(pileHeightAt(p.x,p.z),padHeight(p.x,p.z));
     draw(dt,true,p.x,p.y,p.z,bottom);
   }
   const binLevel=I.hitch.y+1.8+1.85*Math.sqrt(h.bin/finchCapacity);
   pour(h.flow,HV.fromTank,false,binLevel);
+  pour(h.motherFlow,HV.fromMother,'mother',HV.store.root.position.y+surface);
   pour(h.binFlow,HV.fromCart,true,HV.store.root.position.y+surface);
 }
 function harvReset() {
@@ -18583,7 +18639,11 @@ function harvestItems(items,cart) {
     const button={id:'wh:'+key,label,cls:pressed?'warn':'ghost',pressed};
     if(priority)items.unshift(button);else items.push(button);
   };
-  if(cart) {
+  if(cart==='mother') {
+    item('covered',h.covered?'Open tarp':'Cover bin',h.covered);
+    item('motherExtended',h.motherExtended?'Fold auger':'Auger out',h.motherExtended);
+    if(h.motherExtended && h.mother>0)item('motherFeeding',h.motherFeeding?'Stop unloading':'Unload Walkabout',h.motherFeeding,true);
+  } else if(cart) {
     item('binExtended',h.binExtended?'Fold auger':'Auger out',h.binExtended);
     if(h.binExtended && h.bin>0)item('binFeeding',h.binFeeding?'Stop unloading':'Unload Finch',h.binFeeding,true);
   } else {
@@ -18597,25 +18657,30 @@ function harvestItems(items,cart) {
 function harvestAction(name,key) {
   if(!VEH[name] || VEH[name].wrecked)return;
   if(name==='evion' ? !['on','down','extended','feeding','next'].includes(key) :
+    implOn(name)?.D.mother ? !['motherExtended','motherFeeding','covered'].includes(key) :
     !implOn(name)?.D.bin || !['binExtended','binFeeding'].includes(key))return;
   if(mpwCli())yardQueue(['wheat',name,key]);
   else HARV.toggle(key);
 }
 function harvestChip(cart) {
   if(!HV.store)return;
-  const h=HARV.state, I=HV.cart, fill=cart?h.bin:h.litres;
+  const h=HARV.state, mother=cart==='mother', fill=mother?h.mother:cart?h.bin:h.litres;
   const p=harvestTip(cart);
-  const good=cart?overStore(p):overBin(p,I)&&h.bin<finchCapacity;
-  const pouring=cart?h.binFeeding:h.feeding, out=cart?h.binExtended:h.extended;
+  const intoMother=!mother && overMother(p,HV.mother);
+  const good=intoMother ? !h.covered && h.mother<motherCapacity : cart?overStore(p):overBin(p,HV.cart)&&h.bin<finchCapacity;
+  const pouring=mother?h.motherFeeding:cart?h.binFeeding:h.feeding, out=mother?h.motherExtended:cart?h.binExtended:h.extended;
   const percent=Math.floor(100*(HV.total-h.left)/HV.total);
-  const target=cart?'Field bin':'Finch';
-  const status=out ? (cart?h.arm:h.pipe)<1?'Extending…':
-    !good ? pouring?'Spilling grain':'Off target · Will spill' : pouring?'Unloading into '+target:target+' lined up':
+  const target=intoMother?'Walkabout':cart?'Field bin':'Finch';
+  const why=intoMother?(h.covered?'Tarp closed':'Walkabout full'):'Off target';
+  const noseUp=mother && activeName==='deereA' && S.bodyPitch<-.035;
+  const status=noseUp && !pouring ? 'Ease off to steer' : out ? (mother?h.boom:cart?h.arm:h.pipe)<1?'Extending…':
+    !good ? pouring?'Spilling grain':why+' · Will spill' : pouring?'Unloading into '+target:target+' lined up':
+    mother && !fill ? h.covered?'Tarp closed':'Ready to receive grain':
     cart ? 'Field bin '+Math.round(Math.hypot(p.x-receival.x,p.z-receival.z))+' m · Auger left':
     !h.left ? h.litres?'Harvest done · Pipe out':'Harvest done · Next crop':
     !h.on?'Start separator':!h.down?'Lower header':h.rotor<.92?'Starting…':'Cutting · 6.2 m';
-  const detail=cart?'Finch 38T · '+(h.stored*.00076).toFixed(2)+' t stored':'EVION 450 · '+percent+'% cut';
-  const amount=cart?(fill*.00076).toFixed(2)+' / 38 t':Math.round(fill).toLocaleString()+' / 8,000 L';
+  const detail=mother?'Walkabout 6000 · '+(h.covered?'Covered':'Open'):cart?'Finch 38T · '+(h.stored*.00076).toFixed(2)+' t stored':'EVION 450 · '+percent+'% cut';
+  const amount=mother?Math.round(fill).toLocaleString()+' / 220,000 L':cart?(fill*.00076).toFixed(2)+' / 38 t':Math.round(fill).toLocaleString()+' / 8,000 L';
   const key=detail+status+amount;
   if(cultShown===key)return;
   cultShown=key;
@@ -18624,6 +18689,7 @@ function harvestChip(cart) {
   $('cultA').textContent=amount;
   $('cultStage').textContent=status;
 }
+ENG.deereA={...ENG.tractor,cyl:2,rpms:[800,1500],idle:800,max:2200,rated:2000,turbo:{...ENG.tractor.turbo,g:0},seed:597};
 ENG.evion = {...ENG.tractor,seed:337};
 ENG.picker = Object.assign({}, ENG.tractor, { seed: 91 });
 ENG.rx = Object.assign({}, ENG.dozer, { seed: 97 });
@@ -26335,8 +26401,8 @@ function toolLot() {
 }
 function toolRestore(data,restore=false) {
   const lot=data?.rear;
-  if (!Array.isArray(lot) || lot.length!==IMPL.list.length || !lot.every(row=>Array.isArray(row) &&
-      (row[0]===null || isTractor(row[0])) && yardNums(row[1],8))) return false;
+  if (!Array.isArray(lot) || lot.length!==IMPL.list.length || !lot.every((row,i)=>Array.isArray(row) &&
+      (row[0]===null || canHitch(row[0],IMPL.list[i])) && yardNums(row[1],8))) return false;
   if ((restore || activeName!=='tractor') && !tankRestore(data.front)) return false;
   for (const name of tractors) {
     if (!restore && name===activeName) continue;
@@ -26394,7 +26460,7 @@ function yardSetRig(name,a,restore=false) {
   } else if (isTractor(name)) {
     const I=IMPL.list[a[0]];
     if (a[0]!==-1 && (!Number.isInteger(a[0]) || !I || !yardNums(a[1],8) ||
-        (I.D.mounted && name!=='tractor') || (implOwner(I) && implOwner(I)!==name))) return false;
+        !canHitch(name,I) || (implOwner(I) && implOwner(I)!==name))) return false;
     if (name==='tractor' && !tankRestore(a[2])) return false;
     if (a[0]===-1) { setImpl(name,null); return true; }
     if (I!==implOn(name)) setImpl(name,I);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {harvestState,wheat,spout,combineHome,binHome,capacity,finchCapacity,centre,overBin,overStore,outlet,finchSpout} from '../wheat.mjs';
+import {harvestState,wheat,spout,combineHome,binHome,capacity,finchCapacity,centre,overBin,overStore,outlet,finchSpout,motherHome,motherCapacity,motherSpout,receival,overMother} from '../wheat.mjs';
 
 function machine() {
   const cells=new Set(), piles=[];
@@ -97,4 +97,64 @@ test('The measured outlets take precedence over level-ground estimates on a slop
   h.tick(.1,st,bin,true,true);
   assert.deepEqual(piles,[[tip,9],[auger,30]]);
   assert.equal(h.state.lost,39);
+});
+
+test('Open Walkabout catches both augers, covered or full it spills, unload requires a driver',()=>{
+  const {st,bin}=machine(), piles=[];
+  const mother={hitch:{x:motherHome.hitch[0],z:motherHome.hitch[1]},yaw:motherHome.yaw};
+  const port=outlet(mother.hitch,mother.yaw,{x:0,z:-7});
+  assert.ok(overMother(port,mother));
+  assert.ok(!overMother({...port,z:port.z+2},mother));
+  assert.ok(!overMother(mother.hitch,mother));
+  const h=harvestState(()=>{},(p,n)=>piles.push(n),cart=>cart==='mother'?receival:port);
+  const s=h.state;
+  Object.assign(s,{litres:90,bin:300,extended:true,binExtended:true,feeding:true,binFeeding:true,pipe:1,arm:1});
+  const tick=(dt,driver=true)=>h.tick(dt,st,bin,true,true,true,mother,driver);
+  tick(.5);
+  assert.equal(s.mother,195);
+  assert.equal(s.flow,3);
+  assert.equal(s.binFlow,3);
+  h.toggle('covered');
+  tick(.5);
+  assert.deepEqual(piles,[45,150]);
+  assert.equal(s.lost,195);
+  h.toggle('covered');
+  s.bin=motherCapacity;
+  h.toggle('binFeeding');
+  tick(motherCapacity/300);
+  assert.equal(s.mother,motherCapacity);
+  assert.equal(s.lost,390);
+  h.toggle('motherFeeding');
+  assert.equal(s.motherFeeding,false);
+  h.toggle('motherExtended');
+  h.toggle('motherFeeding');
+  tick(5);
+  assert.equal(s.stored,0);
+  tick(1);
+  assert.equal(s.stored,4000);
+  assert.equal(s.mother,216000);
+  const peer=machine();
+  assert.ok(peer.restore(h.snapshot()));
+  assert.deepEqual(peer.snapshot(),h.snapshot());
+  const invalid=h.snapshot();
+  invalid[invalid.length-5]=motherCapacity+1;
+  assert.equal(peer.restore(invalid),false);
+  tick(1,false);
+  assert.equal(s.motherFeeding,false);
+  assert.equal(s.stored,4000);
+  h.toggle('motherFeeding');
+  h.toggle('motherExtended');
+  assert.equal(s.motherFeeding,false);
+  assert.equal(s.mother+s.stored+s.lost,motherCapacity+390);
+});
+
+test('Fully extended Walkabout outlet lines up with the field bin from the west',()=>{
+  const {st,bin}=machine();
+  const mother={hitch:{x:receival.x-motherSpout.x,z:receival.z-motherSpout.z},yaw:0};
+  const h=harvestState(()=>{},()=>assert.fail('missed the field bin'));
+  Object.assign(h.state,{mother:750,boom:1,motherExtended:true,motherFeeding:true});
+  h.tick(.5,st,bin,false,false,true,mother,true);
+  assert.equal(h.state.stored,750);
+  assert.equal(h.state.mother,0);
+  assert.equal(h.state.motherFeeding,false);
 });

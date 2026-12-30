@@ -1,7 +1,7 @@
 // How players see each other move. Everyone drives their own car and sends short updates. This turns
 // the updates into smooth driving on everyone else's screen, however uneven the line they came down.
 // Numbers in, numbers out, so tools/check-network.mjs tests exactly what the game runs.
-import { AT, FLAG, FLEET } from './yard-rules.mjs?v=2';
+import { AT, FLAG, FLEET } from './yard-rules.mjs?v=3';
 import { batches } from './yard-sync.mjs';
 
 export const DELAY = 150, UNEVEN = 200;      // ms in the past to draw other players, and on an uneven line
