@@ -131,6 +131,30 @@ Nobody else can pinch what he's brought you for the first few minutes. With mate
 
 [hands.mjs](hands.mjs) puts hands where they belong: on a wheel or a set of bars, round a tin, a gun or an axe, or flat on a boot lid that needs a shove. [seats.mjs](seats.mjs) has where each machine's wheel, levers, seat and floor are, and how anybody sits on a chair, a bench or a stool. [backpack.mjs](backpack.mjs) is the backpackers' packs, fitted to each of them by [tools/fit-packs.mjs](tools/fit-packs.mjs) (run it again if their builds in `NPC_LOOKS` change). Warren's shop doors and the rooms behind them are in [warren/doors.mjs](warren/doors.mjs). [tools/check-people.cjs](tools/check-people.cjs) looks over the lot.
 
+## Harvesting wheat
+
+Find the **EVION 450** pin at the wheat end of **Field 6**, west of the sheds. The blue **Finch 38T** chaser bin and the silver field bin are beside it. The parked machines start lined up, so you can try the whole job on your own.
+
+1. Choose **Start separator** and **Lower header**. Drive forward through the wheat. The VARIO 620 cuts a 6.2 m pass at up to 10 km/h. Use the header camera to follow the edge of the last cut.
+2. Return to the blue bin or have a mate tow it alongside on your left. Choose **Pipe out**, then **Unload**. Check the pipe camera and the **Finch lined up** message. Use **More** if a control is tucked away.
+3. Reverse the 8R or 9RX up to the eye on the Finch and **Hook up**. Choose **Auger out**, line up over the silver field bin, then **Unload Finch**. The display tracks tonnes stored.
+4. For a deliberate spill, keep unloading as you pull away or run an auger over bare ground. **Off target** warns you before grain falls. Spilled wheat comes out of the load and builds a pile where it lands. **Stop unloading** shuts the flow off.
+5. Clear the block and empty the combine to unlock **Next crop**. It regrows the wheat and keeps the haul and storage totals. Raise the table and stop the separator for 30 km/h road travel.
+
+The EVION holds 8,000 L and unloads at 90 L/s. The game treats wheat as 760 kg/m³, so the 38 tonne Finch carries 50,000 L. Each cut cell yields three litres once per crop.
+
+### Walkabout MotherBin 6000
+
+The long blue and white **Walkabout** is parked along the edge of the wheat, just west of the silver field bin. Back up to the drawbar at the east end. With the tarp open, unload the EVION or Finch into the hopper anywhere along its length. You can leave the bin parked while filling. A closed tarp or full hopper means spilled grain.
+
+To deliver the load, hitch a tractor and choose **Auger out**. The rear camera follows the spout. When you see **Field bin lined up**, choose **Unload Walkabout**. The bin holds 220,000 L and unloads at 4,000 L/s. Use **Stop unloading** before moving away.
+
+### John Deere Model A
+
+Look for **John Deere A** by the Walkabout. It’s the small 34 hp tractor with the paired front wheels. Try the seat view or pull the Roadking dragbucket after rain.
+
+For a challenge, hook the Model A to the Walkabout and floor it. The front wheels lift as the bin starts moving. **Ease off to steer**, then feather the throttle through the turn. More grain makes it slower to get moving and harder to turn. The 8R and 9RX can tow the same bin without lifting.
+
 ## Tractor implements
 
 Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller, the green Rhino deep ripper and the lime Roadking dragbucket in that order. Across the lot by the far road, look for the white BIG N tank, the grey gas rig and the green John Deere planter with eight yellow seed boxes. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
@@ -207,9 +231,9 @@ Everyone's own phone or computer drives their own car, so your steering responds
 
 Your best time trial laps are saved on your own device, connected or not. The host decides who gets the driver's seat and releases it after eight seconds of silence. An abandoned airborne drone starts to land.
 
-The host shares weather, characters, nearby animals, vehicle condition, equipment, the grain shed, dirt and urea piles, and damage to the yard. A late arrival can see the pickup's open door, the picker load, modules on the trailer and the rows already harvested, cultivated or sprayed. Guests automatically request missing changes. Returning to the start as a guest leaves the shared yard intact. Only the host can reset it for everyone.
+The host shares wheat cuts, grain loads and spills, weather, characters, nearby animals, vehicle condition, equipment, the grain shed, dirt and urea piles, and damage to the yard. A late arrival can see the pickup's open door, the picker load, modules on the trailer and the rows already harvested, cultivated or sprayed. Guests automatically request missing changes. Returning to the start as a guest leaves the shared yard intact. Only the host can reset it for everyone.
 
-Leaving restores your solo cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's game runs the yard. When the host leaves the public yard, or has the game in the background for 30 seconds, one of the others opens it again within about 10 seconds, as a fresh yard. A private yard closes when its host leaves. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
+Leaving restores your solo wheat harvest, cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's game runs the yard. When the host leaves the public yard, or has the game in the background for 30 seconds, one of the others opens it again within about 10 seconds, as a fresh yard. A private yard closes when its host leaves. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
 
 Matt skips healthy and moving vehicles when looking for a repair. Repairs carry across the connected yard.
 
@@ -328,6 +352,10 @@ node tools/check-field.mjs
 node tools/check-road-maintenance.mjs
 node tools/check-implements.cjs
 node tools/check-implements.cjs --mobile
+node tools/check-wheat.mjs
+node tools/check-harvest.cjs
+node tools/check-harvest.cjs --mobile
+node tools/check-multiplayer.cjs --mobile --harvest
 node tools/check-multiplayer.cjs --mobile --implements
 node tools/check-games.cjs
 node tools/check-games.cjs --mobile
@@ -531,6 +559,16 @@ dirt bike handling.
 The Merlo P41.7 (`merlo-p417.glb`) is from the Farming Simulator 25 mod **"Merlo P41.7"**, converted with
 `tools/fs-mod/build_vehicle.py`. Its own arm, telescope, tool carrier, rams and cab door move; the tyres and the dirt
 bucket are made in the game.
+
+## Harvest equipment credits
+
+The supplied **FS25 CLAAS EVION Pack** v1.0.0.0 by **xGerExotic and Finanzamt31er** provides the EVION 450 and VARIO 620 models in `evion450.glb` and `vario620.glb`. The three machinery recordings under `machinery/` are the pack’s header, separator and discharge loops. The original ZIP stays outside this repository.
+
+[harvest-machines.mjs](harvest-machines.mjs) adapts the cab and door, folding panels, unloading pipe, feeder and reel. The base game supplies the original pack’s external tyres and several decals. Here the wheels use Donga Drifta’s farm tread sized to the pack’s axle positions, and the badges are drawn in code. The VARIO stays mounted. The Finch and field bin are original models built in code. [wheat.mjs](wheat.mjs) handles crop coverage, the three augers and shared grain counts.
+
+The supplied **John Deere A** v1.0.0.0 by **EY Modding** provides the tractor, rims, decals and two distinct engine recordings in `machinery/deere-a-*.ogg`. [deere-a.mjs](deere-a.mjs) adds the tyres, working steering and lights.
+
+The supplied **Walkabout MotherBin 6000** v1.0.0.0 by **Hispano** provides the bin, drawbar, covers and auger. Donga Drifta supplies the 18 wheels, lettering, grain and weathering.
 
 ## The grain shed
 
