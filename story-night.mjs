@@ -51,7 +51,7 @@ export const mask = (T, P) => {
 class Night {
   constructor(G) {
     this.G = G; const lite = G.lite, B = this.blaze = new Blaze(G, { x0: -84, x1: 40, z0: 148, z1: 282, wind: [.35, .5] }); B.fire.rate = .125; B.fire.pick(picked); for (const [x, z] of ROUND) B.fire.flat(x, z, 2);
-    this.crew = new Crew(G, { keys: Array.from({ length: 13 }, (_, i) => 'steve' + (i + 1)), blaze: B, on: { dead: (b, head, how) => this.lost(b, head, how), say: (what, b) => this.chat(what, b), hurt: () => { this.crew.truce = false; } }, wall: (x, z) => x > EDGE(z) + 15 || z < 143 });
+    this.crew = new Crew(G, { keys: Array.from({ length: 13 }, (_, i) => 'steve' + (i + 1)), blaze: B, on: { dead: (b, head, how) => this.lost(b, head, how), say: (what, b) => this.chat(what, b), hurt: () => { this.crew.truce = false; }, chuck: () => CHUCK.say(G, G.t, true) }, wall: (x, z) => x > EDGE(z) + 15 || z < 143 });
     for (const [x, z, yaw] of ROUND) { const M = G.bale(x, z, yaw); this.mods ||= []; this.mods.push(M); } const m = G.module(); if (m) { const I = new THREE.InstancedMesh(m.geometry, m.material, ROUND.length), o = new THREE.Object3D(); this.mods.forEach((M, i) => { o.position.copy(M.pos); o.rotation.set(0, ROUND[i][2], 0); o.updateMatrix(); I.setMatrixAt(i, o.matrix); }); I.castShadow = I.receiveShadow = G.high; G.prop(I); I.computeBoundingSphere(); }
     this.t = 0; this.heads = 0; this.torches = []; this.shot = G.ammo; this.mate = null; this.quiet = 0; this.lit = -9; this.star = 0; this.was = 1; this.gun = [6, 18];
     // the camp
@@ -72,7 +72,7 @@ class Night {
     if (!this.over && B.fire.standing < KEEP) { this.over = true; G.fail('The cotton’s gone'); }
   }
   // showing off, in the scene he turns up in
-  squirt(dt) { const n = this.G.S0.ppl.get('grounds'); if (!n || !n.P.gun) return; this.jet -= dt; (this.hiss ||= this.G.hum('jet', 20)).at(n.pos, this.jet > .15 ? 1.1 : 0); const t = this.t, u0 = Math.min(1, (1.6 - this.jet) * 3); n.P.gun.getWorldPosition(V); for (let i = 0; i < 9; i++) { const u = (t * 1.9 + i / 9) % 1, r = .6 + u * 6 * u0; this.blaze.flame(V.x + Math.sin(n.yaw + .5) * r, V.y - .2 + u * u * 1.6, V.z + Math.cos(n.yaw + .5) * r, .35 + u * 1.7, .5 + u * 2.1, 1 - u * .45, i * 1.7, i === 4 ? 1.1 : 0); } }
+  squirt(dt) { const n = this.G.S0.ppl.get('grounds'); if (!n || !n.P.gun) return; this.jet -= dt; (this.hiss ||= this.G.hum('jet', 20)).at(n.pos, this.jet > .15 ? 1.1 : 0); const t = this.t, u0 = Math.min(1, (1.6 - this.jet) * 3), b = this.crew?.list.find(q => q.K.boss), a = n.yaw + (b?.rel ?? .9), k = Math.min(1, dt * 12); if (b) { b.low -= b.low * k; b.rel += (1.15 - b.rel) * k; b.pit += (.12 - b.pit) * k; } n.P.gun.getWorldPosition(V); for (let i = 0; i < 9; i++) { const u = (t * 1.9 + i / 9) % 1, r = .8 + u * 6 * u0; this.blaze.flame(V.x + Math.sin(a) * r, V.y - .3 + u * u * .9, V.z + Math.cos(a) * r, .35 + u * 1.7, .5 + u * 2.1, 1 - u * .45, i * 1.7, i === 4 ? 1.1 : 0); } }
   light() { const { G, key: { who, k, c } } = this, p = G.camera.position; let x = 0, z = 0; for (const w of who) { const q = w === 'dazza' ? G.me : G.who(w).pos; x += q.x / who.length; z += q.z / who.length; } const dx = p.x - x, dz = p.z - z, l = Math.hypot(dx, dz) || 1; G.lamp([x + (dx * 2.7 + dz * 1.5) / l, G.h(x, z) + 2.4, z + (dz * 2.7 - dx * 1.5) / l], 34 * k, c); }
   get burnt() { return clamp((1 - this.blaze.fire.standing) / (1 - KEEP), 0, 1); }
 
@@ -117,7 +117,7 @@ const SAID = {
   crawl: quips([steve('Not the face! It’s for modelling!'), steve('I’m only casual!'), steve('Tell the agency… I quit.'), steve('I want my mum. And a lawyer.'), steve('Is there a form for this?')], 5), leak: quips([grounds('That’s not supposed to hiss.')], 30), armour: quips([grounds('That tickles.'), grounds('Is that all you’ve got?')], 9), burst: quips([grounds('Hold still! I’m edging!'), grounds('Burn, ya little dandelion!'), grounds('That’s what you get for walking on it!'), grounds('You’re a weed! You’re all weeds!'), grounds('Keep off the grass!')], 8),
 };
 // you, with the shotgun. What's in it stays what it was between one bit and the next
-function arm(G) { G.arm({ gun: 'shotgun', count: true, ammo: N.gun[1], blood: true, roll: true, far: 44, empty: 'Out of shells. Check their pockets', targets: () => N.crew.targets }); G.WPN.mag.shotgun = N.gun[0]; N.shot = G.ammo; }
+function arm(G) { G.arm({ gun: 'shotgun', count: true, ammo: N.gun[1], blood: true, roll: true, empty: 'Out of shells. Check their pockets', targets: () => N.crew.targets }); G.WPN.mag.shotgun = N.gun[0]; N.shot = G.ammo; }
 function disarm(G) { if (G.armed) N.gun = [G.WPN.mag.shotgun, G.WPN.ammo.shotgun]; G.disarm(); }
 const cotton = G => ['Cotton burnt', () => N ? N.burnt : 0];
 // your gun's empty, or near enough, and nothing's happening: Reload's a button on a phone
@@ -146,6 +146,7 @@ const ROLL = [
 const GIFT = madman('Here. Me nan’s shotgun. She shot a postman with this.'), WILL = pick({
   Yeah: [madman('Course you do. Loud end towards the Steves.')], Nah: [madman('It’s easy. If it’s loud, you’re doing it right.')], Mate: [madman('Don’t get soppy. It’s only a shotgun.')] });
 const RIGHT = [madman('I’m right! I meant that!'), madman('You do the Steves! I’ll do the fire!')], HUM = [steve('It smells like popcorn.', { as: 'steve2' }), steve('Ow. Ow. That’s the hot end.', { as: 'steve4' }), steve('I did a hospitality course for this.', { as: 'steve3' }), steve('Mine’s gone out. Has anyone got a light?', { as: 'steve5' }), steve('Do we do the whole lot, or just round the edges?', { as: 'steve6' }), steve('Are we lighting it, or watering it?', { as: 'steve1' }), steve('My nan’s got one of these.', { as: 'steve3' })];
+const CHUCK = new Quips([madman('Shells! Catch!'), madman('More shells! Try and hit something!')], 1);
 const MATE = new Quips([madman('That’s it! Get off me bloody cotton!'), madman('I’m using beer over here! Full ones!'), madman('One less! Keep going!'), madman('Mind the crop! That’s next year’s wages, that!'), madman('You’re a natural, Dazza!'), madman('Get that one! He looks like a Steve!')], 13), SNUCK = new Quips([madman('Ha! Never heard ya!'), steve('Steve? You’ve gone quiet.')], 8);
 
 // where each of them starts, which way he's working, and whether he's got petrol with him

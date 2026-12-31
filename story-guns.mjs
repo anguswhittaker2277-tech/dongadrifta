@@ -57,7 +57,7 @@ export class Crew {
     if (b.K.sign) b.shield = put(SIGN(), n.root, 0, .92, .5); if (b.K.boss) { b.tank = put(TANK(), n.P.torso, 0, .3, -.24); b.gas = 95; b.TT = { on: () => b.up && b.gas > 0, at: v => b.tank.getWorldPosition(v), r: .27, tall: .2, hot: () => false, shot: (p, d) => this.tanked(b, p, d), last: true, b }; this.targets.push(b.TT); }
   }
   // gone altogether: whoever it was can be somebody else now
-  drop(b) { const s = b.n.sy; if (s) { s.think = s.arms = s.ow = null; s.solid = false; s.low = 0; s.pose = ''; } this.G.gunOn(b.key, null); for (const m of b.kit || []) { m.removeFromParent(); m.geometry.dispose(); } b.kit = null; this.list = this.list.filter(q => q !== b); this.targets = this.targets.filter(T => T.b !== b); }
+  drop(b) { const s = b.n.sy; if (s) { s.think = s.arms = s.ow = null; s.solid = false; s.low = 0; s.pose = ''; } if (this.G.S0.ppl.has(b.key)) this.G.gunOn(b.key, null); for (const m of b.kit || []) { m.removeFromParent(); m.geometry.dispose(); } b.kit = null; this.list = this.list.filter(q => q !== b); this.targets = this.targets.filter(T => T.b !== b); }
   clear() { for (const b of [...this.list]) this.drop(b); for (const f of this.flying) f.m?.removeFromParent(); this.flying = []; this.loot = []; for (const L of this.lots) for (let i = 0; i < L.n; i++) L.off(i); }
 
   /* ---------- what happens to them ---------- */
@@ -87,10 +87,16 @@ export class Crew {
   }
 
   /* ---------- what's left lying about: shells, and something to eat ---------- */
-  leave(x, z, b) { const G = this.G, hungry = G.F.hp < 62 && !this.loot.some(q => q.i === 1), dry = G.ammo < 9, kind = b?.loot === 'pie' || hungry && (!dry || Math.random() < .5) ? 1 : dry || Math.random() < .55 || b?.loot ? 0 : -1; if (kind < 0) return; const L = this.lots[kind], used = this.loot.filter(q => q.i === kind); if (used.length >= L.n) { const o = used[0]; L.off(o.j); this.loot.splice(this.loot.indexOf(o), 1); } let j = 0; while (this.loot.some(q => q.i === kind && q.j === j)) j++; this.loot.push({ i: kind, j, x, z, y: G.h(x, z), t: 0 }); }
+  leave(x, z, b) { const G = this.G, hungry = G.F.hp < 62 && !this.loot.some(q => q.i === 1), dry = G.ammo < 9, kind = b?.loot === 'pie' || hungry && (!dry || Math.random() < .5) ? 1 : dry || Math.random() < .55 || b?.loot ? 0 : -1; if (kind >= 0) this.lay(kind, x, z); }
+  lay(kind, x, z, up = 0) { const { G } = this, L = this.lots[kind], used = this.loot.filter(q => q.i === kind); if (used.length >= L.n) { const o = used[0]; L.off(o.j); this.loot.splice(this.loot.indexOf(o), 1); } let j = 0; while (this.loot.some(q => q.i === kind && q.j === j)) j++; this.loot.push({ i: kind, j, x, z, y: G.h(x, z), t: 0, up, v: 0 }); }
+  // you're as good as out, and there's none lying about: somebody chucks you a couple of boxes
+  dry(dt) {
+    const { G } = this, me = G.me; if (!G.armed || this.hold || G.ammo > 2 || this.loot.some(q => !q.i)) { this.out0 = Math.min(0, (this.out0 || 0) + dt); return; } if ((this.out0 = (this.out0 || 0) + dt) < 2.5) return; this.out0 = -12; let n = 0;
+    for (const a of [.45, -.45, .9, -.9, 1.5, -1.5, 2.3, 3.1]) { const x = me.x + Math.sin(G.F.yaw + a) * 4.4, z = me.z + Math.cos(G.F.yaw + a) * 4.4; if (this.bad(x, z)) continue; this.lay(0, x, z, 6 + n * 2); if (++n > 1) break; } if (n) { G.sfx('g_throw', me, .7, .9, 12); this.on.chuck?.(); }
+  }
   pick(dt) {
     const G = this.G, me = G.me; for (const q of [...this.loot]) {
-      q.t += dt; this.lots[q.i].put(q.j, q.x, q.y + .12 + Math.sin(this.t * 3 + q.j) * .05, q.z, this.t * 1.4 + q.j); if (this.blaze && (q.x - me.x) ** 2 + (q.z - me.z) ** 2 < 1600) this.blaze.spot(q.x, q.y + .3, q.z, 1.5, .34, q.i ? [1, .75, .35] : [1, .45, .25]);
+      q.t += dt; if (q.up > 0) { q.v += 15 * dt; if ((q.up -= q.v * dt) <= 0) { q.up = 0; G.sfx('thud', A.set(q.x, q.y, q.z), .5, 1.7, 8); G.dust(q.x, q.y + .1, q.z, 5, .5); } } this.lots[q.i].put(q.j, q.x, q.y + q.up + .12 + Math.sin(this.t * 3 + q.j) * .05, q.z, this.t * 1.4 + q.j); if (this.blaze && (q.x - me.x) ** 2 + (q.z - me.z) ** 2 < 1600) this.blaze.spot(q.x, q.y + .3, q.z, 1.5, .34, q.i ? [1, .75, .35] : [1, .45, .25]);
       if (Math.hypot(q.x - me.x, q.z - me.z) > 1.5 || G.fell) continue; this.lots[q.i].off(q.j); this.loot.splice(this.loot.indexOf(q), 1); if (q.i) { G.heal(45); G.toast(any(['Somebody’s dinner. Yours now.', 'Still warm. The pie.']), 1.6); G.sySfx('slurp', me, .7, 1.2); } else { G.take(5); G.toast('+5 shells', 1.3); G.sfx('g_reload', me, .6, 1.5, 6); } this.on.got?.(q.i);
     }
   }
@@ -109,10 +115,10 @@ export class Crew {
 
   // Behind which one? Not too close to you, not too far, not somebody else's, and not on the other side of you
   cover(b) {
-    const { G } = this, me = G.me, p = b.n.pos, near = b.K.near || 16; let best = null, low = 1e9; for (const M of G.bales) {
+    const { G } = this, me = G.me, p = b.n.pos, near = Math.max(8, (b.K.near || 16) - (b.push || 0)); let best = null, low = 1e9; for (const M of G.bales) {
       if (this.list.some(q => q !== b && q.up && q.spot === M && q.st !== 'scoot')) continue; const x = M.pos.x - me.x, z = M.pos.z - me.z, d = Math.hypot(x, z); if (d < 6 || d > 46) continue; const hx = M.pos.x + x / d * 2, hz = M.pos.z + z / d * 2; if (this.blaze?.near(hx, hz, 1.6)) continue;
       const go = Math.hypot(hx - p.x, hz - p.z), my = Math.hypot(p.x - me.x, p.z - me.z) || 1, past = Math.max(0, ((p.x - me.x) / my * x + (p.z - me.z) / my * z) / d * -1 + .1), s = go + Math.abs(d - near) * .9 + past * 60 + (M === b.was ? 9 : 0) + Math.random() * 5; if (s < low) { low = s; best = M; }
-    } b.was = b.spot; b.spot = best; return best;
+    } if (b.spot) b.was = b.spot; b.spot = best; return best;
   }
   // where he stands so it's between you and him, and where he steps out to
   behind(M, out, side, v) { const me = this.G.me, x = M.pos.x - me.x, z = M.pos.z - me.z, d = Math.hypot(x, z) || 1; if (!out) return v.set(M.pos.x + x / d * 2.05, 0, M.pos.z + z / d * 2.05); return v.set(M.pos.x + x / d * .9 + z / d * side * 1.95, 0, M.pos.z + z / d * .9 - x / d * side * 1.95); }
@@ -123,8 +129,8 @@ export class Crew {
   /* ---------- having a go at you ---------- */
   fire(b) {
     const { G, G: { F } } = this, K = b.K, from = this.muzzle(b, C), to = this.chest(D), d = from.distanceTo(to), v = F.speedH || 0, wild = b.n1 === 0; b.n1++;
-    // the first one never gets you. After that it's how far off you are, and whether you're moving
-    let p = clamp(.68 - d * .016, .06, .56) * (1 - .5 * Math.min(1, v / 5.5)) * (wild ? 0 : 1) * this.easy * (K.sneak && d < 9 ? 1.35 : 1); if (G.dodging || G.fell || G.skipped()) p = 0;
+    // the first one never gets you, unless he's right on top of you. After that it's how far off you are, whether you're moving, and how long it is since you did
+    let p = clamp(.68 - d * .016, .06, .56) * (1 - .5 * Math.min(1, v / 5.5)) * (wild ? d < 9 ? .6 : 0 : 1) * this.easy * (K.sneak && d < 9 ? 1.35 : 1) * (1 + .8 * clamp(((this.sat || 0) - 2.5) / 4, 0, 1)); if (G.dodging || G.fell || G.skipped()) p = 0;
     const dir = A.copy(to).sub(from).normalize(), wall = G.cast(from, dir, d); if (wall) { to.copy(wall.point); p = 0; G.dust(to.x, to.y, to.z, 3, .35); } const hit = Math.random() < p, n = K.gun === 'shotgun' ? 4 : 1;
     if (!hit && !wall) { const w = .35 + d * .03; to.addScaledVector(dir, 6 + Math.random() * 14); to.x += rnd(-w, w) + Math.cos(b.n.yaw) * any([-.7, .7]); to.y += rnd(-.2, .8); to.z += rnd(-w, w) - Math.sin(b.n.yaw) * any([-.7, .7]); if (d < 24 && Math.random() < .3) G.sfx('g_ric', G.me, .22, rnd(.9, 1.3), 8); }
     for (let i = 0; i < n; i++) { const e = i ? B.copy(to).add(E.set(rnd(-.5, .5), rnd(-.3, .3), rnd(-.5, .5))) : to; if (i) G.tracer(from, e); else G.shoot(from, e, K.snd, clamp(1.05 - d * .012, .45, 1)); } b.kick = 1; this.shots++; this.last = this.t; if (hit) { G.cop(K.dmg * (K.sneak ? clamp(1.25 - d / 24, .4, 1) : 1), dir.x, dir.z); this.on.hit?.(b); }
@@ -140,7 +146,7 @@ export class Crew {
 
   /* ---------- what each of them's up to ---------- */
   step(dt) {
-    this.t += dt; this.air(dt); this.pick(dt); const { G } = this;
+    this.t += dt; this.air(dt); this.dry(dt); this.pick(dt); const { G } = this; this.sat = (G.F.speedH || 0) > 1.3 || G.dodging || G.fell ? Math.max(0, (this.sat || 0) - dt * 3) : Math.min(7, (this.sat || 0) + dt);      // (how long you've been standing there)
     for (const b of this.list) {
       if (!b.up) { if (b.warm > 0 && (b.warm -= dt) > 0 && Math.random() < dt * 5) this.blaze?.smoke(b.n.pos.x, b.n.pos.y + .3, b.n.pos.z, .7, 2.4, { glow: 0 }); continue; } const n = b.n, p = n.pos;
       // what's just hit him, all at once: a shotgun's nine goes in one
@@ -180,7 +186,7 @@ export class Crew {
         const h = this.behind(b.spot, false, 0, D), l = Math.hypot(h.x - p.x, h.z - p.z); if (l > .4) this.toward(b, h.x, h.z, 2.6, dt); else { G.still(n, dt); this.turn(b, to, 5, dt); b.duck = true; } if (this.blaze?.near(p.x, p.z, 2.2) || d < 4.2) { b.duck = false; b.spot = null; b.st = 'go'; b.t = 0; b.cd = 0; break; }
         if (b.cd <= 0 && can) { b.duck = false; b.st = 'peek'; b.t = 0; const s = wrap(G.F.yaw - Math.atan2(b.spot.pos.x - me.x, b.spot.pos.z - me.z)); b.side = Math.abs(s) > .12 && Math.random() < .7 ? Math.sign(s) : Math.random() < .5 ? 1 : -1; const h = this.behind(b.spot, true, b.side, D); if (this.bad(h.x, h.z, b)) b.side *= -1; } break; }
       case 'peek': { up = 1; const h = this.behind(b.spot, true, b.side, D), l = this.toward(b, h.x, h.z, 2.9, dt, 12); if (l < .5 || b.t > 1.4) { b.st = 'aim'; b.t = 0; } break; }
-      case 'aim': { up = 1; b.duck = false; G.still(n, dt); this.turn(b, to, 7, dt); if (!this.sees(b)) { if (b.t > 1.6) { b.st = b.spot ? 'back' : 'go'; b.t = 0; b.cd = rnd(.4, 1.2); } break; } if (b.t > K.aim) { b.st = 'fire'; b.t = 0; b.n1 = 0; b.left = Math.floor(rnd(K.burst[0], K.burst[1] + .99)); b.next = 0; } break; }
+      case 'aim': { up = 1; b.duck = false; G.still(n, dt); this.turn(b, to, 7, dt); if (!this.sees(b)) { if (b.t > 1.3) { b.st = 'go'; b.t = 0; b.cd = rnd(.2, .8); if (b.spot) { b.was = b.spot; b.spot = null; b.push = Math.min(10, (b.push || 0) + 4); } } break; } if (b.t > K.aim) { b.st = 'fire'; b.t = 0; b.n1 = 0; b.left = Math.floor(rnd(K.burst[0], K.burst[1] + .99)); b.next = 0; } break; }
       case 'fire': { up = 1; G.still(n, dt); this.turn(b, to, 4.5, dt); if (b.next > 0) { b.next -= dt; break; } if (b.left-- > 0) { this.fire(b); b.next = K.gap * rnd(.85, 1.25); } else { b.st = b.spot ? 'back' : 'go'; b.t = 0; b.cd = rnd(1.1, 2.6); b.to = null; if (K.sneak) { b.side = -b.side; b.st = 'step'; } } break; }
       // two steps off to the side before the next one
       case 'step': { const a = to + b.side * 1.5; this.toward(b, p.x + Math.sin(a) * 3, p.z + Math.cos(a) * 3, K.run, dt); if (b.t > 1.1) { b.st = 'go'; b.t = 0; } break; }
@@ -201,10 +207,10 @@ export class Crew {
   }
   // The one with the flamethrower. He can't turn as fast as you can run, and the gas is on his back
   grounds(b, dt, d, to) {
-    b.roar ||= this.G.hum('jet', 26); b.roar.at(b.n.pos, b.st === 'burst' ? 1.3 : 0); const { G, blaze } = this, n = b.n, p = n.pos, K = b.K, prey = b.after?.(), T = prey || to, off = this.turn(b, T, b.st === 'burst' ? .85 : b.mad ? 1.5 : 1.15, dt); let up = 1;
+    b.roar ||= this.G.hum('jet', 26); b.roar.at(b.n.pos, b.st === 'burst' ? 1.3 : 0); const { G, blaze } = this, n = b.n, p = n.pos, K = b.K, prey = b.after?.(), T = prey || to, off = this.turn(b, T, b.st === 'burst' ? .78 : b.mad ? 1.5 : 1.15, dt); let up = 1;
     if (b.st === 'burst') {
       G.still(n, dt); const k = Math.min(1, b.t * 2.2), R = 8.6 * k; n.P.gun?.getWorldPosition(C); const sx = Math.sin(n.yaw + b.sweep), sz = Math.cos(n.yaw + b.sweep); b.sweep = Math.sin(b.t * 2.3) * .26; for (let i = 0; i < 9; i++) { const u = ((b.t * 1.9 + i / 9) % 1), r = .7 + u * R; blaze.flame(C.x + sx * r, C.y - .35 - u * u * .85, C.z + sz * r, .35 + u * 1.7, .5 + u * 1.9, 1 - u * .45, i * 1.7, i === 4 ? 1.3 : 0); }
-      if ((b.lick = (b.lick || 0) - dt) <= 0) { b.lick = .1; const r = rnd(2, R); blaze.fire.light(p.x + sx * r, p.z + sz * r, 1.1); const me = G.me, a = Math.abs(wrap(Math.atan2(me.x - p.x, me.z - p.z) - n.yaw - b.sweep)); if (d < R + .4 && a < .24 + .5 / Math.max(1, d) && !G.dodging && this.sees(b)) { G.singe(3.4 * (this.easy > .9 ? 1 : .8)); this.on.hit?.(b); } for (const q of this.list) if (q !== b && q.up && Math.hypot(q.n.pos.x - p.x - sx * 4, q.n.pos.z - p.z - sz * 4) < 2) this.light(q); }
+      if ((b.lick = (b.lick || 0) - dt) <= 0) { b.lick = .1; const r = rnd(2, R); blaze.fire.light(p.x + sx * r, p.z + sz * r, 1.1); const me = G.me, a = Math.abs(wrap(Math.atan2(me.x - p.x, me.z - p.z) - n.yaw - b.sweep)); if (d < R + .4 && a < .24 + .5 / Math.max(1, d) && !G.dodging && this.sees(b)) { G.singe(2.8 * (this.easy > .9 ? 1 : .8)); this.on.hit?.(b); } for (const q of this.list) if (q !== b && q.up && Math.hypot(q.n.pos.x - p.x - sx * 4, q.n.pos.z - p.z - sz * 4) < 2) this.light(q); }
       if (b.t > b.left) { b.st = 'go'; b.t = 0; b.cd = rnd(1.5, 2.4); }
     } else { if (d > K.near || prey) { G.tread(n, n.yaw, K.run * (b.mad ? 1.35 : 1), dt, 2); this.out(b); } else G.still(n, dt); if (b.cd <= 0 && off < .5 && (d < 9.5 || prey)) { b.st = 'burst'; b.t = 0; b.left = b.mad ? 3.4 : 2.7; b.sweep = 0; this.on.say?.('burst', b); } }
     if (b.leak && blaze) { b.tank.getWorldPosition(A); blaze.flame(A.x, A.y, A.z, .4, .9, 1, 8, .35); } b.low += (0 - b.low) * Math.min(1, dt * 6); b.rel += (0 - b.rel) * Math.min(1, dt * 8); b.pit = .08; return up;

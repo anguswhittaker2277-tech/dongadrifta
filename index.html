@@ -5494,7 +5494,8 @@ function footCam(dt) {
   const fresh = !camInit; lookIdleT += dt;
   camYawF -= input.kLR * 1.9 * dt; camPitchF = THREE.MathUtils.clamp(camPitchF - input.kUD * 1.2 * dt, camPitchLo(), 1.15);
   if (input.kLR || input.kUD || inRecRoom()) lookIdleT = 0;  // Keep the view steady while backing through the narrow door.
-  if (lookIdleT > 1.5 && F.speedH > 0.6 && F.mode === 'walk') {
+  // (it comes round behind you as you walk. Not with a gun out: then it's your aim, and nobody else touches it)
+  if (lookIdleT > 1.5 && F.speedH > 0.6 && F.mode === 'walk' && !(wpnArmed() && WEAPONS[WPN.cur].kind !== 'melee')) {
     let d = F.yaw - camYawF; d = Math.atan2(Math.sin(d), Math.cos(d));
     camYawF += d * (1 - Math.exp(-1.4 * dt));
   }
@@ -6117,7 +6118,7 @@ function paraPose(ac) {
 }
 const paraAng = d => Math.atan2(Math.sin(d), Math.cos(d));
 // the aiming camera in the harness: over his right shoulder, looking where the gun points; the aim turns with the wing, and left alone
-// for a couple of seconds (not firing) it eases back to dead ahead and a little down, so flying about you're always pointed somewhere useful
+// for six seconds (not firing) it eases back to dead ahead and a little down, so flying about you're always pointed somewhere useful
 const PA = { k: 0, on: false, yaw0: undefined, fov: null, yawMax: 1.9, pitLo: -0.35, pitHi: 1.15, pitRest: 0.3, told: false };
 const _paC = new THREE.Vector3(), _paL = new THREE.Vector3(), _paH = new THREE.Vector3(), _paF = new THREE.Vector3();
 function paraAimView(dt, v) {
@@ -6133,7 +6134,7 @@ function paraAimCam(dt, ac, armed) {
   if (PA.yaw0 !== undefined) camYawF += paraAng(A.yaw - PA.yaw0); PA.yaw0 = A.yaw;
   lookIdleT += dt;
   let rel = paraAng(camYawF - A.yaw);
-  if (lookIdleT > 2.2 && !(WPN.fire || keys.has('f'))) { const k = 1 - Math.exp(-1.4 * dt); rel -= rel * k; camPitchF += (PA.pitRest - camPitchF) * k; }
+  if (lookIdleT > 6 && !(WPN.fire || keys.has('f'))) { const k = 1 - Math.exp(-1.4 * dt); rel -= rel * k; camPitchF += (PA.pitRest - camPitchF) * k; }
   rel = THREE.MathUtils.clamp(rel, -PA.yawMax, PA.yawMax); camYawF = A.yaw + rel; camPitchF = THREE.MathUtils.clamp(camPitchF, PA.pitLo, PA.pitHi);
   const yaw = camYawF, pit = camPitchF, cp = Math.cos(pit), f = _paF.set(Math.sin(yaw) * cp, -Math.sin(pit), Math.cos(yaw) * cp), rx = -Math.cos(yaw), rz = Math.sin(yaw);
   DAZZA.head.updateWorldMatrix(true, false); const piv = DAZZA.head.getWorldPosition(_paH); piv.y += 0.12;
@@ -15112,7 +15113,7 @@ function rideCam(dt, v, s) {
   const st = v.state, sp = v.spec;
   if (RIDE.yaw0 !== undefined) camYawF += rideAng(st.yaw - RIDE.yaw0); RIDE.yaw0 = st.yaw;
   lookIdleT += dt; camYawF -= input.kLR * 1.9 * dt; camPitchF = THREE.MathUtils.clamp(camPitchF - input.kUD * 1.2 * dt, -0.2, 1.1); if (input.kLR || input.kUD) lookIdleT = 0;
-  if (lookIdleT > 2 && Math.abs(st.v) > 4) camYawF += rideAng(st.yaw - camYawF) * (1 - Math.exp(-1.2 * dt));      // not looking anywhere in particular: it drifts back behind
+  if (lookIdleT > (wpnArmed() ? 6 : 2) && Math.abs(st.v) > 4) camYawF += rideAng(st.yaw - camYawF) * (1 - Math.exp(-1.2 * dt));      // not looking anywhere in particular: it drifts back behind
   if (wpnArmed()) { rideAimCam(dt, v, s); return; }
   const fp = RIDE.fpv !== undefined ? RIDE.fpv : fpPref(); F.fp = fp; F.fpK = fp ? 1 : 0;
   if (fp) {
@@ -16106,7 +16107,7 @@ function wpnShoot(W) {
   let o = camera.position.clone(), aim = camera.getWorldDirection(new THREE.Vector3());
   const muzzle = wpnMuzzle(new THREE.Vector3());
   if (MH.pax || RIDE.v || activeName === 'para') { const tgt = wpnTrace(o, aim, W.range).point; aim = tgt.sub(muzzle).normalize(); o = muzzle.clone(); } const n = W.pellets || 1; const spread = W.spread * (WPN.scope ? 0.2 : 1) * (activeName === 'para' ? 1.15 : 1 + Math.min(1, F.speedH / 4));
-  const ends = [], A = SY.arm?.gun ? SY.arm : null; if (A) syLead(o, aim);
+  const ends = [], A = SY.arm?.gun ? SY.arm : null;
   for (let k = 0; k < n; k++) {
     const d = aim.clone().add(_w1.set((Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread, (Math.random() - 0.5) * 2 * spread)).normalize();
     const hit = wpnTrace(o, d, W.range), ours = A && syBullet(A, o, d, hit); ends.push(hit.point);
@@ -16476,7 +16477,7 @@ function wpnStep(dt) {
     const on = fire && (WPN.ammo[id] || 0) > 0; if (on) WPN.ammo[id] = Math.max(0, WPN.ammo[id] - dt); wpnFlameStep(dt, on); if (AU.ctx) wpnFlameVoice(on);
   }
   WPN.firePrev = fire;
-  if (WPN.hitT > 0) { WPN.hitT -= dt; } if (SY.arm) syLock(); $('xhair').classList.toggle('hit', WPN.hitT > 0 || !!SY.arm?.lock);
+  if (WPN.hitT > 0) { WPN.hitT -= dt; } if (SY.arm && !SY.arm.gun) syLock(); $('xhair').classList.toggle('hit', WPN.hitT > 0 || !!SY.arm?.lock);
   if (!WPN.camDone) wpnCam(dt); WPN.camDone = false; wpnViewModel(dt);
 }
 // minigun motor and flamethrower roar: two little looping voices
@@ -30436,7 +30437,7 @@ function syUi() {
   for (const e of [U.sheet, U.call]) e.addEventListener('click', ev => { const a = ev.target.closest('[data-sy]')?.dataset; if (a) syPress(a.sy, a.id); });
   return U;
 }
-function syHud() { const h = document.documentElement.classList, on = SY.scene || !!SY.end; if (h.contains('syscene') !== on) { h.toggle('syscene', on); actKey = ''; } if (h.contains('syhold') !== !!SY.hold) h.toggle('syhold', !!SY.hold); if (h.contains('symission') !== !!SY.run) h.toggle('symission', !!SY.run); if (h.contains('syarm') !== !!SY.arm) h.toggle('syarm', !!SY.arm); if (h.contains('syroll') !== !!SY.arm?.roll) { const on = h.toggle('syroll', !!SY.arm?.roll); for (const n of $('jump').querySelector('.ring')?.childNodes || []) if (n.nodeType === 3 && n.data.trim()) n.data = on ? 'ROLL' : 'JUMP'; } const cam = !!SY.view && !!SY.bare && !on; if (h.contains('sycam') !== cam) h.toggle('sycam', cam); }
+function syHud() { const h = document.documentElement.classList, on = SY.scene || !!SY.end; if (h.contains('syscene') !== on) { h.toggle('syscene', on); actKey = ''; } if (h.contains('syhold') !== !!SY.hold) h.toggle('syhold', !!SY.hold); if (h.contains('symission') !== !!SY.run) h.toggle('symission', !!SY.run); if (h.contains('syarm') !== !!SY.arm) h.toggle('syarm', !!SY.arm); if (h.contains('syroll') !== !!SY.arm?.roll) { const on = h.toggle('syroll', !!SY.arm?.roll); const n = $('jump').querySelector('span'); if (n) n.textContent = on ? 'Roll' : 'jump'; $('jump').setAttribute('aria-label', on ? 'Roll' : 'Jump'); } const cam = !!SY.view && !!SY.bare && !on; if (h.contains('sycam') !== cam) h.toggle('sycam', cam); }
 // a tap goes on to the next line, and so do Space and Enter
 // What Dazza could say: buttons along the bottom (or 1, 2 and 3), till he's picked one. Gives back what tells you which
 function syPick(L) {
@@ -30747,13 +30748,11 @@ function syArm(o = {}) {
   const ok = (f, back) => (a, b, c) => { try { return f(a, b, c); } catch (x) { console.error('story', x); SY.oops ||= x; return back; } };
   SY.arm = { load: .9, soft: .3, lock: null, shots: SY.arm?.shots || 0, ...o, targets: o.targets ? ok(o.targets, []) : () => [], boom: o.boom && ok(o.boom), mine: o.mine && ok(o.mine, false) }; WPN.stowed = null; const id = o.gun || 'rpg'; WPN.owned[id] = true; if (o.gun) WPN.mag[id] = WEAPONS[id].mag; if (o.count) WPN.ammo[id] = o.ammo ?? 12; WPN.told.aim = 1; WPN.cd = .25; WPN.firePrev = false; wpnSelect(id); syHud(); return SY.arm;
 }
-/* gun: any gun there is, instead of the launcher. Then a target has shot(where, which way) as well, which is told about every bullet that gets it,
+/* gun: any gun there is, instead of the launcher. (Only the launcher finds its own way to anybody: with a gun it goes where you point it.) Then a target has shot(where, which way) as well, which is told about every bullet that gets it,
    and tall: how far up and down from the middle of it it goes, on top of r. Nobody else gets hurt by them. count: it's what's in the magazine and your
    pockets (ammo) and no more, blood: yours, when you cop one, and roll: Jump's a dodge roll while you're moving */
 // is there room in the magazine, and something to put in it?
 const syShort = () => { const id = WPN.cur, W = WEAPONS[id]; return !!W && (WPN.mag[id] || 0) < W.mag && (WPN.ammo[id] || 0) > 0; };
-// a bit of help with the aiming: more of it on a phone
-function syLead(o, aim) { const T = SY.arm.lock; if (!T?.on()) return; T.at(_syE); if (T.tall) _syE.y = THREE.MathUtils.clamp(o.y + aim.y * Math.hypot(_syE.x - o.x, _syE.z - o.z), _syE.y - T.tall, _syE.y + T.tall); aim.lerp(_syE.sub(o).normalize(), PCL.on ? .4 : .85).normalize(); }
 function syBullet(A, o, d, hit) {
   const far = hit.kind === 'world' || hit.kind === 'struct' ? hit.t : 260; let best = null, bt = far;
   for (const T of A.targets()) {      // (how near the bullet gets to the upright line through the middle of it)
@@ -30779,7 +30778,7 @@ function syRocket(P, dt) {
 function syLock() {
   const A = SY.arm, p = camera.position, f = camera.getWorldDirection(_syF), yaw = Math.atan2(f.x, f.z), pit = Math.asin(THREE.MathUtils.clamp(f.y, -1, 1)); let best = null, b = 1e9;
   for (const T of A.targets()) {
-    if (T.blind > SY.t || !T.on()) continue; T.at(_syE).sub(p); const d = _syE.length(); if (d > (A.far || 190) || d < 2) continue; const z = T.r / d, off = Math.hypot(Math.max(0, Math.abs(faAng(Math.atan2(_syE.x, _syE.z) - yaw)) - z), .7 * Math.max(0, Math.abs(Math.asin(_syE.y / d) - pit) - z - (T.tall || 0) / d)); if (off > (T.only ? .01 : .19)) continue;
+    if (T.blind > SY.t || !T.on()) continue; T.at(_syE).sub(p); const d = _syE.length(); if (d > (A.far || 190) || d < 2) continue; const z = T.r / d, off = Math.hypot(Math.max(0, Math.abs(faAng(Math.atan2(_syE.x, _syE.z) - yaw)) - z), .7 * Math.max(0, Math.abs(Math.asin(_syE.y / d) - pit) - z)); if (off > (T.only ? .01 : .19)) continue;
     const s = off + d * .0012 - (T === A.lock ? .035 : 0) - (T.only ? T.last ? -.05 : .06 : 0); if (s >= b) continue; if (!(T.seen > SY.t)) { if (castHit(p, _syE.divideScalar(d), d - T.r - .6)) { T.blind = SY.t + .25; continue; } T.seen = SY.t + .3; } b = s; best = T;
   } A.lock = best;
 }

@@ -208,7 +208,7 @@ function* brewGuns(G, fresh) {
     } finally { g.on = false; }
   }
   const giantT = ['steve1', 'steve2', 'steve3'].map(who => { const g = () => giants.find(q => q.who === who), n = () => G.who(who); return { on: () => !!g()?.on, at: v => { const p = n().pos, k = g().k; return v.set(p.x, p.y + .92 * k, p.z); }, get r() { return .33 * (g()?.k || 1); }, get tall() { return .56 * (g()?.k || 1); }, shot: (p, d) => { const q = g(); q.hp--; if (q.hp % 4 === 0) X.party.burst(p.x, p.y, p.z, 4, 5, 1, n().pos.y); if (q.hp % 9 === 0) G.sfx('m_punch', p, .5, .6, 60); }, hot: () => true }; });
-  const all = [...hogT, ...giantT], gunUp = () => G.arm({ gun: 'minigun', targets: () => all, far: 150 }); yield .2;
+  const all = [...hogT, ...giantT], gunUp = () => G.arm({ gun: 'minigun', targets: () => all }); yield .2;
   // they've got the place surrounded, and there's something shiny in the garden
   if (!fresh) {
     hogs.forEach((h, i) => up(h, 17 + (i % 3) * 2.2, (i - 2.5) * 1.7, 1)); hogs.forEach(h => { h.on = false; h.a.yaw = S.yaw(-1, 0); }); up(hogs[0], 13.6, 0, 1); hogs[0].on = false; hogs[0].a.yaw = S.yaw(-1, 0); const idle = G.also((function* () { for (;;) { const dt = yield* tick(); for (const h of hogs) { h.a.gy = h.a.pos.y; h.a.M.root.visible = true; G.hoof(h.a, dt); } nod(G, hogs[0].a, 'boar', .12); } })());
@@ -245,7 +245,7 @@ function* brewBoss(G, fresh) {
   let hp = 600, hit = false, over = false, phase = 0, hits = 0; const max = hp, balls = [], BIG = 1.75, ground = (x, z) => G.h(x, z);
   const boss = { on: () => !over, at: v => v.set(n.pos.x, n.pos.y + .9 * K, n.pos.z), r: .34 * K, tall: .56 * K, hot: () => false, shot: p => { const crit = p.y > n.pos.y + 1.5 * K; hp -= crit ? 2 : 1; if (++hits % 5 === 0) X.party.burst(p.x, p.y, p.z, crit ? 6 : 3, 6, crit ? 1.8 : 1.2, n.pos.y); if (hits % 11 === 0) G.sfx('m_punch', p, .6, .5, 80); } };
   const ballT = Array.from({ length: 6 }, (_, i) => ({ on: () => !!balls[i]?.fly, at: v => v.copy(balls[i].p), r: BIG + .5, hot: () => true, shot: () => { const b = balls[i]; if (--b.hp <= 0) { b.fly = false; if (b.m) b.m.t = 0; X.big.off(i); X.ring.off(X.marks.indexOf(b.m)); X.party.burst(b.p.x, b.p.y, b.p.z, 34, 9, 1.4, n.pos.y); G.sySfx('pop', b.p, 1, .7, 60); } } }));
-  G.arm({ gun: 'minigun', targets: () => [...ballT, boss], far: 170 }); G.music('crispin'); G.pop('Giant Crispin!', 'up'); G.goal('Bring him down', { small: () => hit ? 'Headshots count double' : 'Not hit yet', bar: ['Crispin', () => clamp(hp / max, 0, 1)] }); G.tags([() => over ? null : [n.pos.x, n.pos.y + 1.98 * K, n.pos.z]]);
+  G.arm({ gun: 'minigun', targets: () => [...ballT, boss] }); G.music('crispin'); G.pop('Giant Crispin!', 'up'); G.goal('Bring him down', { small: () => hit ? 'Headshots count double' : 'Not hit yet', bar: ['Crispin', () => clamp(hp / max, 0, 1)] }); G.tags([() => over ? null : [n.pos.x, n.pos.y + 1.98 * K, n.pos.z]]);
   // where the ball sits for him, and where he's aiming
   const tee = v => { const f = n.yaw; return v.set(n.pos.x + Math.sin(f) * D, ground(n.pos.x, n.pos.z) + BIG, n.pos.z + Math.cos(f) * D); }, TIME = 2.1;
   const drive = (i, ahead, side) => { const b = balls[i], me = G.me, f = G.F.vel, x = me.x + (f?.x || 0) * ahead + side * Math.cos(n.yaw - HP), z = me.z + (f?.z || 0) * ahead - side * Math.sin(n.yaw - HP), [bu, bv] = S.uv(x, z), [cu, cv] = [clamp(bu, -16, 24), clamp(bv, -14, 14)], [tx, tz] = P(cu, cv); b.from = b.p.clone(); b.to = new T.Vector3(tx, ground(tx, tz) + BIG, tz); b.t = 0; b.T = 1.75; b.fly = true; b.hp = 9; b.m = X.mark(tx, tz, 4.3, b.T); };

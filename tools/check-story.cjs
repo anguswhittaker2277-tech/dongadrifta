@@ -59,6 +59,18 @@ function install() {
     if (!T) return;
     T.at(V); camYawF+=wrap(Math.atan2(V.x-p.x,V.z-p.z)-camYawF)*.16; camPitchF+=(Math.max(-1.1,Math.min(.8,.02-Math.atan2(V.y-p.y,Math.hypot(V.x-p.x,V.z-p.z))))-camPitchF)*.16; lookIdleT=0; WPN.fire=true;
   };
+  // The shotgun: whichever Steve's closest and can be seen, from not too close; out of the fire, not into a bale, shells and pies off the ground; and for the big one, round the back of him, or wait till somebody's got him looking the other way
+  const hunt=()=>{
+    const A=SY.arm, N=SY.G?.night, me=F.pos; if (!A || !N || SY.hold || SY.want) return; if (up(/Sign|Knock/)) press(); const V=new THREE.Vector3(), p=camera.position, L=A.targets().filter(q=>q.on() && q.b && q.b.st!=='scoot'), boss=L.find(q=>q.last), back=boss && Math.abs(wrap(Math.atan2(me.x-boss.b.n.pos.x,me.z-boss.b.n.pos.z)-boss.b.n.yaw))>1.75; let T=null, near=1e9, go=null, mx=0, my=0;
+    for (const q of L) { if (q.b.K.boss && (q!==boss || !back && L.some(o=>!o.b.K.boss))) continue; q.at(V); const d=dist(V.x,V.z,me)+(q.b.alert===false && L.some(o=>o.b.alert!==false)?30:0)-(q===boss && back?99:0); if (d<near) { near=d; T=q; } }
+    const s=Math.sin(camYawF), c=Math.cos(camYawF), bad=(x,y)=>{ const X=me.x+(s*y-c*x)*2.2, Z=me.z+(c*y+s*x)*2.2; return N.blaze.near(X,Z,1.1) || SY.G.bales.some(M=>dist(X,Z,M.pos)<1.9); }, get=N.crew.loot.filter(q=>q.i?F.hp<70:WPN.ammo.shotgun<10).map(q=>[dist(q.x,q.z,me),q]).sort((a,b)=>a[0]-b[0])[0]; if (get && get[0]<26) go=get[1];
+    if (T) {
+      T.at(V); near=dist(V.x,V.z,me); const e=wrap(Math.atan2(V.x-me.x,V.z-me.z)-camYawF), see=!castHit(p,V.clone().sub(p).normalize(),V.distanceTo(p)-.5), want=T===boss?back?6:12:11; camYawF+=e*.1+(Math.random()-.5)*.03; camPitchF+=(Math.atan2(p.y-V.y,Math.hypot(V.x-p.x,V.z-p.z))-camPitchF)*.1; lookIdleT=0;
+      my=near>want?1:near<want-(T===boss?1.5:5) || F.hp<45 && T!==boss?-1:0; if (!see && near<20 || T===boss && !back) mx=Math.sin(B.now*.4)>0?1:-1; input.run=near>40; if (near<want+8 && Math.abs(e)<.1 && see && (T!==boss || back) && WPN.mag.shotgun>0 && !(WPN.reloadT>0) && WPN.cd<=0) WPN.fire=B.now%.5<.2;
+    }
+    if (go) { const a=Math.atan2(go.x-me.x,go.z-me.z)-camYawF; my=Math.cos(a); mx=-Math.sin(a); } if ((mx || my) && bad(mx,my) || N.blaze.near(me.x,me.z,.9)) for (const [x,y] of [[mx+1,my],[mx-1,my],[1,0],[-1,0],[0,-1],[0,1],[.7,.7],[-.7,.7]]) if ((x || y) && !bad(x,y)) { mx=x; my=y; break; }
+    const l=Math.hypot(mx,my)||1; input.x=mx/l; input.y=my/l; input.jump=(mx || my) && F.hp<60 && B.now%1.6<.03; if ((!WPN.mag.shotgun || WPN.mag.shotgun<3 && near>20) && WPN.ammo.shotgun>0 && !(WPN.reloadT>0)) wpnReload();
+  };
   const at=(a,b)=>PL.spot(a,b), move=(name,x,z,yaw,v)=>{ syCar(name,x,z,yaw); S.v=v; S.vx=Math.sin(yaw)*v; S.vz=Math.cos(yaw)*v; camInit=false; };
 
   // Who does what in each part of each mission. (No robot: it's only a scene.)
@@ -67,6 +79,7 @@ function install() {
     cake:[null, ()=>{      // (the whole five kilometres of it takes four minutes: just the start, on to the dirt, and through the gate)
       const W=B.W||=SY.G.road({x:S.pos.x,z:S.pos.z},at(...PL.AT.drop)), go=d=>{ const [x,z,a,b]=W.spot(d); move('ute',x,z,Math.atan2(a,b),12); }; B.d=W.find(S.pos.x,S.pos.z,B.d??null).at; if (!B.hop && B.d>240) { B.hop=1; go(B.d=4170); } else if (B.hop===1 && B.d>4360) { B.hop=2; go(B.d=4560); } line(22,13);
     }],
+    night:[hunt,hunt,hunt],
     eye:[null, ()=>{
       const A=VEH.drone.st, P=B.P||=[[80,-15,8,[92,-1.2]],[62,-30,10,[85,-41]],[60,.3,2.2,[78.4,0]]], q=P[B.i||0]; if (activeName!=='drone') return; if (A.landed && !B.up) { input.y=1; return; } B.up=true;
       const [gx,gz]=q?at(q[0],q[1]):[A.home.pos.x,A.home.pos.z], [lx,lz]=q?at(...q[3]):[gx,gz], dx=gx-A.pos.x, dz=gz-A.pos.z, d=Math.hypot(dx,dz), k=Math.min(1,d/14)/(d||1), s=Math.sin(A.yaw), c=Math.cos(A.yaw), high=funH(A.pos.x,A.pos.z)+(q?(d>45?16:q[2]):d>12?14:0);
@@ -91,7 +104,8 @@ function install() {
     }, ()=>shoot(true)],
   };
 
-  const worn=()=>{ const u=DAZZA.ppl?.u; return JSON.stringify([DAZZA.hat.visible,Math.round(DAZZA.hipL.rotation.z*1000)/1000+0,u && [u.uSt.value.toArray(),...['uSh','uSh2','uPa','uShoe'].map(k=>u[k].value.getHex())]]); };      // (what Dazza's got on)
+  const crop=()=>{ let n=0; for (const v of cropTexture.image.data) n+=v; return n; };      // (how the cotton looks, all of it)
+  const worn=()=>{ const u=DAZZA.ppl?.u; return JSON.stringify([DAZZA.hat.visible,Math.round(DAZZA.hipL.rotation.z*100)/100+0,u && [u.uSt.value.toArray(),...['uSh','uSh2','uPa','uShoe'].map(k=>u[k].value.getHex())]]); };      // (what Dazza's got on)
   window.yard={
     run(code) { return eval(code); },      // (the game's a module: this reaches inside it)
     step(seconds) { for (let i=Math.round(seconds*60);i-->0;) updateWorld(dt,dt); },
@@ -107,13 +121,21 @@ function install() {
     // The same part again: R, twice, or failing it and the button on the card
     again(how) { if (how==='r') { tapKey('r'); updateWorld(dt,dt); const said=id('toast').textContent; tapKey('r'); return said; } SY.run.fail('Only a test'); this.settle('SY.ui.sheet.classList.contains("show")'); return id('sySheet').innerText; },
     // Where everything is: to hold up against how it was before
-    look() { used.clear(); return {hour:WX.hour,mode:WX.mode,on:worn()}; },
+    look() { used.clear(); return {hour:WX.hour,mode:WX.mode,on:worn(),crop:crop()}; },
     left(was) {
       const out=[], me=plRealPos(); if (/\bsy|twjob/.test(document.documentElement.className)) out.push('the screen’s still in it: '+document.documentElement.className); for (const k of ['run','end','scene','hold','goal','cam','view','G','line']) if (SY[k]) out.push('SY.'+k); if (SY.ppl.size+SY.props.length+SY.btns.length+SY.tags.length) out.push('people, props or buttons');
       if (TW.target || TW.ui.mark?.visible) out.push('its marker'); if (SY.arm || SY.guns || WPN.cur || WPN.owned.rpg || WPN.proj.length) out.push('the rocket launcher'); if (WPN.burns.length || new THREE.Vector3(0,1,0).applyQuaternion(DN.root.quaternion).y<.999) out.push('a fire, or the dunny on a lean'); if (FX || worn()!==was.on) out.push('the look of it, or what you’ve got on '+worn()+was.on); for (const n of NPC.list) if (Math.abs(n.root.scale.x-n.s)>1e-3 || n.s<.8 || n.s>1.3) out.push(n.name+' is '+n.root.scale.x+' of a person'); if (SY.crew || SY.nodogs || GOLF.bugs.some(w=>w.root.visible)) out.push('crew, dogs or buggies'); if (!VEH.ute.model.box.visible) out.push('no toolbox on the ute');
       for (const k of used) { const v=VEH[k], p=posOf(v), h=k==='bomb' || k==='patrol'?null:HOME[k]; if (v.wrecked || WPN.VD[k]?.wrecked || h && Math.hypot(p.x-h.x,p.z-h.z)>1.5 && Math.hypot(p.x-me.x,p.z-me.z)>50 && !(v.npc && !v.npc.sy)) out.push('the '+k+' at '+Math.round(p.x)+','+Math.round(p.z)); }      // (home, or left where you can get back in it)
       for (const n of NPC.list) if (n.sy) out.push(n.name+' is still in it'); else if (n.pos.y-groundAt(n.pos.x,n.pos.z,n.pos.y+1,n.pos.y)>1.2) out.push(n.name+' is up in the air'); for (const n of ['Madman','Dima','Matt','Angus']) { const q=NPC.list.find(m=>m.name===n); if (!q || q.ko || !insideYard(q.pos.x,q.pos.z)) out.push(n+' isn’t home'); }
+      if (crop()!==was.crop || BALES.length || workLight.userData.off || F.rollT>0) out.push('burnt cotton, bales or the torch');
       if (Math.abs(WX.hour-was.hour)>.4 || WX.mode!==was.mode) out.push('it’s '+WX.hour+' '+WX.mode); if (F.hp<100 || F.dead || !DAZZA.root.visible && activeName==='foot' && !F.fp || !['walk','seated'].includes(F.mode)) out.push('you’re '+F.mode+' '+F.hp); return out;
+    },
+    // A gun shoots where it's pointed and nobody helps: three goes a good bit wide of a Steve who's standing still, then three right at him
+    straight() {
+      const C=SY.G.night.crew, b=C.list.find(q=>q.up && !q.K.sign), n=b.n, V=new THREE.Vector3(), put=a=>{ const x=F.pos.x+Math.sin(a)*9, z=F.pos.z+Math.cos(a)*9; n.pos.set(x,funH(x,z),z); };
+      let at=0; for (let a=0;a<6.2;a+=.3) { put(a); b.T.at(V); const o=new THREE.Vector3(F.pos.x,F.pos.y+1.6,F.pos.z); if (!castHit(o,V.clone().sub(o).normalize(),9.5)) { at=a; break; } }
+      const go=off=>{ for (let i=0;i<40;i++) { put(at); still(); b.T.at(V); const p=camera.position; camYawF=Math.atan2(V.x-p.x,V.z-p.z)+off; camPitchF=Math.atan2(p.y-V.y,Math.hypot(V.x-p.x,V.z-p.z)); lookIdleT=0; updateWorld(dt,dt); } b.hurt=0; for (let i=0;i<3;i++) wpnShoot(WEAPONS.shotgun); const h=b.hurt; b.hurt=0; return h; };
+      C.hold=true; const out=[go(.17),go(0),SY.arm.lock]; C.hold=false; return out;
     },
     // The holes on the way with the cake, and how many of them there's nothing lying over but their own pink ring
     holes() {
@@ -158,7 +180,8 @@ async function mission(p,id,start,out) {
   for (let i=0;i<parts;i++) {
     s=await now(); assert.equal(s.part,i,id+' is up to part '+(i+1)+' '+JSON.stringify(s)); const last=i===parts-1;
     if (i && !last) {      // a couple of seconds of it, the way you'd get there, then the same part again
-      s=await play(3,{idle:true}); assert.ok(s.part===i && !s.end && !s.oops,id+' part '+(i+1)+' gets going '+JSON.stringify(s)); if (i%2) assert.match(await p.evaluate(()=>yard.again('r')),/R again/); else { const card=await p.evaluate(()=>yard.again('fail')); assert.match(card,/Mission failed[\s\S]*Only a test/i); await tap('#sySheet [data-sy=again]'); }
+      s=await play(3,{idle:true}); assert.ok(s.part===i && !s.end && !s.oops,id+' part '+(i+1)+' gets going '+JSON.stringify(s)); if (i%2) { if (id==='night') await run('WPN.mag.shotgun=6; void 0'); assert.match(await p.evaluate(()=>yard.again('r')),/R again/); }      // (R's for reloading, unless it's full)
+       else { const card=await p.evaluate(()=>yard.again('fail')); assert.match(card,/Mission failed[\s\S]*Only a test/i); await tap('#sySheet [data-sy=again]'); }
       assert.ok(await settle('SY.run && !SY.end && SY.t<1'),id+' part '+(i+1)+' starts again'); assert.equal((await now()).part,i);
       if (id==='cake' && i===1) { await settle('!!GD.way',6); const a=await p.evaluate(()=>yard.holes()); assert.ok(a.holes>20 && a.off<6 && a.line>100,'the potholes are on the way there '+JSON.stringify(a)); assert.equal(await run('VEH.ute.model.box.visible'),false,'the toolbox stays home'); }
     }
@@ -171,7 +194,7 @@ async function mission(p,id,start,out) {
   const kept=await run('STORE.get("wfy.story")'), stars=await run('SY.book.stars("'+id+'")'); assert.ok(kept.done[id] && stars>=1 && stars>=had && kept.owe>=owed,'it’s kept'); assert.equal((card.match(/★/g)||[]).length || stars,stars); assert.deepEqual(await p.evaluate(w=>yard.left(w),was),[],id+' puts everything back');
   out.push(id+' '+stars+'★ '+goes.join(', ')+' in '+Math.round((Date.now()-t0)/1000)+'s'); return card;
 }
-const ALL = ['piece','cake','eye','royal','brew','valet','launch'], last = id=>id===ALL.at(-1), wanted = id=>!only.length || only.includes(id);
+const ALL = ['piece','cake','night','eye','royal','brew','valet','launch'], last = id=>id===ALL.at(-1), wanted = id=>!only.length || only.includes(id);
 const done = (p,id)=>p.evaluate(L=>{ yard.run('SY.ui?.sheet.classList.remove("show"); void 0'); for (const m of L) yard.run('SY.book.stars("'+m+'") || SY.book.pass("'+m+'",[false,false],0); void 0'); },ALL.slice(0,ALL.indexOf(id)));
 
 // Off the board, off the card of the one before, and off its letter in the world
@@ -187,8 +210,8 @@ async function some(browser,errors,list,first,out) {
 // Doing nothing, giving up, the phone ringing, and a bug in it
 async function idle(browser,errors,out) {
   const p=await open(browser,errors), {tap,run,now,step,play,settle,begun,quit}=tools(p), was=await p.evaluate(()=>yard.look()), begin=(id,i)=>run('SY.book.open=()=>true; syStart("'+id+'",'+i+'); void 0').then(begun);
-  for (const [id,i,why,max] of [['piece',1,/got away/i,90],['launch',1,/dunny|toilet/i,90],['launch',5,/got away|golf buggy/i,90],['royal',1,/./,150],['eye',1,/pranged/i,20],['brew',1,/fell off the pig/i,90],['brew',2,/shot by a pig/i,90],['brew',3,/golf ball/i,120]]) {
-    await begin(id,i); let s=id==='eye'?await (async()=>{ await play(2); await run('VEH.drone.st.pos.y=40; VEH.drone.st.landed=false; wpnVehDamage(VEH.drone,999,new THREE.Vector3(0,-1,0),"shot"); void 0'); return play(max,{idle:true}); })():await play(max,{idle:true}); assert.ok(s.end==='fail' && why.test(s.why),id+', doing nothing: '+JSON.stringify(s)); out.push('nothing done in '+id+': “'+s.why+'” after '+Math.round(s.took)+'s');
+  for (const [id,i,why,max] of [['piece',1,/got away/i,90],['launch',1,/dunny|toilet/i,90],['launch',5,/got away|golf buggy/i,90],['royal',1,/./,150],['eye',1,/pranged/i,20],['brew',1,/fell off the pig/i,90],['brew',2,/shot by a pig/i,90],['brew',3,/golf ball/i,120],['night',0,/cotton.s gone/i,20],['night',1,/shot by a bloke called Steve/i,150],['night',2,/edged by Steve from Grounds/i,150]]) {
+    await begin(id,i); let s=id==='eye'?await (async()=>{ await play(2); await run('VEH.drone.st.pos.y=40; VEH.drone.st.landed=false; wpnVehDamage(VEH.drone,999,new THREE.Vector3(0,-1,0),"shot"); void 0'); return play(max,{idle:true}); })():id==='night' && !i?await (async()=>{ for (let k=0;k<60 && !(await now()).goal;k++) await play(1); await run('{ const F=SY.G.night.blaze.fire; for (const [x,z] of [[-20,170],[-50,190],[-10,210],[-40,230],[0,250],[-60,260],[20,200]]) F.gone(x,z,34); } void 0'); return play(max,{idle:true}); })():id==='night' && i===1?await (async()=>{ for (let k=0;k<60 && !await run('!!SY.arm && !SY.scene && !SY.want && SY.G.night.crew.up.length>0');k++) await play(1,{idle:true}); const [wide,on,lock]=await p.evaluate(()=>yard.straight()); assert.ok(wide===0 && on>0 && lock===null,'no aiming for you with a gun '+[wide,on,lock]); return play(max,{idle:true}); })():await play(max,{idle:true}); assert.ok(s.end==='fail' && why.test(s.why),id+', doing nothing: '+JSON.stringify(s)); out.push('nothing done in '+id+': “'+s.why+'” after '+Math.round(s.took)+'s');
     await settle('SY.ui.sheet.classList.contains("show")'); assert.match(await p.innerText('#sySheet'),why); await tap('#sySheet [data-sy=quit]'); assert.ok(await settle('!SY.run && !SY.end')); await step(.4); assert.deepEqual(await p.evaluate(w=>yard.left(w),was),[],'given up '+id); assert.ok((await now()).on==='foot');
   }
   await begin('valet',2); await play(3); await quit(); assert.ok(await settle('!SY.black'),'and it’s light again'); await tap('#menubtn'); assert.ok(!await p.isVisible('#outbtn'),'and there’s nothing to give up on now'); await tap('#menuClose'); assert.deepEqual(await p.evaluate(w=>yard.left(w),was),[],'given up half way');
@@ -222,7 +245,7 @@ async function phone(browser,errors,list,out) {
   async function cards(what) { await each(async size=>{ assert.deepEqual(await p.evaluate(()=>{ const c=document.querySelector('#sySheet .yardCard').getBoundingClientRect(); return [...yard.fits('#sySheet .yardCard,#sySheet .btns button'),...[...document.querySelectorAll('#sySheet .yardCard *')].filter(e=>e.getBoundingClientRect().right>c.right+1).map(e=>e.textContent+' sticks out')]; }),[],what+' '+size); }); }
   if (list.includes('piece')) {
     await run('delete SY.book.open; SY.test=true; SY.book.m.rung=""; SY.ringT=0; void 0'); assert.ok(await settle('!!SY.ring',60),'the phone rings'); await each(async size=>assert.deepEqual(await p.evaluate(()=>yard.fits('#syCall,#syCall button')),[],'ringing '+size)); await tap('#syCall [data-sy=answer]'); await step(.1); await each(async size=>assert.deepEqual(await p.evaluate(()=>yard.fits('#syCall,#syCall button')),[],'on the phone '+size)); await tap('#syCall [data-sy=x]');
-    await tap('#funBtn'); await tap('#challengeNav [data-section=story]'); await each(async size=>{ const r=await p.evaluate(()=>{ const b=document.getElementById('chalBody'), c=document.getElementById('chalCard').getBoundingClientRect(); return {n:document.querySelectorAll('#story .fn-job').length,wide:b.scrollWidth>b.clientWidth+1,off:c.left<0||c.right>innerWidth||c.top<0||c.bottom>innerHeight,bad:/undefined|NaN|null/.test(document.getElementById('story').innerText)}; }); assert.deepEqual(r,{n:7,wide:false,off:false,bad:false},'the story page '+size); });
+    await tap('#funBtn'); await tap('#challengeNav [data-section=story]'); await each(async size=>{ const r=await p.evaluate(()=>{ const b=document.getElementById('chalBody'), c=document.getElementById('chalCard').getBoundingClientRect(); return {n:document.querySelectorAll('#story .fn-job').length,wide:b.scrollWidth>b.clientWidth+1,off:c.left<0||c.right>innerWidth||c.top<0||c.bottom>innerHeight,bad:/undefined|NaN|null/.test(document.getElementById('story').innerText)}; }); assert.deepEqual(r,{n:8,wide:false,off:false,bad:false},'the story page '+size); });
   }
   assert.ok(taps>=list.length,'lines you can tap past'); out.push('phone: '+list.join(', ')); await p.context().close();
 }
@@ -284,11 +307,11 @@ async function music(browser,errors,out) {
   await run('setSound(true); VOX.on=false; SY.book.open=()=>true; void 0');
   const until = expr=>p.waitForFunction(code=>yard.run(code),expr,{timeout:15000});
   const cues=[['piece',1,'diesel'],['brew',1,'pig'],['brew',2,'giants'],['brew',3,'crispin'],
-    ['valet',3,'buggies'],['launch',1,'convoy'],['launch',5,'pursuit']];
+    ['valet',3,'buggies'],['night',1,'convoy'],['night',2,'pursuit'],['launch',1,'convoy'],['launch',5,'pursuit']];
   for (const [mission,part,cue] of cues) {
     await run('syStart("'+mission+'",'+part+'); void 0');
     await begun();
-    for (let i=0;i<50 && !await run('!!SY.tune');i++) await step(.2);
+    for (let i=0;i<50 && !await run('!!SY.tune');i++) { if (mission==='night') await run('if (SY.scene) syCut(); void 0'); await step(.2); }
     assert.equal(await run('SY.tune'),cue,mission+' stage '+part);
     await step(.05);
     await until('syTune(); !!SY.score?.source');
@@ -328,7 +351,7 @@ async function music(browser,errors,out) {
   await run('setActive("foot"); radioTick()');
   assert.ok(await run('!RAD.st && RAD.player.paused'));
   await p.close();
-  out.push('Seven music cues, voice ducking, cutscene, exit, radio rotation and mute');
+  out.push('Nine music cues, voice ducking, cutscene, exit, radio rotation and mute');
 }
 
 (async()=>{
@@ -337,7 +360,7 @@ async function music(browser,errors,out) {
     if (wanted('dialogue')) await dialogue(browser,errors,out);
     if (wanted('music')) await music(browser,errors,out);
     if (mobile) { const L=ALL.filter(wanted); await Promise.all([0,1,2].map(k=>L.filter((m,i)=>i%3===k)).filter(l=>l.length).map(l=>phone(browser,errors,l,out))); }
-    else await Promise.all([some(browser,errors,['piece','cake','brew'],'board',out),some(browser,errors,['eye','royal'],'letter',out),some(browser,errors,['valet','launch'],'board',out),(async()=>{ if (wanted('idle')) await idle(browser,errors,out); if (wanted('mates')) await mates(browser,errors,out); })()]);
+    else await Promise.all([some(browser,errors,['piece','cake','brew'],'board',out),some(browser,errors,['night','eye','royal'],'letter',out),some(browser,errors,['valet','launch'],'board',out),(async()=>{ if (wanted('idle')) await idle(browser,errors,out); if (wanted('mates')) await mates(browser,errors,out); })()]);
     assert.deepEqual(errors,[]); console.log((mobile?'Phone':'Desktop')+' passed the story'+(only.length?': '+only.join(', '):'')); for (const l of out) console.log('  '+l);
   } finally { if (errors.length) console.error(errors.slice(0,4)); if (process.exitCode || errors.length) for (const l of out) console.error('  '+l); await browser.close(); }
 })().catch(e=>{ console.error(e); process.exitCode=1; });

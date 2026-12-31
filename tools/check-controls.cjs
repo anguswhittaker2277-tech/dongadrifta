@@ -35,6 +35,11 @@ function install() {
       wpnTake('pistol'); wpnSelect('pistol');
       WPN.mag.pistol=0; WPN.ammo.pistol=20;
     },
+    // Four seconds sideways without touching the aim: how far round the view's gone on its own. A gun's aim is yours; empty-handed it comes round behind you
+    swing(gun) {
+      const was=WPN.cur; wpnSelect(gun); standFarmerAt({x:40,y:funH(40,120),z:120},0); F.yaw=camYawF=0; lookIdleT=0;
+      for (let i=0;i<120;i++) { input.x=-1; input.y=0; advanceWorld(1/30); } input.x=0; const round=Math.abs(camYawF); wpnSelect(was); return round;
+    },
     step() { advanceWorld(1/30); },
     minimap() {
       drawMinimap();
@@ -389,6 +394,7 @@ async function check() {
       assert.equal(await visible('#resetBox'),false);
       assert.equal((await read()).weapon,'pistol');
       assert.ok((await read()).reloading);
+      assert.ok(await page.evaluate(()=>controls.swing('pistol'))<.001,'the view stays where the gun’s pointed'); assert.ok(await page.evaluate(()=>controls.swing(null))>.5,'and comes round behind you without one');
     }
     assert.deepEqual(errors,[]);
     assert.equal(issues.length,0,'HUD overlaps');
