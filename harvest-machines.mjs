@@ -365,7 +365,7 @@ export function buildFieldBin() {
   for(let i=0;i<12;i++)h.pin(silver,.028,.612,0,.21+i*.291,1.996,0,0,half);
   h.box(deep,1.492,.657,.158,0,2.126,-1.902);
   sign(root,'WHEAT',0,2.141,-1.985,1.363,.408,pi,'#fff');
-  h.build('Field 6 wheat bin');
+  h.build('Wheat field bin');
   return {root,fill(litres){
     grain.visible=litres>0;
     grain.position.y=.41+Math.min(2.66,litres/11200);

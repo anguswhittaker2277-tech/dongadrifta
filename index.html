@@ -523,8 +523,8 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
   #hpbar{top:calc(130px + env(safe-area-inset-top,0px));width:76px}#wasted{font-size:44px}}
 </style>
 
-<link rel="stylesheet" href="./hud.css?v=3">
-<link rel="stylesheet" href="./menus.css?v=2">
+<link rel="stylesheet" href="./hud.css?v=4">
+<link rel="stylesheet" href="./menus.css?v=3">
 <link rel="stylesheet" href="./darts.css">
 <link rel="stylesheet" href="./fun.css?v=5">
 <link rel="stylesheet" href="./story.css?v=4">
@@ -752,17 +752,19 @@ import { buildIrrigation } from './field-water.mjs?v=3';
 import { workPose, ease as primeEase, splashEffect, SET_DOWN, FINISH } from './siphon.mjs';
 import { createWater,canPrime } from './water-control.mjs';
 import { farmFurniture } from './field-edges.mjs';
-import { installFieldMap, fieldNumbers, localWater } from './field-map.mjs?v=3';
+import { installFieldMap, fieldNumbers, localFields, localWater } from './field-map.mjs?v=4';
 import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
 import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs?v=3';
 import { farmTracks, roadState } from './road-maintenance.mjs';
 import { roadSurfaceMesh } from './road-surface.mjs';
 import { buildDeereA } from './deere-a.mjs';
 import { buildWalkabout, buildEvion, buildFinch, finchSize, buildFieldBin, wheatStand, grainMaterial, grainStream } from './harvest-machines.mjs?v=2';
-import { wheat, harvestState, spout, finchSpout, combineHome, binHome, outlet, overBin, overStore, receival, finchCapacity, motherCapacity, motherHome, motherSpout, overMother } from './wheat.mjs?v=2';
+import { cotton, across as rowAcross, along as rowAlong, worldX as rowX, worldZ as rowZ, cropBits, readCrop } from './crop-grid.mjs';
+import { cropTexture, cropOrigin, cropView } from './crop-view.mjs';
+import { wheat, harvestState, spout, finchSpout, combineHome, binHome, outlet, overBin, overStore, receival, finchCapacity, motherCapacity, motherHome, motherSpout, overMother } from './wheat.mjs?v=3';
 import { buildDragbucket, dragbucketSize, buildTrailedTool, buildFrontTank, buildGasRig, buildPlanter, gasRigSize, planterSize, speedtillerSize } from './implement-models.mjs?v=6';
 import { soilGrain, workedSoil } from './worked-soil.mjs?v=2';
-import { newGround, cell as cultCell, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from './cultivation.mjs?v=4';
+import { newGround, cell as cultCell, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from './cultivation.mjs?v=5';
 import { readScan } from './scan-loader.mjs';
 import { hold, releasePointers, stickControl } from './controls.mjs';
 import { fitWorkshop, workshopSlab, bay as MT_BAY, layout as MT_LAYOUT } from './workshop.mjs';
@@ -8537,7 +8539,7 @@ const HINTS = {
   mack:    'The Mack grain truck. Order a load at the grain shed for the <b>urea job</b>: open the shed door, <b>reverse into the marked bay</b> without touching anything, stay under 10 km/h in the shed, and tip. Five levels; three stars each.',
   rx:      'The 9RX: 690 hp on four tracks. It <b>bends in the middle</b> to steer: the hinge swings over steadily, and at speed it won\u2019t give you full lock, so slow down for tight turns. <b>Hold GAS</b> to go; <b>Brake</b> reverses when stopped. The handbrake is the park brake. Back up to a drawbar in the east lot and choose <b>Hook up</b>. Use the lime dragbucket after rain.',
   deereA: 'John Deere Model A · 34 hp. Grade roads with the <b>dragbucket</b> or try pulling the <b>Walkabout</b>. Ease off the throttle to get the front wheels down to steer.',
-  evion:  'Cut the wheat in Field 6. <b>Start separator</b>, <b>Lower header</b> and drive forward. Swing the pipe over the blue Finch on your left. <b>Unload</b> keeps running if you miss. Check the pipe camera with Q.',
+  evion:  'Cut the wheat in Field 2. <b>Start separator</b>, <b>Lower header</b> and drive forward. Swing the pipe over the blue Finch on your left. <b>Unload</b> keeps running if you miss. Check the pipe camera with Q.',
   picker:  '<b>Left thumb</b> drives; the <b>back wheels steer</b>, so the tail swings wide. <b>Start picking</b>, <b>Lower header</b> and drive up the cotton rows. The basket dumps into the chamber, a full chamber wraps a <b>module</b> and rolls it onto the handler: <b>Drop module</b> where you want it. <b>Configure</b> (stopped) picks the model and wrap colour.',
   dirtbike: '<b>Left thumb</b> steers and shifts your weight. <b>GAS</b> and <b>Brake</b> on the right. Lean back + gas = <b>wheelie</b>. Jumps: lean back up the face, <b>flick forward at the lip</b>. Stopped? Hold <b>Brake</b> to back up.',
   buggy:   'Polaris Ranger. <b>Hold GAS</b>, steer into a corner and <b>tap Handbrake</b> to hang the tail out. <b>Brake</b> reverses when stopped.',
@@ -8600,7 +8602,7 @@ function drawMinimap(cvArg, rFix) {
   }
   const cv = cvArg || $('minimap'), dpr = Math.min(2, devicePixelRatio || 1);
   const W = Math.round((cv.clientWidth || 168) * dpr);
-  const H = cvArg ? W : Math.round((cv.clientHeight || 112) * dpr);
+  const H = Math.round((cv.clientHeight || 112) * dpr);
   const cx = W / 2, cy = H / 2;
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   const ctx = cv.getContext('2d');
@@ -8611,15 +8613,15 @@ function drawMinimap(cvArg, rFix) {
   // Keep the vertical range while showing more terrain to either side.
   // Include the corners when culling layers as the camera turns.
   const ppm = cy / (rFix || mmR), scale = ppm / (mmW.N / (2 * mmW.half));
-  const reach = (cvArg ? cy : Math.hypot(cx,cy)) / ppm;
+  const reach = Math.hypot(cx,cy) / ppm;
   const [pu, pv] = mapPx(me.x, me.z);
   ctx.save(); ctx.clearRect(0, 0, W, H);
-  if (cvArg) { ctx.beginPath(); ctx.arc(cx, cy, cy, 0, Math.PI * 2); ctx.clip(); }
   ctx.fillStyle = '#5c5040'; ctx.fillRect(0, 0, W, H);
   ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(scale, scale);
   if (PAD.mapCanvas) { const [u0, v0] = mapPx(PAD.x0, PAD.z0), k = mmW.N / (2 * mmW.half); ctx.drawImage(PAD.mapCanvas, u0 - pu, v0 - pv, PAD.sx * k, PAD.sz * k); }
   ctx.drawImage(mmBase, -pu, -pv);
   ctx.scale(1 / scale, 1 / scale);
+  localFields(ctx,me,ppm,dpr,reach);
   localWater(ctx,me,ppm,rFix||mmR,WATER,reach);
   golfOnMap(ctx, me, ppm, dpr, reach);
   drawWarrenMap(ctx, me.x, me.z, ppm, dpr, THF_ROUTE, !!rFix, reach);
@@ -8627,16 +8629,15 @@ function drawMinimap(cvArg, rFix) {
   ctx.restore();
   const c = Math.cos(rot), s = Math.sin(rot);
   const edgeX = Math.max(1, cx - 10*dpr), edgeY = Math.max(1, cy - 10*dpr);
-  const toScreen = (x, z) => {
+  const toScreen = (x, z, clampToEdge = true) => {
     const dx = (x-me.x)*ppm, dy = (z-me.z)*ppm;
     const sx = dx*c - dy*s, sy = dx*s + dy*c;
     // Intersect the bearing with the inset frame. Clamping each axis
     // independently would pull distant markers into the four corners.
-    const k = cvArg ? Math.max(1, Math.hypot(sx, sy)/edgeY)
-                    : Math.max(1, Math.abs(sx)/edgeX, Math.abs(sy)/edgeY);
+    const k = clampToEdge ? Math.max(1, Math.abs(sx)/edgeX, Math.abs(sy)/edgeY) : 1;
     return [cx + sx/k, cy + sy/k];
   };
-  if(rFix && rFix<2200)fieldNumbers(ctx,me,rFix,dpr,toScreen,W);
+  if(rFix && rFix<2200)fieldNumbers(ctx,me,rFix,dpr,toScreen,H);
   if (rFix) { streetLabels(ctx, me, rFix, dpr, toScreen); golfLabel(ctx, me, rFix, dpr, toScreen); }
   if (rFix > 1200 && Math.hypot(TOWN.x-me.x,TOWN.z-me.z)<rFix*.87) {
     const [x,y] = toScreen(TOWN.x,TOWN.z);
@@ -9800,7 +9801,6 @@ const easternLakes = [
   {"t":5,"row":0,"poly":[[1833,532],[2713,566],[2713,1243],[2374,1040],[1968,1243],[1799,769]]},
 ];
 const PADDOCKS=[...easternLakes,...farmFields,...storages];
-const workBlocks=[]; // smaller playable wheat and cotton patches inside Field 6
 const ROADS = [
   [5,5,[[431,441],[761,1651],[774,1748]]],
   ...farmLanes.map(path=>[8,4,path])
@@ -9827,9 +9827,9 @@ function drawLayout(ctx, S, colors) {
   // Paint it before the actual paddocks, channels and river.
   ctx.fillStyle = enc(6,0,.5);
   ctx.fillRect(0,tz(2410),S,SZ-tz(2410));
-  // Farm geometry goes into the separate metre-resolution texture for
-  // the world. Draw it here only for the overview behind the yard scan.
-  for (const f of colors ? [...PADDOCKS,...workBlocks] : easternLakes) poly(f.poly, enc(f.t, f.row, 0.3 + r() * 0.4));
+  // Farm fields use the metre-resolution soil texture in the world and
+  // vector outlines on both maps. Only the eastern lakes need baking here.
+  for (const f of easternLakes) poly(f.poly, enc(f.t, f.row, 0.3 + r() * 0.4));
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   // The river has its own bank planting. Keep it out of the irrigation
   // tree generator, which plants nine metres from the channel centre.
@@ -9873,7 +9873,7 @@ function buildPaddocks() {
   const lay = new THREE.CanvasTexture(cv); lay.magFilter = lay.minFilter = THREE.NearestFilter; lay.generateMipmaps = false; lay.flipY = false;
   // A local RG8 texture near the farm keeps eight-metre tracks sharp
   // without increasing the resolution of the entire 12 km floodplain.
-  const {pixels,width,height,x0,z0}=farmMask(workBlocks);
+  const {pixels,width,height,x0,z0}=farmMask();
   const farm=new THREE.DataTexture(pixels,width,height,THREE.RGFormat);
   farm.minFilter=farm.magFilter=THREE.LinearFilter;
   farm.needsUpdate=true;
@@ -9887,10 +9887,10 @@ function buildPaddocks() {
   g.computeBoundingSphere();
   const fogC = scene.fog.color;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { furrows: {value:null}, farm: {value:farm}, farmRect: {value:new THREE.Vector4(x0,z0,width,height)}, lay: { value: lay }, lay0: { value: new THREE.Vector2(PAD.x0, PAD.z0) }, laySize: { value: new THREE.Vector2(PAD.sx, PAD.sz) }, fogColor: { value: fogC }, fogNear: { value: 110 }, fogFar: { value: 360 }, wet: { value: 0 }, sunXZ: { value: new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize() } },
+    uniforms: { crops:{value:cropTexture}, cropOrigin:{value:cropOrigin}, furrows: {value:null}, farm: {value:farm}, farmRect: {value:new THREE.Vector4(x0,z0,width,height)}, lay: { value: lay }, lay0: { value: new THREE.Vector2(PAD.x0, PAD.z0) }, laySize: { value: new THREE.Vector2(PAD.sx, PAD.sz) }, fogColor: { value: fogC }, fogNear: { value: 110 }, fogFar: { value: 360 }, wet: { value: 0 }, sunXZ: { value: new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize() } },
     vertexShader: `varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `
-      uniform sampler2D farm,furrows; uniform vec4 farmRect;
+      uniform sampler2D crops,farm,furrows; uniform vec2 cropOrigin; uniform vec4 farmRect;
       uniform sampler2D lay; uniform vec2 lay0; uniform vec2 laySize; uniform vec3 fogColor; uniform float fogNear, fogFar, wet; uniform vec2 sunXZ; varying vec3 vW;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -9916,20 +9916,24 @@ function buildPaddocks() {
         float u = dot(vW.xz, nrm), v = dot(vW.xz, dir), fw = fwidth(u);
         float n = noise(vW.xz * 0.012) * 0.55 + noise(vW.xz * 0.09) * 0.3 + noise(vW.xz * 0.9) * 0.15;
         float tint = 0.9 + 0.2 * L.b;
+        vec2 cell=floor(vec2(u,v*.5))-cropOrigin;
+        float standing=0.;
+        if(all(greaterThanEqual(cell,vec2(0.))) && all(lessThan(cell,vec2(textureSize(crops,0)))))
+          standing=step(.5,texelFetch(crops,ivec2(cell),0).r);
+        float distant=smoothstep(18.,38.,distance(cameraPosition,vW));
         vec3 col;
         if (t < 0.5) col = mix(vec3(0.50,0.44,0.34), vec3(0.58,0.52,0.40), n);                 // headlands and banks
-        else if (t < 1.5) {                                                                     // cotton: 1 m beds, seedlings just up
+        else if (t < 1.5) {                                                                     // cotton on 1 m beds
           vec3 soil = mix(vec3(0.40,0.31,0.27), vec3(0.50,0.39,0.33), n) * tint;
           float ph = fract(u); float bed = 0.5 + 0.5 * cos((ph - 0.5) * 6.2832);
           vec3 bedc = mix(soil * 0.82, soil * 1.06, bed);
           float near = 1.0 - smoothstep(0.02, 0.12, fw);
           bedc *= 1.0 + near * (0.13 * sin((ph - 0.5) * 6.2832) * dot(sunXZ, nrm) + 0.12 * (noise(vW.xz * 7.0) - 0.5) + 0.08 * (noise(vW.xz * 23.0) - 0.5));   // the sunny side of each bed, and clods
-          float line = smoothstep(0.075, 0.03, abs(ph - 0.5));                       // seedlings along each bed, a few gaps
-          float plant = line * (0.55 + 0.45 * step(0.3, noise(vec2(v * 9.0, floor(u) * 3.1))));
-          vec3 green = vec3(0.36, 0.56, 0.22);
-          vec3 rows = mix(bedc, green, plant);
-          vec3 far = mix(soil * 0.96, green, 0.1);
-          col = mix(rows, far, smoothstep(0.07, 0.3, fw));
+          col=mix(bedc,soil*.96,smoothstep(.07,.3,fw));
+          float fleck=hash(floor(vec2(2.*u,4.*v)))-.5;
+          vec3 bolls=vec3(.84,.79,.70)+.19*(n-.5)+.13*fleck;
+          float rows=mix(.52+.48*smoothstep(.02,.38,bed),.89,smoothstep(.07,.3,fw));
+          col=mix(col,bolls,standing*rows*distant);
           // Match each wet front to the same one-metre gap as the hose.
           int row=int(floor(u+.5))+768;
           if(row>=0 && row<1024){
@@ -9957,6 +9961,9 @@ function buildPaddocks() {
           st = mix(st, st * vec3(1.12, 1.1, 1.02), near * straw * 0.7);
           st *= 1.0 - near * 0.16 * smoothstep(0.55, 0.85, noise(vW.xz * 3.1));
           col = mix(st * (1.0 - 0.1 * lines), st * 0.97, smoothstep(0.08, 0.3, fw));
+          vec3 grain=mix(vec3(.54,.36,.13),vec3(.84,.66,.32),n);
+          grain+=.12*(hash(floor(vec2(4.*u,4.*v)))-.5);
+          col=mix(col,grain,standing*distant);
         } else if (t < 4.5) {
           col=mix(vec3(.66,.60,.52),vec3(.74,.68,.58),n);
         }
@@ -11392,9 +11399,7 @@ function cultAdd(I, aL, aR, bL, bR, vOff) {
 function cultStubble(x,z) {
   const k = cfCellAt(x,z);
   if (k<0 || !CF.cut?.[k]) return;
-  const [,b,n] = CF.where[k];
-  b.setMatrixAt(n,_cfZ);
-  b.instanceMatrix.needsUpdate = true;
+  CF.view.set(k,true,true);
 }
 function cultClear() {
   if (!CULT.mesh) return;
@@ -11403,9 +11408,7 @@ function cultClear() {
   CULT.mesh.geometry.attributes.furrow.clearUpdateRanges();
   CULT.i = CULT.used = 0;
   IMPL.ground = newGround();
-  for (let k=0;k<CF.total;k++) if (CF.cut[k]) {
-    const [,b,n,M] = CF.where[k]; b.setMatrixAt(n,M); b.instanceMatrix.needsUpdate=true;
-  }
+  for (let k=0;k<CF.total;k++) if (CF.cut[k]) CF.view.set(k,true);
 }
 
 function buildImplements() {
@@ -11572,8 +11575,11 @@ function implStanding(I,fx,fz) {
   // Keep both ranks clear of standing plants, including when lowering mid-row.
   const front = I.D.mounted ? .88 : I.D.tex===RIP ? 2.5 : 2.75;
   for (let back=front;back<=I.D.depth;back+=.7) for (let side=-I.D.width/2+.05;side<I.D.width/2;side+=.2) {
-    const k=cfCellAt(I.hitch.x-fx*back+fz*side,I.hitch.z-fz*back-fx*side);
-    if (k>=0 && !CF.cut[k]) return true;
+    const x=I.hitch.x-fx*back+fz*side,z=I.hitch.z-fz*back-fx*side;
+    const k=cfCellAt(x,z);
+    if (k>=0 && !CF.cut[k]) return 'cotton';
+    const w=wheat.at(x,z);
+    if (w>=0 && !HARV.cut(w)) return 'wheat';
   }
   return false;
 }
@@ -11581,9 +11587,10 @@ function implWork(I,dt) {
   const D=I.D, fx=Math.sin(I.yaw), fz=Math.cos(I.yaw);
   if(D.bin){IMPL.working=false;return;}
   if (I.lowered && S.v<-.3) { I.lowered=false; toast('Lifted it to back up',1.2); }
-  if (I.lowered && implStanding(I,fx,fz)) {
+  const crop=I.lowered && !D.blade && implStanding(I,fx,fz);
+  if (crop) {
     I.lowered=false;
-    toast(D.rows ? `Still cotton here. Pick all ${D.rows} rows first` : 'Still cotton here. Pick these rows first',2);
+    toast(crop==='wheat' ? 'Harvest the wheat here first' : D.rows ? `Still cotton here. Pick all ${D.rows} rows first` : 'Still cotton here. Pick these rows first',2);
   }
   IMPL.working = I.lowered && I.low>.85 && S.v>.2 && !S.air;
   if (D.blade) {
@@ -11695,7 +11702,7 @@ function implChip() {
   const state = I.fold!==I.foldT ? (I.foldT ? 'Folding' : 'Unfolding') : I.fold ? 'Transport' :
     I.lowered ? (I.low>.85 ? (IMPL.working ? 'Working' : 'Lowered') : 'Lowering') : I.low ? 'Raising' : 'Raised';
   const gps=D.rows && hpInField(I.hitch.x,I.hitch.z,6)
-    ? rowGuide(CF,I.hitch.x-Math.sin(I.yaw)*D.L,I.yaw,D.width) : '';
+    ? rowGuide(rowAcross(I.hitch.x-Math.sin(I.yaw)*D.L,I.hitch.z-Math.cos(I.yaw)*D.L),I.yaw-AG_ROW,D.width) : '';
   let stage=state;
   if (D.blade) {
     stage=!ROADWORK.storm ? 'Smooth roads · Wait for rain' :
@@ -12212,6 +12219,8 @@ function ddShadowScan() {
 // something done to the whole picture (see trip.mjs): pre, just before it's drawn, and draw, over the top of it once it has been
 let FX = null; const fxDo = (k, raw) => { if (FX) try { FX[k](renderer, raw, scene, camera); } catch (e) { console.error('picture', e); FX = null; } };
 function drawFrame(raw) {
+  CF.view?.follow(camera.position);
+  HV.view?.follow(camera.position);
   if (HIGH && collider) ddShadowStep(raw);
   camera.updateMatrixWorld(); BANG.draw(); fxDo('pre', raw);
   if (!MLOD) drawScene(raw); else { MLOD.step(slodF(), raw); MLOD.begin(); try { drawScene(raw); } finally { MLOD.end(); } }
@@ -14300,7 +14309,7 @@ function chatLog() { const L = CHAT.logEl; if (!L) return; L.textContent = ''; f
     '#chatFeed .cl b{font-weight:800;color:#ffd36a}#chatFeed .cl.me b{color:#9fe0ff}#chatFeed .cl.out{opacity:0}' +
     '@media (max-height:400px){#chatFeed{top:calc(112px + env(safe-area-inset-top,0px))}#chatFeed .cl{font-size:11.5px}}' +
     '#mapSheet{position:fixed;inset:0;z-index:45;display:none;align-items:center;justify-content:center;gap:14px;padding:12px;background:rgba(14,16,15,.42)}#mapSheet.show{display:flex}' +
-    '#mapSheet .mapC{position:relative;width:min(84vh,58vw,520px);aspect-ratio:1}#mapSheet canvas{width:100%;height:100%;border-radius:50%;border:4px solid var(--card);box-shadow:var(--shadow);background:var(--card)}' +
+    '#mapSheet .mapC{position:relative;width:min(92vw,calc(141dvh - 90px),1020px)}#mapSheet canvas{width:100%;aspect-ratio:3/2;height:auto;border-radius:12px;border:4px solid var(--card);box-shadow:var(--shadow);background:var(--card)}' +
     '#mapSheet .zm{position:absolute;right:2%;bottom:2%;display:flex;gap:6px}#mapSheet .zm button,#mapSheet .x{width:40px;height:40px;border-radius:50%;border:0;background:var(--card);box-shadow:var(--shadow);font:800 20px var(--font);color:var(--ink);cursor:pointer}' +
     '#mapSheet .mapCredit{position:absolute;bottom:0;left:0;color:white;background:#17241ef0;font:600 10px/1.35 system-ui;padding:3px 6px;border-radius:5px;text-decoration:none;max-width:55%}' +
     '#mapSheet .x{position:absolute;left:2%;top:2%;font-size:16px}' +
@@ -14327,6 +14336,7 @@ function chatLog() { const L = CHAT.logEl; if (!L) return; L.textContent = ''; f
   box.querySelectorAll('.zm button').forEach(b => b.addEventListener('click', () => { CHAT.R = THREE.MathUtils.clamp(CHAT.R * (+b.dataset.z > 0 ? 0.6 : 1.65), 40, 7800); drawMinimap(CHAT.map, CHAT.R); }));
   CHAT.fields=installFieldMap(box,()=>drawMinimap(CHAT.map,CHAT.R),WATER,waterCommand);
   const mm = $('minimap'); if (mm) mm.addEventListener('click', () => chatOpen(!CHAT.open));
+  addEventListener('resize',()=>{if(CHAT.open && !CHAT.fields.active)drawMinimap(CHAT.map,CHAT.R);});
   addEventListener('keydown', e => { if (e.key === 'Enter' && MP.on && !CHAT.open && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) { e.preventDefault(); chatOpen(true, true); } });
   setInterval(() => { if (CHAT.open) CHAT.box.classList.toggle('mp', !!MP.on); }, 500);
 })();
@@ -18717,10 +18727,9 @@ function stbUI() {
 stbUI();
 
 /* ================================================================
-   HARVEST PATCH, FIELD 6 (west of the sheds): Angus's arable asset, Nov 2026
-   The EVION cuts the 72 m wheat block. The Finch loads directly under its pipe.
+   WHEAT HARVEST, FIELD 2. The Finch loads directly under the EVION pipe.
    ================================================================ */
-const HV = {...wheat,ready:false,dustT:0};
+const HV = {ready:false,dustT:0,total:wheat.count};
 const HARV=harvestState(harvCell,harvSpill,harvestTip);
 // Use the same physical outlet for aiming, the falling stream and the pile.
 // A little crossfall on the headland moves the tip several hand spans.
@@ -18729,39 +18738,15 @@ function harvestTip(cart) {
   const {x,y,z}=cart==='mother' ? motherSpout : cart ? finchSpout : spout;
   return rig.localToWorld(V3(x,y,z));
 }
-// stubble under the crop (drawn over Field 6's cotton beds by the paddock shader)
-workBlocks.push({ t: 3, row: 0, poly: [[HV.x0 - 1, HV.z0 - 1], [HV.x0 + HV.N * HV.C + 1, HV.z0 - 1], [HV.x0 + HV.N * HV.C + 1, HV.z0 + HV.N * HV.C + 1], [HV.x0 - 1, HV.z0 + HV.N * HV.C + 1]] });
 function harvBuild() {
   if (HV.ready || !PAD.grid) return;
   const {geometry,mat}=wheatStand(LOWMEM);
   mat.userData.wet=1;
-  const {N,C}=HV, m=new THREE.Matrix4(), chunk=N/3;
-  HV.where=new Array(N*N);
-  let seed=7;
-  const rnd=()=> (seed=seed*16807%2147483647)/2147483647;
-  for(let a=0;a<N;a+=chunk) for(let b=0;b<N;b+=chunk) {
-    const im=new THREE.InstancedMesh(geometry,mat,chunk*chunk);
-    let n=0;
-    for(let i=a;i<a+chunk;i++) for(let j=b;j<b+chunk;j++) {
-      const x=HV.x0+(i+.5)*C,z=HV.z0+(j+.5)*C;
-      m.makeRotationY(Math.floor(rnd()*4)*Math.PI/2);
-      m.elements[5]=.94+rnd()*.13;
-      m.setPosition(x,padHeight(x,z)-.02,z);
-      im.setMatrixAt(n,m);
-      HV.where[j*N+i]=[im,n++,m.clone()];
-    }
-    im.computeBoundingSphere();
-    scene.add(im);
-  }
-  HV.total=N*N;
-  HV.ready = true;
+  HV.view=cropView(scene,wheat,padHeight,LOWMEM,[geometry,mat]);
+  HV.ready=true;
 }
-const harvestedCell=new THREE.Matrix4().makeScale(0,0,0);
 function harvCell(k,cut) {
-  if(!HV.ready)return;
-  const [im,n,standing]=HV.where[k];
-  im.setMatrixAt(n,cut?harvestedCell:standing);
-  im.instanceMatrix.needsUpdate=true;
+  HV.view?.set(k,cut);
 }
 function harvSpill(p,litres) { addToPile(p.x,p.z,litres/1000,false,true); }
 function harvSetup() {
@@ -18923,7 +18908,7 @@ SPECS.rx.drift = Object.assign({}, DRIFT, { m: 24000, Iz: 60000, a: 2.3, top: 40
 SPECS.mack.drift = Object.assign({}, DRIFT, { m: 14000, Iz: 60000, a: 3.2, top: 100 / 3.6, rev: 12 / 3.6, drive: 1.5, steer: 0.6, steerFast: 0.14, kick: 0.5, catch: 0.3 });
 
 /* ================================================================
-   COTTON PICKING, FIELD 6 (south of the wheat, at the yard end): the CP690 round-module picker at work
+   COTTON PICKING, FIELDS 4, 6 AND 8: the CP690 round-module picker at work
    The FS25 mod's own cycle, as its XML has it:
    - start the picker (drums, doffers and the fan spin up over 4 s, down over 3 s) and lower the header; picking caps
      the speed at 10 km/h (the mod's speedLimit), 25 km/h on the road
@@ -18937,15 +18922,13 @@ SPECS.mack.drift = Object.assign({}, DRIFT, { m: 14000, Iz: 60000, a: 3.2, top: 
    - modules sit where they're dropped: big, heavy, solid. The picker can shove one; anything lighter stops dead
    - Configure (stopped, or standing by it): model year (7760 / CP690 and their decals and add-on parts), module wrap
      colour (yellow, pink, green, orange, blue), window tint, StarFire receiver, row-unit numbers and where they go
-   The crop: 66 rows x 80 m of defoliated cotton ready to pick, in 1 m x 2 m cells; each picked cell leaves bare
-   stalks. Every reset regrows it and clears the modules.
+   Each 1 m x 2 m segment of cotton leaves bare stalks when picked.
    ================================================================ */
-const CF = { epoch: 0, dirty: false, localCuts: 0, room: null, x0: -152, z0: -128, rows: 66, seg: 2, nseg: 40, ready: false, cut: null, left: 0, total: 0, where: null, inst: [] };   // just south of the wheat at the yard end of the paddock (80 m rows)
+const CF = {epoch:0,dirty:false,localCuts:0,room:null,seg:2,ready:false,
+  cut:new Uint8Array(cotton.count),bits:new Uint8Array(Math.ceil(cotton.count/8)),left:cotton.count,total:cotton.count};
 const CP = { on: false, drum: 0, feeding: 0, ft: 1.0, ftT: 1.0, acc: 0, ch: 0, phase: 'pick', pt: 0, hand: 'idle', ht: 0, carry: null, inner: null, wrapAmt: 0,
   mods: [], count: 0, told: {}, chip: null, hyd: 0, fx: null, beacon: 0, wipe: 0, released: false, cfgOpen: false };
 const CP_ACC = 2500, CP_CAP = 10000, CP_CELL_L = 36, CP_PART = 1000, CP_R = 1.19, CP_HALF = 1.19, CP_MID = 1 / CP_ANIM_LEN.folding;  // the mod's foldMiddleAnimTime
-workBlocks.push({ t: 2, row: 0, poly: [[CF.x0 - 2, CF.z0 - 2], [CF.x0 + CF.rows + 2, CF.z0 - 2], [CF.x0 + CF.rows + 2, CF.z0 + CF.nseg * CF.seg + 2], [CF.x0 - 2, CF.z0 + CF.nseg * CF.seg + 2]] });
-
 // ---------- the crop: alpha cards drawn here (brown sticks, white bolls) plus a few solid bolls for depth ----------
 function cfCardTex(picked) {
   // one 2 m stretch of row: seven plants of brown sticks; open bolls (white lobes in a dark dry burr) all over a ready plant,
@@ -19006,37 +18989,18 @@ function cfBuild() {
   matA.userData.wet = matB.userData.wet = 1;
   for (const m of [matA, matB]) { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'))
     .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 0.75, vMapUv.y));'); }; m.customProgramCacheKey = () => 'cfcard'; }   // both faces lit from above
-  // the solid bolls sample the texture's last texel; make that white
-  const gA = cfCellGeo(false), gB = cfCellGeo(true), R = CF.rows, N = CF.nseg, CH = 4;
-  CF.cut = new Uint8Array(R * N); CF.where = new Array(R * N);
-  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const lists = {};
-  for (let j = 0; j < N; j++) for (let i = 0; i < R; i++) { const k = Math.floor(i / (R / CH)) * CH + Math.floor(j / (N / CH)); (lists[k] = lists[k] || []).push([i, j]); }
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), SC = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Matrix4().makeScale(0, 0, 0);
-  for (const k in lists) {
-    const L = lists[k], a = new THREE.InstancedMesh(gA, matA, L.length), b = new THREE.InstancedMesh(gB, matB, L.length);
-    L.forEach(([i, j], n) => {
-      const x = CF.x0 + i + 0.5 + (rnd() - 0.5) * 0.08, z = CF.z0 + (j + 0.5) * CF.seg;
-      P.set(x, padHeight(x, z) - 0.03, z); Q.setFromAxisAngle(UP, rnd() < 0.5 ? 0 : Math.PI); const s = 0.9 + rnd() * 0.2; SC.set(1, s, 1); M.compose(P, Q, SC);
-      a.setMatrixAt(n, M); b.setMatrixAt(n, Z); CF.where[j * R + i] = [a, b, n, M.clone()];
-    });
-    for (const im of [a, b]) { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.frustumCulled = true; scene.add(im); CF.inst.push(im); }
-    b.computeBoundingSphere(); b.boundingSphere = a.boundingSphere.clone();
-  }
-  CF.total = CF.left = R * N; CF.ready = true;
+  CF.view=cropView(scene,cotton,padHeight,LOWMEM,[cfCellGeo(false),matA],[cfCellGeo(true),matB]);
+  CF.ready=true;
 }
-function cfCellAt(x, z) { const i = Math.floor(x - CF.x0), j = Math.floor((z - CF.z0) / CF.seg); return i < 0 || j < 0 || i >= CF.rows || j >= CF.nseg ? -1 : j * CF.rows + i; }
-const _cfZ = new THREE.Matrix4().makeScale(0, 0, 0);
+const cfCellAt=cotton.at;
 function cfSet(k,cut) {
   if (!Number.isInteger(k) || k<0 || k>=CF.total || CF.cut[k]===cut) return false;
-  const [a,b,n,M]=CF.where[k];
-  a.setMatrixAt(n,cut?_cfZ:M);
   // Late joiners can receive the tractor pass before the picker snapshot.
-  const x=CF.x0+k%CF.rows, z=CF.z0+Math.floor(k/CF.rows)*CF.seg;
-  const worked=(IMPL.ground.grid[cultCell(x,z)] | IMPL.ground.grid[cultCell(x,z+1)]) & ~(1<<GAS);
-  b.setMatrixAt(n,cut && !worked?M:_cfZ);
-  a.instanceMatrix.needsUpdate=b.instanceMatrix.needsUpdate=true;
+  const x=cotton.x(k), z=cotton.z(k);
+  const worked=cut && (IMPL.ground.grid[cultCell(x,z-.5)] | IMPL.ground.grid[cultCell(x,z+.5)]) & ~(1<<GAS);
+  CF.view.set(k,cut,worked);
   CF.cut[k]=cut; CF.left+=cut?-1:1;
+  CF.bits[k>>3]^=1<<(k&7);
   return true;
 }
 function cfPick(k) {
@@ -19046,24 +19010,23 @@ function cfPick(k) {
   else CF.dirty=true;
   return true;
 }
-// A field snapshot is 330 bytes. Cuts are additive until the host replants.
+// Cuts are additive across all three fields until the host replants.
 // Keep a guest's local cut visible while older snapshots are in flight.
 function cfSnapshot() {
-  const bytes=new Uint8Array(Math.ceil(CF.total/8));
-  for (let k=0;k<CF.total;k++) if (CF.cut[k]) bytes[k>>3]|=1<<(k&7);
-  return [CF.epoch,packBits(bytes)];
+  return [CF.epoch,cropBits(CF.bits)];
 }
 function cfReceive(snapshot) {
   const room=CF.room;
   if (!room || !CF.ready || !Array.isArray(snapshot) || !Number.isSafeInteger(snapshot[0])) return;
-  const [epoch,text]=snapshot, bytes=readBits(text,Math.ceil(CF.total/8));
+  const [epoch,text]=snapshot, bytes=readCrop(text,CF.bits.length);
   if (!bytes) return;
   if (room.epoch!=null && room.epoch!==epoch) room.pending.clear();
   room.epoch=epoch;
-  for (let k=0;k<CF.total;k++) {
-    const cut=(bytes[k>>3]>>(k&7))&1;
-    if (cut) room.pending.delete(k);
-    if (cut || !room.pending.has(k)) cfSet(k,cut);
+  for(const k of room.pending)if(bytes[k>>3]&(1<<(k&7)))room.pending.delete(k);
+  for(let i=0;i<bytes.length;i++)if(bytes[i]!==CF.bits[i]){
+    for(let k=i*8;k<Math.min(CF.total,i*8+8);k++){
+      if (!room.pending.has(k)) cfSet(k,(bytes[i]>>(k&7))&1);
+    }
   }
 }
 function cfSendCuts() {
@@ -19082,25 +19045,30 @@ function cfCrush(M) {          // whatever a module sits on is flattened (no cot
   if (!CF.ready) return; const ax = M.axis.x, az = M.axis.z;
   for (let u = -CP_HALF; u <= CP_HALF; u += 0.5) for (let w = -CP_R; w <= CP_R; w += 0.5) { const k = cfCellAt(M.pos.x + ax * u - az * w, M.pos.z + az * u + ax * w); if (k >= 0 && !CF.cut[k]) cfPick(k); }
 }
-/* ---------- HAND PICKING: on foot in Field 6, walk up to a row and tap Pick cotton (or tap it again while you're picking to keep going).
+/* ---------- HAND PICKING: on foot in the cotton, walk up to a row and tap Pick cotton (or tap it again while you're picking to keep going).
    You bend in, pluck the lint out of the open bolls and stuff it in a sack at your hip; that 2 m stretch of row goes back to bare
    stalks (the same crop the picker takes, so it counts toward the field's % picked). Seed cotton: about 1.3 kg per 2 m of row
-   (roughly a 12 bale/ha crop). Local only, like the picker's own crop. ---------- */
+   (roughly a 12 bale/ha crop). Only the personal hand tally stays local. ---------- */
 const HPK = { k: -1, x: 0, z: 0, done: false, again: false, kg: 0, n: 0, told: false, chip: null, chipKey: '', seen: 0 };
 const HP_EM = { id: 'hpick', once: 1.05, work: true }, HP_KG = 1.3;
 const hpPicking = () => F.mode === 'emote' && EM.cur === HP_EM;
-function hpInField(x, z, m) { return CF.ready && x > CF.x0 - m && x < CF.x0 + CF.rows + m && z > CF.z0 - m && z < CF.z0 + CF.nseg * CF.seg + m; }
-// the nearest unpicked 2 m of row within arm's reach, favouring the one in front of you
+function hpInField(x,z,m) {
+  return CF.ready && (cfCellAt(x,z)>=0 || cfCellAt(x+m,z)>=0 || cfCellAt(x-m,z)>=0 ||
+    cfCellAt(x,z+m)>=0 || cfCellAt(x,z-m)>=0);
+}
 function hpTarget() {
   if (!CF.ready || activeName !== 'foot' || F.mode !== 'walk' || !F.onGround || F.dead > 0) return null;
-  const fx = Math.sin(F.yaw), fz = Math.cos(F.yaw), px = F.pos.x + fx * 0.45, pz = F.pos.z + fz * 0.45;
-  if (!hpInField(px, pz, 1.5)) return null;
-  const cl = THREE.MathUtils.clamp, i0 = Math.floor(px - CF.x0), j0 = Math.floor((pz - CF.z0) / CF.seg); let best = null, bd = 1.05;
-  for (let i = i0 - 2; i <= i0 + 2; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
-    if (i < 0 || j < 0 || i >= CF.rows || j >= CF.nseg) continue; const k = j * CF.rows + i; if (CF.cut[k]) continue;
-    const cx = CF.x0 + i + 0.5, cz = CF.z0 + (j + 0.5) * CF.seg, nz = cl(pz, cz - 0.85, cz + 0.85), d = Math.hypot(px - cx, pz - nz);
-    if (Math.hypot(F.pos.x - cx, F.pos.z - cl(F.pos.z, cz - 0.85, cz + 0.85)) > 1.3 || Math.abs(F.pos.y - padHeight(cx, cz)) > 1.2) continue;
-    if (d < bd) { bd = d; best = { k, x: cx, z: nz }; }
+  const px=F.pos.x+Math.sin(F.yaw)*.45,pz=F.pos.z+Math.cos(F.yaw)*.45;
+  if (!hpInField(px,pz,1.5)) return null;
+  const i0=cotton.row(px,pz),j0=cotton.section(px,pz);
+  let best=null,bd=1.05;
+  for(let i=i0-2;i<=i0+2;i++)for(let j=j0-1;j<=j0+1;j++){
+    const k=cotton.index(i,j);
+    if(k<0 || CF.cut[k])continue;
+    const v=THREE.MathUtils.clamp(rowAlong(px,pz),2*j+.15,2*j+1.85);
+    const x=rowX(i+.5,v),z=rowZ(i+.5,v),d=Math.hypot(px-x,pz-z);
+    if(d>=bd || Math.hypot(F.pos.x-x,F.pos.z-z)>1.3 || Math.abs(F.pos.y-padHeight(x,z))>1.2)continue;
+    best={k,x,z};bd=d;
   }
   return best;
 }
@@ -19349,7 +19317,7 @@ function cpStep(dt) {
     for (const d of [4.6, 5.6, 6.6, 7.6]) for (let a = -2.95; a <= 2.65; a += 0.5) { const x = S.pos.x + fx * d + lx * a, z = S.pos.z + fz * d + lz * a;
       if (CP.acc + picked * CP_CELL_L >= CP_ACC && CP.phase !== 'pick') break;
       const k = cfCellAt(x, z); if (k < 0 || CF.cut[k]) continue;
-      const cx = CF.x0 + (k % CF.rows) + 0.5, cz = CF.z0 + (Math.floor(k / CF.rows) + 0.5) * CF.seg, c = (cx - S.pos.x) * fx + (cz - S.pos.z) * fz;
+      const cx=cotton.x(k), cz=cotton.z(k), c = (cx - S.pos.x) * fx + (cz - S.pos.z) * fz;
       if (c > 6.4 || c < 4.4) continue;
       if (cfPick(k)) picked++; }
     if (picked) {
@@ -22375,7 +22343,7 @@ function mtPickStart() {
   if (kind !== 'fit') mtYieldMon(true);
   if (kind === 'fit') { q.ph = 'fit'; mtSayMine('pickStart', 7); }
   else if (kind === 'clock') { q.startCuts = CF.localCuts; q.t0 = null; mtSayMine('clockStart', 7); }
-  else if (kind === 'drop') { q.tx = CF.x0 + CF.rows * (0.25 + Math.random() * 0.5); q.tz = CF.z0 + CF.nseg * CF.seg + 8; mtDropFlags(q); mtSayMine('dropStart', 7); }
+  else if (kind === 'drop') { q.tx = -105; q.tz = 5 + Math.random()*35; mtDropFlags(q); mtSayMine('dropStart', 7); }
   else { q.ph = 'part'; mtBelt(true); mtSayMine('brokeStart', 7); }
 }
 function mtPickEnd(win, why, line) {
@@ -22483,7 +22451,7 @@ function mtPickText(q) {
 function mtPickMenuSub() { const k = mtPickKind(); return k === 'fit' ? 'He’s built a yield monitor: bring the cotton picker round' : k === 'clock' ? 'Time trial: he’s tuned the picker, fill a module fast' : k === 'drop' ? 'GPS drop test: drop a full module inside his flags' : 'The picker’s thrown a belt: fix it, then pick'; }
 function mtPickOnMap(dot) {
   const q = MT.pq; if (!q) return;
-  const field = () => { if (CF.ready) dot(CF.x0 + CF.rows / 2, CF.z0 + CF.nseg * CF.seg / 2, '#e8902a', '✿'); };
+  const field = () => { if (CF.ready) dot(...farmFields[5].at, '#e8902a', '✿'); };
   if (q.kind === 'fit') { if (q.ph === 'pick') field(); else { const [x, z] = mtPickZone(); dot(x, z, '#2e7d32', 'M'); } }
   else if (q.kind === 'clock') field();
   else if (q.kind === 'drop') { field(); dot(q.tx, q.tz, '#d9480f', '✕'); }

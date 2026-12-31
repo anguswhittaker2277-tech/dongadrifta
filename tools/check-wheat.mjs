@@ -1,3 +1,4 @@
+import {packBits} from '../field-state.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {harvestState,wheat,spout,combineHome,binHome,capacity,finchCapacity,centre,overBin,overStore,outlet,finchSpout,motherHome,motherCapacity,motherSpout,receival,overMother} from '../wheat.mjs';
@@ -15,28 +16,45 @@ function machine() {
 
 test('VARIO cuts one 6.2 m pass at a time, leaving standing wheat either side',()=>{
   const {st,run,cells,state:s,toggle,reset}=machine();
-  st.pos.z=24;run(2);assert.equal(cells.size,0);
+  st.pos.z=456;run(2);assert.equal(cells.size,0);
   toggle('on');run(2);assert.equal(cells.size,0);
   st.v=-2;toggle('down');run(2);assert.equal(cells.size,0);
   st.v=2;st.air=true;run(1);assert.equal(cells.size,0);
   st.air=false;run(1);
   assert.equal(cells.size,3);
-  for(const k of cells)assert.ok(k%36>=33);
+  for(const k of cells)assert.ok(Math.abs(wheat.x(k)-st.pos.x)<3.11);
   const lane=i=>{
-    st.pos.x=-119-i*6;
-    for(st.pos.z=44;st.pos.z>-32;st.pos.z-=.1)run(1/30);
+    st.pos.x=combineHome.x-i*6;
+    for(st.pos.z=490;st.pos.z>415;st.pos.z-=.4)run(1/30);
   };
-  lane(0);lane(0);assert.equal(cells.size,108);
-  for(let i=1;i<12;i++)lane(i);
-  assert.equal(cells.size,wheat.N*wheat.N);
-  assert.equal(s.litres,3888);
-  assert.equal(s.left,0);
+  lane(0);
+  const first=cells.size;
+  const expected=new Set();
+  for(let k=0;k<wheat.count;k++){
+    if(Math.abs(wheat.x(k)-combineHome.x)<3.1 && wheat.z(k)>=490-187*.4-6.71-.71 &&
+        wheat.z(k)<=490-6.71+.71)expected.add(k);
+  }
+  assert.deepEqual(cells,expected);
+  lane(0);assert.equal(cells.size,first);
+  for(let i=1;i<26;i++)lane(i);
+  assert.equal(cells.size,Math.floor(capacity/3));
+  assert.equal(s.litres,cells.size*3);
+  assert.equal(s.left,wheat.count-cells.size);
   toggle('next');assert.equal(s.crop,1);
   Object.assign(st.pos,combineHome);
-  toggle('extended');toggle('feeding');run(54);
-  assert.equal(s.bin,3888);assert.equal(s.litres,0);
-  toggle('next');assert.equal(s.crop,2);assert.equal(cells.size,0);
-  assert.equal(s.bin,3888);
+  toggle('extended');toggle('feeding');run(100);
+  assert.equal(s.bin,cells.size*3);assert.equal(s.litres,0);
+  toggle('next');assert.equal(s.crop,1,'standing rows remain after a full tank');
+  const full=machine().snapshot();
+  const allCut=new Uint8Array(Math.ceil(wheat.count/8)).fill(255);
+  full[0]=packBits(allCut);
+  const m=machine();
+  assert.ok(m.restore(full));
+  assert.equal(m.state.left,0);
+  m.toggle('next');
+  assert.equal(m.state.crop,2);
+  assert.equal(m.cells.size,0);
+  assert.equal(m.state.left,wheat.count);
   reset();assert.equal(s.bin+s.stored+s.lost,0);
 });
 
@@ -70,10 +88,10 @@ test('Lining up, both outlets, full-bin overflow, stopping, and conservation of 
 test('Late join, client animation without duplicate harvest, malformed updates and restoration',()=>{
   const host=machine(),peer=machine(),solo=peer.snapshot();
   host.state.on=host.state.down=true;
-  host.st.pos.z=24;host.run(2);
+  host.st.pos.z=456;host.run(2);
   assert.ok(peer.restore(host.snapshot()));
   assert.deepEqual(peer.cells,host.cells);
-  peer.st.pos.z=-24;peer.run(6,true,true,false);
+  peer.st.pos.z=419;peer.run(6,true,true,false);
   assert.deepEqual(peer.snapshot(),host.snapshot());
   assert.equal(peer.state.rotor,1);
   const bad=host.snapshot();

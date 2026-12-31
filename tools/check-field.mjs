@@ -34,8 +34,8 @@ test('planting, fertilising and tillage each count overlapping rows only once',(
   assert.equal(g.grid[cell(-149,-119)],(1<<GAS)|(1<<RIP)|(1<<PLANT));
 });
 
-test('row guidance follows the driver on both headings and covers the last two rows',()=>{
-  const guide=(x,yaw=0)=>rowGuide({x0:-152,rows:66},x,yaw,8);
+test('row guidance follows the driver on both headings across the cotton fields',()=>{
+  const guide=(x,yaw=0)=>rowGuide(x,yaw,8);
   assert.equal(guide(-148),'GPS on line');
   assert.equal(guide(-140.03),'GPS on line');
   assert.equal(guide(-148.25),'GPS ← 25 cm');
@@ -44,8 +44,8 @@ test('row guidance follows the driver on both headings and covers the last two r
   assert.equal(guide(-140,Math.PI/2),'GPS align with rows');
   assert.equal(guide(-140,.05),'GPS straighten');
   assert.equal(guide(-92),'GPS on line');
-  assert.equal(guide(-90),'GPS on line');
-  assert.equal(guide(-90.1),'GPS ← 10 cm');
+  assert.equal(guide(-412),'GPS on line');
+  assert.equal(guide(-412.1),'GPS ← 10 cm');
 });
 
 test('straight pass area is independent of frame rate and world offset',()=>{
