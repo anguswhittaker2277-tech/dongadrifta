@@ -182,8 +182,7 @@ const mapRoads=lines.filter(({kind})=>kind!==2).map(({name,half,kind,points})=>{
   return {name,half:w,kind,main,edge:w>5?{points:outline(points,half)}:null,...extent(points)};
 });
 
-export function drawWarrenMap(ctx,x,z,ppm,dpr,driveway,expanded) {
-  const radius=ctx.canvas.width/(2*ppm);
+export function drawWarrenMap(ctx,x,z,ppm,dpr,driveway,expanded,radius=ctx.canvas.width/(2*ppm)) {
   if (z+radius<410 && !(expanded && radius>=300)) return;
   ctx.save();
   ctx.scale(ppm,ppm); ctx.translate(-x,-z);

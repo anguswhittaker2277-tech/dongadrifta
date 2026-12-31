@@ -1,13 +1,14 @@
-// One bit per operation per square metre. Includes all of Field 6 west of the old -130 m limit.
-const left = -330, top = -260, width = 600, height = 490;
-export const DISC = 1, RIP = 2, GAS = 3;
+// One bit per operation per square metre across the farm and original yard.
+import {farmBounds} from './wingfield.mjs';
+const left=farmBounds.x0, top=farmBounds.z0, width=270-left, height=farmBounds.z1-top;
+export const DISC = 1, RIP = 2, GAS = 3, PLANT = 4;
 export function cell(x,z) {
   const i = Math.floor(x)-left, j = Math.floor(z)-top;
   return i>=0 && i<width && j>=0 && j<height ? j*width+i : -1;
 }
 
 export function newGround() {
-  return { grid: new Uint8Array(width*height), area: [0,0,0,0] };
+  return { grid: new Uint8Array(width*height), area: Array(PLANT+1).fill(0) };
 }
 
 // Test the two triangles of the actual strip, including in a turn. Never count
@@ -25,7 +26,7 @@ function triangle(ground,op,a,b,c,visit) {
     const k=cell(x,z), before=ground.grid[k];
     if (before & bit) continue;
     // Break edge ties consistently when a boundary runs along a line of
-    // sample centres. Including both outside edges would credit a seventh row.
+    // sample centres. Including both outside edges would credit an extra row.
     const u=x+.5000001-a.x, v=z+.50000001-a.z;
     const s=(u*ez-v*ex)/det, t=(v*dx-u*dz)/det;
     if (s<0 || t<0 || s+t>1) continue;
@@ -37,6 +38,21 @@ function triangle(ground,op,a,b,c,visit) {
 export function cultivate(ground,op,a,b,c,d,visit) {
   triangle(ground,op,a,b,c,visit);
   triangle(ground,op,b,c,d,visit);
+}
+
+// Guide the centre of the row units along the nearest full pass. Field 6
+// has 66 rows, so finish with an overlapping pass tight to the far edge.
+export function rowGuide(field,x,yaw,width) {
+  const first=field.x0+width/2, last=field.x0+field.rows-width/2;
+  const lane=Math.max(0,Math.round((x-first)/width));
+  const centre=Math.min(last,first+lane*width);
+  const target=Math.abs(x-last)<Math.abs(x-centre) ? last : centre;
+  const forward=Math.cos(yaw);
+  if (Math.abs(forward)<.94) return 'GPS align with rows';
+  // Local +X is the driver's left, which reverses on the return pass.
+  const cm=Math.round((target-x)*Math.sign(forward)*100);
+  if (Math.abs(cm)<=4) return Math.abs(forward)>.9998 ? 'GPS on line' : 'GPS straighten';
+  return `GPS ${cm>0 ? '←' : '→'} ${Math.abs(cm)} cm`;
 }
 
 // The governor backs off power at working speed. Drag eases in as the hydraulics

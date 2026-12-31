@@ -500,6 +500,7 @@ export function installDoors(v) {
       angle=-1.29; driver='FL'; break;
     case 'tractor': case 'tele':
       doors={D:m.door}; angle=n==='tractor'?1.02:1.3; break; // Clear the 8R’s rear duals.
+    case 'evion': doors={D:m.door}; angle=-Math.PI/4; break;
     case 'picker':
       doors=pickerDoor(m); angle=-1.15; break;
     case 'cx':

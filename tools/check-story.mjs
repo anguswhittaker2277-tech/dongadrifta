@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve: (s, c, next) => next(s === 'three' ? new URL('../vendor/three.module.min.js', import.meta.url).href : s, c) });      // (it only wants to know what things look like)
-const { ACTS } = await import('../story-acts.mjs?v=7'), { CHAPTER, MISSIONS, MISSION, CAST, LINES, Book, Thread, Run, Quips, say, shot, must, play, chat, readSecs, money } = await import('../story.mjs?v=4');
+const { ACTS } = await import('../story-acts.mjs?v=9'), { CHAPTER, MISSIONS, MISSION, CAST, LINES, Book, Thread, Run, Quips, say, shot, must, play, chat, readSecs, money } = await import('../story.mjs?v=4');
 const { PLACE, AT, spot, local, facing, inside, drivable } = await import('../story-place.mjs?v=3'), { tally, FunBook } = await import('../fun.mjs');
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url)), head = f => { const b = read(f); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))); };
 const norm = t => t.replace(/[’‘]/g, "'").toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/'/g, '');      // (voxNorm, in index.html)
@@ -59,8 +59,10 @@ test('everything they say has a voice', () => {
   assert.ok(![...LINES.madman].some(t => /dingo|district/i.test(t))); assert.deepEqual([...LINES.dazza].filter(t => t.length < 9).length > 2, true);
 });
 
-test('every sound in it’s in the pack', () => {
-  const got = new Set(head('story-sfx-v1.bin').map(r => r[0].replace(/_\d$/, ''))), used = new Set([...read('story-acts.mjs').toString().matchAll(/sySfx\('(\w+)'/g)].map(m => m[1])); assert.ok(used.size > 5); for (const k of [...used, 'pass', 'fail', 'chase']) assert.ok(got.has(k), k);
+test('the effects pack covers both story scripts without the old music', () => {
+  const scripts = ['story-acts.mjs', 'story-brew.mjs'].map(f=>read(f).toString()).join('\n');
+  const got = new Set(head('story-sfx-v1.bin').map(r => r[0].replace(/_\d$/, ''))), used = new Set([...scripts.matchAll(/sySfx\('(\w+)'/g)].map(m => m[1])); assert.ok(used.size > 5); for (const k of [...used, 'pass', 'fail']) assert.ok(got.has(k), k);
+  assert.ok(!got.has('chase'));
   assert.ok(!/fa_clack|fa_flap/.test(read('story-acts.mjs').toString()), 'those two aren’t recordings');
 });
 

@@ -131,24 +131,77 @@ Nobody else can pinch what he's brought you for the first few minutes. With mate
 
 [hands.mjs](hands.mjs) puts hands where they belong: on a wheel or a set of bars, round a tin, a gun or an axe, or flat on a boot lid that needs a shove. [seats.mjs](seats.mjs) has where each machine's wheel, levers, seat and floor are, and how anybody sits on a chair, a bench or a stool. [backpack.mjs](backpack.mjs) is the backpackers' packs, fitted to each of them by [tools/fit-packs.mjs](tools/fit-packs.mjs) (run it again if their builds in `NPC_LOOKS` change). Warren's shop doors and the rooms behind them are in [warren/doors.mjs](warren/doors.mjs). [tools/check-people.cjs](tools/check-people.cjs) looks over the lot.
 
+## Wingfield fields
+
+Tap the minimap and select **Fields** to open the north-up farm plan. Tap a paddock or use the arrows to see its number, ground cover, playable area and the hectares on the original plan. **Local map** returns to your previous zoom.
+
+Wingfield is about one third of the real driving distances, with 14 paddocks covering roughly 144 playable hectares. Follow the two offset centre tracks and watch for numbered signs at the turn-ins. The smaller western fields wrap around the water storages. The yard and homestead stay on the eastern side. You can work soil across the farm. The harvestable wheat and cotton blocks remain at the eastern end of Field 6.
+
+The field arrows point north, from the head ditches towards the tail drains. Look for the supply channels beside the centre tracks, the slide gates and the crossings at the entrances. The banks lift your wheels, water slows you down and implements stop working over the ditches. In cotton Fields 4, 6 and 8, black siphons arch over the bank into the one-metre furrows between raised rotorbucks.
+
+### Route irrigation water
+
+Open **Minimap → Fields**, pick a field, then choose **Irrigation**. You can also walk up to a slide gate or a siphon and use its action button. Choose **Irrigation** on foot to jump straight to that set.
+
+1. The **850 ML** supply serves Fields 1–8. The **1,400 ML** supply serves Fields 9–14. Select a reservoir or the supply label to isolate or reopen a line. Both lines start on, with the field gates shut.
+2. Choose **Half** or **Open** to fill a head ditch. Fields 1 and 5 have separate gates for their two runs. Opening several gates shares the flow on that supply. Closing a gate stops incoming water and lets the ditch drain.
+3. In Fields **4, 6 and 8**, tap individual numbers, **Start set** for the 12 shown, or **Start all** for the field. The rows are numbered west to east. Use the slider, arrows or a tap across the field to find a set. Amber means primed and waiting. Blue means flowing. Each progress bar shows how far the water has reached.
+4. Follow the blue lines on the plan and the count at the tail drain to time the changeover. **Stop set** and **Stop all** break the prime. Closing a gate alone leaves the siphons primed for when water returns. Wet soil dries gradually.
+
+To start one by hand, open the gate and wait for water in the head ditch. Stand on the bank beside the pipe with both hands free and choose **Start siphon**. The farmer crouches, pumps twice and lowers the outlet between the rotorbucks. Water starts flowing when the pipe turns blue. Move away or choose **Cancel** before set-down to leave it off. Use **Stop siphon** to shut off a running pipe.
+
+The field map keeps water moving while solo driving is paused. Settings and wet rows are saved on this device. In multiplayer, everyone works the host’s irrigation layout together. Leaving a shared yard restores the guest’s own settings. Timing and flow are scaled for gameplay and the reservoir sizes are labels, without a water balance or crop yield calculation.
+
+## Harvesting wheat
+
+Find the **EVION 450** pin at the wheat end of **Field 6**, west of the sheds. The blue **Finch 38T** chaser bin and the silver field bin are beside it. The parked machines start lined up, so you can try the whole job on your own.
+
+1. Choose **Start separator** and **Lower header**. Drive forward through the wheat. The VARIO 620 cuts a 6.2 m pass at up to 10 km/h. Use the header camera to follow the edge of the last cut.
+2. Return to the blue bin or have a mate tow it alongside on your left. Choose **Pipe out**, then **Unload**. Check the pipe camera and the **Finch lined up** message. Use **More** if a control is tucked away.
+3. Reverse the 8R or 9RX up to the eye on the Finch and **Hook up**. Choose **Auger out**, line up over the silver field bin, then **Unload Finch**. The display tracks tonnes stored.
+4. For a deliberate spill, keep unloading as you pull away or run an auger over bare ground. **Off target** warns you before grain falls. Spilled wheat comes out of the load and builds a pile where it lands. **Stop unloading** shuts the flow off.
+5. Clear the block and empty the combine to unlock **Next crop**. It regrows the wheat and keeps the haul and storage totals. Raise the table and stop the separator for 30 km/h road travel.
+
+The EVION holds 8,000 L and unloads at 90 L/s. The game treats wheat as 760 kg/m³, so the 38 tonne Finch carries 50,000 L. Each cut cell yields three litres once per crop.
+
+### Walkabout MotherBin 6000
+
+The long blue and white **Walkabout** is parked along the edge of the wheat, just west of the silver field bin. Back up to the drawbar at the east end. With the tarp open, unload the EVION or Finch into the hopper anywhere along its length. You can leave the bin parked while filling. A closed tarp or full hopper means spilled grain.
+
+To deliver the load, hitch a tractor and choose **Auger out**. The rear camera follows the spout. When you see **Field bin lined up**, choose **Unload Walkabout**. The bin holds 220,000 L and unloads at 4,000 L/s. Use **Stop unloading** before moving away.
+
+### John Deere Model A
+
+Look for **John Deere A** by the Walkabout. It’s the small 34 hp tractor with the paired front wheels. Try the seat view or pull the Roadking dragbucket after rain.
+
+For a challenge, hook the Model A to the Walkabout and floor it. The front wheels lift as the bin starts moving. **Ease off to steer**, then feather the throttle through the turn. More grain makes it slower to get moving and harder to turn. The 8R and 9RX can tow the same bin without lifting.
+
 ## Tractor implements
 
-Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller and the green Rhino deep ripper in that order. The white BIG N tank and grey gas rig are across the lot by the far road. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
+Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller, the green Rhino deep ripper and the lime Roadking dragbucket in that order. Across the lot by the far road, look for the white BIG N tank, the grey gas rig and the green John Deere planter with eight yellow seed boxes. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
 
 1. Reverse slowly towards the eye and choose **Hook up**. With the Speedtiller, stop and **Unfold** before lowering.
 2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
 3. **Raise** at the headland. Reversing also lifts the tool. Stop to **Unhook** under **More**. Fold the tiller before you transport it.
 
-| Implement | Width | Working speed | Job |
+| Implement | Width | Working speed | Finish on the ground |
 | --- | --- | --- | --- |
-| Green Speedtiller | 9 m | 14 km/h | Two staggered rows of discs and three open cage rollers finish the seedbed |
-| Yellow offset disc plough | 4.2 m | 9 km/h | Two opposing gangs of scalloped discs turn the soil |
-| Green Rhino deep ripper | 4.5 m | 7 km/h | Nine curved shanks break up compacted ground |
-| Gas rig with BIG N tank | 6 m | 10 km/h | Fertilise six rows per pass with the little tractor |
+| Green Speedtiller | 9 m | 14 km/h | Three rolling baskets press fine crosswise ribs into the seedbed |
+| Yellow offset disc plough | 4.2 m | 9 km/h | The rear gang leaves 17 rough furrows in dark turned soil |
+| Green Rhino deep ripper | 4.5 m | 7 km/h | Nine deep splits, each with a bank of broken soil on both sides |
+| Gas rig with BIG N tank | 8 m | 10 km/h | Eight narrow fertiliser slots leave stubble and earlier work visible between rows |
+| John Deere 1705 cotton planter | 8 m | 8 km/h | Eight closed seed rows on the same 1 m spacing as the gas rig, with paired press marks |
+| Roadking 3600 dragbucket | 3.6 m | 10 km/h | Scrapes rain ruts flat and leaves a smoother gravel surface |
+
+After a good rain, hitch the **Roadking 3600** to either tractor. Line up with a pair of muddy wheel tracks and tap **Lower**. Drive one pass along the donga track, or one in each direction on opposite sides of the main dirt road past the gate towards Warren. The sealed road needs no grading. The ruts still shake your vehicle once the road dries. Grading removes that extra bounce, though wet gravel stays slippery. Your mates see the same repairs and graded area until the next soaking rain or yard reset.
 
 For **fertilising**, take the little wheeled tractor to the white BIG N tank beside the gas rig. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
 
-In **Field 6**, harvest a strip with the cotton picker first. The tools automatically lift when they reach standing cotton. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
+For **planting**, back the little tractor up to the [John Deere 1705](https://www.deere.com/en-us/products-solutions/planters/mounted-planters/1705-eight-row-36-38-or-40-in-planter-mzuwweg) beside the gas rig. Choose **Hook up**, then **Lower** on picked ground and drive forward. The closing wheels leave eight seed furrows. The HUD tracks planted area separately from fertilising. You can plant without the BIG N tank. Seed boxes need no refills and planting leaves the existing harvest cycle unchanged.
+
+The planter uses GPS in place of mechanical row markers. Near **Field 6**, the existing implement display guides both the planter and gas rig along the nearest 8 m pass. Steer in the arrow’s direction until it reads **GPS on line**. The final pass overlaps to catch the last two rows.
+
+In **Field 6**, harvest a strip with the cotton picker first. It picks six rows at a time, so make two adjacent passes to clear enough room for the planter or gas rig. The tools automatically lift when they reach standing cotton. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
 
 The [K-Line Speedtiller](https://k-lineag.com.au/agricultural-machinery/speedtiller), [Gessner Rhino](https://www.gessner.com.au/products/rhino-ripper/) and [Countrywide 8-4](https://www.industrysearch.com.au/8-4-series-offset-disc-plough/p/71419) are modelled in Three.js from photo references. The Speedtiller has three equal 3 m sections, each with 24 individually mounted 22-inch blades and a cage roller. Allow 5.1 m of clearance with both wings folded up. The ripper has 500 mm tine spacing and dual wheels, and the plough uses 28-inch blades at 9-inch front and 10½-inch rear spacing.
 
@@ -156,7 +209,7 @@ The [K-Line Speedtiller](https://k-lineag.com.au/agricultural-machinery/speedtil
 
 The paraglider is on the open ground beside **Bunks**, past the 4WD end of the car park. Walk up to the harness, press **E** or tap the action, then choose **Take off**. The wing stays clear of the parked vehicles when you reset.
 
-Walk into the **Rec Room** across the breezeway from Bunks. Use **Stereo** to switch between Techno, House and off. Music stops when you leave.
+Walk into the **Rec Room** across the breezeway from Bunks. Use **Stereo** here or **Radio** in the BMW to play Pub Rock. The station rotates through four full songs. Tap again to turn it off, then back on to skip to the next song. Music stops when you leave or start a mission.
 
 Press **E** or tap **Play darts** for a nine-dart challenge. Beat Madman’s mark of 210 in three rounds of three throws.
 
@@ -199,9 +252,9 @@ Everyone's own phone or computer drives their own car, so your steering responds
 
 Your best time trial laps are saved on your own device, connected or not. The host decides who gets the driver's seat and releases it after eight seconds of silence. An abandoned airborne drone starts to land.
 
-The host shares weather, characters, nearby animals, vehicle condition, equipment, the grain shed, dirt and urea piles, and damage to the yard. A late arrival can see the pickup's open door, the picker load, modules on the trailer and the rows already harvested, cultivated or sprayed. Guests automatically request missing changes. Returning to the start as a guest leaves the shared yard intact. Only the host can reset it for everyone.
+The host shares wheat cuts, grain loads and spills, weather, characters, nearby animals, vehicle condition, equipment, the grain shed, dirt and urea piles, and damage to the yard. A late arrival can see the pickup's open door, the picker load, modules on the trailer and the rows already harvested, cultivated or sprayed. Guests automatically request missing changes. Returning to the start as a guest leaves the shared yard intact. Only the host can reset it for everyone.
 
-Leaving restores your solo cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's game runs the yard. When the host leaves the public yard, or has the game in the background for 30 seconds, one of the others opens it again within about 10 seconds, as a fresh yard. A private yard closes when its host leaves. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
+Leaving restores your solo wheat harvest, cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's game runs the yard. When the host leaves the public yard, or has the game in the background for 30 seconds, one of the others opens it again within about 10 seconds, as a fresh yard. A private yard closes when its host leaves. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
 
 Matt skips healthy and moving vehicles when looking for a repair. Repairs carry across the connected yard.
 
@@ -317,8 +370,18 @@ node tools/check-people.cjs mates
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
 node tools/check-field.mjs
+node tools/check-wingfield.mjs
+node tools/check-water.mjs
+node tools/check-multiplayer.cjs --water
+node tools/check-wingfield.cjs
+node tools/check-wingfield.cjs --mobile
+node tools/check-road-maintenance.mjs
 node tools/check-implements.cjs
 node tools/check-implements.cjs --mobile
+node tools/check-wheat.mjs
+node tools/check-harvest.cjs
+node tools/check-harvest.cjs --mobile
+node tools/check-multiplayer.cjs --mobile --harvest
 node tools/check-multiplayer.cjs --mobile --implements
 node tools/check-games.cjs
 node tools/check-games.cjs --mobile
@@ -338,9 +401,29 @@ node tools/check-online.mjs
 node tools/check-diesel.cjs
 node tools/check-rec-room.cjs
 node tools/check-rec-room.cjs --mobile
+node tools/check-story.cjs music
+node tools/check-story.cjs --mobile music
 ```
 
 The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The graphics check takes the graphics context away from an emulated phone, both during play and in the background, and makes sure the player’s setting survives. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. The games check has robots play every game on the board, go again and stop. It drives two laps against the ghost, walks somebody new through the welcome and every **Show me**, starts games from awkward places like up a silo or halfway through a lap, and shares scores between two players. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. The online check starts its own yard server and plays the real game in two windows over a line with 40 to 100 ms of lag each way and 220 ms stalls. It checks that no car visibly jumps, that a lap finished during a 10-second dropout still counts, that impossible laps are refused, that cars come apart properly, that 20 cars use under 60 KB a second each, and that the yard survives its host leaving. Run `node tools/check-network.mjs`, `node tools/check-server.mjs` and `node tools/check-yard.mjs` without a browser to exercise motion playback, the server's checks, seat ownership, state recovery and simulated relay disconnections.
+
+## Chapter 1 music and Pub Rock
+
+The Czech National Symphony Orchestra played these works for [Musopen’s 2012 public-domain recording project](https://musopen.org/blog/musopen-kickstarter-project-1-complete/). The game requests one excerpt when its action starts. The music dips under spoken dialogue. The main sound switch controls music independently of the voices setting.
+
+| Mission | Action | Recording |
+| --- | --- | --- |
+| In One Piece | Diesel chase | Beethoven, *Egmont Overture*, Op. 84 |
+| Home Brew | Pig ride | Mendelssohn, *Italian Symphony*, IV. Saltarello |
+| Home Brew | Giant Steves | Beethoven, *Coriolan Overture*, Op. 62 |
+| Home Brew | Giant Crispin | Grieg, *In the Hall of the Mountain King* |
+| Valet Parking | Golf buggies | Brahms, Symphony No. 4, III. Allegro giocoso |
+| Launch Day | Defend the dunny | Brahms, Symphony No. 4, IV. Allegro energico e passionato |
+| Launch Day | Final pursuit | Tchaikovsky, Symphony No. 6, III. Allegro molto vivace |
+
+The BMW and rec room play **HoliznaCC0**’s [Punk](https://freemusicarchive.org/music/holiznacc0/rock-montage/punk/), [Grunge](https://freemusicarchive.org/music/holiznacc0/rock-montage/grunge/), [Classic](https://freemusicarchive.org/music/holiznacc0/rock-montage/classic/) and [Americana](https://freemusicarchive.org/music/holiznacc0/rock-montage/americana-1/) from *Rock Montage* (2022). The artist released all four under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Each song plays from the game server on demand.
+
+To rebuild, unpack the [Musopen MP3 collection](https://archive.org/details/musopen-dvd) and put the four radio originals in a folder named `rock-montage`, with titles in lowercase as filenames. Run `python3 tools/cut-chapter-music.py "Musopen DVD" rock-montage` with NumPy and FFmpeg installed. This normalises loudness, crossfades each orchestral loop and encodes stereo MP3s.
 
 ## Sound credits
 
@@ -433,7 +516,6 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the fishing reel: Old fishing reel fast rewinding (716635) and slow rewinding fishing line (716634) by **AudioPapkin**.
 - The story, also from Freesound, in a small pack fetched with the first mission (`story-sfx-v1.bin`, made by [tools/make-story-sounds.py](tools/make-story-sounds.py)):
   - the slide guitar when you pass: Country Guitar Twang (632723) by **blindhouse99**, and the trombone when you don't: wah wah sad trombone (175409) by **kirbydx**;
-  - the banjo for the chases: Banjo 1 (671464) by **wipeoutpop**;
   - golf balls being hit: Driver hitting golf ball (593483) by **Scottrex05**;
   - the drone's camera: 35mm Film Camera #2 - Shutter (745483) by **artem_uanety**;
   - cake landing: Tomato Squish (684877) by **ominouswhoosh**;
@@ -446,9 +528,9 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the crowd on the roundabout: Voice_Crowd_Small_Expression_Laugh_Stereo (752711) by **Nox_Sound**;
   - when nothing's what it was a second ago: Good answer harp glissando (610703) by **oggraphics**;
   - a Steve being blown up: S38-01 Man eaten by alligator; screams [Wilhelm screams] (675810), the old Hollywood sound effect, digitised by **craigsmith**.
-- Music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
-  - BMW radio, Techno: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
-  - BMW radio, House: ElectroHouse Cheesy (51278) by **RutgerMuller**;
+- Dance music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
+  - Windmill: A Hectic Backpacker Trip (441150) by **dekstromoramid**;
+  - Breakdance and Floor work: ElectroHouse Cheesy (51278) by **RutgerMuller**;
   - The Robot: ElectroDub01 (505) by **geekhorde**;
   - Sprinkler and Dad Point: Disco funk loops 001 remix 1 long loop 120 bpm (572781) by **josefpres**;
   - Boot Scoot: Denver Belle (135128) by **ecfike**;
@@ -503,6 +585,16 @@ dirt bike handling.
 The Merlo P41.7 (`merlo-p417.glb`) is from the Farming Simulator 25 mod **"Merlo P41.7"**, converted with
 `tools/fs-mod/build_vehicle.py`. Its own arm, telescope, tool carrier, rams and cab door move; the tyres and the dirt
 bucket are made in the game.
+
+## Harvest equipment credits
+
+The supplied **FS25 CLAAS EVION Pack** v1.0.0.0 by **xGerExotic and Finanzamt31er** provides the EVION 450 and VARIO 620 models in `evion450.glb` and `vario620.glb`. The three machinery recordings under `machinery/` are the pack’s header, separator and discharge loops. The original ZIP stays outside this repository.
+
+[harvest-machines.mjs](harvest-machines.mjs) adapts the cab and door, folding panels, unloading pipe, feeder and reel. The base game supplies the original pack’s external tyres and several decals. Here the wheels use Donga Drifta’s farm tread sized to the pack’s axle positions, and the badges are drawn in code. The VARIO stays mounted. The Finch and field bin are original models built in code. [wheat.mjs](wheat.mjs) handles crop coverage, the three augers and shared grain counts.
+
+The supplied **John Deere A** v1.0.0.0 by **EY Modding** provides the tractor, rims, decals and two distinct engine recordings in `machinery/deere-a-*.ogg`. [deere-a.mjs](deere-a.mjs) adds the tyres, working steering and lights.
+
+The supplied **Walkabout MotherBin 6000** v1.0.0.0 by **Hispano** provides the bin, drawbar, covers and auger. Donga Drifta supplies the 18 wheels, lettering, grain and weathering.
 
 ## The grain shed
 

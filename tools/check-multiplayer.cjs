@@ -44,6 +44,21 @@ function install() {
       doAction('hook');
       if (I.D.foldWidth) doAction('fold');
     },
+    stop() { S.v=S.vx=S.vz=0; },
+    lowerBlade() {
+      const I=implOn('tractor'), yaw=Math.atan2(11,25);
+      funPut(77.15,109,yaw);
+      I.hitch.copy(drawbarPos(S,'tractor')); I.yaw=yaw; I.last=null;
+      doAction('lower');
+    },
+    road() { return {area:ROADWORK.area,data:ROADWORK.snapshot()}; },
+    wheat() {
+      const {left,litres,bin,stored,lost,extended,on,down,mother,covered,motherExtended}=HARV.state;
+      return {left,litres,bin,stored,lost,extended,on,down,mother,covered,motherExtended,piles:yardPiles().filter(p=>p[4]===2).length};
+    },
+    harvest(...actions) { for(const action of actions) doAction('wh:'+action); },
+    parkRX(){ this.drop();funPut(-166,63,Math.PI); },
+    modelAPitch(){ return VEHICLES.deereA.body.rotation.x; },
     tools() {
       return tractors.map(n=>implOn(n)?.D.id||null);
     },
@@ -51,7 +66,16 @@ function install() {
       // Half-metre boundary whose centimetre representation falls on a row centre.
       const edge=(x,z)=>new THREE.Vector3(x,.2,z);
       const I=implOn(name), x=-200.504, end=x+I.D.width;
-      cultAdd(I,edge(x,-102),edge(end,-102),edge(x,-101),edge(end,-101),0);
+      const mid=-101.63;
+      const phase=cultAdd(I,edge(x,-102),edge(end,-102),edge(x,mid),edge(end,mid),0);
+      cultAdd(I,edge(x,mid),edge(end,mid),edge(x,-101),edge(end,-101),phase);
+    },
+    finishes() {
+      const f=CULT.mesh.geometry.attributes.furrow, n=CULT.seg+1;
+      return Array.from({length:CULT.used},(_,i)=>{
+        const j=i*2*n;
+        return [f.getZ(j),Math.round(f.getY(j)*100),Math.round(f.getY(j+n)*100)];
+      });
     },
     coverage() { return IMPL.ground.area; },
     span() { return implWidth(IMPL.list[0]); },
@@ -132,6 +156,19 @@ function install() {
         time:MP.clock, sent:this.sent, boom:TB.ext, bmw:VEH.bmw.model.root.position.toArray()};
     },
     pick(k) { return cfPick(k); },
+    handStart(){
+      const [x,z]=WATER.runFor(6).rows[100];
+      setActive('foot');
+      standFarmerAt({x,y:groundAt(x,z-1.6,5,0),z:z-1.6},0,false);
+      waterAction('waterQuick');
+      return priming?.row;
+    },
+    water(gate,group){
+      const r=WATER.runFor(6);
+      if(gate!=null)waterCommand(['gate',r.key,gate]);
+      if(group)waterCommand(['rows',6,...group]);
+      return {gate:r.gate,count:r.count,peerRow:[...MP.peers.values()][0]?.prime?.row,manual:r.on[100],first:r.on[0],last:r.on[450],depth:r.level,wet:r.wet[0]};
+    },
     cotton() { return [CF.total-CF.left,CF.cut[2],CF.cut[7],CF.cut[9]]; },
     park() { VEH.drone.st.pos.x+=7; return VEH.drone.st.pos.x; },
     fly() {
@@ -207,7 +244,7 @@ async function run() {
     proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY,bypass:'127.0.0.1'}:undefined});
   try {
     const context=await browser.newContext({viewport:{width:844,height:390}});
-    const url='http://127.0.0.1:3000/?mp=local&solo=1', errors=[];
+    const url='http://127.0.0.1:'+(process.env.PORT||3000)+'/?mp=local&solo=1', errors=[];
     await context.addInitScript(()=>{(localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1'));localStorage.setItem('wfy.gfx','normal');});
     await context.route(url,async route=>{
       const response=await route.fetch();
@@ -260,29 +297,126 @@ async function run() {
       const state=await info(guest);
       assert.ok(state.npc && state.parked>=0 && state.world>=0,'initial full world');
     };
+    if(process.argv.includes('--water')){
+      const read=p=>p.evaluate(()=>net.water());
+      await guest.evaluate(()=>net.water(1,[400,51,1]));
+      await host.evaluate(()=>net.water(2,[0,12,1]));
+      await join();
+      let a=await read(guest);
+      assert.equal(a.gate,2);
+      assert.equal(a.count,12);
+      await guest.evaluate(()=>net.water(null,[450,1,1]));
+      await step(34);
+      const b=await read(host);
+      assert.equal(b.count,13);
+      assert.equal(b.last,1);
+      a=await read(guest);
+      assert.equal(a.count,13);
+      assert.ok(a.wet>0 && b.wet>0 && Math.abs(a.wet-b.wet)<.1);
+      assert.equal(await guest.evaluate(()=>net.handStart()),100);
+      await step(46);
+      const working=await read(host);
+      assert.equal(working.peerRow,100);
+      assert.equal(working.manual,0);
+      await step(74);
+      for(const p of [host,guest]){
+        const s=await read(p);
+        assert.equal(s.peerRow,undefined);
+        assert.equal(s.manual,1);
+        assert.equal(s.count,14);
+      }
+      await guest.evaluate(()=>net.water(null,[100,1,0]));
+      await guest.evaluate(()=>net.water(0,[0,12,0]));
+      await step(20);
+      for(const p of [host,guest]){
+        const s=await read(p);
+        assert.equal(s.gate,0);assert.equal(s.count,1);assert.equal(s.first,0);
+      }
+      await guest.evaluate(()=>net.leave());
+      const solo=await read(guest);
+      assert.equal(solo.count,51);assert.equal(solo.gate,1);
+      assert.deepEqual(errors,[]);
+      console.log('Shared gate, late join, guest row routing, animated hand start, wet fronts and solo restoration passed.');
+      return;
+    }
+    if (process.argv.includes('--harvest')) {
+      const wheat=p=>p.evaluate(()=>net.wheat());
+      const solo=await wheat(guest);
+      await host.evaluate(()=>net.hitch('tractor','finch'));
+      await join();
+      await guest.evaluate(()=>__game.enterNow('evion'));
+      await step(32);
+      assert.equal((await info(host)).vehicle,'evion');
+      await guest.evaluate(()=>net.harvest('on','down','extended'));
+      await step(54);
+      assert.ok((await wheat(host)).on && (await wheat(host)).down);
+      await guest.keyboard.down('w');
+      await step(338);
+      await guest.keyboard.up('w');
+      await step(40);
+      const cut=await wheat(host);
+      console.log('Guest cutting',cut);
+      assert.ok(cut.litres>30);
+      assert.deepEqual(await wheat(guest),cut);
+      await guest.evaluate(()=>net.harvest('feeding'));
+      await step(60);
+      const spilled=await wheat(host);
+      assert.ok(spilled.piles>0 && spilled.lost===cut.litres && !spilled.litres);
+      assert.deepEqual(await wheat(guest),spilled);
+      await guest.evaluate(()=>net.hitch('rx','walkabout'));
+      await step(50);
+      assert.deepEqual(await host.evaluate(()=>net.tools()),['finch','walkabout',null]);
+      await guest.evaluate(()=>net.harvest('covered','motherExtended'));
+      await step(60);
+      assert.ok((await wheat(host)).covered && (await wheat(host)).motherExtended);
+      assert.deepEqual(await wheat(guest),await wheat(host));
+      await guest.evaluate(()=>net.parkRX());
+      await step(28);
+      await guest.evaluate(()=>net.hitch('deereA','walkabout'));
+      await step(48);
+      assert.equal((await info(host)).vehicle,'deereA');
+      assert.equal((await host.evaluate(()=>net.tools()))[2],'walkabout');
+      await guest.keyboard.down('w');
+      await step(32);
+      const lift=await host.evaluate(()=>net.modelAPitch());
+      assert.ok(lift<-.08,'host sees the guest lift the front wheels');
+      await guest.keyboard.up('w');
+      await step(45);
+      assert.ok(Math.abs(await host.evaluate(()=>net.modelAPitch()))<.03,'front wheels settle on both machines');
+      console.log('Guest Model A towing the Walkabout, pitch on host',lift);
+      await guest.evaluate(()=>net.leave());
+      assert.deepEqual(await wheat(guest),solo);
+      assert.deepEqual(errors,[]);
+      console.log('Guest EVION, host Finch, shared harvest, spills, and solo restoration passed.');
+      return;
+    }
     if (process.argv.includes('--implements')) {
       const tools=p=>p.evaluate(()=>net.tools());
+      const road=p=>p.evaluate(()=>net.road());
+      const soloRoad=await road(guest);
       await host.evaluate(()=>{net.hitch('rx','ripper');net.pass('rx');});
       await join();
       await step(12);
-      assert.deepEqual(await tools(guest),[null,'ripper'],'late join with the 9RX towing');
+      assert.deepEqual(await tools(guest),[null,'ripper',null],'late join with the 9RX towing');
+      assert.ok((await road(host)).data[0]>0,'storm has cut up roads');
+      assert.deepEqual(await road(guest),await road(host),'late join with ruts');
       await guest.evaluate(()=>net.hitch('tractor','disc'));
       await step(32);
-      for (const p of pages) assert.deepEqual(await tools(p),['disc','ripper'],'simultaneous tractors');
+      for (const p of pages) assert.deepEqual(await tools(p),['disc','ripper',null],'simultaneous tractors');
       await guest.evaluate(()=>net.pass('tractor'));
       await step(18);
-      for (const p of pages) assert.deepEqual(await p.evaluate(()=>net.coverage()),[0,5,5,0],'both tools on both screens');
+      for (const p of pages) assert.deepEqual(await p.evaluate(()=>net.coverage()),[0,5,5,0,0],'both tools on both screens');
       await guest.evaluate(()=>net.drop());
       await step(24);
       await host.evaluate(()=>net.staleTool());
-      for (const p of pages) assert.deepEqual(await tools(p),[null,'ripper'],'unhitch survives a stale movement sample');
+      for (const p of pages) assert.deepEqual(await tools(p),[null,'ripper',null],'unhitch survives a stale movement sample');
       await host.evaluate(()=>__game.enterNow('bmw'));
       await step(18);
-      assert.deepEqual(await tools(guest),[null,'ripper'],'parked 9RX keeps its implement');
+      assert.deepEqual(await tools(guest),[null,'ripper',null],'parked 9RX keeps its implement');
       await guest.evaluate(()=>net.hitch('tractor','tiller'));
       await step(35);
       for (const p of pages) {
-        assert.deepEqual(await tools(p),['tiller','ripper'],'swap to the Speedtiller');
+        assert.deepEqual(await tools(p),['tiller','ripper',null],'swap to the Speedtiller');
         const w=await p.evaluate(()=>net.span());
         assert.ok(w>5.11 && w<9.4,'wings are unfolding on both clients');
       }
@@ -292,7 +426,7 @@ async function run() {
       await step(16);
       for (const p of pages) {
         assert.equal(await p.evaluate(()=>net.span()),9,'full working width');
-        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,0],'three implements on both screens');
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,0,0],'three implements on both screens');
       }
       await guest.evaluate(()=>net.drop());
       await step(18);
@@ -304,20 +438,47 @@ async function run() {
       await guest.evaluate(()=>net.pass('tractor'));
       await step(16);
       for (const p of pages) {
-        assert.deepEqual(await tools(p),['gasRig','ripper']);
+        assert.deepEqual(await tools(p),['gasRig','ripper',null]);
         assert.ok(await p.evaluate(()=>net.tank()),'front and rear together');
-        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,6]);
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,8,0],'eight gas rig rows on both screens');
       }
       await guest.evaluate(()=>net.dropTank());
       await step(20);
       for (const p of pages) {
         assert.ok(!await p.evaluate(()=>net.tank()),'front detached');
-        assert.deepEqual(await tools(p),['gasRig','ripper'],'rear stays attached');
+        assert.deepEqual(await tools(p),['gasRig','ripper',null],'rear stays attached');
       }
+      await guest.evaluate(()=>net.drop());
+      await step(18);
+      await guest.evaluate(()=>net.hitch('tractor','planter'));
+      await step(22);
+      await guest.evaluate(()=>net.pass('tractor'));
+      await step(16);
+      for (const p of pages) {
+        assert.deepEqual(await tools(p),['planter','ripper',null]);
+        assert.deepEqual(await p.evaluate(()=>net.coverage()),[9,5,5,8,8],'eight planted rows on both screens');
+        assert.deepEqual(await p.evaluate(()=>net.finishes()),[2,1,0,3,4].flatMap(i=>[[i,0,37],[i,37,100]]),
+          'same tool order and continuous roller spacing on host and guest');
+      }
+      await guest.evaluate(()=>net.drop());
+      await step(18);
+      await guest.evaluate(()=>net.hitch('tractor','dragbucket'));
+      await step(22);
+      await guest.evaluate(()=>net.lowerBlade());
+      await step(40);
+      await guest.keyboard.down('w');
+      await step(84);
+      await guest.keyboard.up('w');
+      await guest.evaluate(()=>net.stop());
+      await step(25);
+      for (const p of pages) assert.deepEqual(await tools(p),['dragbucket','ripper',null]);
+      assert.ok((await road(host)).area>0,'guest graded a lane');
+      assert.deepEqual(await road(guest),await road(host),'same repairs and area on both screens');
       await guest.evaluate(()=>net.leave());
-      assert.deepEqual(await tools(guest),[null,null],'leaving restores solo tools');
+      assert.deepEqual(await road(guest),soloRoad,'leaving restores solo road');
+      assert.deepEqual(await tools(guest),[null,null,null],'leaving restores solo tools');
       assert.deepEqual(errors,[]);
-      console.log('Two tractors, late join, unhook, stale motion, seat change and solo tools passed.');
+      console.log('Two tractors, late join, unhook, stale motion, seat change, road grading and solo restoration passed.');
       return;
     }
     if (process.argv.includes('--loss')) {

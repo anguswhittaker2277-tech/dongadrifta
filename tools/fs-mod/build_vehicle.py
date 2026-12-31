@@ -322,10 +322,14 @@ for n in NODES:
 for n in SKINNED:
     shp = SH[n.shape]
     bones = [BY_ID[b] for b in n.skin]
+    # Missing base-game decals can be attached to bones as well as static meshes.
+    packed = mesh_for(shp, n.mats, skin_bones=bones, bake=n.world)
+    if packed is None:
+        continue
+    mi = packed[0]
     ibm = np.stack([np.linalg.inv(b.world).T.astype(np.float32) for b in bones])   # column-major
     acc = add_acc(ibm.reshape(len(bones), 16), 5126, 'MAT4')
     J['skins'].append({'joints': [b.idx for b in bones], 'inverseBindMatrices': acc, 'name': n.name + '_skin'})
-    mi = mesh_for(shp, n.mats, skin_bones=bones, bake=n.world)[0]
     sk = {'name': n.name + '_skinned', 'mesh': mi, 'skin': len(J['skins']) - 1}
     if n.hidden: sk['extras'] = {'hidden': True}
     J['nodes'].append(sk)
