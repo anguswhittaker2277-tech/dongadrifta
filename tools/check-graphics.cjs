@@ -1,10 +1,11 @@
-// The Graphics setting on a phone: one row in the menu, and only the player changes what's picked. The browser really does
-// take the graphics context away here, which is what a phone does when it's short of memory or the game's in the background.
+// The Graphics setting on a phone: one row in the menu, and only the player ever changes it. And the graphics being taken away, which
+// a phone does when it's short of memory or the game's been in the background: the browser really does take them here. They come back
+// where you are, without loading anything again. If they don't, the page starts again and carries on (see check-keep-going.cjs).
 // Only the first check plays the game. The others need no more than the menu, so their models and sounds never arrive.
 // Local server on port 3000.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
-const url = 'http://127.0.0.1:3000/?solo=1&mp=local', HOUR = 36e5, browsers = [];
+const url = 'http://127.0.0.1:3000/?solo=1&mp=local', browsers = [];
 const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
 
 (async () => {
@@ -22,49 +23,51 @@ const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KH
     return ctx;
   }
   const ready = page => page.waitForFunction(() => !window.before && document.querySelector('#gfxRow button.on') && window.__game?.renderer, null, { timeout: 60000, polling: 100 });
-  async function open(ctx) { const page = await ctx.newPage(); await page.goto(url, { waitUntil: 'domcontentloaded' }); await ready(page); return page; }
+  async function open(ctx, errors = []) { const page = await ctx.newPage(); page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (/Shader Error|WebGLProgram/.test(m.text())) errors.push(m.text().slice(0, 600)); }); await page.goto(url, { waitUntil: 'domcontentloaded' }); await ready(page); return page; }
   const look = page => page.evaluate(() => {
     const row = document.querySelectorAll('#gfxRow button'), note = document.getElementById('gfxNote'), r = __game.renderer;
     return { on: [...row].filter(b => b.classList.contains('on')).map(b => b.value).join(), choices: [...row].map(b => b.textContent).join(), note: note.hidden ? '' : note.textContent, saved: localStorage.getItem('wfy.gfx'),
       settings: [...document.querySelectorAll('#menuPanel :is(span,button)')].filter(e => /graphics/i.test(e.textContent)).length, draws: r.shadowMap.enabled ? 'high' : r.getPixelRatio() <= 1.25 && devicePixelRatio > 2 ? 'low' : 'normal' };
   });
-  const lose = page => page.evaluate(() => { window.before = true; document.querySelector('#view canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); });
+  // here: still the same page, not one that's loaded again
+  const lose = page => page.evaluate(() => { window.here = true; window.chip = document.querySelector('#view canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); chip.loseContext(); }), give = page => page.evaluate(() => chip.restoreContext());
+  const same = async page => assert.equal(await page.evaluate(() => window.here), true, 'it’s the same page'), fresh = page => page.waitForFunction(() => !window.here, null, { timeout: 20000, polling: 100 }).then(() => ready(page));
+  const lost = page => page.evaluate(() => __game.LOST.on), back = page => page.waitForFunction(() => !__game.LOST.on, null, { timeout: 60000, polling: 50 });
   const away = (page, yes) => page.evaluate(yes => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => yes }); document.dispatchEvent(new Event('visibilitychange')); }, yes);
   const pick = (page, v) => page.evaluate(v => { window.before = true; document.querySelector(`#gfxRow button[value=${v}]`).click(); }, v);
   const says = (page, text) => page.waitForFunction(text => !document.getElementById('loader').classList.contains('done') && document.getElementById('loader').textContent.includes(text), text, { timeout: 15000, polling: 50 });
-  const is = async (page, level, more = {}) => { const s = await look(page); for (const [k, v] of Object.entries({ on: level, draws: level, note: '', settings: 1, choices: 'Low,Normal,High', ...more })) assert.equal(s[k], v, `${k} in ${JSON.stringify(s)}`); };
+  const is = async (page, level, more = {}) => { const s = await look(page); for (const [k, v] of Object.entries({ on: level, draws: level, settings: 1, choices: 'Low,Normal,High', ...more })) assert.equal(s[k], v, `${k} in ${JSON.stringify(s)}`); };
 
   const checks = {
-    async 'running out while playing drops one step, for this visit only'() {
-      const ctx = await device({ whole: true, saved: { 'wfy.gfx': 'high' } }), page = await open(ctx);
-      await page.waitForFunction(() => __game.ready, null, { timeout: 90000, polling: 200 }); await is(page, 'high'); await bare(ctx);
-      await lose(page); await says(page, 'Graphics memory ran out on High. Restarting on Normal for now…'); await ready(page);
-      const note = 'Graphics memory ran out on High, so it’s on Normal for now. It’ll be back on High next time you play.';
-      await is(page, 'normal', { saved: 'high', note });
-      const later = await open(ctx); await is(later, 'high', { saved: 'high' }); await later.close();
-      await page.evaluate(ago => sessionStorage.setItem('wfy.gfxnow', 'normal ' + (Date.now() - ago)), 4 * HOUR); await page.evaluate(() => { window.before = true; location.reload(); }); await ready(page);
-      await is(page, 'high', { saved: 'high' });       // a tab left open for hours is a new visit too
-      await ctx.close();
+    async 'taken away while playing: back where you are, looking the same, nothing changed'() {
+      const ctx = await device({ whole: true, saved: { 'wfy.gfx': 'high' } }), errors = [], page = await open(ctx, errors);
+      await page.waitForFunction(() => __game.ready && document.getElementById('loader').classList.contains('done'), null, { timeout: 90000, polling: 200 }); await is(page, 'high');
+      // the same three views before and after, as numbers
+      await page.evaluate(() => { const T = __game.THREE, R = __game.renderer, was = []; window.views = again => { let worst = 0; [[[60, 9, 60], [0, 0, 0]], [[0, 60, -170], [120, 0, -420]], [[150, 5, 20], [190, 2, 50]]].forEach(([e, l], i) => { const c = new T.PerspectiveCamera(60, 2, .2, 3000); c.position.set(...e); c.lookAt(...l); c.updateMatrixWorld(true); c.layers.enableAll(); R.render(__game.scene, c); R.render(__game.scene, c);
+        const g = R.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, b = new Uint8Array(w * h * 4); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, b); if (was[i]) { let d = 0; for (let k = 0; k < b.length; k++) d += Math.abs(b[k] - was[i][k]); worst = Math.max(worst, d / b.length); } if (again || !was[i]) was[i] = b; }); return +worst.toFixed(2); }; });
+      // (people walk about, clouds go over and far things get tidied up as it plays, so: no more different than a few seconds makes anyway)
+      await page.waitForFunction(() => __game.SLOD.done || __game.SLOD.failed, null, { timeout: 60000, polling: 250 }); await page.evaluate(() => { views(true); }); await page.waitForTimeout(3000); const usual = await page.evaluate(() => views(true));
+      const t = await page.evaluate(() => __game.WX.t); await page.evaluate(() => { views(true); }); await lose(page); await says(page, 'Getting the graphics back…'); await page.waitForTimeout(700); assert.ok(await page.evaluate(() => __game.WX.t) - t < .6, 'the world waits'); await give(page); await back(page); await same(page);
+      await page.waitForFunction(() => document.getElementById('loader').classList.contains('done')); const off = await page.evaluate(() => views()); assert.ok(off < usual + 1.5, `it looks the same: ${off}, and ${usual} without`); await is(page, 'high', { saved: 'high' }); await page.waitForTimeout(500); assert.ok(await page.evaluate(() => __game.WX.t) > t, 'and off it goes again');
+      assert.deepEqual(errors, []); await ctx.close();
     },
-    async 'losing it in the background changes nothing'() {
+    async 'taken away in the background: it waits for the player'() {
       const ctx = await device({ saved: { 'wfy.gfx': 'normal' } }), page = await open(ctx);
-      await away(page, true); await lose(page); await page.waitForTimeout(1500); assert.equal(await page.evaluate(() => window.before), true, 'it waits for the player to come back');
-      await away(page, false); await ready(page); await is(page, 'normal', { saved: 'normal' });
-      await away(page, true); await away(page, false); await lose(page); await ready(page); await is(page, 'normal', { saved: 'normal' });       // found out just after coming back
-      await ctx.close();
+      await away(page, true); await lose(page); await page.waitForTimeout(9000); await same(page); assert.equal(await lost(page), true);
+      await away(page, false); await says(page, 'Getting the graphics back…'); await give(page); await back(page); await same(page); await is(page, 'normal', { saved: 'normal' }); await ctx.close();
     },
-    async 'a weak phone steps down to Low, tries once more, then says so'() {
+    async 'they don’t come back: it starts again, twice, then says so and offers Low'() {
       const ctx = await device(), page = await open(ctx); await is(page, 'normal', { saved: null });
-      await lose(page); await ready(page); await is(page, 'low', { saved: null, note: 'Graphics memory ran out on Normal, so it’s on Low for now. It’ll be back on Normal next time you play.' });
-      await lose(page); await ready(page); await lose(page); await says(page, 'Close other tabs or apps'); await page.waitForTimeout(2200); assert.equal(await page.evaluate(() => window.before), true);
-      await ctx.close();
+      for (let n = 0; n < 2; n++) { await lose(page); await says(page, 'Getting the graphics back…'); await fresh(page); await is(page, 'normal', { saved: null }); }
+      // (taken away again every time they're nearly back is no better)
+      await page.evaluate(() => { window.here = true; const c = document.querySelector('#view canvas'); window.chip = c.getContext('webgl2').getExtension('WEBGL_lose_context'); c.addEventListener('webglcontextrestored', () => chip.loseContext()); c.addEventListener('webglcontextlost', () => setTimeout(() => chip.restoreContext(), 30)); chip.loseContext(); });
+      await says(page, 'Close other tabs or apps'); await page.waitForTimeout(1500); await same(page); await is(page, 'normal', { saved: null });       // it never turns it down by itself
+      await page.evaluate(() => { const b = document.getElementById('lowLoad'); if (b.hidden) throw new Error('no offer'); b.click(); }); await fresh(page); await is(page, 'low', { saved: 'low' }); await ctx.close();
     },
     async 'what the player picks stays'() {
       const ctx = await device({ memory: 4 }), page = await open(ctx); await is(page, 'low', { saved: null });       // little memory: Low until they choose
-      await pick(page, 'normal'); await ready(page); await is(page, 'normal', { saved: 'normal' });
-      await lose(page); await ready(page); await is(page, 'low', { saved: 'normal', note: 'Graphics memory ran out on Normal, so it’s on Low for now. It’ll be back on Normal next time you play.' });
-      await pick(page, 'low'); await is(page, 'low', { saved: 'low' }); const later = await open(ctx); await is(later, 'low', { saved: 'low' });       // they'd rather keep it there
-      await pick(later, 'high'); await ready(later); await is(later, 'high', { saved: 'high' }); await ctx.close();
+      await pick(page, 'normal'); await ready(page); await is(page, 'normal', { saved: 'normal' }); await lose(page); await page.waitForTimeout(300); await give(page); await back(page); await same(page); await is(page, 'normal', { saved: 'normal' });
+      const later = await open(ctx); await is(later, 'normal', { saved: 'normal' }); await pick(later, 'high'); await ready(later); await is(later, 'high', { saved: 'high' }); await ctx.close();
     },
     async 'nobody is stuck on the Low the game used to save'() {
       const stuck = await device({ saved: { 'wfy.lowmem': '1', 'wfy.gfx': 'normal' } }), chosen = await device({ memory: 4, saved: { 'wfy.lowmem': '0' } }), desk = await device({ phone: false });

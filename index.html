@@ -3421,7 +3421,7 @@ async function load() {
    Nothing stops the game if there's any way round it (keep-going.mjs). A mistake in a frame costs that frame. If the graphics chip's
    taken away, the game waits for it, draws everything into it again and carries on. If that doesn't work, or nothing's got through for
    a few seconds, the page loads again and puts you back where you were, the same as when the phone's closed it. */
-const HERE = makePlace((() => { try { return localStorage; } catch (_) { return null; } })()), LOST = { on: false, n: 0, run: 0, again: 0, timer: 0, at: [] }, NO_CHIP = 'The graphics didn’t come back. Close other tabs or apps and try again.';
+const HERE = makePlace((() => { try { return localStorage; } catch (_) { return null; } })()), LOST = { on: false, n: 0, run: 0, again: 0, back: -1e9, timer: 0, at: [] }, NO_CHIP = 'The graphics didn’t come back. Close other tabs or apps and try again.';
 // (Two tabs of it: only the first keeps a note. The lock goes when its page does, however that went.)
 HERE.sure = (async () => {
   let alone = true; const take = how => new Promise(ok => { navigator.locks.request('wfy.here', how, l => { ok(!!l); if (l) { HERE.on = true; return new Promise(() => {}); } }).catch(() => ok(true)); });
@@ -3435,7 +3435,7 @@ function lowOffer() { if (GFX.level === 'low') return; $('lowLoad').hidden = fal
 let goingAgain = false;
 function goAgain(why, msg) {
   if (goingAgain) return; if (why !== 'pick' && HERE.n > 1 && HR.up < 90) { showFatal(msg); return; }
-  goingAgain = true; try { if (why !== 'stuck') hereSave(true); } catch (_) {} HERE.leave(why); $('loader').classList.remove('done'); $('lmsg').textContent = 'Starting again, right where you were…'; setTimeout(() => location.reload(), 400);
+  if (why !== 'stuck') HR.trailT = 0; goingAgain = true; try { if (why !== 'stuck') hereSave(true); } catch (_) {} HERE.leave(why); $('loader').classList.remove('done'); $('lmsg').textContent = 'Starting again, right where you were…'; setTimeout(() => location.reload(), 400);
 }
 const STEADY = makeSteady({ stuck: e => goAgain('stuck', 'Something keeps going wrong: ' + (e.message || e)) });
 // Something that trips on its own, like a sound the phone won't start or a download that gave up, isn't worth stopping for.
@@ -3451,9 +3451,9 @@ function lostWait(ms) {
   $('loader').classList.remove('done'); $('lmsg').textContent = 'Getting the graphics back…'; $('lbytes').textContent = ''; LOST.timer = setTimeout(goAgain, ms, 'chip', NO_CHIP);
 }
 renderer.domElement.addEventListener('webglcontextlost', e => {
-  e.preventDefault(); const t = performance.now(); LOST.again = LOST.on ? LOST.again + 1 : 0; LOST.on = true; LOST.n++; LOST.run++; PIC.lost(); if (collider) { setProgress(0); releaseControls(); }
+  e.preventDefault(); const t = performance.now(); LOST.again = LOST.on || t - LOST.back < 10000 ? LOST.again + 1 : 0; LOST.on = true; LOST.n++; LOST.run++; PIC.lost(); if (collider) { setProgress(0); releaseControls(); }
   if (!document.hidden && t - shownAt > 10000) LOST.at = [...LOST.at.filter(q => t - q < 3e5), t];      // (only the ones in the middle of playing say anything about memory)
-  if (LOST.again > 2) goAgain('chip', NO_CHIP); else lostWait(8000);      // (taken away every time it's nearly back: a clean page might fit)
+  if (LOST.again > 2) goAgain('chip', NO_CHIP); else lostWait(8000);      // (taken away again every time they're back: a clean page might fit)
 });
 // (three.js has set itself up again by now, and puts everything it's drawing back on the chip as it comes to it. The rest's ours to do.)
 renderer.domElement.addEventListener('webglcontextrestored', async () => {
@@ -3461,7 +3461,7 @@ renderer.domElement.addEventListener('webglcontextrestored', async () => {
   try { bad = await PIC.back(f => { if (run !== LOST.run) return; if (collider) setProgress(f); lostWait(15000); });      // (as long as they're still coming, it's worth waiting)
      if (run !== LOST.run) return; cpEnvBack(); } catch (e) { bad = 1; STEADY.slip(e, 'graphics'); console.warn('graphics', e); }
   if (run !== LOST.run) return; if (bad) { goAgain('chip', NO_CHIP); return; }
-  clearTimeout(LOST.timer); LOST.on = false; clock.getDelta(); if (!window.__game?.ready) return;      // (still loading: that carries on)
+  clearTimeout(LOST.timer); LOST.on = false; LOST.back = performance.now(); clock.getDelta(); if (!window.__game?.ready) return;      // (still loading: that carries on)
   STEADY.run('graphics', drawFrame, 0); $('loader').classList.add('done'); if (LOST.at.length > 2 && GFX.level !== 'low') toast(`The phone keeps running short of graphics memory. Low, under Graphics in the menu, takes about half as much`, 6);
 });
 
@@ -10036,7 +10036,7 @@ function buildPaddocks() {
   Object.assign(mat.uniforms, GROUND_LIGHT);
   mat.fragmentShader = GROUND_GLSL + mat.fragmentShader;
   if (HIGH) { Object.assign(mat.uniforms, DDSH.u);
-    mat.fragmentShader = mat.fragmentShader.replace('uniform sampler2D lay;', DDSH_GLSL + '\n      uniform sampler2D lay;').replace('groundLight(vW)', 'groundLight(vW) * ddSun(vW)'); }
+    mat.fragmentShader = mat.fragmentShader.replace('uniform sampler2D lay,', DDSH_GLSL + '\n      uniform sampler2D lay,').replace('groundLight(vW)', 'groundLight(vW) * ddSun(vW)'); }
   PAD.mat = mat;
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = -1; scene.add(m); PAD.mesh = m; m.onBeforeRender = padRows;
   buildTrees();
@@ -15370,9 +15370,10 @@ function wpnGunModel(id) {
   return g;
 }
 const SCOPE_FOV = 5;      // the sniper's scope: about 12x (it was 14 deg, about 4x)
+const wpnBin = g => { g.removeFromParent(); g.traverse(o => o.geometry?.dispose()); };      // finished with: a new one's made every time
 function wpnHold(av, id, cache) {
   // the gun lives in the right hand, wherever that goes (see gunPose in hands.mjs)
-  if (cache.id === id) return; if (cache.g) cache.g.parent && cache.g.parent.remove(cache.g); cache.g = av.gun = null; cache.id = id; av.lock = 0; if (!id) return;
+  if (cache.id === id) return; if (cache.g) wpnBin(cache.g); cache.g = av.gun = null; cache.id = id; av.lock = 0; if (!id) return;
   const holder = new THREE.Group(); holder.add(wpnGunModel(id)); gunIn(av, id, holder); cache.g = holder;
 }
 function buildLocker() {
@@ -15509,7 +15510,7 @@ function wpnReset() {
   if (typeof toxReset === 'function') toxReset(); VFIX.v = null;
   if (!WPN.ready) return;
   for (const d of WPN.decals) d.m.parent && d.m.parent.remove(d.m); WPN.decals = [];
-  for (const p of WPN.proj) scene.remove(p.m); WPN.proj = []; WPN.sticks = [];
+  for (const p of WPN.proj) wpnBin(p.m); WPN.proj = []; WPN.sticks = [];
   for (const f of WPN.fires) wpnFireEnd(f); WPN.fires = [];
   for (const b of WPN.booms) for (const s of b.sp) BANG.gone(s.s); WPN.booms = []; for (const f of WPN.smoke) BANG.gone(f.s); WPN.smoke = []; for (const b of WPN.burns) wpnBurnEnd(b); WPN.burns = []; BANG.clear();
   for (const P of [WPN.spark, WPN.blood, WPN.grain, WPN.flame, WPN.chip, WPN.clod].filter(Boolean)) { P.life.fill(0); P.pos.fill(-1e4); P.m.geometry.attributes.position.needsUpdate = true; }
@@ -16052,7 +16053,7 @@ function wpnFlashAt(p) { WPN.flash.position.copy(p); WPN.flash.intensity = 6; WP
 // first person: the farmer's hidden, so you hold one in front of the camera (the gun, or the axe), with a kick when it goes off
 function wpnViewModel(dt) {
   const on = wpnArmed() && activeName === 'foot' && !!F.fp && !WPN.scope && !MH.pax && DAZZA.root.visible === false;
-  if (on && WPN.vmId !== WPN.cur) { if (WPN.vm && WPN.vm.parent) WPN.vm.parent.remove(WPN.vm); if (camera.parent !== scene) scene.add(camera);
+  if (on && WPN.vmId !== WPN.cur) { if (WPN.vm) wpnBin(WPN.vm); if (camera.parent !== scene) scene.add(camera);
     const axe = WPN.cur === 'axe', g = axe ? wlAxe() : wpnGunModel(WPN.cur), vm = new THREE.Group(); vm.add(g);
     if (axe) { g.rotation.set(-0.3, Math.PI - 0.55, 0.3, 'ZXY'); vm.position.set(0.32, -0.62, -0.62); } else { g.rotation.y = Math.PI; vm.position.set(0.17, -0.17, -0.4); }      // (the axe: head up, leaning in a touch, the edge facing away from you)
     WPN.vm = vm; WPN.vmG = g; WPN.vmId = WPN.cur; WPN.vmZ = vm.position.z; camera.add(vm); }
@@ -16128,7 +16129,7 @@ function wpnProjStep(dt) {
     if (P.id === 'grenade' && P.t > P.fuse) { wpnBoom(P.pos.clone(), W.R, W.pw); wpnRemove(P); }
   }
 }
-function wpnRemove(P) { scene.remove(P.m); WPN.proj.splice(WPN.proj.indexOf(P), 1); const i = WPN.sticks.indexOf(P); if (i >= 0) WPN.sticks.splice(i, 1); }
+function wpnRemove(P) { wpnBin(P.m); WPN.proj.splice(WPN.proj.indexOf(P), 1); const i = WPN.sticks.indexOf(P); if (i >= 0) WPN.sticks.splice(i, 1); }
 function wpnDetonate() { const L = WPN.sticks.slice(); L.forEach((P, k) => setTimeout(() => { if (WPN.proj.includes(P)) { wpnBoom(P.pos.clone(), WEAPONS.sticky.R, WEAPONS.sticky.pw); wpnRemove(P); } }, k * 90)); if (L.length) sfx('beep', null, 0.5, 1.6); }
 function wpnStartFire(p, r, life, net) {
   if (WPN.fires.length > 9) wpnFireEnd(WPN.fires.shift());
@@ -31039,7 +31040,7 @@ document.addEventListener('visibilitychange',()=>{ if(document.hidden) releaseCo
    A phone can close the page any time it wants its memory back. So there's a note kept of where you are and what you're doing, every
    few seconds, and now and then one of everything that's been moved, broken or tipped out. The next page puts it all back. The saving,
    and working out whether there's anything to put back, is in keep-going.mjs. A yard that's somebody else's isn't ours to keep. */
-const HR = { up: 0, t: 3, slow: 12, yard: null, yardT: 0 };
+const HR = { up: 0, t: 3, slow: 12, yard: null, yardT: 0, trail: -1, trailT: 0 };
 const hr = (x, k = 100) => Math.round((x || 0) * k) / k, hrAt = (p, ...a) => [hr(p.x), hr(p.y), hr(p.z), ...a.map(q => hr(q, 1000))];
 const hereOwn = () => !mpwCli() && !SY.run && !SY.busy && !SY.end;
 function hereWhere(v) { const p = plRealPos(), at = Math.hypot(p.x + 550, p.z - 5000) < 1100 ? 'Warren' : GOLF.place && PL.inside(p.x, p.z, 80) ? 'the golf resort' : p.z > 420 ? 'the road' : 'the yard'; return [at, SY.run ? SY.M.name : FUN.g ? 'mini-game ' + FUN.id : '', v ? 'in ' + v.label : 'on foot', MP.on ? 'online' : '', GFX.NAMES[GFX.level]].filter(Boolean).join(', '); }
@@ -31063,7 +31064,10 @@ function hereYard() {
   for (const n of yardMachines) { const a = !isTractor(n) && yardRig(n); if (a) Y['rig/' + n] = a; }
   for (const n of [...GROUND, ...AIRS]) { const a = yardCondition(n); if (a[0] !== -1 || a.slice(1).some(Boolean)) Y.condition[n] = a; } return Y;
 }
-function hereSave(all) { if (!window.__game.ready || CRE.on) return; const y = all && !HR.yard && hereOwn(); if (y) { saveCoverage(); saveWater(); phSave(); } HERE.save(hereNote(), HR.up, y ? hereYard() : null); }
+function hereSave(all) { if (!window.__game.ready || CRE.on) return; let big = null;
+  if (all && !HR.yard && hereOwn()) { saveCoverage(); saveWater(); phSave(); big = { yard: hereYard() }; const e = fieldTrail.end; if (e !== HR.trail && (HR.trail < 0 || document.hidden || goingAgain || HR.up > HR.trailT)) { big.trail = fieldTrail.read(0, trailLimit).rows; HR.trail = e; HR.trailT = HR.up + 60; } }      // (the worked ground can be a lot to write, so only when there's more of it, and not every time)
+  HERE.save(hereNote(), HR.up, big);
+}
 function hereStep(raw) {
   if (!window.__game.ready || CRE.on) return; HR.up += Math.min(raw, 1);
   if (HR.yard && (HR.yardT -= raw) <= 0) { HR.yardT = .5; hereYardBack(); }
@@ -31078,7 +31082,7 @@ document.addEventListener('visibilitychange', () => {
 function hereYardBack() {
   if (mpwCli() || HR.up > 120) { HR.yard = null; return; }
   for (const [k, d] of HR.yard) {
-    let ok; try { if (k === 'implements') ok = toolRestore(d, true); else if (k.startsWith('rig/')) ok = yardSetRig(k.slice(4), d, true); else if (k === 'condition') { ok = true; for (const n in d) if (yardSetCondition(n, d[n].slice(0, 6)) === false) ok = false; else { for (const hit of d[n][6] || []) if (validContact(hit)) yardDent(n, hit); delete d[n]; } } else ok = yardApply(k, d); } catch (e) { STEADY.slip(e, 'back ' + k); console.warn('back', k, e); }
+    let ok; try { if (k === 'implements') ok = toolRestore(d, true); else if (k === 'trail') { if (HR.yard.has('implements') || !SPRAYFX.geo) ok = false; else { MP.fxQuiet++; try { for (const row of d) { yardPaint(row, false); fieldTrail.append(row); } } finally { MP.fxQuiet--; } } } else if (k.startsWith('rig/')) ok = yardSetRig(k.slice(4), d, true); else if (k === 'condition') { ok = true; for (const n in d) if (yardSetCondition(n, d[n].slice(0, 6)) === false) ok = false; else { for (const hit of d[n][6] || []) if (validContact(hit)) yardDent(n, hit); delete d[n]; } } else ok = yardApply(k, d); } catch (e) { STEADY.slip(e, 'back ' + k); console.warn('back', k, e); }
     if (ok !== false) HR.yard.delete(k);
   }
   if (!HR.yard.size) HR.yard = null;
@@ -31088,7 +31092,7 @@ function herePut(L, Y) {
     const v = VEH[n]; if (!v) continue; if (v.kind === 'air') { const A = v.st; if (up) { const [a, b] = vehRoom(v, x, z, yaw); A.pos.set(a, homeY(a, b), b); } else A.pos.set(x, y, z); A.yaw = yaw; placeAircraft(v); continue; }      // (one that was up in the air's landed right underneath)
     const st = v.state; if (!st) continue; st.car = null; st.pos.set(x, y + .03, z); Object.assign(st, { yaw, pitch, roll, v: 0, vx: 0, vz: 0, vy: 0, r: 0, steer: 0, air: false }); for (let k = 0; k < 20; k++) npcDrive(v, 1 / 60, 0, 0); v.state.v = v.state.vx = v.state.vz = 0; funTow(v);
   }
-  if (Y) { HR.yard = new Map(Object.entries(Y)); hereYardBack(); }
+  if (Y || HERE.trail) { HR.yard = new Map(Object.entries(Y || {})); if (HERE.trail?.length) HR.yard.set('trail', HERE.trail); hereYardBack(); }
   for (const [i, a, m, cur] of L.guns || []) if (WEAPONS[i]) { WPN.owned[i] = true; WPN.ammo[i] = a; if (m !== null) WPN.mag[i] = m; if (cur && !L.me?.veh) wpnSelect(i); }
   if (L.wx) { [WX.hour, WX.mode, WX.cycle] = L.wx; WX.dirty = true; wxButton(); }
   if (L.me) {
@@ -31097,7 +31101,7 @@ function herePut(L, Y) {
     [camYawF, camPitchF] = cam; camInit = false;
   }
 }
-const HERE_SAID = { closed: 'Your phone closed the page to get some memory back. You’re right where you were', loading: 'Your phone closed the page to get some memory back. You’re right where you were', away: 'Back where you left off', chip: 'The graphics had to start again. You’re right where you were', stuck: 'Something got stuck, so that was a fresh start. You’re right where you were' };
+const HERE_CLOSED = `Your ${GFX.touch ? 'phone' : 'browser'} closed the page to get some memory back. You’re right where you were`, HERE_SAID = { closed: HERE_CLOSED, loading: HERE_CLOSED, away: 'Back where you left off', chip: 'The graphics had to start again. You’re right where you were', stuck: 'Something got stuck, so that was a fresh start. You’re right where you were' };
 // Back into your mates' yard. If it was yours, somebody else may be running it by now, and if nobody is it's opened again. The old page
 // can take a minute to let go of the code, so it's worth a few goes.
 async function hereMates(code, mine) {
