@@ -18,7 +18,8 @@ export class Kit {
   box(w, h, d, color, x, y, z, rx, ry, rz) { return this.add(new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz); }
   tube(r, l, color, x, y, z, rx, ry, rz, n = 12, r2 = r) { return this.add(new THREE.CylinderGeometry(r2, r, l, n), color, x, y, z, rx, ry, rz); }
   ball(r, color, x, y, z, sx = 1, sy = 1, sz = 1, n = 12) { return this.add(new THREE.SphereGeometry(r, n, Math.max(6, n >> 1)), color, x, y, z, 0, 0, 0, sx, sy, sz); }
-  geometry() { const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', this.p], ['normal', this.n], ['color', this.c]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); g.computeBoundingSphere(); return g; }
+  // (the lists it was made from are let go of: asked again, it hands out a copy)
+  geometry() { if (this.made) return this.made.clone(); const g = this.made = new THREE.BufferGeometry(); for (const [k, a] of [['position', this.p], ['normal', this.n], ['color', this.c]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); this.p = this.n = this.c = null; g.computeBoundingSphere(); return g; }
   mesh(shadow = true, mat = PAINT) { const m = new THREE.Mesh(this.geometry(), mat); m.castShadow = shadow; m.receiveShadow = shadow; return m; }
 }
 const rng = seed => () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;

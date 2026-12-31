@@ -923,7 +923,7 @@ const sun = new THREE.DirectionalLight(0xffe2bd, 2.3); sun.position.copy(SUN_DIR
 
 /* Atmospheric light is shared by the dome, the reflection in standing water and the
    otherwise unlit drone scan. The cloud volume is integrated offline in tools/clouds.cpp. */
-const skyClouds = new THREE.TextureLoader().load('clouds-v1.jpg');
+const skyClouds = new THREE.TextureLoader().load('clouds-v1.jpg', t => PIC.still(t));
 skyClouds.wrapS = THREE.RepeatWrapping;
 const SKY = {
   clouds: { value: skyClouds }, horizon: { value: new THREE.Color() }, landHaze: { value: scene.fog.color },
@@ -3572,18 +3572,20 @@ function setupWorld(root, parser) {
       if (cut === 2) continue;                                       // shed floors: collide, but the gravel is what you see
       const k = Math.floor(cxT / TILE) + ',' + Math.floor(czT / TILE);
       let arr = buckets.get(k); if (!arr) buckets.set(k, arr = []);
-      if (tk >= 0) { TREES[tk].recs.push([arr, arr.length]); let L = treeAt.get(arr); if (!L) treeAt.set(arr, L = []); L.push(arr.length, tk); }
+      if (tk >= 0) { let L = treeAt.get(arr); if (!L) treeAt.set(arr, L = []); L.push(arr.length, tk); }
       arr.push(idx[t], idx[t + 1], idx[t + 2]);
     }
-    for (const arr of buckets.values()) {
+    for (const list of buckets.values()) {
       const tg = new THREE.BufferGeometry();
       for (const name in g.attributes) tg.setAttribute(name, g.attributes[name]);   // shared vertex buffers
-      tg.setIndex(arr.length > 65535 * 3 || pos.count > 65535 ? new THREE.Uint32BufferAttribute(arr, 1) : new THREE.Uint16BufferAttribute(arr, 1));
+      tg.setIndex(list.length > 65535 * 3 || pos.count > 65535 ? new THREE.Uint32BufferAttribute(list, 1) : new THREE.Uint16BufferAttribute(list, 1));
+      const T = treeAt.get(list) || [], arr = T.length ? tg.index.array.slice() : tg.index.array;      // (as it was before any trees came down)
+      for (let k = 0; k < T.length; k += 2) TREES[T[k + 1]].recs.push([arr, T[k]]);
       const bb = new THREE.Box3();
       for (let i = 0; i < arr.length; i++) { v0.fromBufferAttribute(pos, arr[i]); bb.expandByPoint(v0); }
       tg.boundingBox = bb; tg.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
       const tile = new THREE.Mesh(tg, mat); tile.frustumCulled = true; tile.matrixAutoUpdate = false; TILE_OF.set(arr, tile);
-      world.add(tile); SLOD.tiles.push({ mesh: tile, s: si, arr, trees: treeAt.get(arr) || [], lods: null, pick: -1 });
+      world.add(tile); SLOD.tiles.push({ mesh: tile, s: si, arr, trees: T, lods: null, pick: -1 });
     }
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', pos); cg.setIndex(new THREE.Uint32BufferAttribute(kept, 1));
     colliderParts.push(cg);
@@ -9879,9 +9881,12 @@ function buildPaddocks() {
   // stand for: half the size, and not a dot different. It's only kept until the chip has it. If the chip ever loses it, it's drawn again.
   const S = 2048, SH = Math.round(S * PAD.sz / PAD.sx), inks = new THREE.DataTexture(new Uint8Array(65536 * 4), 256, 256), lay = new THREE.DataTexture(null, S, SH, THREE.RGFormat);
   const dots = () => {
-    const cv = document.createElement('canvas'); cv.width = S; cv.height = SH; const x = cv.getContext('2d', { willReadFrequently: true }); drawLayout(x, S, null); const px = new Uint32Array(x.getImageData(0, 0, S, SH).data.buffer), out = new Uint8Array(S * SH * 2), all = new Uint32Array(inks.image.data.buffer), known = new Map(); cv.width = cv.height = 0; let last = -1, n = 0;
-    for (let i = 0; i < px.length; i++) { const c = px[i]; if (c !== last) { last = c; n = known.get(c); if (n === undefined) { n = Math.min(known.size, 65535); known.set(c, n); all[n] = c; } } out[i * 2] = n; out[i * 2 + 1] = n >> 8; }
-    inks.needsUpdate = true; return out;
+    const cv = document.createElement('canvas'); cv.width = S; cv.height = SH; const x = cv.getContext('2d', { willReadFrequently: true }); drawLayout(x, S, null); const out = new Uint8Array(S * SH * 2), all = new Uint32Array(inks.image.data.buffer), known = new Map(); let last = -1, n = 0, o = 0;
+    for (let y = 0; y < SH; y += 64) {
+      const px = new Uint32Array(x.getImageData(0, y, S, Math.min(64, SH - y)).data.buffer);
+      for (let i = 0; i < px.length; i++) { const c = px[i]; if (c !== last) { last = c; n = known.get(c); if (n === undefined) { n = Math.min(known.size, 65535); known.set(c, n); all[n] = c; } } out[o++] = n; out[o++] = n >> 8; }
+    }
+    cv.width = cv.height = 0; inks.needsUpdate = true; return out;
   };
   { let first = dots(); lay.image = { width: S, height: SH, get data() { const d = first || dots(); first = null; return d; } }; lay.needsUpdate = true; }
   // A local RG8 texture near the farm keeps eight-metre tracks sharp

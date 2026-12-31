@@ -88,7 +88,7 @@ export function shades() {
     finish(parent,material) {
       if (!n) return;
       const g=new THREE.BufferGeometry();
-      g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(col),4,true)); g.setIndex(idx);
+      g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(col),4,true)); g.setIndex(idx); pos.length=col.length=idx.length=0;
       parent.add(new THREE.Mesh(g,material));
     }
   };

@@ -94,12 +94,12 @@ const LOOK = `#version 300 es
 precision highp float; uniform sampler2D pic; out vec4 c; void main() { c = texelFetch(pic, ivec2(gl_FragCoord.xy), 0); }`;
 const LAYER = LOOK.replace('uniform sampler2D pic', 'precision highp sampler2DArray; uniform sampler2DArray pic').replace('ivec2(gl_FragCoord.xy), 0', 'ivec3(gl_FragCoord.xy, 1), 0');
 
-const WAIT = 9000;      // how long a drawing's left alone before it counts as finished (thousandths of a second)
+const WAIT = 9000, BIG = 250000;      // how long a drawing's left alone before it counts as finished (thousandths of a second; the big ones, that many pixels and up, go sooner)
 
 export function makePictures({ renderer, on, low = false }) {
   const P = { on: false, why: on ? '' : 'not a phone', count: 0, bytes: 0, held: 0, ms: 0, waiting: 0, bad: 0, all: new Set() };
   if (!on) return Object.assign(P, { gltf() {}, still: t => t, scan: null, ready: Promise.resolve(false), idle: async () => {}, step() {}, lost() {}, back: async () => 0 });
-  let gl, ext, pack, look, fbo, out, outSize, vao, uAt, spare = null, gone = false, wake = [];
+  let gl, ext, pack, look, fbo, out, outSize, vao, uAt, spare = null, desk = null, clear = 0, gone = false, wake = [];
   const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }, nap = ms => new Promise(r => setTimeout(r, ms)), T2 = () => gl.TEXTURE_2D;
   const program = src => { const p = gl.createProgram(), v = shader(gl.VERTEX_SHADER, VERT), f = shader(gl.FRAGMENT_SHADER, src); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('shader: ' + (gl.getShaderInfoLog(f) || gl.getProgramInfoLog(p))); gl.deleteShader(v); gl.deleteShader(f); gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'pic'), 0); return p; };
   const clean = () => { for (const k of [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST, gl.SAMPLE_ALPHA_TO_COVERAGE, gl.POLYGON_OFFSET_FILL]) gl.disable(k); gl.colorMask(true, true, true, true); gl.bindVertexArray(vao); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.activeTexture(gl.TEXTURE0); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.pixelStorei(gl.PACK_ALIGNMENT, 4); };
@@ -119,7 +119,7 @@ export function makePictures({ renderer, on, low = false }) {
     const buf = gl.createBuffer(), n = W * H * 16; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, n, gl.STREAM_READ); gl.readPixels(0, 0, W, H, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); renderer.resetState(); if (!done) throw new Error('graphics gone');
     for (let k = 0; ; k++) { await nap(k < 4 ? 2 : 8); if (gl.isContextLost()) throw new Error('graphics gone'); const s = gl.clientWaitSync(done, 0, 0); if (s === gl.WAIT_FAILED) throw new Error('packing failed'); if (s !== gl.TIMEOUT_EXPIRED) break; }
-    gl.deleteSync(done); const all = new Uint32Array(n / 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, all); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(buf);
+    gl.deleteSync(done); if (!desk || desk.length < n / 4) desk = new Uint32Array(n / 4); const all = desk; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, all, 0, n / 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(buf);
     const part = e => { const d = new Uint32Array(e.bw * e.bh * 4); for (let r = 0; r < e.bh; r++) { const s = ((e.y + r) * W + e.x) * 4; d.set(all.subarray(s, s + e.bw * 4), r * e.bw * 4); } return d; }, R = L.map(e => ({ width: e.w, height: e.h, bytes: new Uint8Array(part(e).buffer) }));
     R.mini = { w: M.bw, h: M.bh, px: part(M) }; return R;
   }
@@ -143,7 +143,9 @@ export function makePictures({ renderer, on, low = false }) {
   /* ---------- one after another, with two opened ahead ---------- */
   const jobs = [], quiet = []; let busy = 0;
   const job = (prio, fn) => new Promise((ok, bad) => { jobs.push({ prio, fn, ok, bad }); jobs.sort((a, b) => b.prio - a.prio); P.waiting++; pump(); });
-  function pump() { while (busy < 2 && jobs.length && !gone) { const j = jobs.shift(); busy++; j.fn().then(j.ok, j.bad).finally(() => { busy--; P.waiting--; if (!P.waiting) quiet.splice(0).forEach(f => f()); pump(); }); } }
+  function pump() { while (busy < 2 && jobs.length && !gone) { const j = jobs.shift(); busy++; j.fn().then(j.ok, j.bad).finally(() => { busy--; P.waiting--; if (!P.waiting) { quiet.splice(0).forEach(f => f()); clearTimeout(clear); clear = setTimeout(tidy, 3000); } pump(); }); } }
+  // nothing left to pack: put the bench away
+  function tidy() { if (P.waiting) return; desk = null; if (gone || !gl || gl.isContextLost()) return; if (out) gl.deleteTexture(out); if (spare) gl.deleteTexture(spare.t); out = spare = null; outSize = [0, 0]; renderer.resetState(); }
   const safari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent), ver = +(navigator.userAgent.match(/Version\/(\d+)/)?.[1] || 0), bitmap = typeof createImageBitmap === 'function' && !(safari && ver < 17);      // (older Safari opens some of them wrong that way)
   async function open(blob) {
     if (bitmap) return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -172,11 +174,20 @@ export function makePictures({ renderer, on, low = false }) {
     }
     drop(ms) { clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = 0; if (this.blocks) { this.blocks = null; P.held -= this.size; } }, ms); }
     dress(t) { Object.assign(t, { isCompressedTexture: true, mipmaps: this.blocks.map((e, i) => new Level(this, i, e.width, e.height)), format: THREE.RGBA_ASTC_4x4_Format, type: THREE.UnsignedByteType, internalFormat: null, generateMipmaps: false, flipY: false }); this.adopt(t); again(t); return t; }
-    adopt(t) { const o = this, off = () => { if (o.keep) return; o.users.delete(t); t.removeEventListener('dispose', off); if (!o.users.size && !o.file) o.free(); }; this.users.add(t); t.ddPic = this; t.clone = function () { return o.adopt(Object.getPrototypeOf(this).clone.call(this)); }; t.addEventListener('dispose', off); return t; }
+    adopt(t) { const o = this, off = () => { if (o.keep) return; o.users.delete(t); t.removeEventListener('dispose', off); if (!o.users.size && !o.file) o.free(); }; this.users.add(t); t.ddPic = this; t.ddSet = SET.map(k => t[k]); Object.defineProperties(t, traps); t.clone = function () { return o.adopt(Object.getPrototypeOf(this).clone.call(this)); }; t.addEventListener('dispose', off); return t; }
     free() { clearTimeout(this.timer); this.store = null; if (!this.size) return; if (this.blocks) P.held -= this.size; this.blocks = null; P.bytes -= this.size; this.size = 0; P.count--; P.all.delete(this); }
   }
 
-  // Each picture goes to the chip a moment after it's packed (once whoever asked for it has set it up), so the page isn't left holding it.
+  // How a picture's stretched and repeated is often set after it's loaded, which can be after the chip has it. So a change goes to
+  // the chip there and then, instead of being missed.
+  const SET = ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'colorSpace'], late = new Set(), traps = Object.fromEntries(SET.map((k, i) => [k, { configurable: true, enumerable: true, get() { return this.ddSet[i]; }, set(v) { if (this.ddSet[i] === v) return; this.ddSet[i] = v; if (!renderer.properties.has(this)) return; if (k === 'colorSpace') again(this); else { if (!late.size) setTimeout(tune); late.add(this); } } }]));
+  function tune() {
+    const L = [...late]; late.clear(); if (gone || !gl || gl.isContextLost()) return; const X = gl.getExtension('EXT_texture_filter_anisotropic'), wrap = { [THREE.RepeatWrapping]: gl.REPEAT, [THREE.ClampToEdgeWrapping]: gl.CLAMP_TO_EDGE, [THREE.MirroredRepeatWrapping]: gl.MIRRORED_REPEAT }, near = { [THREE.NearestFilter]: gl.NEAREST, [THREE.NearestMipmapNearestFilter]: gl.NEAREST_MIPMAP_NEAREST, [THREE.NearestMipmapLinearFilter]: gl.NEAREST_MIPMAP_LINEAR, [THREE.LinearFilter]: gl.LINEAR, [THREE.LinearMipmapNearestFilter]: gl.LINEAR_MIPMAP_NEAREST, [THREE.LinearMipmapLinearFilter]: gl.LINEAR_MIPMAP_LINEAR };
+    for (const t of L) { const g = renderer.properties.get(t).__webglTexture; if (!g || !t.ddPic) continue; const k = t.isCompressedArrayTexture ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D; gl.bindTexture(k, g); gl.texParameteri(k, gl.TEXTURE_WRAP_S, wrap[t.wrapS]); gl.texParameteri(k, gl.TEXTURE_WRAP_T, wrap[t.wrapT]); gl.texParameteri(k, gl.TEXTURE_MAG_FILTER, near[t.magFilter]); gl.texParameteri(k, gl.TEXTURE_MIN_FILTER, near[t.minFilter]); if (X) gl.texParameterf(k, X.TEXTURE_MAX_ANISOTROPY_EXT, Math.max(1, Math.min(t.anisotropy, renderer.capabilities.getMaxAnisotropy()))); }
+    renderer.resetState();
+  }
+
+  // Each picture goes to the chip a moment after it's packed, so the page isn't left holding it.
   const fresh = []; let handing = 0;
   function hand() {
     if (handing) return; handing = setTimeout(() => {
@@ -205,12 +216,12 @@ export function makePictures({ renderer, on, low = false }) {
   /* ---------- something drawn here ----------
      Every drawing that turns into a texture is noted as it's made. When one hasn't changed for a while it's packed and its canvas is let
      go of. If the game does draw on it again later, it goes back to being a plain one, for good. */
-  const drawn = new Map(), was = Object.getOwnPropertyDescriptor(THREE.Texture.prototype, 'needsUpdate').set; let mine = false;
+  const drawn = new Map(), was = Object.getOwnPropertyDescriptor(THREE.Texture.prototype, 'needsUpdate').set; let mine = false; const thrown = e => { drawn.delete(e.target); e.target.removeEventListener('dispose', thrown); };
   const again = t => { mine = true; try { t.needsUpdate = true; } finally { mine = false; } };
-  Object.defineProperty(THREE.Texture.prototype, 'needsUpdate', { configurable: true, set(v) { was.call(this, v); if (v !== true || mine) return; if (this.ddPic?.canvas) undo(this); else if (this.isCanvasTexture && !this.ddOften) { const e = drawn.get(this); if (e) e.at = performance.now(); else drawn.set(this, { at: performance.now() }); } } });
+  Object.defineProperty(THREE.Texture.prototype, 'needsUpdate', { configurable: true, set(v) { was.call(this, v); if (v !== true || mine || (P.why && !P.on)) return; if (this.ddPic?.canvas) undo(this); else if (this.isCanvasTexture && !this.ddOften) { const e = drawn.get(this); if (e) e.at = performance.now(); else { drawn.set(this, { at: performance.now() }); this.addEventListener('dispose', thrown); } } } });
   const fit = t => { const im = t.image, n = im?.width * im?.height * (im?.depth || 1); return n >= 12000 && im.width <= 4096 && im.height <= 4096 && t.magFilter === THREE.LinearFilter && !t.isRenderTargetTexture; };
   function undo(t) {      // drawn on again: back to a plain texture
-    const o = t.ddPic, c = o.canvas.deref(); if (!c || !c.width) return; const was = o.was; t.ddOften = true; o.keep = true; t.dispose(); o.keep = false; o.users.delete(t); if (!o.users.size) o.free(); delete t.ddPic; delete t.clone; Object.setPrototypeOf(t, was.proto); Object.assign(t, was.set); t.source = new THREE.Source(c); again(t);
+    const o = t.ddPic, c = o.canvas.deref(); if (!c || !c.width) return; const was = o.was; t.ddOften = true; o.keep = true; t.dispose(); o.keep = false; o.users.delete(t); if (!o.users.size) o.free(); const set = t.ddSet; delete t.ddPic; delete t.ddSet; delete t.clone; SET.forEach((k, i) => { delete t[k]; t[k] = set[i]; }); Object.setPrototypeOf(t, was.proto); Object.assign(t, was.set); t.source = new THREE.Source(c); again(t);
   }
   async function change(t, empty) {
     const im = t.image, w = im.width, h = im.height, whole = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter, colour = t.colorSpace === THREE.SRGBColorSpace, v = t.version, D = im.depth || 1, S = im.data ? w * h * 4 : 0; let L;
@@ -223,7 +234,7 @@ export function makePictures({ renderer, on, low = false }) {
   // This one's finished with now: pack it, and empty its canvas. (So don't use the canvas for anything else.)
   P.still = t => { P.ready.then(on => { if (!on || t.ddPic || !fit(t) || (t.isDataArrayTexture && !P.layers)) return; drawn.delete(t); return job(1, () => change(t, true)); }).catch(e => { P.bad++; console.warn('drawing', t.name, e); }); return t; };
   let next = 0;
-  P.step = now => { if (!P.on || gone || now < next || P.waiting > 1) return; next = now + 160; for (const [t, e] of drawn) { if (now - e.at < WAIT) continue; drawn.delete(t); if (t.ddPic || !fit(t)) continue; job(-1, () => change(t, false)).catch(e => { P.bad++; console.warn('drawing', t.name, e); }); return; } };
+  P.step = now => { if (!P.on || gone || now < next || P.waiting > 1) return; next = now + 160; let best = null, most = 0; for (const [t, e] of drawn) { const n = t.image?.width * t.image?.height || 0; if (now - e.at < (n >= BIG ? 2500 : WAIT)) continue; if (t.ddPic || !fit(t)) { drawn.delete(t); continue; } if (n > most) { most = n; best = t; } } if (best) { drawn.delete(best); job(-1, () => change(best, false)).catch(e => { P.bad++; console.warn('drawing', best.name, e); }); } };
   P.idle = () => P.waiting ? new Promise(r => quiet.push(r)) : Promise.resolve();      // when there's nothing left to pack
 
   /* ---------- the chip taken away, and given back ---------- */
