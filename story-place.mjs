@@ -58,8 +58,8 @@ function drawSigns(half) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 // The place on a map: straight into the map's canvas, the same way round as the road (see drawWarrenMap). popped: there's no ball any more
-export function drawResort(ctx, x, z, ppm, dpr, popped) {
-  const r = ctx.canvas.width / (2 * ppm), [a, b] = local(x, z), px = dpr / ppm; if (a + r < 12 || a - r > 108 || b + r < -70 || b - r > 64) return; const ring = (u, v, ra, rb = ra) => { ctx.beginPath(); ctx.ellipse(u, v, ra, rb, 0, 0, Math.PI * 2); ctx.fill(); }, box = (c, u, v, w, h) => { ctx.fillStyle = c; ctx.fillRect(u, v, w, h); };
+export function drawResort(ctx, x, z, ppm, dpr, popped, r = ctx.canvas.width / (2 * ppm)) {
+  const [a, b] = local(x, z), px = dpr / ppm; if (a + r < 12 || a - r > 108 || b + r < -70 || b - r > 64) return; const ring = (u, v, ra, rb = ra) => { ctx.beginPath(); ctx.ellipse(u, v, ra, rb, 0, 0, Math.PI * 2); ctx.fill(); }, box = (c, u, v, w, h) => { ctx.fillStyle = c; ctx.fillRect(u, v, w, h); };
   ctx.save(); ctx.scale(ppm, ppm); ctx.translate(PLACE.x - x, PLACE.z - z); ctx.transform(CO, -SI, SI, CO, 0, 0);
   box('#4f8f3e', 13, -66, 93, 127.5); ctx.fillStyle = '#7cc95c'; ring(...AT.green, 11, 8); ctx.fillStyle = '#5f9fb8'; ring(...AT.pond, 13.4, 8.6); ctx.fillStyle = '#e0d8c4'; ring(54, 0, 11.5); box('#e0d8c4', 5, -3.8, 42, 7.6); box('#e0d8c4', 20.5, -14.4, 18, 10.7); box('#e0d8c4', 21.4, 3.7, 13.8, 10.5); box('#e0d8c4', 55.5, 9.4, 9, 11.6); box('#2f7f3a', 40, -62, 17, 2);
   box('#f5f2ea', AT.tent[0] - 6, -8.4, 12, 16.8); box('#1d4a38', AT.office[0] - 1.5, AT.office[1] - 3.5, 3, 7);

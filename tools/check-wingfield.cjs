@@ -124,7 +124,13 @@ function install(){
     const survey=await page.evaluate(()=>checkFarm.start());
     console.log(survey);
     assert.deepEqual(survey,{access:true,jobs:9,signs:true,water:true,gates:true,siphons:[4,6,8]});
+    if(process.env.SHOTS){
+      await page.evaluate(()=>checkFarm.shot());
+      await page.screenshot({path:process.env.SHOTS+'/Minimap-'+(mobile?'phone':'desktop')+'.png'});
+    }
     await page.locator('#minimap')[click]({timeout:8000});
+    const localMap=await page.locator('#mapSheet canvas').boundingBox();
+    assert.ok(Math.abs(localMap.width-localMap.height)<1,'expanded radar stays square');
     const toggle=page.locator('.fieldToggle');
     await toggle[click]({timeout:8000});
     await capture(mobile?'Wingfield-phone':'Wingfield');

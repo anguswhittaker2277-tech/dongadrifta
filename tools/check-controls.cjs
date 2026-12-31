@@ -36,6 +36,19 @@ function install() {
       WPN.mag.pistol=0; WPN.ammo.pistol=20;
     },
     step() { advanceWorld(1/30); },
+    minimap() {
+      drawMinimap();
+      const cv=document.getElementById('minimap'),ctx=cv.getContext('2d');
+      const {width:w,height:h}=cv,dpr=Math.min(2,devicePixelRatio);
+      const opaque=(x,y)=>ctx.getImageData(x,y,1,1).data[3]===255;
+      const [r,g,b]=ctx.getImageData(w/2,h/2,1,1).data;
+      return {
+        wide:cv.clientWidth>1.4*cv.clientHeight,
+        scaled:w===Math.round(cv.clientWidth*dpr) && h===Math.round(cv.clientHeight*dpr),
+        filled:opaque(0,0)&&opaque(w-1,0)&&opaque(0,h-1)&&opaque(w-1,h-1),
+        centred:r>230 && g>170 && b<95
+      };
+    },
     // Which taps count, given what's in the column each time: [button, ms since the last tap, how far down it is]
     taps(list) {
       const did=[], act=doAction, box=document.getElementById('act'), were=[...box.childNodes];
@@ -180,7 +193,7 @@ async function check() {
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if (m.type()==='error') errors.push(m.text());});
     await page.addInitScript(()=>(localStorage.setItem('wfy.sound','0'),localStorage.setItem('wfy.adult','1')));
-    const url = 'http://127.0.0.1:3000/?solo=1';
+    const url = 'http://127.0.0.1:'+(process.env.PORT||3000)+'/?solo=1';
     await page.route(url,async route=>{
       const response=await route.fetch();
       const body=(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();');
@@ -194,11 +207,13 @@ async function check() {
     const visible = selector=>page.locator(selector).isVisible();
     const press = k=>page.keyboard.press(k);
     const tap = selector=>page.tap(selector,{timeout:3000});
-    const layouts = mobile ? [[844,390],[390,844],[320,640],[568,320],[1024,768]] : [[1200,684],[960,540]];
+    const layouts = mobile ? [[844,390],[390,844],[320,640],[568,320],[667,375],[1024,768]] : [[1200,684],[960,540]];
     const issues=[];
     for (const [width,height] of layouts) {
       await page.setViewportSize({width,height});
       const problems=await page.evaluate(checkLayout);
+      const map=await page.evaluate(()=>controls.minimap());
+      assert.deepEqual(map,{wide:true,scaled:true,filled:true,centred:true},'minimap '+width+'x'+height);
       if (problems.length) issues.push({width,height,problems});
     }
     if (issues.length) console.log(JSON.stringify(issues));

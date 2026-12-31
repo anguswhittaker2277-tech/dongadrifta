@@ -184,8 +184,8 @@ export function installFieldMap(box,redraw,state,send){
 // The world texture is too coarse to show a narrow tail drain when the
 // local dial is zoomed right in. Keep the channels in metre coordinates.
 let waterways,waterRev=-1;
-export function localWater(ctx,me,ppm,radius,state){
-  if(radius>700 || me.x-radius>100 || me.z-radius>700 || me.z+radius< -1280)return;
+export function localWater(ctx,me,ppm,radius,state,reach=radius){
+  if(radius>700 || me.x-reach>100 || me.z-reach>700 || me.z+reach< -1280)return;
   if(waterRev!==state.revision){
     waterRev=state.revision;
     waterways=new Map();
