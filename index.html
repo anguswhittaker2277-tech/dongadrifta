@@ -748,8 +748,9 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 import * as THREE from 'three';
 import { fields as farmFields, storages, lanes as farmLanes, onFarm, storageAt, farmMask, farmCoverage, jobs as AG_BLOCKS, rowAngle as AG_ROW, contains as ptInPoly } from './wingfield.mjs';
 import { irrigationAt } from './irrigation.mjs';
-import { buildIrrigation } from './field-water.mjs?v=2';
-import { createWater } from './water-control.mjs';
+import { buildIrrigation } from './field-water.mjs?v=3';
+import { workPose, ease as primeEase, splashEffect, SET_DOWN, FINISH } from './siphon.mjs';
+import { createWater,canPrime } from './water-control.mjs';
 import { farmFurniture } from './field-edges.mjs';
 import { installFieldMap, fieldNumbers, localWater } from './field-map.mjs?v=2';
 import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
@@ -5172,7 +5173,14 @@ function animateFarmer(dt) {
   if (typeof agMixPose === 'function' && F.mode === 'walk') { const o = agMixPose(); if (o) { armsBusy = true; H = o; ({ torsoX, headX } = o); } }      // (a chem container in both hands, or pouring it)
   const tray = SY.has && F.mode === 'walk' && !armsBusy; if (tray) syHolds(H = { ...H }, SY, P);      // (off somewhere with a pie)
   const gun = gunUp(); if (gun) { H = gunPose(P, gun, { ...H, torsoX, torsoY, headX, headY }); ({ torsoX, torsoY, headX, headY } = H); }
-  const L = 1 - Math.exp(-(F.mode === 'emote' ? 22 : fastK || gun && gun.u ? 34 : 14) * dt);
+  const working=priming && priming.t>=0 && F.mode==='walk';
+  if(working){
+    const q=workPose(priming);
+    ({hipL,hipR,kneeL,kneeR,bodyZ,torsoX,torsoY,headX,headY}=q);
+    bodyY=plant(P,q);H=q.hands;armsBusy=legsBusy=true;
+    F.gw=F.squash=0;
+  }
+  const L = working ? 1 : 1 - Math.exp(-(F.mode === 'emote' ? 22 : fastK || gun && gun.u ? 34 : 14) * dt);
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap && pplMocap(P, EM.cur.mocap, EM.t, L)) { F.squash = 0; return; }       // breaking: the motion capture drives every joint
   if (P.mc) pplSettle(P, L);
   const lerpRot = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
@@ -5181,7 +5189,8 @@ function animateFarmer(dt) {
   if (F.mode === 'seated') { lerpRot(P.hipL, 'z', H.hipLz || 0); lerpRot(P.hipR, 'z', H.hipRz || 0); }
   lerpRot(P.torso, 'x', torsoX); lerpRot(P.torso, 'y', torsoY); lerpRot(P.body, 'z', bodyRz); lerpRot(P.head, 'x', headX); lerpRot(P.head, 'y', headY); lerpRot(P.body, 'x', bodyX); lerpRot(P.body, 'y', bodyRy);
   P.body.position.y += (P.hipY + bodyY - F.squash * 0.25 - P.body.position.y) * L; P.body.position.z += (P.bz + bodyZ - P.body.position.z) * L;
-  armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);
+  const grip=working && (priming.t<.46 || priming.t>SET_DOWN+.08) ? 1-Math.exp(-16*dt) : L;
+  armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, grip);
   // on the move: the motion-captured walk / run takes over (arms left to whatever they're holding)
   const gOn = !!PPL.gt && F.mode === 'walk' && sp > 0.15 && !legsBusy;      // (a kick or a swing that uses the legs: theirs, not the walk's)
   F.gw += ((gOn ? 1 : 0) - F.gw) * (1 - Math.exp(-(gOn ? 9 : 7) * dt));
@@ -5327,6 +5336,10 @@ function farmerStep(dt, controlled) {
     if (ap === 'go') { animateFarmer(dt); return; }
     if (ap) { dx = ap.x; dz = ap.z; target = ap.speed; jump = false; }
   } else if (SEQ.phase === 'approach') cancelSeq();
+  if(priming){
+    const ap=primeStep(dt,mag>.08 || jump || !controlled || seqBusy());
+    if(ap){dx=ap.x;dz=ap.z;target=ap.speed;}
+  }
   const acc = (F.onGround ? 14 : 3) * dt;
   const tvx = dx * target, tvz = dz * target;
   F.vel.x += THREE.MathUtils.clamp(tvx - F.vel.x, -acc, acc); F.vel.z += THREE.MathUtils.clamp(tvz - F.vel.z, -acc, acc);
@@ -5436,9 +5449,14 @@ function footCam(dt) {
     camYawF += d * (1 - Math.exp(-2.4 * dt)); camPitchF += (0.38 - camPitchF) * (1 - Math.exp(-2 * dt));
   }
   seqDist += ((inSeq ? (SEQ.veh.name === 'tractor' ? 8 : 6) : 4.8) - seqDist) * (1 - Math.exp(-(inSeq ? 2.5 : 1.8) * dt));
-  const dist = seqDist, cp = Math.cos(camPitchF), sp = Math.sin(camPitchF);
-  const pivot = _v1.set(F.pos.x, F.pos.y + 1.5, F.pos.z);
-  const desired = _v2.set(pivot.x - Math.sin(camYawF) * cp * dist, pivot.y + sp * dist, pivot.z - Math.cos(camYawF) * cp * dist);
+  // Ease into a low three-quarter view of both hands and the outlet.
+  // Keep the player's camera angles, first-person setting and collision checks.
+  const close=priming?primeEase(-.2,.48,priming.t)*(1-primeEase(SET_DOWN+.1,FINISH,priming.t)):0;
+  const turn=1.29-camYawF,yaw=camYawF+close*Math.atan2(Math.sin(turn),Math.cos(turn));
+  const pitch=camPitchF+(.52-camPitchF)*close,dist=seqDist+(2.73-seqDist)*close;
+  const cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const pivot = _v1.set(F.pos.x-.28*close, F.pos.y + 1.5-1.09*close, F.pos.z);
+  const desired = _v2.set(pivot.x - Math.sin(yaw) * cp * dist, pivot.y + sp * dist, pivot.z - Math.cos(yaw) * cp * dist);
   const dir = _v3.copy(desired).sub(pivot); const full = dir.length(); dir.normalize();
   const hit = castHit(pivot, dir, full + 0.4), vh = inSeq ? null : vehCamHit(pivot, dir, full + 0.4), hd = Math.min(hit ? hit.distance : Infinity, vh === null ? Infinity : vh);
   if (hd < Infinity) desired.copy(pivot).addScaledVector(dir, Math.max(0.7, hd - 0.35));
@@ -5446,11 +5464,11 @@ function footCam(dt) {
   if (desired.y < gg + 0.35) desired.y = gg + 0.35;
   gsCamClamp(desired, pivot);
   if (!camInit) { camPos.copy(desired); camInit = true; } else camPos.lerp(desired, 1 - Math.exp(-(hd < Infinity ? 18 : inSeq ? 4 : 10) * dt));
-  lookTarget.set(F.pos.x, F.pos.y + 1.45, F.pos.z);
+  lookTarget.set(F.pos.x-.28*close, F.pos.y + 1.45-1.06*close, F.pos.z);
   lookAt.lerp(lookTarget, 1 - Math.exp(-14 * dt));
   camera.position.copy(camPos);
   // under the dongas' roofs (the rooms and the breezeway): through his eyes, so you can see the place instead of the back of a wall
-  const fpWant = !inSeq && (F.mode !== 'emote' || (EM.cur && EM.cur.sit)) && F.mode !== 'tumble' && !(F.dead > 0) && !lookSheetOn() && (fpPref() || (typeof dgUnder === 'function' && dgUnder(F.pos))) ? 1 : 0;      // (first person picked in the menu, or under the dongas' roofs)
+  const fpWant = !priming && !inSeq && (F.mode !== 'emote' || (EM.cur && EM.cur.sit)) && F.mode !== 'tumble' && !(F.dead > 0) && !lookSheetOn() && (fpPref() || (typeof dgUnder === 'function' && dgUnder(F.pos))) ? 1 : 0;      // (first person picked in the menu, or under the dongas' roofs)
   F.fpK = fresh ? fpWant : (F.fpK || 0) + (fpWant - (F.fpK || 0)) * (1 - Math.exp(-8 * dt)); F.fp = F.fpK > 0.5;
   if (F.fpK > 0.01) { const p = camPitchF - 0.3, cy = Math.cos(p), eye = _v2.set(F.pos.x, F.pos.y + (F.mode === 'emote' && EM.cur && EM.cur.sit ? (EM.cur.sit === 'bench' ? 1.56 : 1.36) : 1.58), F.pos.z); camera.position.lerp(eye, F.fpK);
     _v3.set(eye.x + Math.sin(camYawF) * cy * 4, eye.y - Math.sin(p) * 4, eye.z + Math.cos(camYawF) * cy * 4).lerp(lookAt, 1 - F.fpK);
@@ -8658,6 +8676,7 @@ function drawMinimap(cvArg, rFix) {
 
 /* ---------- reset everything back to the start ---------- */
 function resetAll() {
+  endPrime();
   syStop(); funEnd(); funWayOff(); FUN_IN.clear(); if (!mpwCli()) dvDrop();
   if (mpwCli() && !MP.fxQuiet) {
     // Only the host can reset shared work. The guest keeps the yard intact.
@@ -8755,6 +8774,7 @@ function updateFX(dt) {
 // frameDt is zero on an intermediate step. Only publish the final state of a frame.
 function updateWorld(dt, frameDt = dt) {
   if (frameDt && MP.on) mpClock(frameDt);
+  if(priming && (activeName!=='foot'||F.mode!=='walk'||!F.onGround||F.dead>0||RIDE.v))endPrime();
   readKeys(); syHold();
   for (const n of AIRS) if (!VEH[n].mp) flightStep(VEH[n], dt, activeName === n);
   for (const n of GROUND) { const g = VEH[n]; if (g.coast && g.name !== activeName && !g.mp) { coastStep(g, dt); if (n === 'truck' && g.state) tipperFollow(g.state, dt); } }
@@ -9461,7 +9481,75 @@ function waterCommand(op){
     saveWater();
   }
 }
+// A hand start is a short local action. Only the final set-down changes
+// farm state. The map keeps its separate, bulk row controls.
+let priming=null;
+function endPrime(message){
+  if(!priming)return;
+  priming.pipe.release();
+  handSplash?.hide();
+  if(F.mode==='walk' && !wpnArmed())DAZZA.can.visible=priming.can;
+  priming=null;
+  if(message)toast(message,1.7);
+}
+function dryHint(r){
+  return !r.gate?'Open the Field '+r.id+' gate first':!r.rate?'Turn on the water supply':'Wait for the head ditch to fill';
+}
+function startPrime(r,row){
+  if(F.mode!=='walk'||!F.onGround||RIDE.v)return;
+  if(wpnArmed()||MEL.cur||SY.has||wlDragPose()||agMixPose())return toast('Free both hands first',1.5);
+  if(!canPrime(r))return toast(dryHint(r),1.8);
+  for(const p of MP.peers.values()){
+    if(p.prime?.r===r && p.prime.row===row)return toast('Someone is already priming this siphon',1.6);
+  }
+  const pipe=HS.flow?.grab(r.id,row);
+  if(!pipe)return;
+  if(Math.hypot(pipe.foot.x-F.pos.x,pipe.foot.z-F.pos.z)>2)
+    return toast('Step onto the bank beside the siphon',1.6);
+  priming={r,row,pipe,can:DAZZA.can.visible,t:-.2,approach:0,lift:0,travel:0};
+  DAZZA.can.visible=false;
+}
+let handSplash;
+function strokeSplash(job,at){
+  handSplash??=splashEffect(scene);
+  const p=handSplash.start(job,at),out=at===SET_DOWN;
+  sfx(out?'fa_splash':'tub_paddle',p,out ? .29 : .38,out?1.21:at<1.2?1.04:1.16,12);
+}
+function primeStep(dt,interrupt){
+  const j=priming,{r,row,pipe}=j;
+  if(interrupt || CHAT.open || wpnArmed() || MEL.cur || SY.has)return endPrime();
+  if(j.t<SET_DOWN){
+    if(r.on[row])return endPrime('Siphon already running');
+    if(!canPrime(r))return endPrime(dryHint(r));
+  }
+  const x=pipe.foot.x-F.pos.x,z=pipe.foot.z-F.pos.z,d=Math.hypot(x,z);
+  if(d>.055){
+    if(j.t>-.2 || (j.approach+=dt)>1.6)return endPrime('Stand beside the siphon');
+    // Use normal walking physics, including parked vehicles and banks.
+    return {x:x/d,z:z/d,speed:Math.min(FOOT.walk,Math.sqrt(20*d),d/dt)};
+  }
+  F.vel.x=F.vel.z=0;
+  const angle=pipe.yaw-F.yaw;
+  F.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*Math.min(1,dt*15);
+  const prev=j.t;
+  j.t+=dt;
+  if(j.t>=FINISH)return endPrime();
+  Object.assign(j,pipe.pose(j.t,r.level));
+  for(const at of [1.02,1.56,SET_DOWN]){
+    if(prev<at && j.t>=at){
+      if(at===SET_DOWN)waterCommand(['prime',r.id,row]);
+      strokeSplash(j,at);
+    }
+  }
+  handSplash?.step(j.t);
+}
 function waterItems(items){
+  if(priming){
+    const {t,row}=priming;
+    if(t<SET_DOWN)items.push({id:'waterQuick',label:'Cancel',cls:'neg',
+      sub:(t<.51?'Gripping':t<1.9?'Priming':'Lowering')+' siphon '+(row+1)});
+    return;
+  }
   const hit=WATER.nearby(F.pos.x,F.pos.z);
   if(!hit)return;
   const {r,row}=hit;
@@ -9470,6 +9558,7 @@ function waterItems(items){
   items.push({id:'waterQuick',label,cls:'warn'},{id:'waterMap',label:'Irrigation',cls:'ghost'});
 }
 function waterAction(id){
+  if(priming){endPrime();updateActions();return;}
   const hit=WATER.nearby(F.pos.x,F.pos.z);
   if(!hit||activeName!=='foot')return;
   const {r,row}=hit;
@@ -9477,9 +9566,8 @@ function waterAction(id){
     chatOpen(true);CHAT.fields.irrigate(r.id,row);return;
   }
   if(row<0)waterCommand(['gate',r.key,r.gate?0:2]);
-  else waterCommand(['rows',r.id,row,1,1-r.on[row]]);
-  if(!mpwCli()&&row>=0&&r.on[row]&&!r.running)
-    toast('Siphon primed · '+(!r.gate?'Open the head gate':!r.rate?'Turn on supply':'Filling the ditch'),2);
+  else if(r.on[row])waterCommand(['rows',r.id,row,1,0]);
+  else startPrime(r,row);
   updateActions();
 }
 const fmtT = s => { const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1); };
@@ -14091,6 +14179,7 @@ async function mpStart(isHost, code, fixed, pub) {
 const mpWhere = () => (MP.pub ? (MP.host ? 'You’re hosting the yard. Anyone who opens the link joins you' : 'In the public yard') : MP.host ? 'Hosting. Tell your mate the code' : 'Connected') + (MP.via === 'relay' && !MP.host ? ' (through the relay, a little more lag)' : '');
 // Into the yard, either running it or as a guest. And again whenever it changes hands.
 function mpEnter(host) {
+  endPrime();
   const room = MP.tx.room;
   MP.host = host; MP.slot = room ? room.n : host ? 1 : 0; MP.born = room?.born; MP.lost = false;
   MP.roster = !host ? [] : room ? room.players.map(([id, slot, name]) => ({ id, slot, name })) : [{ id: MP.me, slot: 1, name: MP.name }];
@@ -14115,6 +14204,7 @@ function mpChange(host) {
 }
 const mpHello = () => mpSend({ k:'hi', f:MP.me, name:MP.name, run:MP.run });
 function mpExit(keep) {
+  endPrime();
   for (const p of MP.peers.values()) mpDrop(p);
   if (!keep) yardEnd();
   MP.peers.clear(); MP.on = false; MP.roster = [];
@@ -14184,6 +14274,7 @@ function chatSend(text) {
 }
 // tap the minimap: a big map, and (in multiplayer) the chat beside it
 function chatOpen(on, typing) {
+  if(on)endPrime();
   if(!on)CHAT.fields?.close();
   CHAT.open = !!on; CHAT.box.classList.toggle('show', CHAT.open); CHAT.box.classList.toggle('mp', !!MP.on);
   if (CHAT.open) { CHAT.inp.value = ''; chatLog(); drawMinimap(CHAT.map, CHAT.R); if (typing && MP.on) setTimeout(() => CHAT.inp.focus(), 30); } else CHAT.inp.blur();
@@ -14431,6 +14522,7 @@ function mpTint(p) {
   p.tag.scale.set(0.12, 0.03, 1); p.tag.position.set(0, 2.35, 0); p.tag.renderOrder = 10; p.av.root.add(p.tag);
 }
 function mpDrop(p) {
+  p.prime?.pipe.release();
 
   if (p.veh) mpRelease(p, p.veh);
   if (p.tag) { p.tag.material.map.dispose(); p.tag.material.dispose(); }
@@ -14482,6 +14574,7 @@ function mpState() {
   if (on) { _mpP.copy(R.position); _mpQ.copy(R.quaternion); } else { R.updateWorldMatrix(true, false); R.getWorldPosition(_mpP); R.getWorldQuaternion(_mpQ); }
   const o = { k: 's', f: MP.me, run: MP.run, t: Math.round(MP.now), a: activeName, m: F.mode, c: DAZZA.can.visible ? 1 : 0, rm: DAZZA.remote.visible ? 1 : 0,
               r: [mpC(_mpP.x), mpC(_mpP.y), mpC(_mpP.z), mpR(_mpQ.x), mpR(_mpQ.y), mpR(_mpQ.z), mpR(_mpQ.w)], j: MP_JOINTS(DAZZA).map(mpJ) };
+  if(priming && priming.t>=0)o.ir=[priming.r.id,priming.row,Math.round(1000*priming.t)];
   if (on) o.in = on.name;
   if (RIDE.v) o.px = [RIDE.v.name, RIDE.i];
   if (SEQ.phase === 'anim' && SEQ.veh) o.sq = SEQ.veh.name + (SEQ.dir === 'in' ? '>' : '<');          // climbing in or out: their door swings with it
@@ -14588,6 +14681,7 @@ function mpShow(p,on) {
   p.shown=on; p.av.root.visible=on;
   if (p.veh) mpHide(VEH[p.veh],!on);
   if (!on && p.tl) p.tl.M.root.visible=false;
+  if(!on && p.prime){p.prime.pipe.release();p.prime=null;}
 }
 function mpStep(dt) {
   if (!MP.on) return;
@@ -14633,6 +14727,28 @@ function mpTell(dt) {
   }
   mpImpactFlush();
 }
+// The body already travels in pose packets. Interpolate the pipe on the
+// same clock so it stays between the hands, even on a delayed connection.
+function peerPrime(p,A,B,k){
+  const a=A.ir,b=B?.ir,ir=p.cur.ir;
+  if(Array.isArray(ir) && ir.length===3 && ir.every(Number.isInteger)){
+    const [id,row,ms]=ir,r=WATER.runFor(id),at=r?.rows[row];
+    if(at && ms>=0 && ms<FINISH*1000 && p.cur.a==='foot' && p.cur.m==='walk' &&
+       Math.hypot(p.at.p[0]-at[0],p.at.p[2]-at[1])<2.5 &&
+       !(priming?.r===r && priming.row===row)){
+      if(p.prime?.r!==r || p.prime.row!==row){
+        p.prime?.pipe.release();
+        p.prime={r,row,pipe:HS.flow.grab(id,row)};
+      }
+      const blend=a?.[0]===id && b?.[0]===id && a[1]===row && b[1]===row &&
+        Number.isInteger(a[2]) && Number.isInteger(b[2]) && a[2]>=0 && b[2]>=a[2] && b[2]<=FINISH*1000;
+      p.prime.pipe.pose((blend?a[2]+(b[2]-a[2])*k:ms)/1000,r.level);
+      return;
+    }
+  }
+  if(p.prime){p.prime.pipe.release();p.prime=null;}
+}
+
 // Everyone else, a moment ago: their machines first, then them, since most of them are sitting in one.
 function mpDraw(dt) {
   for (const p of MP.peers.values()) {
@@ -14647,6 +14763,7 @@ function mpDraw(dt) {
     const P = p.av, J = [P.hipL.rotation, 'x', P.hipR.rotation, 'x', P.kneeL.rotation, 'x', P.kneeR.rotation, 'x', P.shL.rotation, 'x', P.shL.rotation, 'z', P.shR.rotation, 'x', P.shR.rotation, 'z', P.elL.rotation, 'x', P.elR.rotation, 'x',
       P.torso.rotation, 'x', P.torso.rotation, 'y', P.body.rotation, 'z', P.head.rotation, 'x', P.head.rotation, 'y', P.body.position, 'y', P.belly.scale, 'y'];
     for (let q = 0; q < 17; q++) J[q * 2][J[q * 2 + 1]] = s.n[q];
+    if(cur.ir || p.prime)peerPrime(p,A,Bb,k);
     P.vest.scale.y = P.belly.scale.y; P.can.visible = !!cur.c; P.remote.visible = !!cur.rm;
     tlPeer(p, A, Bb, k, dt, Bb ? 0 : Math.min(CARRY, Math.max(0, t - s.a.t)) / 1000);                                                                     // their Tilly
     if (typeof wpnHold === 'function') wpnHold(p.av, cur.w || null, p.gun || (p.gun = {}));

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {takePipe} from './siphon.mjs';
 import {rowAngle} from './wingfield.mjs';
 import {channels,channelPoint,bankHeight,cottonHeads,siphonRows} from './irrigation.mjs';
 
@@ -107,10 +108,16 @@ function rowUnit(){
       [x+.5+.023*Math.sin(17*x+11*d),b+h*y*(1+.085*Math.cos(26*x+8*d))+.014,-d,t,x*1.35,d*.42]),i>0);
   }
   for(const [i,[d,w,h]] of [[2.65,.13,.058],[3.4,.18,.053],[5.7,.127,.031],[8,.06,.019],[9,.002,0]].entries()){
-    wet.row([-1,-.7,.7,1].map(f=>[w*f,h,-d,Math.abs(f)===1?0x422b21:0x606e56,f*.17,d]),i>0);
+    wet.row([-1,-.7,.7,1].map(f=>[w*f,h,-d,Math.abs(f)===1?0x422b21:0x829e8e,f*.17,d]),i>0);
+  }
+  // Short falling stream between the raised lip and the furrow surface.
+  // Batched with the live water, so a closed pipe can never pour.
+  for(const [i,[d,h,w]] of [[3.09,.156,.036],[3.19,.126,.038],[3.31,.063,.05],[3.39,.047,.102]].entries()){
+    wet.row([[-w,h-.026,-d,0x688880,0,d*3],[0,h+.022,-d,0xd6eff0,.2,d*3],
+      [w,h-.026,-d,0x688880,.4,d*3]],i>0);
   }
   const bend=new T.CatmullRomCurve3([[0,.047,.12],[0,.57,-.49],[0,.81,-1.09],[0,.82,-1.67],
-    [0,.72,-2.12],[0,.25,-2.70],[0,.043,-3.12]].map(p=>new T.Vector3(...p)));
+    [0,.72,-2.12],[0,.25,-2.70],[0,.146,-3.12]].map(p=>new T.Vector3(...p)));
   const ring=(p,n,r,tint,join)=>{
     const pts=[];
     for(let i=0;i<=8;i++){
@@ -163,23 +170,27 @@ function addRows(scene,height,earth,water,metal){
           const m=new T.Matrix4().makeRotationY(rowAngle);
           if(k===0){
             m.scale(new T.Vector3(1,.94+.07*Math.cos(seed),1+.044*Math.sin(seed*8)));
-          }else if(k===1){
-            m.elements[12]=.024*Math.sin(seed);
           }else{
-            m.scale(new T.Vector3(.89+.15*Math.sin(seed*2),1,.99+.07*Math.sin(seed)));
+            // The stream starts inside this pipe. Vary its width only.
+            m.elements[12]=.024*Math.sin(seed);
+            if(k===2)m.scale(new T.Vector3(.89+.15*Math.sin(seed*2),1,1));
           }
           m.elements[12]+=x-ox;m.elements[13]=height(x,z);m.elements[14]=z-oz;
           mesh.setMatrixAt(j,m);
           mesh.setColorAt(j,new T.Color().setScalar(.86+.14*Math.cos(seed*4)));
         });
-        if(k!==0)sections.push({id:c.id,start:i,mesh,hose:k===1,rest:mesh.instanceMatrix.array.slice()});
+        if(k!==0)sections.push({id:c.id,start:i,mesh,origin:lod.position,hose:k===1,rest:mesh.instanceMatrix.array.slice()});
         near.add(mesh);
       });
       lod.addLevel(near,0);lod.addLevel(far,116,.08);lod.addLevel(new T.Group(),750,.05);scene.add(lod);
     }
   }
   const off=new T.Color(0x47473e),on=new T.Color(0x127794),waiting=new T.Color(0xbb8a4a);
-  return state=>{
+  function grab(id,row){
+    const section=sections.find(s=>s.hose && s.id===id && row>=s.start && row<s.start+s.mesh.count);
+    return section && takePipe(section,row);
+  }
+  function update(state){
     for(const {id,start,mesh,hose,rest} of sections){
       const r=state.runFor(id);
       for(let i=0;i<mesh.count;i++){
@@ -193,7 +204,8 @@ function addRows(scene,height,earth,water,metal){
       mesh.instanceMatrix.needsUpdate=true;
       if(hose)mesh.instanceColor.needsUpdate=true;
     }
-  };
+  }
+  return {grab,update};
 }
 
 // Galvanised slide gates at the head of each run, facing the supply.
@@ -264,7 +276,7 @@ export function buildIrrigation(scene,height){
     ripple.offset.y=(ripple.offset.y+dt*.19)%1;
     if(change!==state.change){
       change=state.change;
-      gates(state);hoses(state);
+      gates(state);hoses.update(state);
     }
     if(rev===state.revision)return;
     rev=state.revision;
@@ -281,5 +293,5 @@ export function buildIrrigation(scene,height){
     });
     rows.needsUpdate=true;
   }
-  return {rows,update};
+  return {rows,update,grab:hoses.grab};
 }

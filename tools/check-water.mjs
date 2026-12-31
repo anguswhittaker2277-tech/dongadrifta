@@ -87,3 +87,24 @@ test('invalid commands and corrupt saves never partly overwrite a run',()=>{
   const bad=w.snapshot();bad[1]=0;bad.at(-1)[3]='junk';
   assert.equal(w.restore(bad),false);assert.deepEqual(w.snapshot(),before);
 });
+
+test('hand priming requires a wet, supplied ditch at set-down and only starts the selected pipe once',()=>{
+  const w=createWater(),r=w.runFor(6);
+  const open=()=>w.apply(['prime',6,100]);
+  assert.equal(open(),false);
+  w.apply(['gate',r.key,2]);
+  assert.equal(open(),false);
+  advance(w,2);
+  w.apply(['supply',0,0]);
+  assert.ok(r.level>.14 && !open());
+  w.apply(['supply',0,1]);
+  w.apply(['gate',r.key,0]);
+  assert.equal(open(),false);
+  w.apply(['gate',r.key,2]);
+  for(const row of [-1,.5,r.rows.length,null,'0'])assert.equal(w.apply(['prime',6,row]),false);
+  assert.ok(open() && r.running);
+  assert.equal(open(),false);
+  advance(w,1);
+  assert.equal(r.count,1);
+  assert.ok(r.wet[100]>0 && !r.wet[99] && !r.wet[101]);
+});

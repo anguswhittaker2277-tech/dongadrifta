@@ -28,8 +28,28 @@ function install(){
     walk(row){
       const r=WATER.runFor(6),[x,z]=row<0?r.gateAt:r.rows[row];
       if(activeName!=='foot')setActive('foot');
-      F.mode='walk';F.pos.set(x,groundAt(x,z,5,0),z-1.6);
+      standFarmerAt({x,y:groundAt(x,z-1.6,5,0),z:z-1.6},0,false);
+      F.speedH=0;
+      WX.hour=9;WX.fog=0;wxLighting();camInit=false;
       updateActions();
+    },
+    gate(value){waterCommand(['gate',WATER.runFor(6).key,value]);},
+    firstPerson(on){fpSet(on);},
+    advance(t){
+      wait(t);
+      const r=WATER.runFor(6),P=DAZZA;
+      const gap=side=>{
+        const g=P.arm.bar,hold=priming.pipe.grips[side][1];
+        const actual=P['ha'+side].localToWorld(new THREE.Vector3(side==='L'?g.x:-g.x,g.y,g.z));
+        return actual.distanceTo(hold.on.localToWorld(new THREE.Vector3(...hold.at)));
+      };
+      return {active:!!priming,fp:F.fp,lift:priming?.lift,
+        gaps:priming?.lift?['L','R'].map(gap):[],row:r.on[100],wet:r.wet[100],count:r.count,
+        can:P.can.visible,visible:P.root.visible};
+    },
+    shot(){
+      camera.updateProjectionMatrix();camera.updateMatrixWorld();blobStep();drawFrame(1/30);
+      return renderer.domElement.toDataURL('image/jpeg',.94).split(',')[1];
     },
     hitch(){
       enterVehicle('tractor',true);wait(.2);
@@ -166,10 +186,65 @@ function install(){
     await page.evaluate(()=>checkFarm.walk(-1));
     await quick();
     assert.equal((await water()).gate,0);
+    const advance=t=>page.evaluate(t=>checkFarm.advance(t),t);
+    const shot=async label=>{
+      if(!process.env.SHOTS)return;
+      const frame=await page.evaluate(()=>checkFarm.shot());
+      require('fs').writeFileSync(process.env.SHOTS+'/Siphon-'+(mobile?'phone-':'')+label+'.jpg',Buffer.from(frame,'base64'));
+    };
+    await page.evaluate(()=>checkFarm.walk(100));
+    await quick();
+    assert.equal((await advance(.1)).active,false,'closed gate');
+    await page.evaluate(()=>checkFarm.walk(-1));
     await quick();
     await page.evaluate(()=>checkFarm.walk(100));
     await quick();
-    assert.equal((await water()).count,1);
+    const checkGrips=pose=>{
+      assert.equal(pose.gaps.length,2);
+      assert.ok(pose.gaps.every(gap=>gap<.025),'hands on both sides of the pipe');
+    };
+    let pose=await advance(1.3);
+    checkGrips(pose);
+    assert.ok(pose.active && pose.lift>.06 && !pose.can && !pose.count && pose.visible);
+    await shot('lift');
+    await quick();
+    pose=await advance(.4);
+    assert.ok(!pose.active && pose.can && !pose.count,'cancelled without opening a row');
+    await quick();
+    assert.ok((await advance(1)).lift>.1);
+    await page.evaluate(()=>checkFarm.gate(0));
+    pose=await advance(.2);
+    assert.ok(!pose.active && !pose.count && pose.can,'loss of supply breaks the prime');
+    await page.evaluate(()=>checkFarm.gate(2));
+    await quick();
+    assert.ok((await advance(1)).active);
+    await page.keyboard.down('w');
+    pose=await advance(.2);
+    await page.keyboard.up('w');
+    assert.ok(!pose.active && !pose.count && pose.can,'walking away cancels');
+    await page.evaluate(()=>{checkFarm.walk(100);checkFarm.firstPerson(true);});
+    assert.ok((await advance(.4)).fp);
+    await quick();
+    // Let the farmer take a short step to the selected pipe before gripping.
+    await advance(.24);
+    pose=await advance(1.3);
+    checkGrips(pose);
+    assert.ok(!pose.fp && pose.visible);
+    await shot('dip');
+    pose=await advance(.34);
+    checkGrips(pose);
+    await shot('pump');
+    pose=await advance(.7);
+    assert.ok(pose.active && pose.count===0);
+    pose=await advance(.18);
+    await shot('release');
+    assert.ok(pose.row && pose.count===1);
+    pose=await advance(1.2);
+    assert.ok(!pose.active && pose.fp && pose.can && pose.row && pose.wet>0);
+    await page.evaluate(()=>checkFarm.firstPerson(false));
+    await quick();
+    assert.equal((await water()).count,0,'stopping the running siphon');
+    console.log('Hand start, grip, dry gate, cancellation, camera return and stop passed');
     await page.locator('[data-id=waterMap]')[click]({timeout:5000});
     await op('setOn');await water(4);
     assert.equal((await water()).count,12);

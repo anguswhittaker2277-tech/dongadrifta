@@ -156,11 +156,18 @@ function install() {
         time:MP.clock, sent:this.sent, boom:TB.ext, bmw:VEH.bmw.model.root.position.toArray()};
     },
     pick(k) { return cfPick(k); },
+    handStart(){
+      const [x,z]=WATER.runFor(6).rows[100];
+      setActive('foot');
+      standFarmerAt({x,y:groundAt(x,z-1.6,5,0),z:z-1.6},0,false);
+      waterAction('waterQuick');
+      return priming?.row;
+    },
     water(gate,group){
       const r=WATER.runFor(6);
       if(gate!=null)waterCommand(['gate',r.key,gate]);
       if(group)waterCommand(['rows',6,...group]);
-      return {gate:r.gate,count:r.count,first:r.on[0],last:r.on[450],depth:r.level,wet:r.wet[0]};
+      return {gate:r.gate,count:r.count,peerRow:[...MP.peers.values()][0]?.prime?.row,manual:r.on[100],first:r.on[0],last:r.on[450],depth:r.level,wet:r.wet[0]};
     },
     cotton() { return [CF.total-CF.left,CF.cut[2],CF.cut[7],CF.cut[9]]; },
     park() { VEH.drone.st.pos.x+=7; return VEH.drone.st.pos.x; },
@@ -306,6 +313,19 @@ async function run() {
       a=await read(guest);
       assert.equal(a.count,13);
       assert.ok(a.wet>0 && b.wet>0 && Math.abs(a.wet-b.wet)<.1);
+      assert.equal(await guest.evaluate(()=>net.handStart()),100);
+      await step(46);
+      const working=await read(host);
+      assert.equal(working.peerRow,100);
+      assert.equal(working.manual,0);
+      await step(74);
+      for(const p of [host,guest]){
+        const s=await read(p);
+        assert.equal(s.peerRow,undefined);
+        assert.equal(s.manual,1);
+        assert.equal(s.count,14);
+      }
+      await guest.evaluate(()=>net.water(null,[100,1,0]));
       await guest.evaluate(()=>net.water(0,[0,12,0]));
       await step(20);
       for(const p of [host,guest]){
@@ -316,7 +336,7 @@ async function run() {
       const solo=await read(guest);
       assert.equal(solo.count,51);assert.equal(solo.gate,1);
       assert.deepEqual(errors,[]);
-      console.log('Shared gate, late join, guest row routing, wet fronts and solo restoration passed.');
+      console.log('Shared gate, late join, guest row routing, animated hand start, wet fronts and solo restoration passed.');
       return;
     }
     if (process.argv.includes('--harvest')) {

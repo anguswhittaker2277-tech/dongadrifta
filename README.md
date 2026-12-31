@@ -148,6 +148,8 @@ Open **Minimap → Fields**, pick a field, then choose **Irrigation**. You can a
 3. In Fields **4, 6 and 8**, tap individual numbers, **Start set** for the 12 shown, or **Start all** for the field. The rows are numbered west to east. Use the slider, arrows or a tap across the field to find a set. Amber means primed and waiting. Blue means flowing. Each progress bar shows how far the water has reached.
 4. Follow the blue lines on the plan and the count at the tail drain to time the changeover. **Stop set** and **Stop all** break the prime. Closing a gate alone leaves the siphons primed for when water returns. Wet soil dries gradually.
 
+To start one by hand, open the gate and wait for water in the head ditch. Stand on the bank beside the pipe with both hands free and choose **Start siphon**. The farmer crouches, pumps twice and lowers the outlet between the rotorbucks. Water starts flowing when the pipe turns blue. Move away or choose **Cancel** before set-down to leave it off. Use **Stop siphon** to shut off a running pipe.
+
 The field map keeps water moving while solo driving is paused. Settings and wet rows are saved on this device. In multiplayer, everyone works the host’s irrigation layout together. Leaving a shared yard restores the guest’s own settings. Timing and flow are scaled for gameplay and the reservoir sizes are labels, without a water balance or crop yield calculation.
 
 ## Harvesting wheat

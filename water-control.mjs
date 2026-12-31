@@ -5,6 +5,7 @@ import {packBits,readBits} from './field-state.mjs';
 const cos=Math.cos(rowAngle),sin=Math.sin(rowAngle);
 export const across=(x,z)=>x*cos-z*sin;
 export const feedFor=id=>id<=8?0:1;
+export const canPrime=r=>r.rate>0 && r.level>=.14;
 export const feeds=['850 ML','1,400 ML'];
 export const heads=channels.filter(c=>c.kind==='head');
 export const gatePosition=c=>channelPoint(c,c.id%2?c.length-1.4:1.4);
@@ -52,7 +53,7 @@ export function createWater(){
     for(const r of runs){
       const f=feedFor(r.id);
       r.rate=sources[f]*r.gate/Math.max(2,load[f]);
-      r.running=r.rate>0 && r.level>=.14 && r.count>0;
+      r.running=canPrime(r) && r.count>0;
     }
   }
   // Commands are absolute, so a repeated request cannot undo a change.
@@ -62,7 +63,13 @@ export function createWater(){
     if(!Number.isSafeInteger(k))return false;
     if(kind==='supply' && bit(k) && bit(a))sources[k]=a;
     else if(kind==='gate' && runs[k] && (bit(a)||a===2))runs[k].gate=a;
-    else if(kind==='rows'){
+    // A hand start needs water at the instant of release, including when
+    // the host receives a delayed guest command after a gate was closed.
+    else if(kind==='prime'){
+      const r=runFor(k);
+      if(!r || !canPrime(r) || !Number.isInteger(a) || r.on[a]!==0)return false;
+      r.on[a]=1;r.count++;
+    }else if(kind==='rows'){
       const r=runFor(k);
       if(!r||!bit(value)||!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||
           a<0||b<1||a+b>r.on.length)return false;
@@ -85,7 +92,7 @@ export function createWater(){
       r.level=old<full?Math.min(full,old+dt*r.rate*.44):Math.max(full,old-dt*.26);
       if(r.level!==old)moved=true;
       const started=r.running;
-      r.running=r.rate>0 && r.level>=.14 && r.count>0;
+      r.running=canPrime(r) && r.count>0;
       if(started!==r.running)change++;
       let through=0;
       const distance=dt*17*Math.min(r.level,r.rate)/(1+r.count*.001);
