@@ -13,6 +13,8 @@ export const MISSIONS = [
     extra: ['Get four cans of diesel back', 'Stop them before the bitumen'], ring: ['boss', 'Dazza! It’s the Boss. Pick up, I’m paying by the minute out here!'] },
   { id: 'cake', name: 'Piece of Cake', letter: 'S', at: ['town', 80.4, 7.6], who: 'Shaz', line: 'Run a wedding cake out to the bloke in the white suit. Slowly.',
     extra: ['Three storeys or more still standing', 'A minute to spare'], ring: ['shaz', 'Dazza, love? It’s Shaz at the bakery. I know who’s after your farm. Come and see me, and bring a ute.'] },
+  { id: 'night', name: 'Night Shift', letter: 'N', at: ['yard', 24, 158], who: 'Madman', line: 'Sit in a chair and watch the cotton. What could go wrong?',
+    extra: ['Save three quarters of the cotton', 'Get eight of them in the head'], ring: ['madman', 'Dazza. We’re on night shift. Bring a chair. I’ve got the esky.'] },
   { id: 'eye', name: 'Bird’s Eye', letter: 'A', at: ['yard', 195.6, 344.6], who: 'Madman and Angus', line: 'Three photos over the fence, and mind the driving range.',
     extra: ['Don’t get hit by a golf ball', 'Back on the ground in two minutes'], ring: ['madman', 'Dazza. Get over to Angus. We’re gonna have a look over White Suit’s fence.'] },
   { id: 'royal', name: 'Happy Hour', letter: 'M', at: ['town', 104, 9], who: 'Merv', line: 'Six blokes called Steve want to turn the Royal into a juice bar.',
@@ -31,7 +33,7 @@ export const CAST = {
   boss: ['The Boss', '#ffd166'], dazza: ['Dazza', '#8fd3ff'], madman: ['Madman', '#ff9d5c'], matt: ['Matt', '#9be28a'], angus: ['Angus', '#7fe0cf'], dima: ['Dima', '#e6a3ff'],
   shaz: ['Shaz', '#ffb3c7'], merv: ['Merv', '#d9c7a0'], robbo: ['Robbo', '#ffe27a'], jaxon: ['Jaxon', '#ff8f8f'], brayden: ['Brayden', '#ffc0a8'], reid: ['Sgt Reid', '#9fc2ff'], nguyen: ['Const. Nguyen', '#9fc2ff'],
   simon: ['Simon', '#d9f26b'], crispin: ['Crispin', '#ffffff'], bigsteve: ['Big Steve', '#c9ced2'], lilsteve: ['Little Steve', '#c9ced2'], steve: ['Steve', '#c9ced2'], mummy: ['Mummy', '#ffffff'],
-  pig: ['The pig', '#ffb3a8'], boar: ['Pig with a gun', '#ff8f8f'], moon: ['The moon', '#e6d9ff'], giant: ['Really big Steve', '#c9ced2'],
+  pig: ['The pig', '#ffb3a8'], boar: ['Pig with a gun', '#ff8f8f'], moon: ['The moon', '#e6d9ff'], giant: ['Really big Steve', '#c9ced2'], grounds: ['Steve from Grounds', '#c9ced2'],
 };
 
 /* ---------- what's kept ---------- */

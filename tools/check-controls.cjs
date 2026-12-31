@@ -35,6 +35,19 @@ function install() {
       wpnTake('pistol'); wpnSelect('pistol');
       WPN.mag.pistol=0; WPN.ammo.pistol=20;
     },
+    // Four seconds sideways without touching the aim: how far round the view's gone on its own. A gun's aim is yours; empty-handed it comes round behind you
+    swing(gun) {
+      const was=WPN.cur; wpnSelect(gun); standFarmerAt({x:40,y:funH(40,120),z:120},0); F.yaw=camYawF=0; lookIdleT=0;
+      for (let i=0;i<120;i++) { input.x=-1; input.y=0; advanceWorld(1/30); } input.x=0; const round=Math.abs(camYawF); wpnSelect(was); return round;
+    },
+    // FIRE held down for three seconds: how far the kick's got the aim off where you had it (at worst, and a second after you let go)
+    kick(gun) {
+      const was=WPN.cur, off=()=>Math.abs(camPitchF-.3)+Math.abs(camYawF); wpnTake(gun); wpnSelect(gun); standFarmerAt({x:40,y:funH(40,120),z:120},0); camYawF=0; camPitchF=.3; WPN.rise=WPN.slew=0; let worst=0, shots=0;
+      const kick=wpnKick; wpnKick=k=>{ shots++; kick(k); }; for (let i=0;i<180;i++) { WPN.mag[gun]=Math.max(2,WPN.mag[gun]||0); WPN.fire=true; advanceWorld(1/60); if (i>120) worst=Math.max(worst,off()); }
+      wpnKick=kick; WPN.fire=false; for (let i=0;i<60;i++) advanceWorld(1/60); const left=off(); wpnSelect(was); return {gun,shots,worst,left};
+    },
+    aim() { return [camYawF,camPitchF,!!WPN.thumb]; },
+    hold(gun) { wpnTake(gun); wpnSelect(gun); WPN.mag[gun]=WEAPONS[gun].mag; standFarmerAt({x:40,y:funH(40,120),z:120},0); camYawF=0; camPitchF=.1; WPN.rise=WPN.slew=0; advanceWorld(1/30); },
     step() { advanceWorld(1/30); },
     minimap() {
       drawMinimap();
@@ -343,6 +356,16 @@ async function check() {
       assert.equal((await read()).jump,true);
       await touch('touchEnd');
       assert.equal((await read()).jump,false);
+      // FIRE has screen underneath it to drag down into, and when your thumb runs out of screen the aim keeps going
+      await page.evaluate(()=>controls.hold('minigun'));
+      const fire=await point('#wFire',1), high=page.viewportSize().height, aim=()=>page.evaluate(()=>controls.aim()), second=()=>page.evaluate(()=>{ for (let i=0;i<30;i++) controls.step(); });
+      assert.ok(high-fire.y>=80,'room under FIRE: '+(high-fire.y));
+      await touch('touchStart',fire); await second(); const [,rest,on]=await aim();
+      assert.ok(on && Math.abs(rest-.1)<.03,'a second of the minigun, and it’s still pointing where you put it: '+rest);
+      await touch('touchMove',{...fire,y:high-12}); await page.waitForFunction(()=>controls.aim()[1]>.3,undefined,{timeout:2500}); const [,low]=await aim(); await second(); const [,lower]=await aim();
+      assert.ok(lower-low>.5,'and keeps coming down with your thumb at the bottom: '+[low,lower]);
+      await touch('touchMove',fire); await page.waitForFunction(was=>controls.aim()[1]<was-.2,lower,{timeout:2500}); const [,back]=await aim(); await second(); assert.ok(Math.abs((await aim())[1]-back)<.03,'and stops when it’s back up');
+      await touch('touchEnd'); assert.equal((await aim())[2],false);
     } else {
       assert.equal(await visible('#gas'),false);
       const view=(await read()).view;
@@ -389,7 +412,9 @@ async function check() {
       assert.equal(await visible('#resetBox'),false);
       assert.equal((await read()).weapon,'pistol');
       assert.ok((await read()).reloading);
+      assert.ok(await page.evaluate(()=>controls.swing('pistol'))<.001,'the view stays where the gun’s pointed'); assert.ok(await page.evaluate(()=>controls.swing(null))>.5,'and comes round behind you without one');
     }
+    for (const gun of ['pistol','shotgun','rifle','sniper','minigun']) { const k=await page.evaluate(g=>controls.kick(g),gun); assert.ok(k.shots>1 && k.left<.002 && k.worst<(['rifle','minigun'].includes(gun) ? .03 : .08),'the kick settles: '+JSON.stringify(k)); }
     assert.deepEqual(errors,[]);
     assert.equal(issues.length,0,'HUD overlaps');
     console.log('Menus, controls, Tilly and Diesel thieves passed on '+(mobile?'touch':'desktop')+' at '+layouts.length+' viewport sizes');

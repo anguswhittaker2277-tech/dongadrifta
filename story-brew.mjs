@@ -1,7 +1,7 @@
 // Home Brew. Dima makes his grandmother's mushroom soup, Madman has three bowls of it, and so do you. What you see for the rest of the
 // night isn't there. What was there comes out in the morning, with half of Warren standing round. The look of it's in trip.mjs, and
 // what G can do is in syHost in index.html, as it is for the rest of the story (see story-acts.mjs).
-import { voice, shot, must, pick, play, chat, Quips } from './story.mjs?v=4';
+import { voice, shot, must, pick, play, chat, Quips } from './story.mjs?v=5';
 import * as FP from './fun-props.mjs?v=5';
 import { Trip, Road, Lots, Party, Pixels, mushroom, pie, golfball, hat, stubby, gnome, mark, markPaint } from './trip.mjs?v=3';
 
@@ -160,7 +160,7 @@ function gear(G) {
   X.mark = (x, z, r, T) => { const m = X.marks.find(q => q.t <= 0) || X.marks[0]; let y = G.h(x, z); const low = y; for (let a = 0; a < 8; a++) y = Math.max(y, G.h(x + Math.sin(a * .785) * r * .9, z + Math.cos(a * .785) * r * .9)); Object.assign(m, { t: T, T, x, y: Math.min(y, low + .7) + .07, z, r }); return m; };      // (over the kerb and the garden, not under them)
   X.step = dt => {
     const me = G.me; X.ok = G.F.mode === 'walk' ? X.ok + dt : 0;      // (how long you've been back on your feet: nobody picks on you before that)
-    X.shots.forEach((q, i) => { if (q.t <= 0) return; q.t -= dt; q.p.addScaledVector(q.v, dt); const d = Math.hypot(q.p.x - me.x, q.p.z - me.z); if (d < .62 && q.p.y > me.y && q.p.y < me.y + 1.9) { q.t = 0; G.cop(4 * .75 ** Math.min(3, X.kind), q.v.x * .2, q.v.z * .2); G.sfx('m_punch', me, .7, 1.3, 9); } if (q.t <= 0 || q.p.y < me.y - 1) { q.t = 0; X.pellet.off(i); } else X.pellet.put(i, q.p.x, q.p.y, q.p.z); });
+    X.shots.forEach((q, i) => { if (q.t <= 0) return; q.t -= dt; q.p.addScaledVector(q.v, dt); const d = Math.hypot(q.p.x - me.x, q.p.z - me.z); if (d < .62 && q.p.y > me.y && q.p.y < me.y + 1.9) { q.t = 0; G.cop(3 * .75 ** Math.min(3, X.kind), q.v.x * .2, q.v.z * .2); G.sfx('m_punch', me, .7, 1.3, 9); } if (q.t <= 0 || q.p.y < me.y - 1) { q.t = 0; X.pellet.off(i); } else X.pellet.put(i, q.p.x, q.p.y, q.p.z); });
     X.marks.forEach((m, i) => { if (m.t <= 0) return; m.t -= dt; if (m.t <= 0) { X.ring.off(i); return; } X.ring.put(i, m.x, m.y, m.z, 0, m.r * (.35 + .65 * smooth(0, .5, 1 - m.t / m.T)) * (1 + Math.sin(G.t * 16) * .025), 0, 0, 1); }); X.party.step(dt);
   };
   // it's landed. Anybody underneath knows about it
@@ -199,7 +199,7 @@ function* brewGuns(G, fresh) {
       while (g.hp > 0) {
         const dt = yield* tick(), me = G.me, to = 1.05 + 8.95 * (g.hp / g.max) ** .6; k += (to - k) * Math.min(1, dt * 9); g.k = k; grow(G, who, k); const dx = me.x - n.pos.x, dz = me.z - n.pos.z, d = Math.hypot(dx, dz) || 1, yaw = Math.atan2(dx, dz); n.yaw += wrap(yaw - n.yaw) * Math.min(1, dt * 3); next -= dt;
         const reach = 3.5 + k * .9; if (s.lift > 0 || next > 0 || d > reach + 3) { if (d > reach && !s.lift) { const [ru, rv] = S.uv(n.pos.x, n.pos.z), sp = 3 + k * .55, [gu, gv] = S.uv(me.x, me.z), [tu, tv] = inRoad(gu, gv), L = Math.hypot(tu - ru, tv - rv) || 1, q = P(ru + (tu - ru) / L * sp * dt, rv + (tv - rv) / L * sp * dt); n.pos.x = q[0]; n.pos.z = q[1]; n.sp = 1.5; const w = Math.sign(Math.sin(n.ph)); if (w !== last) { last = w; if (k > 2) { G.sfx('thud', n.pos, clamp(k / 10, .2, 1), .5, 70); G.shake(clamp(k * .05 - d * .006, 0, .4)); G.dust(n.pos.x, n.pos.y + .1, n.pos.z, 3, k * .2); } } } }
-        if (next <= 0 && d < reach + 3 && !s.lift && k > 1.6 && X.ok > .9) { next = 9; G.dead = 'Stepped on by a Steve'; G.also((function* () { const r = .7 + k * .36, tx = me.x, tz = me.z, T = 1.15; X.mark(tx, tz, r, T); s.pose = 'stomp'; n.sp = 0; B_LOOM.say(G, G.t); for (let t = 0; t < T;) { const dt = yield* tick(); t += dt; s.lift = smooth(0, .75, t / T) * (t > T - .14 ? Math.max(0, (T - t) / .14) : 1); const y = Math.atan2(tx - n.pos.x, tz - n.pos.z), wx = tx - Math.sin(y) * k * .3, wz = tz - Math.cos(y) * k * .3; n.pos.x += (wx - n.pos.x) * Math.min(1, dt * 2.4); n.pos.z += (wz - n.pos.z) * Math.min(1, dt * 2.4); if (g.hp <= 0) return; } s.lift = 0; s.pose = 'loom'; X.slam(tx, tz, r, 22); next = 2.6; })()); }
+        if (next <= 0 && d < reach + 3 && !s.lift && k > 1.6 && X.ok > .9) { next = 9; G.dead = 'Stepped on by a Steve'; G.also((function* () { const r = .7 + k * .36, tx = me.x, tz = me.z, T = 1.15; X.mark(tx, tz, r, T); s.pose = 'stomp'; n.sp = 0; B_LOOM.say(G, G.t); for (let t = 0; t < T;) { const dt = yield* tick(); t += dt; s.lift = smooth(0, .75, t / T) * (t > T - .14 ? Math.max(0, (T - t) / .14) : 1); const y = Math.atan2(tx - n.pos.x, tz - n.pos.z), wx = tx - Math.sin(y) * k * .3, wz = tz - Math.cos(y) * k * .3; n.pos.x += (wx - n.pos.x) * Math.min(1, dt * 2.4); n.pos.z += (wz - n.pos.z) * Math.min(1, dt * 2.4); if (g.hp <= 0) return; } s.lift = 0; s.pose = 'loom'; X.slam(tx, tz, r, 18); next = 3.1; })()); }
       }
       // pocket size. He's off
       s.lift = 0; s.pose = ''; X.party.burst(n.pos.x, n.pos.y + 2, n.pos.z, 40, 9, 1.3, n.pos.y); G.sySfx('pop', n.pos, 1, .6, 50); grow(G, who, .3); g.on = false; dead++; G.hush(); const l = B_SHRINK[first]; G.line(l.who, l.text, l);
@@ -208,7 +208,7 @@ function* brewGuns(G, fresh) {
     } finally { g.on = false; }
   }
   const giantT = ['steve1', 'steve2', 'steve3'].map(who => { const g = () => giants.find(q => q.who === who), n = () => G.who(who); return { on: () => !!g()?.on, at: v => { const p = n().pos, k = g().k; return v.set(p.x, p.y + .92 * k, p.z); }, get r() { return .33 * (g()?.k || 1); }, get tall() { return .56 * (g()?.k || 1); }, shot: (p, d) => { const q = g(); q.hp--; if (q.hp % 4 === 0) X.party.burst(p.x, p.y, p.z, 4, 5, 1, n().pos.y); if (q.hp % 9 === 0) G.sfx('m_punch', p, .5, .6, 60); }, hot: () => true }; });
-  const all = [...hogT, ...giantT], gunUp = () => G.arm({ gun: 'minigun', targets: () => all, far: 150 }); yield .2;
+  const all = [...hogT, ...giantT], gunUp = () => G.arm({ gun: 'minigun', targets: () => all }); yield .2;
   // they've got the place surrounded, and there's something shiny in the garden
   if (!fresh) {
     hogs.forEach((h, i) => up(h, 17 + (i % 3) * 2.2, (i - 2.5) * 1.7, 1)); hogs.forEach(h => { h.on = false; h.a.yaw = S.yaw(-1, 0); }); up(hogs[0], 13.6, 0, 1); hogs[0].on = false; hogs[0].a.yaw = S.yaw(-1, 0); const idle = G.also((function* () { for (;;) { const dt = yield* tick(); for (const h of hogs) { h.a.gy = h.a.pos.y; h.a.M.root.visible = true; G.hoof(h.a, dt); } nod(G, hogs[0].a, 'boar', .12); } })());
@@ -219,9 +219,9 @@ function* brewGuns(G, fresh) {
   G.also((function* () { for (;;) { const dt = yield* tick(); hogStep(dt); X.step(dt); } })()); G.tags([...hogs.map(h => () => h.on ? [h.a.pos.x, h.a.pos.y + 1.15 * h.a.s, h.a.pos.z] : null), ...giantT.map(t => () => t.on() ? [t.at(A).x, A.y + 1.05 * t.r / .33, A.z] : null)]);
   G.goal('Shoot the pigs', { small: () => `${left - dead} to go` }); G.toast(G.pc ? 'Hold the left button to fire' : 'Hold FIRE, and slide your thumb to aim', 4); G.pop('Pigs!', 'up');
   const wave = L => { dead = 0; left = L.length; L.forEach(([i, u, v, hp], k) => { const h = hogs[i]; G.also((function* () { yield k * .55; up(h, u, v, hp); })()); }); };
-  wave([[1, 40, 2, 7], [2, 44, -2, 7], [3, 0, 42, 7], [4, 2, -42, 7], [5, -40, 0, 7]]); yield () => dead >= left; yield .9; G.F.hp = 100;
-  G.goal('Shoot the giant Steve', { small: () => 'He shrinks', bar: ['Steve', () => clamp((giants[0]?.hp ?? 1) / (giants[0]?.max ?? 1), 0, 1)] }); dead = 0; left = 1; G.also(big('steve1', 66, 0, 170, 0)); G.also((function* () { for (const l of B_FEE) { yield () => !G.talking(); G.line(l.who, l.text, l); yield () => !G.talking(); } })()); yield () => dead >= left; yield 1.6; G.F.hp = 100;
-  G.line(B_TWO[0].who, B_TWO[0].text); G.pop('Two more!', 'up'); wave([[1, 34, 2, 7], [2, -36, -2, 7], [3, 2, 38, 7], [0, 44, 0, 26]]); left = 6; G.also(big('steve2', -62, 0, 130, 1)); G.also((function* () { yield 7; yield* big('steve3', 0, 64, 130, 2); })()); G.goal('Shoot the lot of them', { small: () => `${left - dead} to go` }); yield () => dead >= left; G.music(false); G.tags(); G.goal(null); yield 1.8; G.disarm(); X.clear();
+  wave([[1, 40, 2, 5], [2, 44, -2, 5], [3, 0, 42, 5], [4, 2, -42, 5], [5, -40, 0, 5]]); yield () => dead >= left; yield .9; G.F.hp = 100;
+  G.goal('Shoot the giant Steve', { small: () => 'He shrinks', bar: ['Steve', () => clamp((giants[0]?.hp ?? 1) / (giants[0]?.max ?? 1), 0, 1)] }); dead = 0; left = 1; G.also(big('steve1', 66, 0, 130, 0)); G.also((function* () { for (const l of B_FEE) { yield () => !G.talking(); G.line(l.who, l.text, l); yield () => !G.talking(); } })()); yield () => dead >= left; yield 1.6; G.F.hp = 100;
+  G.line(B_TWO[0].who, B_TWO[0].text); G.pop('Two more!', 'up'); wave([[1, 34, 2, 5], [2, -36, -2, 5], [3, 2, 38, 5], [0, 44, 0, 18]]); left = 6; G.also(big('steve2', -62, 0, 90, 1)); G.also((function* () { yield 9; yield* big('steve3', 0, 64, 90, 2); })()); G.goal('Shoot the lot of them', { small: () => `${left - dead} to go` }); yield () => dead >= left; G.music(false); G.tags(); G.goal(null); yield 1.8; G.disarm(); X.clear();
   yield* G.shut(); for (const h of hogs) h.a.M.root.visible = false; for (const k of ['steve1', 'steve2', 'steve3']) { grow(G, k, 1); G.who(k).sy.out = false; }
 }
 
@@ -245,7 +245,7 @@ function* brewBoss(G, fresh) {
   let hp = 600, hit = false, over = false, phase = 0, hits = 0; const max = hp, balls = [], BIG = 1.75, ground = (x, z) => G.h(x, z);
   const boss = { on: () => !over, at: v => v.set(n.pos.x, n.pos.y + .9 * K, n.pos.z), r: .34 * K, tall: .56 * K, hot: () => false, shot: p => { const crit = p.y > n.pos.y + 1.5 * K; hp -= crit ? 2 : 1; if (++hits % 5 === 0) X.party.burst(p.x, p.y, p.z, crit ? 6 : 3, 6, crit ? 1.8 : 1.2, n.pos.y); if (hits % 11 === 0) G.sfx('m_punch', p, .6, .5, 80); } };
   const ballT = Array.from({ length: 6 }, (_, i) => ({ on: () => !!balls[i]?.fly, at: v => v.copy(balls[i].p), r: BIG + .5, hot: () => true, shot: () => { const b = balls[i]; if (--b.hp <= 0) { b.fly = false; if (b.m) b.m.t = 0; X.big.off(i); X.ring.off(X.marks.indexOf(b.m)); X.party.burst(b.p.x, b.p.y, b.p.z, 34, 9, 1.4, n.pos.y); G.sySfx('pop', b.p, 1, .7, 60); } } }));
-  G.arm({ gun: 'minigun', targets: () => [...ballT, boss], far: 170 }); G.music('crispin'); G.pop('Giant Crispin!', 'up'); G.goal('Bring him down', { small: () => hit ? 'Headshots count double' : 'Not hit yet', bar: ['Crispin', () => clamp(hp / max, 0, 1)] }); G.tags([() => over ? null : [n.pos.x, n.pos.y + 1.98 * K, n.pos.z]]);
+  G.arm({ gun: 'minigun', targets: () => [...ballT, boss] }); G.music('crispin'); G.pop('Giant Crispin!', 'up'); G.goal('Bring him down', { small: () => hit ? 'Headshots count double' : 'Not hit yet', bar: ['Crispin', () => clamp(hp / max, 0, 1)] }); G.tags([() => over ? null : [n.pos.x, n.pos.y + 1.98 * K, n.pos.z]]);
   // where the ball sits for him, and where he's aiming
   const tee = v => { const f = n.yaw; return v.set(n.pos.x + Math.sin(f) * D, ground(n.pos.x, n.pos.z) + BIG, n.pos.z + Math.cos(f) * D); }, TIME = 2.1;
   const drive = (i, ahead, side) => { const b = balls[i], me = G.me, f = G.F.vel, x = me.x + (f?.x || 0) * ahead + side * Math.cos(n.yaw - HP), z = me.z + (f?.z || 0) * ahead - side * Math.sin(n.yaw - HP), [bu, bv] = S.uv(x, z), [cu, cv] = [clamp(bu, -16, 24), clamp(bv, -14, 14)], [tx, tz] = P(cu, cv); b.from = b.p.clone(); b.to = new T.Vector3(tx, ground(tx, tz) + BIG, tz); b.t = 0; b.T = 1.75; b.fly = true; b.hp = 9; b.m = X.mark(tx, tz, 4.3, b.T); };

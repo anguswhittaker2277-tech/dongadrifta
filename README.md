@@ -39,6 +39,7 @@ Your phone rings when there's a mission on. Head for the yellow letter on the ma
 | --- | --- | --- |
 | **In One Piece** | The Boss | You're in charge, and somebody's in the diesel |
 | **Piece of Cake** | Shaz | Run a wedding cake out to the bloke in the white suit. Slowly |
+| **Night Shift** | Madman | Sit in a chair and watch the cotton. Then the Steves come out of the dark with torches |
 | **Bird’s Eye** | Madman and Angus | Three photos over the fence with the camera drone. Mind the driving range |
 | **Happy Hour** | Merv | Six blokes called Steve want to turn the Royal into a juice bar |
 | **Home Brew** | Dima | His grandmother's mushroom soup. One bowl each, he said. Then the moon's got a hat on, a pig knows the way to town, and somebody's given the other pigs guns |
@@ -51,9 +52,19 @@ Had enough? **Give up** is in the **☰** menu, well away from the buttons you'r
 
 Launch Day is played with a rocket launcher, off the roof of the dunny. Drag to aim and hold **FIRE** (on a computer, aim with the mouse and hold the left button). The rockets chase whatever's in the brackets, and one good hit can take out a whole bunch of golf buggies. Most of the big machines take more than one.
 
-In Home Brew you steer the pig with the stick (**A** and **D**) and **Jump** (**Space**) over what there's no way round. On the roundabout you get a minigun that never runs out: aim and hold **FIRE**, same as the rocket launcher, and keep moving. A red ring on the ground is where something's about to land. The golf balls can be shot out of the air.
+Night Shift is a gunfight with the farm's shotgun, at night, in the cotton. Fires and torches are the only light, so that's how you find them, and it's how they find you. Some hide behind the bales, some come round the side of you, some throw petrol bombs and one's got a road sign for a shield. Stand still and they'll get you.
 
-Simon, the young German who brings you vehicles when you ring him, turns up in three of them. He'll bring anything to anyone, and he never asks what for. That's how Madman's ute got to the golf resort.
+- You aim it yourself, and heads count for more. Only the rocket launcher finds its own way to anything. On a phone you aim with the thumb that's on **FIRE**. If it runs out of screen, leave it at the edge and the aim keeps going.
+- A gun kicks, then comes straight back to where you were aiming.
+- **Reload** (**R**) between lots. Shells and pies are on the ground where they dropped them. Walk over them to pick them up.
+- **Roll** (**Space** while you're moving) gets you out of the way of whatever's coming.
+- Walk up behind one who hasn't seen you to **knock him out**.
+- The bar's how much cotton is left. Drop the ones with torches first. If too much of it burns, that's it.
+- The last one's got a flamethrower and a suit that shot bounces off. The gas bottle on his back doesn't.
+
+In Home Brew you steer the pig with the stick (**A** and **D**) and **Jump** (**Space**) over what there's no way round. On the roundabout you get a minigun that never runs out: aim, hold **FIRE** and keep moving. A red ring on the ground is where something's about to land. The golf balls can be shot out of the air.
+
+Simon, the young German who brings you vehicles when you ring him, turns up in four of them. He'll bring anything to anyone, and he never asks what for. That's how Madman's ute got to the golf resort.
 
 Sometimes Dazza gets a choice of what to say. There are three.
 
@@ -61,7 +72,7 @@ It's for one player. If you're in the public yard it takes you out for the missi
 
 On the cake run the potholes have a pink ring sprayed round them and a witch's hat in them. The blue line on the map shows you the way there.
 
-[story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, [story-brew.mjs](story-brew.mjs) Home Brew, with what it looks like in [trip.mjs](trip.mjs), and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
+[story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, [story-night.mjs](story-night.mjs) Night Shift, with who shoots back in [story-guns.mjs](story-guns.mjs) and the burning cotton in [story-fire.mjs](story-fire.mjs), [story-brew.mjs](story-brew.mjs) Home Brew, with what it looks like in [trip.mjs](trip.mjs), and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
 
 ## Drive to Warren
 
@@ -426,6 +437,8 @@ The Czech National Symphony Orchestra played these works for [Musopen’s 2012 p
 | Mission | Action | Recording |
 | --- | --- | --- |
 | In One Piece | Diesel chase | Beethoven, *Egmont Overture*, Op. 84 |
+| Night Shift | Gunfight in the cotton | Brahms, Symphony No. 4, IV. Allegro energico e passionato |
+| Night Shift | Steve from Grounds | Tchaikovsky, Symphony No. 6, III. Allegro molto vivace |
 | Home Brew | Pig ride | Mendelssohn, *Italian Symphony*, IV. Saltarello |
 | Home Brew | Giant Steves | Beethoven, *Coriolan Overture*, Op. 62 |
 | Home Brew | Giant Crispin | Grieg, *In the Hall of the Mountain King* |
@@ -539,6 +552,9 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the leaf blower: Leaf Blower (594138) by **Kiano.ow**;
   - the crowd on the roundabout: Voice_Crowd_Small_Expression_Laugh_Stereo (752711) by **Nox_Sound**;
   - when nothing's what it was a second ago: Good answer harp glissando (610703) by **oggraphics**;
+  - a Steve copping one: Male Grunting In Pain (464486) by **elynch0901**, Soft Male Vocal, Short Pained/Exhertion Groans (803168) by **salemaudio** and Male Screams Grunts (745726) by **JD_Brick_Productions**;
+  - the flamethrower: Gas Torch Burn (244230) by **SyntaxSeed**;
+  - the cotton at night: crickets (210540) by **Sclolex**;
   - a Steve being blown up: S38-01 Man eaten by alligator; screams [Wilhelm screams] (675810), the old Hollywood sound effect, digitised by **craigsmith**.
 - Dance music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
   - Windmill: A Hectic Backpacker Trip (441150) by **dekstromoramid**;

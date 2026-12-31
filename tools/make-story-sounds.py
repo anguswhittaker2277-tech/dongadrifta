@@ -9,7 +9,7 @@ import json, os, struct, subprocess, sys
 import numpy as np
 
 SR, OUT = 44100, os.path.join(os.path.dirname(__file__), '..', 'story-sfx-v1.bin')
-CLIPS = {      # name: recording, from and to (seconds), fade in, fade out, kbit/s
+CLIPS = {      # name: recording, from and to (seconds), fade in, fade out, kbit/s (and for one that goes round and round, how much of the end's mixed into the start)
     'pass': ('632723', .12, 3.5, .01, .8, 96),            # a slide guitar, for a job done
     'fail': ('175409', .18, 4.75, .02, .5, 64),           # and a trombone, for one that wasn't
     'drive': ('593483', .672, 1.35, .002, .3, 64),        # a driver and a golf ball
@@ -26,6 +26,11 @@ CLIPS = {      # name: recording, from and to (seconds), fade in, fade out, kbit
     'blower': ('594138', 3, 5.7, .15, .35, 64),           # a leaf blower, flat out
     'crowd': ('752711', 0, 3.2, .02, .4, 64),             # a small crowd having a laugh at somebody
     'dream': ('610703', 0, 2.4, .005, .6, 64),            # up a harp: nothing's what it was a second ago
+    # blokes copping it: three of them, who each did it to themselves in front of a microphone
+    'ugh_1': ('464486', .07, .56, .004, .12, 64), 'ugh_2': ('803168', 5.58, 6.22, .004, .12, 64), 'ugh_3': ('803168', 11.66, 12.12, .004, .12, 64),
+    'ugh_4': ('803168', 13.34, 14.2, .004, .15, 64), 'ugh_5': ('745726', 2.92, 3.62, .004, .12, 64), 'ugh_6': ('803168', 4.24, 4.66, .004, .12, 64),
+    'jet': ('244230', 1.9, 6.4, 0, 0, 64, .4),            # a big gas weed torch: what Steve from Grounds has got
+    'crickets': ('210540', 4, 12.5, 0, 0, 56, .6),        # a late summer night
 }
 
 
@@ -33,9 +38,12 @@ def load(i): return np.frombuffer(subprocess.check_output(['ffmpeg', '-v', 'erro
 
 
 rec, head, body = {}, [], b''
-for name, (i, a, b, up, down, rate) in CLIPS.items():
+for name, (i, a, b, up, down, rate, *loop) in CLIPS.items():
     if i not in rec: rec[i] = load(i)
-    y = rec[i][int(a * SR):int(b * SR)].copy(); n, m = int(up * SR), int(down * SR); y[:n] *= np.linspace(0, 1, n); y[-m:] *= np.linspace(1, 0, m) ** 1.5; y *= .9 / abs(y).max()
+    y = rec[i][int(a * SR):int(b * SR)].copy(); n, m = int(up * SR), int(down * SR)
+    if loop: k = int(loop[0] * SR); w = np.linspace(0, 1, k); y[:k] = y[:k] * np.sqrt(w) + y[-k:] * np.sqrt(1 - w); y = y[:-k]
+    else: y[:n] *= np.linspace(0, 1, n); y[-m:] *= np.linspace(1, 0, m) ** 1.5
+    y *= .9 / abs(y).max()
     mp3 = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libmp3lame', '-b:a', f'{rate}k', '-map_metadata', '-1', '-write_xing', '0', '-f', 'mp3', '-'],
                          input=y.astype(np.float32).tobytes(), stdout=subprocess.PIPE, check=True).stdout
     head.append([name, len(body), len(mp3)]); body += mp3; print(f'{name:6s} {len(y) / SR:5.2f} s  {len(mp3) / 1024:5.1f} KB  rms {np.sqrt((y ** 2).mean()):.3f}')
