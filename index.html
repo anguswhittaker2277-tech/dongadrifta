@@ -3424,8 +3424,8 @@ async function load() {
 const HERE = makePlace((() => { try { return localStorage; } catch (_) { return null; } })()), LOST = { on: false, n: 0, run: 0, again: 0, timer: 0, at: [] }, NO_CHIP = 'The graphics didn’t come back. Close other tabs or apps and try again.';
 // (Two tabs of it: only the first keeps a note. The lock goes when its page does, however that went.)
 HERE.sure = (async () => {
-  let alone = true;
-  try { if (navigator.locks) alone = await Promise.race([new Promise(ok => { navigator.locks.request('wfy.here', () => { ok(true); HERE.on = true; return new Promise(() => {}); }).catch(() => ok(true)); }), new Promise(ok => setTimeout(ok, 1500, false))]); } catch (_) {}
+  let alone = true; const take = how => new Promise(ok => { navigator.locks.request('wfy.here', how, l => { ok(!!l); if (l) { HERE.on = true; return new Promise(() => {}); } }).catch(() => ok(true)); });
+  if (navigator.locks) { for (let i = 0; i < 8 && !(alone = await take({ ifAvailable: true })); i++) await new Promise(r => setTimeout(r, 200)); if (!alone) take({}); }      // (a few goes: when it's only been reloaded, the last page can take a moment to let go)
   HERE.start(alone); if (HERE.tired) lowOffer();
 })();
 function showFatal(msg) { clearTimeout(LOST.timer); $('loader').classList.remove('done'); fail(msg); $('lmsg').textContent = 'The game has stopped.'; if (HERE.n || LOST.n > 1) lowOffer(); }
@@ -31055,7 +31055,7 @@ function hereNote() {
   const n = { me: F.dead > 0 ? 0 : { p: hrAt(p, yaw), veh: v && !by && !v.npcOnly ? activeName : '', cam: [hr(camYawF), hr(camPitchF)] }, cars, at: hereWhere(R || v), hid: +document.hidden, lost: LOST.n, slip: STEADY.slips.at(-1)?.msg.slice(0, 90) || '' };
   if (!SY.arm) n.guns = WPN_ORDER.filter(i => WPN.owned[i]).map(i => [i, WPN.ammo[i] || 0, WPN.mag[i] ?? null, +(WPN.cur === i)]);
   if (sy) n.sy = { id: SY.M.id, i: SY.run.i, x: SY.x0, bill: [...SY.bill0], was: SY.was }; else if (!mpwCli()) n.wx = [hr(WX.hour), WX.mode, WX.cycle];
-  if (MP.on && !MP.pub && !MP.local && MP.code) n.mp = [MP.code, +MP.host]; return n;
+  if (MP.on && !MP.pub && MP.code) n.mp = [MP.code, +MP.host]; return n;
 }
 function hereYard() {
   const Y = { implements: toolLot(), piles: yardPiles(), harvest: HARV.snapshot(), road: ROADWORK.snapshot(), condition: {} };
@@ -31098,12 +31098,20 @@ function herePut(L, Y) {
   }
 }
 const HERE_SAID = { closed: 'Your phone closed the page to get some memory back. You’re right where you were', loading: 'Your phone closed the page to get some memory back. You’re right where you were', away: 'Back where you left off', chip: 'The graphics had to start again. You’re right where you were', stuck: 'Something got stuck, so that was a fresh start. You’re right where you were' };
+// Back into your mates' yard. If it was yours, somebody else may be running it by now, and if nobody is it's opened again. The old page
+// can take a minute to let go of the code, so it's worth a few goes.
+async function hereMates(code, mine) {
+  PUB.wanted = false;
+  for (let i = 0, run = MP.run; i < 10; i++, await new Promise(r => setTimeout(r, 7000))) {
+    if (MP.on || MP.run !== run || SY.run || SY.busy) return; if (await mpStart(false, code) || MP.run === run + 1 && mine && await mpStart(true, code, true)) return; if (MP.run > run + 1 + mine) return; run = MP.run;
+  }
+}
 async function hereBack(L, Y) {
   try { herePut(L, Y); } catch (e) { STEADY.slip(e, 'back'); console.warn('back', e); try { resetAll(); } catch (_) {} return; }
   // a mission needs its people and machines, and some of them are the last things to load
   if (L.sy && ST.MISSION[L.sy.id]) { const till = performance.now() + 25000, up = () => GS.ready && HV.ready && CF.ready && MT.ready && MM.ready && AG.ready && DM.ready && M8.ready && GOLF.place; while (!up() && performance.now() < till) await new Promise(r => setTimeout(r, 200)); setTimeout(() => syStart(L.sy.id, L.sy.i, L.sy), 100); }
   else if (HERE_SAID[HERE.why]) setTimeout(() => toast(HERE_SAID[HERE.why], 4), 900);
-  if (L.mp) (async () => { PUB.wanted = false; if (!await mpStart(false, L.mp[0]) && L.mp[1]) await mpStart(true, L.mp[0], true); })().catch(e => STEADY.slip(e, 'mates'));
+  if (L.mp) hereMates(...L.mp).catch(e => STEADY.slip(e, 'mates'));
 }
 
 window.__game = { TL, tlCmd, tlThrow, tlReset, TL_SPOTS, tlSeat, tlSpotIdx, buildLab, tlPose, tlMpOut, tlPeer, tlPeerDrop, openEmoteWheel, exitVehicle, snOpen, teleApply2: () => teleApply(), exApply2: (n) => exApply(n), EX_get: () => EX, TK_L_get: () => TK_L, VOX_get: () => VOX, voxSay2: (...a) => voxSay(...a), PCL_get: () => PCL, buildFarmer, LOOK_get: () => LOOK, RIDE, RIDE_SEATS, rideIn, rideOut, rideable, doorSwing, allDoors, enterVehicle, DOFF, doorHit, doorKnock, doorAt, vehDoorList, groundImpact, wpnVehDamage2: (...a) => wpnVehDamage(...a), saSitDown, startTumble, ladAct, ladNear, ladBase, LAD, DMG, dmgPop, dmgDent, damageContact, dentRound, treePush, structImpact, dmgResetAll, HS, hsIn, hsScrub, hsRel, padHeight, TREES, mxGo, MEL, melStart, melTarget, FOOT, homeY, shedFloorAt, HUNT_ST, PICKUPS, WPN, WEAPONS, wpnVehDamage, wpnSelect, wpnTake, wpnBoom, wpnTrace, wpnShoot, wpnDetonate, wpnStartFire, MP, mpStart, mpLeave, mpJack, mpJackable, MX, WX, MOTO, mxHeight, mxIn, wxCycle, FA, faunaScare, faWalk, faTop, IMPL, CULT, TIP, DAZZA, startEmote, DZ, TREES, STRUCTS, BLAST, structImpact, structRay, setView(v) { VIEW.cur = v; VIEW.sel[activeName] = v; VIEW.for = activeName; VIEW.cine = null; viewChanged(); }, viewNow: () => currentView(), VIEW, AU, VOX, voxSay, sndPick, playAt, footstep, sfx: (...a) => sfx(...a), TR, COURSES, TB, PILES, SCRAPES, coverPct, hornStart, hornStop, S, F, VEH, input, drift, DRIFT, clearMarks, ready: false, camera, scene, renderer, keys, THREE, groundAt, castHit, insidePoly, HOME, get boundary() { return boundary; },
