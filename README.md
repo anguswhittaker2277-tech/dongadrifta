@@ -54,7 +54,8 @@ Launch Day is played with a rocket launcher, off the roof of the dunny. Drag to 
 
 Night Shift is a gunfight with the farm's shotgun, at night, in the cotton. Fires and torches are the only light, so that's how you find them, and it's how they find you. Some hide behind the bales, some come round the side of you, some throw petrol bombs and one's got a road sign for a shield. Stand still and they'll get you.
 
-- You aim it yourself, and heads count for more. Only the rocket launcher finds its own way to anything.
+- You aim it yourself, and heads count for more. Only the rocket launcher finds its own way to anything. On a phone you aim with the thumb that's on **FIRE**. If it runs out of screen, leave it at the edge and the aim keeps going.
+- A gun kicks, then comes straight back to where you were aiming.
 - **Reload** (**R**) between lots. Shells and pies are on the ground where they dropped them. Walk over them to pick them up.
 - **Roll** (**Space** while you're moving) gets you out of the way of whatever's coming.
 - Walk up behind one who hasn't seen you to **knock him out**.

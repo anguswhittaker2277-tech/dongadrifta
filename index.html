@@ -520,11 +520,11 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 #wasted{left:50%;top:42%;transform:translate(-50%,-50%) scale(.8);opacity:0;pointer-events:none;z-index:9;font:900 64px/1 var(--font);letter-spacing:.06em;color:#c8231c;text-shadow:0 3px 0 #000,0 0 24px rgba(0,0,0,.6);transition:opacity .4s,transform .4s}
 #wasted.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 @media (max-height:360px){#wFire{width:78px;height:78px;bottom:calc(22px + env(safe-area-inset-bottom,0px))}#wPill{bottom:calc(108px + env(safe-area-inset-bottom,0px));height:34px}#wHolster{bottom:calc(148px + env(safe-area-inset-bottom,0px));width:34px;height:34px}
-  #wAlt{right:calc(max(16px,env(safe-area-inset-right,0px)) + 104px);bottom:calc(86px + env(safe-area-inset-bottom,0px));height:34px}body.armed #jump{right:calc(max(16px,env(safe-area-inset-right,0px)) + 104px);bottom:calc(22px + env(safe-area-inset-bottom,0px))!important}
+  #wAlt{right:calc(max(16px,env(safe-area-inset-right,0px)) + 104px);bottom:calc(86px + env(safe-area-inset-bottom,0px));height:34px}body.armed #jump{right:calc(max(16px,env(safe-area-inset-right,0px)) + 104px);bottom:calc(22px + env(safe-area-inset-bottom,0px))}
   #hpbar{top:calc(130px + env(safe-area-inset-top,0px));width:76px}#wasted{font-size:44px}}
 </style>
 
-<link rel="stylesheet" href="./hud.css?v=5">
+<link rel="stylesheet" href="./hud.css?v=6">
 <link rel="stylesheet" href="./menus.css?v=3">
 <link rel="stylesheet" href="./darts.css">
 <link rel="stylesheet" href="./fun.css?v=5">
@@ -16102,6 +16102,15 @@ function wpnViewModel(dt) {
   WPN.vmKick = Math.max(0, (WPN.vmKick || 0) - dt * 6); const bob = Math.sin(F.t * 9) * Math.min(1, F.speedH / 3) * 0.012;
   WPN.vm.position.z = WPN.vmZ + WPN.vmKick * 0.06; WPN.vm.position.y = (WPN.vmId === 'axe' ? -0.5 : -0.17) + bob; WPN.vm.rotation.x = WPN.vmKick * 0.12;
 }
+// The kick is a jolt, not a climb: the aim's thrown up and comes straight back to where you had it, so holding FIRE down never walks it up the sky
+// (it used to stay up, and with your thumb on a button at the bottom of the screen there's nowhere left to drag it back down)
+function wpnKick(k) { const p = camPitchF, side = (Math.random() - 0.5) * k * 0.6; camPitchF = THREE.MathUtils.clamp(p - k, -0.75, 1.15); WPN.rise = (WPN.rise || 0) + p - camPitchF; camYawF += side; WPN.slew = (WPN.slew || 0) + side; }
+function wpnSettle(dt) { if (!WPN.rise && !WPN.slew) return; const k = Math.abs(WPN.rise) + Math.abs(WPN.slew) < 1e-4 ? 1 : 1 - Math.exp(-10 * dt); camPitchF += WPN.rise * k; camYawF -= WPN.slew * k; WPN.rise -= WPN.rise * k; WPN.slew -= WPN.slew * k; }
+// Your thumb's on FIRE and it's run out of screen: leave it there and the aim keeps going that way
+function wpnEdge(dt) {
+  const T = WPN.thumb; if (!T) return; const push = (p, p0, size, near, hard) => { const to = p - p0, room = to > 0 ? size - p : p; return Math.abs(to) < 14 ? 0 : Math.sign(to) * THREE.MathUtils.clamp((near - room) / (near - hard), 0, 1); }, x = push(T.x, T.x0, innerWidth, 34, 8), y = push(T.y, T.y0, innerHeight, 44, 14); if (!x && !y) return;
+  const k = (WPN.scope ? 0.3 : 1) * hud.sensitivity * dt; camYawF -= x * 1.7 * k; camPitchF = THREE.MathUtils.clamp(camPitchF + y * 0.9 * k, -0.75, 1.15); lookIdleT = 0;
+}
 function wpnShoot(W) {
   WPN.vmKick = 1;
   let o = camera.position.clone(), aim = camera.getWorldDirection(new THREE.Vector3());
@@ -16116,8 +16125,7 @@ function wpnShoot(W) {
   }
   wpnFlashAt(muzzle); sfx(W.snd, muzzle, 1, 0.95 + Math.random() * 0.1, 30);
   if (W.kind === 'gun' && WPN.cur !== 'minigun' && Math.random() < 0.8) setTimeout(() => sfx('g_tink', F.pos, 0.25, 0.9 + Math.random() * 0.3, 4), 250 + Math.random() * 200);
-  camPitchF = THREE.MathUtils.clamp(camPitchF - W.kick, -0.75, 1.15); camYawF += (Math.random() - 0.5) * W.kick * 0.6;
-  faunaScare(muzzle, 50);
+  wpnKick(W.kick); faunaScare(muzzle, 50);
   if (MP.on && (WPN.cur !== 'minigun' || (WPN.shots++ % 3) === 0)) mpSend({ k: 'sh', f: MP.me, w: WPN.cur, o: [muzzle.x, muzzle.y, muzzle.z].map(mpR), e: ends.slice(0, 3).map(e => [e.x, e.y, e.z].map(mpR)) });
 }
 
@@ -16453,7 +16461,7 @@ function wpnStep(dt) {
     if (F.dead <= 0) { $('wasted').classList.remove('show'); const h = startSpot(), v = activeVeh(); if (v) { if (v.kind === 'ground') v.coast = true; else v.st.autoLand = true; setActive('foot'); }      // (a mate can shoot you at the wheel: it rolls to a stop, or lands, without you)
       standFarmerAt({ x: h.x, y: farmerHomeY(h), z: h.z }, h.yaw); F.hp = 100; camInit = false; toast('Back on your feet', 1.4); } }
   // firing
-  wpnJobStep(); const armed = wpnArmed(); wpnHud(false);
+  wpnSettle(dt); wpnEdge(dt); wpnJobStep(); const armed = wpnArmed(); wpnHud(false);
   if (!armed) { WPN.fire = false; WPN.scope = false; WPN.spin = Math.max(0, WPN.spin - dt * 2); WPN.firePrev = false; wpnCam(dt); wpnViewModel(dt); if (WPN.cache && WPN.cache.id && activeName !== 'foot') wpnHold(DAZZA, null, WPN.cache); return; }
   if (WPN.cache.id !== WPN.cur) wpnHold(DAZZA, WPN.cur, WPN.cache);
   wpnCam(dt); WPN.camDone = true;          // the aiming camera before the shot: the shot goes out along what's drawn (the on-foot camera from earlier in the frame can look elsewhere)
@@ -16531,11 +16539,11 @@ function wpnSynth() {
   const fb = $('wFire'); if (!fb) return;
   let lx = 0, ly = 0;
   hold(fb, e => {
-    e.stopPropagation(); audioInit(); WPN.fire=true; lx=e.clientX; ly=e.clientY;
-  }, () => { WPN.fire=false; }, e => {
+    e.stopPropagation(); audioInit(); WPN.fire=true; lx=e.clientX; ly=e.clientY; WPN.thumb={x0:lx,y0:ly,x:lx,y:ly};
+  }, () => { WPN.fire=false; WPN.thumb=null; }, e => {
     const s=(WPN.scope ? .0018 : .0062)*hud.sensitivity;
     camYawF-=(e.clientX-lx)*s; camPitchF=THREE.MathUtils.clamp(camPitchF+(e.clientY-ly)*s*.75,-.75,1.15);
-    lx=e.clientX; ly=e.clientY; lookIdleT=0;
+    lx=e.clientX; ly=e.clientY; lookIdleT=0; if (WPN.thumb) { WPN.thumb.x=lx; WPN.thumb.y=ly; }
   });
   $('wPill').addEventListener('click', () => {
     const choices = ['', ...WPN_ORDER.filter(id => WPN.owned[id])];

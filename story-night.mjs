@@ -272,7 +272,7 @@ function* burner(G, fresh) {
 /* ================================================================
    4. Heads down, boys
    ================================================================ */
-const YARD = [madman('Dazza! It’s heading for the yard!', { gap: .2 }), angus('Heads down, boys.', { tin: 1 })], SOAKED = [madman('Is that water?', { gap: .4 }), angus('Pig effluent. It’s all that was mixed.', { tin: 1, gap: .3 }), dazza('…Mate.', { gap: .3 }), madman('Well. It’s out.', { gap: .5 })];
+const YARD = [madman('Dazza! It’s heading for the yard!', { gap: .2 }), angus('Heads down, boys.', { tin: 1 })], SOAKED = [madman('Is that water?', { gap: .4 }), angus('Pig shit. It’s all that was mixed.', { tin: 1, gap: .3 }), dazza('…Mate.', { gap: .3 }), madman('Well. It’s out.', { gap: .5 })];
 const LOTS = [madman('That’s a lot of Steves.', { gap: .4 }), dima('Pigs will be so happy.', { gap: .3 }), madman('Where’d ya get a barrow that big?')], CARD = [crispin('How many have we lost?'), big('All of them, sir. The agency wants to know if we’d like the same again.'), crispin('Are they cheaper by the dozen?'), big('They do a loyalty card.', { gap: .3 }), crispin('Get two dozen.', { gap: .4 }), crispin('And fetch me the surveyor.', { gap: .5 })];
 
 function* dawn(G, fresh) {
