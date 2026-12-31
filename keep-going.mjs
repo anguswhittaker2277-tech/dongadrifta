@@ -70,4 +70,4 @@ export function makePlace(store, now = Date.now) {
 }
 const WHY = { closed: 'closed by the phone while you were playing', away: 'closed by the phone in the background', loading: 'closed by the phone while it was loading', chip: 'the graphics didn’t come back', stuck: 'it got stuck' };
 // One line for each time it's stopped lately, newest first: something to screenshot if it keeps happening
-export const stopLine = (s, time = t => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })) => [time(s.t), WHY[s.why] || s.why, s.up >= 60 ? Math.round(s.up / 60) + ' min in' : Math.round(s.up) + ' s in', s.at, s.lost ? 'graphics lost ' + s.lost + (s.lost > 1 ? ' times' : ' time') : '', s.slip].filter(Boolean).join(' · ');
+export const stopLine = (s, time = t => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })) => [time(s.t), WHY[s.why] || s.why, s.up >= 60 ? Math.round(s.up / 60) + ' min in' : Math.round(s.up) + ' s in', s.at, s.lost ? 'graphics lost ' + (s.lost > 1 ? s.lost + ' times' : 'once') : '', s.slip].filter(Boolean).join(' · ');
