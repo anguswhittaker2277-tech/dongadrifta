@@ -2,7 +2,7 @@
 // through the rows, the gunfight round the bales, Steve from Grounds, and what the plane had in its tank. The fire's in story-fire.mjs and the
 // men with guns are in story-guns.mjs. What G can do is in syHost in index.html, as it is for the rest of the story (see story-acts.mjs).
 import * as THREE from 'three';
-import { voice, shot, must, pick, play, Quips } from './story.mjs?v=4';
+import { voice, shot, must, pick, play, Quips } from './story.mjs?v=5';
 import * as FP from './fun-props.mjs?v=5';
 import { PERCH, perch } from './seats.mjs?v=5';
 import { Blaze } from './story-fire.mjs';

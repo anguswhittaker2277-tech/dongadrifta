@@ -95,7 +95,7 @@ and `FX` in `pack_thf.py` has the pitch and tone. The broad accent garbles some 
 ## The story
 
 What people say in the story is written straight into the missions in `story-acts.mjs` (and `ring` in `story.mjs`, for the phone calls). It goes in its own pack,
-`voices-story-v1.bin` (3.5 MB, fetched when you start a mission). From this folder, with the model and voices as above:
+`voices-story-v1.bin` (5.7 MB, fetched when you start a mission). From this folder, with the model and voices as above:
 
 1. `node story-lines.mjs > story-lines.json` (it leaves out Matt and Angus, and anything the other packs already have)
 2. `node render_thf.mjs story-lines.json out_story all story-soft.json`
