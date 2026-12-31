@@ -105,7 +105,7 @@ function install() {
       trailer[5][0]=1;
       yardSetTrailer(trailer);
       yardPlaceModule(['sample',30,1,50,0,0,0,1,0,0,0,1,0]);
-      const c=SPRAYFX.cov,k=c.mask.indexOf(1),x=c.x0+12*(k%c.nx),z=c.z0+12*Math.floor(k/c.nx)+4.5;
+      const c=SPRAYFX.cov,k=c.mask.findIndex(Boolean),x=c.x0+12*(k%c.nx),z=c.z0+12*Math.floor(k/c.nx)+4.5;
       yardPaint([0,x,z,x+6,z,5],true);
       const corner=(x,z)=>new THREE.Vector3(x,0,z);
       cultAdd(IMPL.list[0],corner(-100,-100),corner(-96,-100),corner(-100,-98),corner(-96,-98),0);

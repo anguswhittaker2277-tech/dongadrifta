@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 function install() {
   window.bootCheck=()=>[!!COMP.c,PHONE,!!collider,SLOD.failed];
   window.saveCheck=()=>{
-    const c=SPRAYFX.cov, k=c.mask.indexOf(1), A=VEH.spray.st;
+    const c=SPRAYFX.cov, k=c.mask.findIndex(Boolean), A=VEH.spray.st;
     A.landed=false; A.tank=10; A.spraying=true;
     A.pos.x=c.x0+12*(k%c.nx);
     A.pos.z=c.z0+12*Math.floor(k/c.nx)+4.5;

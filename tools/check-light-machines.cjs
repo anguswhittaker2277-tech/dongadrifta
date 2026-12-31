@@ -64,7 +64,7 @@ function install() {
     const url='http://127.0.0.1:3000/?solo=1&welcome=0';
     await page.route(url,async route=>{const response=await route.fetch(); await route.fulfill({response,body:(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();')});});
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
-    await page.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors && __game.VEH.mack.ready!==false && __game.VEH.ute.model.root.userData.ready!==false,undefined,{timeout:180000});
+    await page.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors && Object.values(__game.VEH).every(v=>v.model.ready!==false && v.model.root.userData.ready!==false) && ['deereA','evion'].every(n=>__game.VEH[n].model.root.userData.ready),undefined,{timeout:180000});
     const ev=(fn,...a)=>page.evaluate(([code,a])=>light.run('('+code+')')(...a),[String(fn),a]);
     const sky=mode=>ev(mode=>{document.querySelector('#wxModes [data-mode="'+mode+'"]').click(); WX.cycle=false; for (let i=0;i<3000;i++) wxStep(1/30); updateFogForHeight(); return +WX.wet.toFixed(1);},mode); await sky('clear');      // (or it'd come over to rain half way down the list)
     const names=await ev(()=>{light.out(); return [...MLOD.list].map(M=>M.name).filter(n=>!['scooter','bike','buggy','gyro','racer','para','monster','bomb','patrol'].includes(n));});
