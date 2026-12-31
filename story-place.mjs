@@ -2,7 +2,7 @@
 // there, whether you're playing the story or not. A few big meshes coloured by the corner, one picture for every sign, and the bits
 // that get knocked over drawn as instances. What the story does there is in story-acts.mjs.
 import * as THREE from 'three';
-import { Kit } from './fun-props.mjs?v=4';
+import { Kit } from './fun-props.mjs?v=5';
 import { route } from './warren-road.mjs?v=3';
 
 /* ---------- where it is ----------

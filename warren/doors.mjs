@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TOWN } from '../warren-road.mjs?v=3';
 import { DOORS } from '../townsfolk.mjs?v=4';
-import { mesher } from './kit.mjs?v=3';
+import { mesher } from './kit.mjs?v=4';
 import { T } from './tiles.mjs?v=3';
 
 // The shop doors people go in and out of. townsfolk.mjs says where they are,

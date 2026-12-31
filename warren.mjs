@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SEAL, route } from './warren-road.mjs?v=3';
 import { cabinGeometry } from './warren/detail.mjs?v=3';
 import { makeServo } from './warren/servo.mjs?v=3';
-import { makeTown } from './warren/town.mjs?v=4';
+import { makeTown } from './warren/town.mjs?v=5';
 
 // Keep the street layer above the paddock even with a shallow viewing angle
 // or a lower precision depth buffer on mobile.
