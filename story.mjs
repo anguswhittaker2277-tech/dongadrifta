@@ -106,7 +106,7 @@ export const readSecs = text => Math.max(1.5, Math.min(7, .7 + text.length * .05
 
 /* Plays a scene. Each bit of it is a line, a camera shot (which stays till the next one), a number of seconds, or something to do,
    which can be a generator itself. Skipping goes straight past everything but the bits that must happen. */
-export function* play(G, list) { G.sceneOn(list); yield* bits(G, list); G.sceneOff(); }
+export function* play(G, list) { G.sceneOn(list); if (G.peek) { yield* G.peek(); G.open(); } yield* bits(G, list); G.sceneOff(); }      // (peek: if it's starting in the dark, see syPeek in index.html)
 // Dazza gets a say: up to three things he could say, and what comes of each. Think about it for too long and it's the first one
 export const pick = (opts, secs = 9) => ({ pick: Object.entries(opts).map(([k, then]) => [say('dazza', k), then]), secs });
 function* picked(G, { pick: P, secs }) {
@@ -118,7 +118,7 @@ function* bits(G, list) {
     const off = G.skipped(); if (off && !b.must) continue;
     if (typeof b === 'function') { const g = b(G); if (g && typeof g.next === 'function') yield* g; }
     else if (typeof b === 'number') { let left = b; yield dt => G.skipped() || (left -= dt) <= 0; }
-    else if (b.shot) G.shot(b.shot, ...b.args); else if (b.pick) yield* picked(G, b);
+    else if (b.shot) { b.seen = true; G.shot(b.shot, ...b.args); } else if (b.pick) yield* picked(G, b);
     else { G.line(b.who, b.text, b); if (!b.over) { yield () => G.skipped() || !G.talking(); if (b.gap) { let left = b.gap; yield dt => G.skipped() || (left -= dt) <= 0; } } }
   }
 }

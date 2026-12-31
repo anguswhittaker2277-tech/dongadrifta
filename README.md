@@ -554,6 +554,7 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - when nothing's what it was a second ago: Good answer harp glissando (610703) by **oggraphics**;
   - a Steve copping one: Male Grunting In Pain (464486) by **elynch0901**, Soft Male Vocal, Short Pained/Exhertion Groans (803168) by **salemaudio** and Male Screams Grunts (745726) by **JD_Brick_Productions**;
   - the flamethrower: Gas Torch Burn (244230) by **SyntaxSeed**;
+  - the paddock going out: Sauna Sizzle - Water on hot rocks (522882) by **Nakhas**;
   - the cotton at night: crickets (210540) by **Sclolex**;
   - a Steve being blown up: S38-01 Man eaten by alligator; screams [Wilhelm screams] (675810), the old Hollywood sound effect, digitised by **craigsmith**.
 - Dance music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
