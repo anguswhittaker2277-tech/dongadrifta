@@ -4,7 +4,7 @@
 // Any mission with a gun in it can have them. G is what a mission gets given (syHost in index.html), and blaze is whatever's burning (story-fire.mjs).
 import * as THREE from 'three';
 import * as FP from './fun-props.mjs?v=5';
-import { Lots } from './trip.mjs?v=3';
+import { Lots } from './trip.mjs?v=4';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.floor(Math.random() * L.length)];
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3();

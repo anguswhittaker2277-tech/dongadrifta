@@ -2,10 +2,10 @@
 // night isn't there. What was there comes out in the morning, with half of Warren standing round. The look of it's in trip.mjs, and
 // what G can do is in syHost in index.html, as it is for the rest of the story (see story-acts.mjs).
 import * as THREE from 'three';
-import { voice, shot, must, pick, play, chat, Quips } from './story.mjs?v=5';
+import { voice, shot, must, pick, play, chat, Quips } from './story.mjs?v=6';
 import * as FP from './fun-props.mjs?v=5';
-import { HOLDS } from './hands.mjs?v=1';
-import { Trip, Road, Lots, Party, Pixels, mushroom, pie, golfball, hat, stubby, gnome, mark, markPaint } from './trip.mjs?v=3';
+import { HOLDS } from './hands.mjs?v=2';
+import { Trip, Road, Lots, Party, Pixels, mushroom, pie, golfball, hat, stubby, gnome, mark, markPaint } from './trip.mjs?v=4';
 
 const T3 = THREE.Vector3, PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), face = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]), rnd = i => { const s = Math.sin(i * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };

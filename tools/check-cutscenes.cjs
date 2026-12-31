@@ -19,7 +19,7 @@ function install() {
     run(code) { return eval(code); }, step(s) { for (let i=Math.round(s*60);i-->0;) updateWorld(dt,dt); }, stop() { syStop(); this.step(.2); },
     // From the start of it to a moment after. Every step's a frame, as the game would have drawn it
     watch() {
-      const now={t:0,inside:{},odd:[],shots:0,held:0,lines:[],sips:{dazza:0,madman:0},seen:{}}, eye=V(), way=new THREE.Quaternion(), up={}; let C=null, fresh=true, k=0, L=null, over=0, after=null; const odd=s=>{ if (now.odd.length<12) now.odd.push(now.t.toFixed(2)+'s '+s); };
+      const now={t:0,inside:{},odd:[],shots:0,held:0,lines:[],sips:{dazza:0,madman:0},seen:{}}, eye=V(), way=new THREE.Quaternion(), up={}, hands=new Map(); let C=null, fresh=true, k=0, L=null, over=0, after=null; const odd=s=>{ if (now.odd.length<12) now.odd.push(now.t.toFixed(2)+'s '+s); };
       for (;now.t<240 && over<30;now.t+=dt) {
         updateWorld(dt,dt); const scene=SY.scene, G=SY.G; if (SY.pickN) document.querySelector('#syPick button')?.click(); if (SY.line!==L && (L=SY.line)) now.lines.push(L.text); if (!scene && now.shots) over++; else over=0;
         const held=syWaits(); if (held) { now.held++; fresh=true; continue; } camera.updateMatrixWorld();
@@ -28,6 +28,8 @@ function install() {
         const cut=scene?SY.cam!==C:over===1, moved=eye.distanceTo(camera.position), turned=way.angleTo(camera.quaternion)*deg; if (cut) { now.shots+=scene?1:0; C=SY.cam; } else if (!fresh && scene && (moved>.6 || turned>7)) odd('the camera jumps '+moved.toFixed(1)+' m and '+turned.toFixed(0)+'° in the middle of a shot ('+(C?.kind||'none')+')');
         if (over) { const e=[camera.fov,camera.quaternion.clone(),camera.position.clone()]; if (!after) after=e; else if (over===20) now.after=[Math.abs(e[0]-after[0]),after[1].angleTo(e[1])*deg,after[2].distanceTo(e[2])]; } eye.copy(camera.position); way.copy(camera.quaternion); fresh=false;
         if (!scene) continue; if (++k%8===0) crowd(now);
+        // arms go from one thing to the next, they don't just turn up there. (Unless the picture's only just cut to them, or they've been knocked over)
+        for (const [w,P,root,n] of [['dazza',DAZZA,DAZZA.root],...[...SY.ppl].map(([w,n])=>[w,n.P,n.root,n])]) { if (!root.visible || !root.parent || n && (SY_DOWN.includes(n.st) || n.sy.fight)) { hands.delete(w); continue; } root.updateMatrixWorld(true); const h=['haL','haR','head'].map(q=>root.worldToLocal(at(P[q]))), was=hands.get(w); if (was && !cut && SY.cam?.t>.05) h.forEach((p,i)=>{ const d=p.distanceTo(was[i]); if (d>.25) odd(w+'’s '+['left hand','right hand','head'][i]+' jumps '+d.toFixed(2)+' m ('+(SY.line?.text||'')+')'); }); hands.set(w,h); }
         // the soup: how many times it gets to their mouths
         if (SY.M.id==='brew' && SY.run.i===0) for (const [w,P] of [['dazza',DAZZA],['madman',SY.ppl.get('madman')?.P]]) { if (!P) continue; const d=at(P.haR).distanceTo(P.head.localToWorld(V().set(0,.077,.164))); if (d<.2 && !up[w]) { up[w]=true; now.sips[w]++; } else if (d>.32) up[w]=false; }
         // the morning after: who's got anything on, and what's across them

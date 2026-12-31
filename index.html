@@ -524,11 +524,11 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
   #hpbar{top:calc(130px + env(safe-area-inset-top,0px));width:76px}#wasted{font-size:44px}}
 </style>
 
-<link rel="stylesheet" href="./hud.css?v=6">
+<link rel="stylesheet" href="./hud.css?v=7">
 <link rel="stylesheet" href="./menus.css?v=3">
 <link rel="stylesheet" href="./darts.css">
 <link rel="stylesheet" href="./fun.css?v=5">
-<link rel="stylesheet" href="./story.css?v=6">
+<link rel="stylesheet" href="./story.css?v=7">
 <div id="view"></div>
 
 <div id="adult" hidden role="dialog" aria-modal="true" aria-labelledby="adH" aria-describedby="adP">
@@ -785,8 +785,8 @@ import { LapBook, joinServer } from './server-link.mjs?v=2';
 import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=3';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { createMachineLod } from './machine-lod.mjs?v=2';
-import { GRIPS, HAND_VS, armsTo, bakeHands, fromWorld, giveTo, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=1';
-import { PERCH, RIDERS, SEATS, brakeAt, eyeOf, hangIn, hipsUp, kneel, offSeat, perch, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=5';
+import { GRIPS, HAND_VS, armsTo, bakeHands, fromWorld, giveTo, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=2';
+import { PERCH, RIDERS, SEATS, brakeAt, eyeOf, hangIn, hipsUp, kneel, offSeat, perch, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=6';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
 import { TOWN, SEAL, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
 import { buildWarren } from './warren.mjs?v=5';
@@ -799,7 +799,7 @@ import { Angler, CAN, CAST, Cans, Cricket, FIELD, PITCH, RAILS } from './fun-gam
 import * as DL from './delivery.mjs?v=2';
 import { backpack } from './backpack.mjs?v=1';
 import { createBangs } from './bangs.mjs?v=1';
-import * as ST from './story.mjs?v=5';
+import * as ST from './story.mjs?v=6';
 import * as PL from './story-place.mjs?v=4';
 import { makeSteady, makePlace, stopLine } from './keep-going.mjs?v=1';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
@@ -4824,7 +4824,7 @@ function pplGaitSample(M, f, b, out) {
   const i0 = Math.floor(f) % M.n, i1 = (i0 + 1) % M.n, w = f - Math.floor(f), d = M.d, a = i0 * 47 + b * 4, c = i1 * 47 + b * 4;
   out.set(d[a], d[a + 1], d[a + 2], d[a + 3]).normalize(); _pplG2.set(d[c], d[c + 1], d[c + 2], d[c + 3]).normalize(); return out.slerp(_pplG2, w);
 }
-function pplGait(P, ph, sp, k, top = 15) {
+function pplGait(P, ph, sp, k, top = 15, kL = 1, kR = 1) {
   if (!PPL.gt || k <= 0) return false;
   pplGaitMix(sp / pplGScale(P)); ph = ph - Math.floor(ph);
   const A = pplGA, bp = P.body.position;
@@ -4834,7 +4834,7 @@ function pplGait(P, ph, sp, k, top = 15) {
     for (const nm in PPL_GW) { const wt = PPL_GW[nm]; if (wt <= 0) continue; const M = PPL.gt[nm]; tot += wt;
       if (tot === wt) pplGaitSample(M, ph * M.n, b, _pplQ); else { pplGaitSample(M, ph * M.n, b, _pplQ2); _pplQ.slerp(_pplQ2, wt / tot); } }
     if (A < 1) { _pplQ2.copy(_pplQ); _pplQ.copy(_pplStand[b]).slerp(_pplQ2, A); }
-    const q = P[PPL_BN[b]].quaternion; if (k >= 1) q.copy(_pplQ); else q.slerp(_pplQ, k);
+    const q = P[PPL_BN[b]].quaternion, kb = b < 3 || b > 6 ? k : k * (b < 5 ? kL : kR); if (kb >= 1) q.copy(_pplQ); else q.slerp(_pplQ, kb);
   }
   let x = 0, y = 0, z = 0, tot = 0;
   for (const nm in PPL_GW) { const wt = PPL_GW[nm]; if (wt <= 0) continue; const M = PPL.gt[nm], f = ph * M.n, i0 = Math.floor(f) % M.n, i1 = (i0 + 1) % M.n, u = f - Math.floor(f), d = M.d, a = i0 * 47 + 44, c = i1 * 47 + 44;
@@ -5234,7 +5234,7 @@ function animateFarmer(dt) {
     bodyY=plant(P,q);H=q.hands;armsBusy=legsBusy=true;
     F.gw=F.squash=0;
   }
-  const L = working ? 1 : 1 - Math.exp(-(F.mode === 'emote' || over ? 22 : fastK || gun && gun.u ? 34 : 14) * dt);
+  const L = working || H?.pace === Infinity ? 1 : 1 - Math.exp(-(F.mode === 'emote' || over ? 22 : fastK || gun && gun.u ? 34 : 14) * dt);
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap && pplMocap(P, EM.cur.mocap, EM.t, L)) { F.squash = 0; return; }       // breaking: the motion capture drives every joint
   if (P.mc) pplSettle(P, L);
   const lerpRot = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
@@ -5244,7 +5244,7 @@ function animateFarmer(dt) {
   lerpRot(P.torso, 'x', torsoX); lerpRot(P.torso, 'y', torsoY); lerpRot(P.body, 'z', bodyRz); lerpRot(P.head, 'x', headX); lerpRot(P.head, 'y', headY); lerpRot(P.body, 'x', bodyX); lerpRot(P.body, 'y', bodyRy);
   P.body.position.y += (P.hipY + bodyY - F.squash * 0.25 - P.body.position.y) * L; P.body.position.z += (P.bz + bodyZ - P.body.position.z) * L;
   const grip=working && (priming.t<.46 || priming.t>SET_DOWN+.08) ? 1-Math.exp(-16*dt) : L;
-  armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, grip);
+  armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR, pace: H?.pace ? H.pace * dt : 0 }, grip);
   // on the move: the motion-captured walk / run takes over (arms left to whatever they're holding)
   const gOn = !!PPL.gt && F.mode === 'walk' && sp > 0.15 && !legsBusy;      // (a kick or a swing that uses the legs: theirs, not the walk's)
   F.gw += ((gOn ? 1 : 0) - F.gw) * (1 - Math.exp(-(gOn ? 9 : 7) * dt));
@@ -18117,18 +18117,19 @@ function npcPose(n, dt) {
     const lf = !Q.L && Q.shLx === shLx && Q.elL === elL, rf = !Q.R && Q.shRx === shRx && Q.elR === elR, tin = n.mm && mmTin(n, Q, rf && !Q.gR);
     if (gArms) gArms = (Q.torsoX === torsoX && Q.torsoY === torsoY ? 1 : 0) | (Q.headX === headX && Q.headY === headY ? 2 : 0) | (lf ? 4 : 0) | (rf && !tin ? 8 : 0);      // (whatever's busy stays that way when they walk)
     ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY, bodyZ } = Q); }
-  const L = 1 - Math.exp(-(n.slip && (n.slip.par !== R.parent || n.slip.t < SLIP) ? 8 : 14) * dt), lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };          // (slower getting in and out of a seat: npcSlip)
+  const L = H?.pace === Infinity ? 1 : 1 - Math.exp(-(n.slip && (n.slip.par !== R.parent || n.slip.t < SLIP) ? 8 : 14) * dt), pace = H?.pace ? H.pace * dt : 0, lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };          // (slower getting in and out of a seat: npcSlip)
   lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
   P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L; P.body.position.z += (P.bz + bodyZ - P.body.position.z) * L;
   if (P.mc) pplSettle(P, L);
-  if (!n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);
+  if (!n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR, pace }, L);
   n.gw = (n.gw || 0) + ((gOn ? 1 : 0) - (n.gw || 0)) * (1 - Math.exp(-(gOn ? 9 : 7) * dt)); n.gArms = gArms;
-  if (n.gw > 0.01 && PPL.gt) pplGait(P, n.gph || 0, n.sp, n.gw, gArms);          // walking / running: the motion-captured cycles
+  n.gaL = gArms & 4 ? Math.min(1, (n.gaL ?? 1) + dt * 3.5) : 0; n.gaR = gArms & 8 ? Math.min(1, (n.gaR ?? 1) + dt * 3.5) : 0;      // (an arm that's been busy takes a moment to start swinging)
+  if (n.gw > 0.01 && PPL.gt) pplGait(P, n.gph || 0, n.sp, n.gw, gArms, n.gaL, n.gaR);          // walking / running: the motion-captured cycles
   if (!seated) {
     R.position.copy(n.pos); _fe.set(n.tilt, n.yaw, 0, 'YXZ'); R.quaternion.setFromEuler(_fe);
     if (n.sy?.whirl) syWhirl(n, R, dt); else if (n.tilt < -0.2) R.position.y = n.pos.y + Math.min(n.pack && n.pack.visible ? 0.2 : 0.13, -n.tilt * 0.14) * (n.sy?.big || 1);      // (on top of their pack, if they've got one)
   }
-  if (H && H.pin && !n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);      // (hands that are on something out in the world stay on it, wherever the walk's just put the rest of them)
+  if (H && H.pin && !n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR, pace }, L);      // (hands that are on something out in the world stay on it, wherever the walk's just put the rest of them)
   npcSlip(n, R, dt);
   n.far = !seated && n.st !== 'twIn' && faCamD(n.pos) >= 180; R.visible = (seated || (n.st !== 'twIn' && !n.far)) && n.sy?.out !== false;
   // speech bubble follows their head and fades
@@ -30592,13 +30593,15 @@ function syPoseSet(Q, m, t, n) {
 function syLook(m, x, z, yaw, key) {
   let to = m.look; if (!to && SY.scene && SY.said && SY.said !== key && (SY.said === 'dazza' || SY.ppl.get(SY.said))) to = SY.said; let a = 0; if (to) { const p = syAt(to); if (p) { a = faAng(Math.atan2(p.x - x, p.z - z) - yaw); a = Math.abs(a) > 2.3 ? 0 : THREE.MathUtils.clamp(a, -1.05, 1.05); } } if (m.pose === 'phone') a = Math.max(a, .08); return m.hy = (m.hy || 0) + (a - (m.hy || 0)) * .09;      // (never face first into the phone)
 }
+// How fast an arm goes from one thing to the next in a scene (radians a second). If the picture's just cutting to them or it's dark, straight there: they've been like that all along
+function syPace(dt) { const C = SY.cam; return !SY.scene ? 0 : SY.black >= 1 || C && (!C.set || C.t <= dt * 1.5) ? Infinity : 8; }
 function syPoseHook(n, Q, dt) {
-  const s = n.sy; syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit || s.talk > 0) { Q.L = Q.R = null; Q.lock = 0; const { bodyY, hipL, hipR, kneeL, kneeR } = Q, y = sit ? sit(Q, s.t, s.talk > 0, s, n) : SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else Q.L = Q.R = 'thigh'; } syHolds(Q, s, n.P); Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
+  const s = n.sy; if (!s.fight && !SY_DOWN.includes(n.st)) Q.pace = syPace(dt); syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit || s.talk > 0) { Q.L = Q.R = null; Q.lock = 0; const { bodyY, hipL, hipR, kneeL, kneeR } = Q, y = sit ? sit(Q, s.t, s.talk > 0, s, n) : SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else Q.L = Q.R = 'thigh'; } syHolds(Q, s, n.P); Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
   if (SY_DOWN.includes(n.st) || s.fight) { if (n.st === 'sy') SY_POSE.box(Q, s.t); return; } if (s.arms?.(Q, dt)) { syHolds(Q, s, n.P); return; } if (n.sp > .15) { if (s.talk > 0) Q.headX += Math.sin(s.t * 6) * .06; if (s.carry) { Object.assign(Q, s.carry); } if (s.pose === 'haul') Q.L = Q.R = 'haul'; syHolds(Q, s, n.P); return; }
   syPoseSet(Q, s, s.t + n.ph, n); syHolds(Q, s, n.P); if (!s.low && !Q.gun) Q.headY = syLook(s, n.pos.x, n.pos.z, n.yaw, s.key);
 }
 const SY_DAZ = { P: DAZZA, s: FSCALE };
-function syDazPose(p, t) { const m = SY.me; if (!m) return p; syPoseSet(p, m, t, SY_DAZ); syHolds(p, SY, DAZZA); p.headY = syLook(m, F.pos.x, F.pos.z, EM.yaw0, 'dazza'); return p; }
+function syDazPose(p, t) { const m = SY.me; if (!m) return p; p.pace = syPace(1 / 60); syPoseSet(p, m, t, SY_DAZ); syHolds(p, SY, DAZZA); p.headY = syLook(m, F.pos.x, F.pos.z, EM.yaw0, 'dazza'); return p; }
 // You: stood here, facing this way, and staying put. x, z left out: right where you are
 function syMe(x, z, yaw, pose = '') {
   if (activeName !== 'foot') funLeave(); if (EM.cur && EM.cur !== SY_EM) endEmote(); const p = { x: x ?? F.pos.x, z: z ?? F.pos.z }; yaw ??= F.yaw; standFarmerAt({ ...p, y: funH(p.x, p.z) }, yaw); if (WPN.cur) wpnSelect(null);
@@ -30643,12 +30646,12 @@ const SY_SHOT = {
 // last one, standing any old how: a flash of the wrong thing on every cut. So the last picture stays up for that one frame, and the next one drawn has the lot of it right
 function syWaits() { SY.drawn = (SY.drawn || 0) + 1; const cut = SY.cutOff || SY.scene && !!SY.cam && !SY.cam.set; SY.cutOff = false; if (!cut || SY.held > 1) { SY.held = 0; return false; } SY.held = (SY.held || 0) + 1; return true; }
 // Paints a phone hasn't used yet, and shapes and pictures it hasn't been sent: they all turned up the moment a shot cut to them, and the picture caught for a bit every time.
-// So while it's still dark, whatever the next few shots are going to look at is drawn once, where you can't see it. (Somewhere out of the way that nobody's going to till later, the once is enough)
+// So while it's still dark, whatever the coming shots are going to look at is drawn once, where you can't see it. (The next few every time, because of who's just turned up. The rest of them, the once is enough)
 function* syPeek() {
   if (!SY.scene || SY.skip || !SY.list || SY.black < 1) return; const cam = SY.cam, T0 = performance.now(); SY.want = 1; SY.cam = null; let n = 0, k = 0;
   for (const b of SY.list) {
-    if (!b?.shot || b.seen) continue; const soon = k++ < 6, on = b.args.flat().filter(w => typeof w === 'string'); if (b.shot === 'at' ? !soon && b.eyed : !soon || on.some(w => w !== 'dazza' && w !== 'me' && !SY.ppl.get(w)?.root.visible)) continue;
-    b.eyed = true; for (const t of b.args.at(-1)?.to ? [0, 99] : [0]) { if (n++ > 13 || SY.skip || performance.now() - T0 > 1200) break; const C = syShot(b.shot, b.args); C.t = t; sySight(C); syStand(C); SY.peek = { p: C.eye, at: C.at, f: C.fov }; const was = SY.drawn; for (let i = 0; i < 3 && SY.drawn === was; i++) yield; }
+    if (!b?.shot || b.seen) continue; const soon = k++ < 6, on = b.args.flat().filter(w => typeof w === 'string'); if (!soon && b.eyed || b.shot !== 'at' && on.some(w => w !== 'dazza' && w !== 'me' && !SY.ppl.has(w))) continue;
+    b.eyed = true; for (const t of b.args.at(-1)?.to ? [0, 99] : [0]) { if (n++ > 23 || SY.skip || performance.now() - T0 > 1200) break; const C = syShot(b.shot, b.args); C.t = t; sySight(C); syStand(C); SY.peek = { p: C.eye, at: C.at, f: C.fov }; const was = SY.drawn; for (let i = 0; i < 3 && SY.drawn === was; i++) yield; }
   } SY.peek = null; SY.cam ||= cam;
 }
 // (and something that's about to turn up out of nowhere: a plane, a long way off to start with)
@@ -30843,7 +30846,7 @@ async function syStart(id, from = 0, had = null) {      // (had: what you'd got 
   const M = ST.MISSION[id]; if (!M) return; const no = syNo(); if (no) { toast(no, 2.4); return; } if (!SY.book.open(id)) { toast('That one comes later. Do the ones before it first', 2.4); return; }
   SY.busy = true; SY.hold = true; SY.M = M; if (RAD.st) radioOff(); SY.end = null; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); FUN.ui.hi?.classList.remove('show'); if (!BOOK.m.met) { BOOK.m.met = true; BOOK.keep(); } syShut(); audioInit(); releaseControls();
   const U = syUi(), [a, b, c] = U.black.firstChild.children; a.textContent = `Chapter ${ST.CHAPTER.n} · ${ST.CHAPTER.name}`; b.textContent = M.name; c.textContent = ''; U.black.classList.add('title'); SY.want = 1; const slow = setTimeout(() => { if (SY.busy) c.textContent = 'Getting everybody in place…'; }, 2500), nap = ms => new Promise(ok => setTimeout(ok, ms));
-  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=11'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
+  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=12'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
   SY.busy = false; const late = syAway() || F.dead > 0 || THF.meOn; if (late) { SY.hold = false; SY.want = 0; return; } SY.x = [...had?.x || [false, false]]; SY.bill = new Map(had?.bill); if (had?.was) SY.was = had.was; syBegin(from);
 }
 // Somewhere near a clean slate, and off it goes. from: the stage to pick it up at, if you're having another crack
