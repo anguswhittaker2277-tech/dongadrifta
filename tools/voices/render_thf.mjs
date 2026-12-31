@@ -18,12 +18,15 @@ Object.assign(WHO, {
 });
 // (whoever's in the soup: a pig who's Madman, the one who's in charge of the pigs, a moon who's Crispin, and a very big Steve)
 Object.assign(WHO, { pig: WHO.madman, boar: WHO.bigsteve, moon: WHO.crispin, giant: WHO.steve1 });
+WHO.grounds = ['am_fenrir', 'bm_george', 0.55, 0.92];      // (Steve from Grounds: big, and in a welding mask, which pack_thf.py puts on him)
 WHO.simon = ['am_liam', 'bm_fable', 0.55, 0.95];      // (Simon, who brings you whatever you've rung up for, and he's from Germany: see delivery.mjs)
 const sess = await ort.InferenceSession.create('model_q8.onnx', { intraOpNumThreads: +process.env.THREADS || 4 });
-const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'boar', 'giant'], POSH = ['crispin', 'mummy', 'moon'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
+const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'grounds', 'boar', 'giant'], POSH = ['crispin', 'mummy', 'moon'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
 
 // one word on its own is over before anybody's caught it: how it's said, and how slowly
 const SAID = { 'Nah.': ['nˈæə.', .85], '…Nah.': ['nˈæə.', .85], '…Yeah, nah.': ['jˈɛː, nˈæə.', .85], '…Golf.': ['ɡˈɒlf.', .8], 'My clipboard!': ['mˈɑɪ klˈɪpbˌoːd!', .85], 'Par.': ['pˈɑː.', .72], 'Fore!': ['fˈɔː!', .75] };
+// and a few that go past too quickly
+const SLOW = { 'Go left! Your other left!': .93, 'Who parked there?': .92, 'Right. Send in Grounds!': .93, 'Cheers, mate!': .84, 'Reloading!': .9, 'They’ve shot Steve!': .92, 'Not the face! It’s for modelling!': .92, 'It’s arson, Steve. It’s a flat rate.': .98 };
 const L = JSON.parse(fs.readFileSync(process.argv[2])), dir = process.argv[3]; fs.mkdirSync(dir, { recursive: true });
 const idx = {}, only = process.argv[4] && process.argv[4] !== 'all' ? process.argv[4].split(',') : null; let i = 0;
 for (const who of Object.keys(L)) { if (only && !only.includes(who)) continue; idx[who] = {}; let j = 0;
@@ -31,6 +34,6 @@ for (const who of Object.keys(L)) { if (only && !only.includes(who)) continue; i
     const ph = SAID[text] ? SAID[text][0] : who === 'dima' ? await dmPhon(text) : who === 'simon' ? await dePhon(text) : POSH.includes(who) ? await phonemize(prep(text), 'b') : (soft.has(text) || MILD.includes(who) ? mild : ocker)(await phonemize(prep(text), 'b')).replace(/ɪŋ(?=[ ,.!?;:]|$)/g, 'ɪn');
     const ids = [...ph].map(c => vocab[c]).filter(x => x !== undefined); if (!ids.length) continue;
     const tok = [0, ...ids.slice(0, 500), 0], row = Math.min(ids.length, 509), style = V.slice(row * 256, row * 256 + 256);
-    const out = await sess.run({ input_ids: new ort.Tensor('int64', BigInt64Array.from(tok.map(BigInt)), [1, tok.length]), style: new ort.Tensor('float32', style, [1, 256]), speed: new ort.Tensor('float32', new Float32Array([SAID[text]?.[1] || speed]), [1]) });
+    const out = await sess.run({ input_ids: new ort.Tensor('int64', BigInt64Array.from(tok.map(BigInt)), [1, tok.length]), style: new ort.Tensor('float32', style, [1, 256]), speed: new ort.Tensor('float32', new Float32Array([SAID[text]?.[1] || SLOW[text] || speed]), [1]) });
     const f = as.replace(/\W+/g, '') + '_' + (i++) + '.wav'; fs.writeFileSync(dir + '/' + f, wav(out.waveform.data, 24000)); idx[who][text] = f; if (i % 20 === 0) console.log(i, who, text, '=>', ph); } }
 const list = dir + '/index.json'; fs.writeFileSync(list, JSON.stringify(only && fs.existsSync(list) ? { ...JSON.parse(fs.readFileSync(list)), ...idx } : idx)); console.log('done', i);

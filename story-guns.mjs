@@ -7,7 +7,7 @@ import * as FP from './fun-props.mjs?v=5';
 import { Lots } from './trip.mjs?v=3';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.floor(Math.random() * L.length)];
-const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3();
 
 /* life: how much they can take (a shotgun's 90 if all of it gets there). run: how fast. aim: how long they point it at you before the first one, so
    you've time to do something about it. burst, gap: how many, and how far apart. dmg: what one costs you. near: how far off you they like to be */
@@ -47,7 +47,7 @@ export class Crew {
   /* ---------- who's here ---------- */
   // One more of them, running in from there. If they're all on the ground already, it's whoever's lying furthest out of your way
   add(kind, x, z, o = {}) {
-    const { G } = this, K = KIT[kind]; let key = o.key || this.keys.find(k => !this.list.some(b => b.key === k)); if (!key) { const D = this.list.filter(b => !b.up && this.t - b.gone > 5 && !b.stay).sort((a, b) => (G.hidden(b.n.pos.x, b.n.pos.z) ? 0 : 1) - (G.hidden(a.n.pos.x, a.n.pos.z) ? 0 : 1) || a.gone - b.gone).reverse(); if (!D.length) return null; this.drop(D.at(-1)); key = this.keys.find(k => !this.list.some(b => b.key === k)); }
+    const { G } = this, K = KIT[kind]; let key = o.key || this.keys.find(k => !this.list.some(b => b.key === k)); if (!key) { const D = this.list.filter(b => !b.up && this.t - b.gone > 5 && !b.stay).sort((a, b) => (G.hidden(a.n.pos.x, a.n.pos.z) ? 0 : 1) - (G.hidden(b.n.pos.x, b.n.pos.z) ? 0 : 1) || a.gone - b.gone); if (!D.length) return null; this.drop(D[0]); key = this.keys.find(k => !this.list.some(b => b.key === k)); }
     const me = G.me, n = G.put(key, x, z, o.yaw ?? Math.atan2(me.x - x, me.z - z)), k = n.s / .9, b = { key, kind, K, n, k, up: true, life: K.life * (o.tough || 1), st: 'go', t: 0, cd: rnd(.2, 1), hurt: 0, head: false, dir: new THREE.Vector3(), at: new THREE.Vector3(), spot: null, side: Math.random() < .5 ? 1 : -1, left: 0, mag: 12, gone: 0, rel: 0, pit: 0, low: 1, u: 0, seen: 0, ph: Math.random() * 9, to: null, wob: 0, ...o.with };
     b.gun = { id: K.gun, pit: 0, rel: 0, low: 1, u: 0 }; b.T = { on: () => b.up, at: v => v.set(n.pos.x, n.pos.y + (b.st === 'scoot' ? .34 : b.duck ? .6 : .86) * k, n.pos.z), r: .36 * k, get tall() { return b.st === 'scoot' ? .08 : b.duck ? .24 * k : .5 * k; }, hot: () => b.up && !this.hold && b.alert !== false && b.st !== 'scoot' && b.st !== 'flee', shot: (p, d) => this.shot(b, p, d), b };
     Object.assign(n.sy, { think: dt => this.think(b, dt), arms: Q => this.pose(b, Q), ow: (_, dmg, hard) => this.belted(b, dmg, hard), solid: true }); if (K.gun) G.gunOn(key, K.gun); this.wear(b); this.list.push(b); this.targets.push(b.T); return b;
@@ -83,7 +83,7 @@ export class Crew {
     if (!b.up) return; const { G } = this, n = b.n, p = n.pos; b.up = false; b.st = 'dead'; b.roar?.stop(); b.gone = this.t; this.dead++; if (head) this.heads++; n.sy.low = 0; b.duck = false; this.arm(b, null); if (b.shield) this.lose(b); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     if (how === 'boom') G.fling(b.key, [p.x + dx * 6 * k, p.z + dz * 6 * k], 2 + k * 1.6, { smoke: 2.2 }); else G.drop(b.key, dx * k, dz * k, k); n.ko = true;
     if (how !== 'burn') { A.set(p.x, p.y + (head ? 1.55 : 1.05) * b.k, p.z); G.blood(A, B.set(dx, head ? .9 : .35, dz), head ? 34 : 20); G.splat(p.x + dx * 1.6, p.z + dz * 1.6, head ? 1.1 : .8); G.splat(p.x + dx * rnd(2, 3), p.z + dz * rnd(2, 3), .4); }
-    if (b.K.gun && how !== 'boom' || b.loot) this.leave(p.x + dx, p.z + dz, b); this.on.dead?.(b, head, how);
+    if (b.K.gun && how !== 'boom' || b.loot) this.leave(p.x + dx, p.z + dz, b); if (how === 'shot' || how === 'hit') { G.got(head ? 'head' : 'kill'); if (!head) G.sySfx('ugh', p, how === 'hit' ? .6 : .95, rnd(.88, 1.12), 24); } this.on.dead?.(b, head, how);
   }
 
   /* ---------- what's left lying about: shells, and something to eat ---------- */
@@ -124,10 +124,10 @@ export class Crew {
   fire(b) {
     const { G, G: { F } } = this, K = b.K, from = this.muzzle(b, C), to = this.chest(D), d = from.distanceTo(to), v = F.speedH || 0, wild = b.n1 === 0; b.n1++;
     // the first one never gets you. After that it's how far off you are, and whether you're moving
-    let p = clamp(.74 - d * .017, .07, .62) * (1 - .5 * Math.min(1, v / 5.5)) * (wild ? 0 : 1) * this.easy * (K.sneak && d < 9 ? 1.35 : 1); if (G.dodging || G.fell || G.skipped()) p = 0;
+    let p = clamp(.68 - d * .016, .06, .56) * (1 - .5 * Math.min(1, v / 5.5)) * (wild ? 0 : 1) * this.easy * (K.sneak && d < 9 ? 1.35 : 1); if (G.dodging || G.fell || G.skipped()) p = 0;
     const dir = A.copy(to).sub(from).normalize(), wall = G.cast(from, dir, d); if (wall) { to.copy(wall.point); p = 0; G.dust(to.x, to.y, to.z, 3, .35); } const hit = Math.random() < p, n = K.gun === 'shotgun' ? 4 : 1;
     if (!hit && !wall) { const w = .35 + d * .03; to.addScaledVector(dir, 6 + Math.random() * 14); to.x += rnd(-w, w) + Math.cos(b.n.yaw) * any([-.7, .7]); to.y += rnd(-.2, .8); to.z += rnd(-w, w) - Math.sin(b.n.yaw) * any([-.7, .7]); if (d < 24 && Math.random() < .3) G.sfx('g_ric', G.me, .22, rnd(.9, 1.3), 8); }
-    for (let i = 0; i < n; i++) { const e = i ? B.copy(to).add(D.set(rnd(-.5, .5), rnd(-.3, .3), rnd(-.5, .5))) : to; if (i) G.tracer(from, e); else G.shoot(from, e, K.snd, clamp(1.05 - d * .012, .45, 1)); } b.kick = 1; this.shots++; this.last = this.t; if (hit) { G.cop(K.dmg * (K.sneak ? clamp(1.25 - d / 24, .4, 1) : 1), dir.x, dir.z); this.on.hit?.(b); }
+    for (let i = 0; i < n; i++) { const e = i ? B.copy(to).add(E.set(rnd(-.5, .5), rnd(-.3, .3), rnd(-.5, .5))) : to; if (i) G.tracer(from, e); else G.shoot(from, e, K.snd, clamp(1.05 - d * .012, .45, 1)); } b.kick = 1; this.shots++; this.last = this.t; if (hit) { G.cop(K.dmg * (K.sneak ? clamp(1.25 - d / 24, .4, 1) : 1), dir.x, dir.z); this.on.hit?.(b); }
   }
   // a petrol bomb, from his hand to where you were when he let go of it
   lob(b) { const { G } = this, m = G.gun('molotov'); G.scene.add(m); const from = C.set(b.n.pos.x, b.n.pos.y + 1.75 * b.k, b.n.pos.z).clone(), me = G.me, d = Math.hypot(me.x - from.x, me.z - from.z), T = clamp(d / 13, .7, 1.6), v = new THREE.Vector3((me.x + rnd(-.8, .8) - from.x) / T, 0, (me.z + rnd(-.8, .8) - from.z) / T); v.y = (me.y + .1 - from.y) / T + 4.9 * T; m.position.copy(from); this.flying.push({ m, v, t: 0 }); G.sfx('g_throw', from, .8, 1, 10); b.mag--; }
@@ -146,7 +146,7 @@ export class Crew {
       // what's just hit him, all at once: a shotgun's nine goes in one
       if (b.clang) { G.sySfx('clang', p, .8, rnd(1.1, 1.3)); b.clang = 0; b.rock = .3; } if (b.ping) { if (!(b.pinged > this.t)) { b.pinged = this.t + 5; this.on.say?.('armour', b); } G.sySfx('clang', p, .5, rnd(1.5, 1.8)); b.ping = 0; }
       if (b.hurt > 0) {
-        const h = b.hurt, d = b.dir; b.life -= h; b.hurt = 0; const head = b.head; b.head = false; if (b.how !== 'boom' && !b.K.boss) { G.blood(b.at, d, Math.min(26, 6 + h * .3)); if (Math.random() < .6) G.splat(p.x + d.x * rnd(.6, 1.8), p.z + d.z * rnd(.6, 1.8), rnd(.25, .5)); } b.alert = true; this.on.hurt?.(b);
+        const h = b.hurt, d = b.dir; b.life -= h; b.hurt = 0; const head = b.head; b.head = false; if (b.how !== 'boom' && !b.K.boss) { G.blood(b.at, d, Math.min(26, 6 + h * .3)); if (Math.random() < .6) G.splat(p.x + d.x * rnd(.6, 1.8), p.z + d.z * rnd(.6, 1.8), rnd(.25, .5)); } b.alert = true; this.on.hurt?.(b); if (b.how === 'shot') G.got('hit'); if (b.life > 0 && !b.K.boss && Math.random() < .5) G.sySfx('ugh', p, .6, rnd(.95, 1.18), 20);
         if (b.life <= 0) { const badly = !head && b.st !== 'scoot' && b.st !== 'burn' && !b.K.boss && b.how === 'shot' && b.life > -34 && Math.random() < (b.K.sign ? 0 : .42) && this.list.filter(q => q.up && q.st === 'scoot').length < 2; if (badly) this.scoot(b); else this.die(b, d.x, d.z, { head, how: b.how === 'hit' ? 'hit' : 'shot', k: clamp(.7 + h / 60, .8, 2.2) }); continue; }
         if (!b.K.boss && b.st !== 'scoot' && b.st !== 'burn' && (h > 14 || b.how === 'hit')) { n.st = 'stag'; n.t = 0; n.vel.set(d.x * 2.6, 0, d.z * 2.6); if (b.st === 'aim' || b.st === 'fire') b.st = 'back'; b.t = 0; }
       }
@@ -201,7 +201,7 @@ export class Crew {
   }
   // The one with the flamethrower. He can't turn as fast as you can run, and the gas is on his back
   grounds(b, dt, d, to) {
-    b.roar ||= this.G.hum('fire', 26); b.roar.at(b.n.pos, b.st === 'burst' ? 1.5 : .12, b.st === 'burst' ? 1.9 : 1.2); const { G, blaze } = this, n = b.n, p = n.pos, K = b.K, prey = b.after?.(), T = prey || to, off = this.turn(b, T, b.st === 'burst' ? .85 : b.mad ? 1.5 : 1.15, dt); let up = 1;
+    b.roar ||= this.G.hum('jet', 26); b.roar.at(b.n.pos, b.st === 'burst' ? 1.3 : 0); const { G, blaze } = this, n = b.n, p = n.pos, K = b.K, prey = b.after?.(), T = prey || to, off = this.turn(b, T, b.st === 'burst' ? .85 : b.mad ? 1.5 : 1.15, dt); let up = 1;
     if (b.st === 'burst') {
       G.still(n, dt); const k = Math.min(1, b.t * 2.2), R = 8.6 * k; n.P.gun?.getWorldPosition(C); const sx = Math.sin(n.yaw + b.sweep), sz = Math.cos(n.yaw + b.sweep); b.sweep = Math.sin(b.t * 2.3) * .26; for (let i = 0; i < 9; i++) { const u = ((b.t * 1.9 + i / 9) % 1), r = .7 + u * R; blaze.flame(C.x + sx * r, C.y - .35 - u * u * .85, C.z + sz * r, .35 + u * 1.7, .5 + u * 1.9, 1 - u * .45, i * 1.7, i === 4 ? 1.3 : 0); }
       if ((b.lick = (b.lick || 0) - dt) <= 0) { b.lick = .1; const r = rnd(2, R); blaze.fire.light(p.x + sx * r, p.z + sz * r, 1.1); const me = G.me, a = Math.abs(wrap(Math.atan2(me.x - p.x, me.z - p.z) - n.yaw - b.sweep)); if (d < R + .4 && a < .24 + .5 / Math.max(1, d) && !G.dodging && this.sees(b)) { G.singe(3.4 * (this.easy > .9 ? 1 : .8)); this.on.hit?.(b); } for (const q of this.list) if (q !== b && q.up && Math.hypot(q.n.pos.x - p.x - sx * 4, q.n.pos.z - p.z - sz * 4) < 2) this.light(q); }
