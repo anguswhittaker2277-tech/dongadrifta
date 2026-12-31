@@ -496,7 +496,8 @@ async function run() {
     }
     if (process.argv.includes('--loss')) {
       const shared=page=>page.evaluate(()=>net.shared());
-      for (const page of pages) await page.waitForFunction(()=>!!net.loaded(),null,{timeout:60000});
+      // (the gas shed and the module trailer go up as the game runs, once their models are there)
+      for (const page of pages) await page.waitForFunction(()=>{ if (!net.loaded()) net.tick(); return !!net.loaded(); },null,{timeout:60000,polling:250});
       for (const page of pages) await page.evaluate(()=>{net.json=true;});
       await guest.evaluate(()=>{net.nearWildlife();net.soloLoad();});
       const solo=await shared(guest);

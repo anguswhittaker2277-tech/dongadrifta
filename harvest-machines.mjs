@@ -2,7 +2,7 @@
 import {GLTFLoader, MeshoptDecoder, mergeGeometries} from './vendor/loaders.mjs';
 import * as T from 'three';
 import {capacity,centre} from './wheat.mjs?v=2';
-import {weathered,painted,dustUV} from './farm-paint.mjs';
+import {weathered,painted,dustUV} from './farm-paint.mjs?v=1';
 import {assembly} from './implement-models.mjs?v=6';
 
 const pi=Math.PI, half=pi/2, tau=2*pi, sides=[-1,1];
