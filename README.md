@@ -131,6 +131,27 @@ Nobody else can pinch what he's brought you for the first few minutes. With mate
 
 [hands.mjs](hands.mjs) puts hands where they belong: on a wheel or a set of bars, round a tin, a gun or an axe, or flat on a boot lid that needs a shove. [seats.mjs](seats.mjs) has where each machine's wheel, levers, seat and floor are, and how anybody sits on a chair, a bench or a stool. [backpack.mjs](backpack.mjs) is the backpackers' packs, fitted to each of them by [tools/fit-packs.mjs](tools/fit-packs.mjs) (run it again if their builds in `NPC_LOOKS` change). Warren's shop doors and the rooms behind them are in [warren/doors.mjs](warren/doors.mjs). [tools/check-people.cjs](tools/check-people.cjs) looks over the lot.
 
+## Wingfield fields
+
+Tap the minimap and select **Fields** to open the north-up farm plan. Tap a paddock or use the arrows to see its number, ground cover, playable area and the hectares on the original plan. **Local map** returns to your previous zoom.
+
+Wingfield is about one third of the real driving distances, with 14 paddocks covering roughly 144 playable hectares. Follow the two offset centre tracks and watch for numbered signs at the turn-ins. The smaller western fields wrap around the water storages. The yard and homestead stay on the eastern side. You can work soil across the farm. The harvestable wheat and cotton blocks remain at the eastern end of Field 6.
+
+The field arrows point north, from the head ditches towards the tail drains. Look for the supply channels beside the centre tracks, the slide gates and the crossings at the entrances. The banks lift your wheels, water slows you down and implements stop working over the ditches. In cotton Fields 4, 6 and 8, black siphons arch over the bank into the one-metre furrows between raised rotorbucks.
+
+### Route irrigation water
+
+Open **Minimap → Fields**, pick a field, then choose **Irrigation**. You can also walk up to a slide gate or a siphon and use its action button. Choose **Irrigation** on foot to jump straight to that set.
+
+1. The **850 ML** supply serves Fields 1–8. The **1,400 ML** supply serves Fields 9–14. Select a reservoir or the supply label to isolate or reopen a line. Both lines start on, with the field gates shut.
+2. Choose **Half** or **Open** to fill a head ditch. Fields 1 and 5 have separate gates for their two runs. Opening several gates shares the flow on that supply. Closing a gate stops incoming water and lets the ditch drain.
+3. In Fields **4, 6 and 8**, tap individual numbers, **Start set** for the 12 shown, or **Start all** for the field. The rows are numbered west to east. Use the slider, arrows or a tap across the field to find a set. Amber means primed and waiting. Blue means flowing. Each progress bar shows how far the water has reached.
+4. Follow the blue lines on the plan and the count at the tail drain to time the changeover. **Stop set** and **Stop all** break the prime. Closing a gate alone leaves the siphons primed for when water returns. Wet soil dries gradually.
+
+To start one by hand, open the gate and wait for water in the head ditch. Stand on the bank beside the pipe with both hands free and choose **Start siphon**. The farmer crouches, pumps twice and lowers the outlet between the rotorbucks. Water starts flowing when the pipe turns blue. Move away or choose **Cancel** before set-down to leave it off. Use **Stop siphon** to shut off a running pipe.
+
+The field map keeps water moving while solo driving is paused. Settings and wet rows are saved on this device. In multiplayer, everyone works the host’s irrigation layout together. Leaving a shared yard restores the guest’s own settings. Timing and flow are scaled for gameplay and the reservoir sizes are labels, without a water balance or crop yield calculation.
+
 ## Harvesting wheat
 
 Find the **EVION 450** pin at the wheat end of **Field 6**, west of the sheds. The blue **Finch 38T** chaser bin and the silver field bin are beside it. The parked machines start lined up, so you can try the whole job on your own.
@@ -349,6 +370,11 @@ node tools/check-people.cjs mates
 node tools/check-controls.cjs
 node tools/check-controls.cjs --mobile
 node tools/check-field.mjs
+node tools/check-wingfield.mjs
+node tools/check-water.mjs
+node tools/check-multiplayer.cjs --water
+node tools/check-wingfield.cjs
+node tools/check-wingfield.cjs --mobile
 node tools/check-road-maintenance.mjs
 node tools/check-implements.cjs
 node tools/check-implements.cjs --mobile

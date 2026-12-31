@@ -1,5 +1,6 @@
-// One bit per operation per square metre. Includes all of Field 6 west of the old -130 m limit.
-const left = -330, top = -260, width = 600, height = 490;
+// One bit per operation per square metre across the farm and original yard.
+import {farmBounds} from './wingfield.mjs';
+const left=farmBounds.x0, top=farmBounds.z0, width=270-left, height=farmBounds.z1-top;
 export const DISC = 1, RIP = 2, GAS = 3, PLANT = 4;
 export function cell(x,z) {
   const i = Math.floor(x)-left, j = Math.floor(z)-top;
