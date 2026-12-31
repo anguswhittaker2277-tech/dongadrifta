@@ -65,6 +65,7 @@ export class Flames {
       void main() {
         vU = uv; vK = vec2(aSz.z, aAt.w); vec3 r = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0]));
         vec4 mvPosition = viewMatrix * vec4(aAt.xyz + r * ((position.x + sin(t * 2.3 + aAt.w * 9.) * .13 * uv.y) * aSz.x) + vec3(0., position.y * aSz.y, 0.), 1.);
+        vK.x *= smoothstep(1.2, 6.5, -mvPosition.z);      // (right in your face there's nothing to see but the heat of it)
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`, fragmentShader: `
@@ -77,11 +78,11 @@ export class Flames {
         float a = n(vec2(u.x * 5. + s, u.y * 2.6 - t * 2.8 + s)) * .62 + n(vec2(u.x * 11. - s, u.y * 6. - t * 5.)) * .38;
         float w = .5 - .4 * pow(u.y, .85), f = (1. - smoothstep(w * .25, w, abs(u.x + (a - .5) * .4 * u.y))) * smoothstep(1.05, .05, u.y + (a - .42) * 1.05) * smoothstep(0., .07, u.y) * vK.x;
         if (f < .015) discard;
-        vec3 c = mix(mix(vec3(.55, .035, 0.), vec3(1., .24, .015), smoothstep(.06, .4, f)), vec3(1., .62, .16), smoothstep(.45, .95, f)); float k = min(1., f * 1.7);
+        vec3 c = mix(mix(vec3(.55, .035, 0.), vec3(1., .24, .015), smoothstep(.06, .4, f)), vec3(1., .56, .12), smoothstep(.5, 1., f)); float k = min(1., f * 1.6);
         #ifdef USE_FOG
           k *= 1. - smoothstep(fogNear, fogFar, vFogDepth);
         #endif
-        gl_FragColor = vec4(c * k, k * .5);      // (half of it's light and half of it's in the way of what's behind it)
+        gl_FragColor = vec4(c * k, k * .74);      // (some of it's light, and most of it's in the way of what's behind it)
         #include <colorspace_fragment>
       }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 17; this.mesh.visible = false;
@@ -102,20 +103,28 @@ const seed = a => { const s = Math.sin(a * 12.9898) * 43758.5453; return s - Mat
    flames that move about (torches, a bloke who's on fire): put them in it every step, before step() */
 export class Blaze {
   constructor(G, box) {
-    const lite = G.lite; Object.assign(this, { G, lite, fire: new CropFire(G.cotton, G.crop, { cap: lite ? 150 : 230, ...box }), field: new Flames(lite ? 90 : 170), bits: new Flames(48), puffs: [], halos: [], lamps: [], sm: 0, wash: 0 });
+    const lite = G.lite; Object.assign(this, { G, lite, fire: new CropFire(G.cotton, G.crop, { cap: lite ? 150 : 230, ...box }), field: new Flames(lite ? 90 : 170), bits: new Flames(lite ? 60 : 84), puffs: [], halos: [], lamps: [], pools: [], glows: [], sm: 0 });
     SMOKE ||= G.bangs.pool(dot([[0, '#fffc'], [.35, '#fff9'], [.7, '#fff3'], [1, '#fff0']]), { order: 15, max: 110 }); HALO ||= G.bangs.pool(dot([[0, '#ffffffb0'], [.18, '#ffffff66'], [.5, '#ffffff1c'], [1, '#ffffff00']]), { add: true, order: 16, max: 40 });
     G.prop(this.field.mesh); G.prop(this.bits.mesh);
     const n = this.N = lite ? 40 : 90, g = new THREE.BufferGeometry(); this.ep = new Float32Array(n * 3).fill(-1e4); this.ev = new Float32Array(n * 4); g.setAttribute('position', new THREE.BufferAttribute(this.ep, 3)); this.embers = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xff8a3a, size: .085, transparent: true, opacity: .95, depthWrite: false, blending: THREE.AdditiveBlending })); this.embers.frustumCulled = false; this.ei = 0; G.prop(this.embers);
   }
   // a flame that's somewhere else this step: a torch's (k: .5) or a bloke's. lamp: how much light comes off it
   flame(x, y, z, w, h, k = 1, id = 0, lamp = 0) { this.bits.put(x, y, z, w, h, k, id); if (lamp) this.lamps.push([x, y + h * .4, z, lamp, w]); }
+  // petrol that's been spilt: burns wherever it's landed, for that long
+  spill(x, z, r, life) { if (this.pools.length > 7) this.pools.shift(); this.pools.push({ x, z, r, life, t: 0, y: this.G.h(x, z), s: Math.random() * 90, n: Math.min(9, Math.round(2.4 * r)) }); }
+  // is anything burning that close to there?
+  near(x, z, r = .8) { for (const p of this.pools) if (Math.hypot(p.x - x, p.z - z) < p.r * .8 + r * .5 && p.t < p.life - .6) return true; return this.fire.hot(x, z, r); }
+  // a soft glow round something for this step
+  spot(x, y, z, size, k = .4, c = [1, .42, .12]) { this.glows.push([x, y, z, size, k, c]); }
   smoke(x, y, z, size = 1.4, life = 3.4, o = {}) {
     if (this.puffs.length > (this.lite ? 34 : 90)) return; const s = this.G.bangs.puff(SMOKE); s.material.rotation = Math.random() * 6; s.position.set(x, y, z);
     this.puffs.push({ s, t: 0, life, size, vx: this.fire.wind[0] * 2.2 + (Math.random() - .5) * .7, vy: 1.9 + Math.random() * 1.3, vz: this.fire.wind[1] * 2.2 + (Math.random() - .5) * .7, glow: 1, grey: .15, ...o });
   }
   ember(x, y, z, v = 1) { const i = this.ei; this.ei = (i + 1) % this.N; this.ep[i * 3] = x; this.ep[i * 3 + 1] = y; this.ep[i * 3 + 2] = z; const a = i * 4; this.ev[a] = this.fire.wind[0] * 2.6 + (Math.random() - .5) * 2.4 * v; this.ev[a + 1] = (1.8 + Math.random() * 3) * v; this.ev[a + 2] = this.fire.wind[1] * 2.6 + (Math.random() - .5) * 2.4 * v; this.ev[a + 3] = .9 + Math.random() * 1.6; }
   step(dt) {
-    const { G, fire, field, bits, lite } = this, cam = G.camera.position, F = fire, ticked = fire.step(dt), L = F.alight, t = field.u.t.value = bits.u.t.value = (field.u.t.value + dt) % 600; bits.end(); bits.begin();
+    const { G, fire, field, bits, lite } = this, cam = G.camera.position, F = fire, ticked = fire.step(dt), L = F.alight, t = field.u.t.value = bits.u.t.value = (field.u.t.value + dt) % 600;
+    for (const p of [...this.pools]) { p.t += dt; if (p.t >= p.life) { this.pools.splice(this.pools.indexOf(p), 1); continue; } const k = Math.min(1, p.t * 4) * Math.min(1, (p.life - p.t) / 1.6); for (let i = 0; i < p.n; i++) { const a = i * 2.4 + p.s, d = p.r * .85 * Math.sqrt((i + .3) / p.n); this.flame(p.x + Math.cos(a) * d, p.y - .05, p.z + Math.sin(a) * d, 1.3 + seed(i + p.s) * .7, (1.1 + seed(i * 3 + p.s) * 1.3) * (.35 + .65 * k), k, i + p.s, i ? 0 : .95 * k); } if (Math.random() < dt * 5) this.smoke(p.x, p.y + 1.3, p.z, 1.5, 2.6); }
+    bits.end(); bits.begin();
     if (ticked || !this.order) {
       // the nearest ones get the most flames: past what there's room for, they're fewer and bigger
       const D = this.order = L.map(a => [a, (F.X[a] - cam.x) ** 2 + (F.Z[a] - cam.z) ** 2]).sort((a, b) => a[1] - b[1]), n = D.length, near = Math.floor(field.max * .62); field.begin();
@@ -127,7 +136,7 @@ export class Blaze {
     if (L.length && (this.sm -= dt) <= 0) { this.sm = lite ? .11 : .055; const D = this.order, q = D[Math.floor(Math.random() ** 1.6 * D.length)], a = q?.[0]; if (a !== undefined) { const x = F.X[a], z = F.Z[a], y = this.floor(a, x, z); this.smoke(x, y + 2, z, 2.4 + Math.random() * 1.4, 3.6 + Math.random() * 2); for (let i = 0; i < (lite ? 1 : 2); i++) this.ember(x, y + .8, z); } }
     for (let i = this.puffs.length - 1; i >= 0; i--) {
       const p = this.puffs[i], s = p.s; p.t += dt; const k = p.t / p.life; if (k >= 1) { G.bangs.gone(s); this.puffs[i] = this.puffs.at(-1); this.puffs.pop(); continue; }
-      p.vy *= Math.exp(-.25 * dt); s.position.x += p.vx * dt; s.position.y += p.vy * dt; s.position.z += p.vz * dt; s.scale.setScalar(p.size * (1 + k * 2.6)); const g = p.glow * Math.max(0, 1 - k * 1.7); s.material.color.setRGB(p.grey + g * .5, p.grey * .95 + g * .15, p.grey * .93 + g * .02); s.material.opacity = Math.min(1, k * 7) * (1 - k) * (p.thick || .62);
+      p.vy *= Math.exp(-.25 * dt); s.position.x += p.vx * dt; s.position.y += p.vy * dt; s.position.z += p.vz * dt; s.scale.setScalar(p.size * (1 + k * 2.6)); const g = p.glow * Math.max(0, 1 - k * 1.7); if (p.muck) s.material.color.setRGB(.26, .17, .07); else s.material.color.setRGB(p.grey + g * .3, p.grey * .95 + g * .075, p.grey * .93); s.material.opacity = Math.min(1, k * 7) * (1 - k) * (p.thick || .5);
     }
     { const P = this.ep, V = this.ev; for (let i = 0; i < this.N; i++) { const a = i * 4; if (V[a + 3] <= 0) continue; if ((V[a + 3] -= dt) <= 0) { P[i * 3 + 1] = -1e4; continue; } V[a] += Math.sin(t * 7 + i) * dt * 3; P[i * 3] += V[a] * dt; P[i * 3 + 1] += V[a + 1] * dt; P[i * 3 + 2] += V[a + 2] * dt; } this.embers.geometry.attributes.position.needsUpdate = true; }
     this.light(dt, t);
@@ -145,6 +154,7 @@ export class Blaze {
     // halos: one on each lamp, and big soft ones over the thick of it
     let n = 0; const halo = (x, y, z, size, o, r = 1, g = .42, b = .12) => { const s = halos[n] ||= G.bangs.puff(HALO); n++; s.visible = true; s.position.set(x, y, z); s.scale.setScalar(size); s.material.opacity = o; s.material.color.setRGB(r, g, b); };
     for (const l of this.lamps.slice(0, 14)) halo(l[0], l[1], l[2], 2.1 + l[4] * 3.6, .5 * flick(n)); const D = this.order || [], m = Math.min(this.lite ? 5 : 9, Math.ceil(D.length / 9)); for (let i = 0; i < m; i++) { const q = D[Math.floor((i + .5) / m * D.length)]; if (q) halo(F.X[q[0]], this.floor(q[0], F.X[q[0]], F.Z[q[0]]) + 1.6, F.Z[q[0]], 9, .2 * flick(i)); }
+    for (const [x, y, z, s, k, c] of this.glows) if (n < 38) halo(x, y, z, s, k, ...c); this.glows.length = 0;
     for (let i = n; i < halos.length; i++) halos[i].visible = false; this.lamps.length = 0;
   }
   // all of it put away

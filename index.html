@@ -6334,6 +6334,7 @@ function flightStep(ac, dt, controlled) {
   // rotor animation
   for (const r of M.rotors) { r.blades.rotation.y += r.dir * A.motor * P.spin * dt; r.disc.material.opacity = A.motor * 0.22; r.blades.children[0].visible = A.motor < 0.92; }
   if (M.leds.length) { const on = (A.bob % 1) < 0.5; M.leds[0].visible = on; M.leds[1].visible = !on; }
+  if (ac.sy) { A.idleT = 0; A.motor = 1; ac.sy(A, dt); placeAircraft(ac); return; }      // (the story's got it)
   const simon = dvAirOf(ac); if (simon) { dvFlyAt(simon, ac, dt); return; }
   // parked with nobody aboard and nothing moving: a look every half second is plenty (finding the ground under it is the dear bit)
   if (!controlled && A.landed && !A.autoTO && A.motor <= 0.001 && !(A.ng > 0.001) && Math.abs(A.pitch) + Math.abs(A.roll) < 1e-3 && (!A.vel || A.vel.lengthSq() < 1e-6) && ac.name !== 'spray' && !(A.wing > 0.001)) {
@@ -16197,7 +16198,7 @@ function wpnFireStep(dt) {
 // the sound of them: the real fire recording, looped, on the two nearest fires (each placed where it's burning, louder the bigger it is)
 function wpnFireSnd() {
   if (!AU.ctx || !AU.buf || !AU.buf.fire) return;
-  const V = WPN.fireV || (WPN.fireV = []), lit = (WPN.lights || []).filter(L => L.glow?.w > .06).map(L => ({ p: L.glow, gy: L.glow.y - 1, r: L.glow.w * 3, fade: Math.min(1, L.glow.w * 1.3) })), near = WPN.fires.length || lit.length ? [...WPN.fires, ...lit].sort((a, b) => a.p.distanceToSquared(camera.position) - b.p.distanceToSquared(camera.position)).slice(0, 2) : [];
+  const V = WPN.fireV || (WPN.fireV = []), lit = (WPN.lights || []).filter(L => L.glow?.w > .06).map(L => ({ p: L.L.position, gy: L.glow.y - 1, r: L.glow.w * 3, fade: Math.min(1, L.glow.w * 1.3) })), near = WPN.fires.length || lit.length ? [...WPN.fires, ...lit].sort((a, b) => a.p.distanceToSquared(camera.position) - b.p.distanceToSquared(camera.position)).slice(0, 2) : [];
   while (V.length < near.length) { const s = src(AU.buf.fire, true), g = gn(0), sp = spatial(); s.connect(g); g.connect(sp.in); s.playbackRate.value = 0.92 + V.length * 0.13; s.start(0, Math.random() * Math.max(0.1, AU.buf.fire.duration - 0.2)); V.push({ g, sp }); }
   V.forEach((v, i) => { const f = near[i]; if (!f) { ramp(v.g.gain, 0, 0.25); return; } ramp(v.g.gain, (f.fade || 0) * Math.min(1.25, 0.55 + f.r * 0.2), 0.15); v.sp.place(_w1.set(f.p.x, f.gy + 0.6, f.p.z), 14, 1); });
 }
@@ -30459,7 +30460,7 @@ function syClip(who, text) {
   const w = { matt: 'mt', angus: 'ag', madman: 'mm', dima: 'dm' }[who], e = w && VOX.head?.[w]?.[voxNorm(text)]; return e ? { p: voxBuf(e), secs: e[2] } : null;
 }
 function syLine(who, text, o = {}) {
-  syHush(); const C = syClip(who, text), speed = o.rate || 1, L = SY.line = { who, text, o, t: 0, secs: C ? C.secs / speed + .18 : ST.readSecs(text), key: o.as || who };      // (rate: deeper and slower, or squeakier) SY.said = L.key;
+  syHush(); const C = syClip(who, text), speed = o.rate || 1, L = SY.line = { who, text, o, t: 0, secs: C ? C.secs / speed + .18 : ST.readSecs(text), key: o.as || who }; SY.said = L.key;      // (rate: deeper and slower, or squeakier)
   const U = syUi().sub, [name, col] = ST.CAST[who]; U.firstChild.textContent = name + ':'; U.firstChild.style.color = col; U.lastChild.textContent = text; U.classList.add('show');
   const n = who === 'dazza' ? SY.me : SY.ppl.get(L.key)?.sy; if (n) { n.talk = L.secs; n.g = [...text].reduce((a, c) => a + c.charCodeAt(0), 0) % 4; }
   if (C) C.p.then(b => { if (!b || SY.line !== L || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; s.playbackRate.value = speed; g.gain.value = o.vol ?? .95; let q = s;
@@ -30500,7 +30501,7 @@ function syFree(key) {
 const SY_DOWN = ['tumble', 'down', 'ko', 'getup', 'stag'];
 function syThink(n, dt) {
   const s = n.sy; s.t += dt; if (s.talk > 0) s.talk -= dt; if (n.veh) { n.t += dt; n.pos.copy(n.veh === activeVeh() ? S.pos : n.veh.state.pos); return; }
-  if (s.fight || SY_DOWN.includes(n.st)) { syScrap(n, dt); return; } n.t += dt; n.st = 'sy'; n.tilt = s.low ? -1.5 * s.low : 0;
+  if (s.fight || SY_DOWN.includes(n.st)) { syScrap(n, dt); return; } n.t += dt; n.st = 'sy'; n.tilt = s.low ? -1.5 * s.low : 0; if (s.think) { s.think(dt); return; }
   if (s.path) {
     const [x, z] = s.path[0], d = Math.hypot(x - n.pos.x, z - n.pos.z), last = s.path.length === 1, x0 = n.pos.x, z0 = n.pos.z; if (d < (last ? .16 : .7)) { s.path.shift(); if (!s.path.length) { s.path = null; n.route = null; n.sp = 0; } return; }
     if (s.leg !== s.path[0]) { s.leg = s.path[0]; s.due = s.t + d / s.sp * 1.7 + 3; s.dodge = s.jam = 0; }
@@ -30576,7 +30577,7 @@ function syLook(m, x, z, yaw, key) {
 }
 function syPoseHook(n, Q, dt) {
   const s = n.sy; syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit || s.talk > 0) { Q.L = Q.R = null; Q.lock = 0; const { bodyY, hipL, hipR, kneeL, kneeR } = Q, y = sit ? sit(Q, s.t, s.talk > 0, s, n) : SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else Q.L = Q.R = 'thigh'; } syHolds(Q, s, n.P); Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
-  if (SY_DOWN.includes(n.st) || s.fight) { if (n.st === 'sy') SY_POSE.box(Q, s.t); return; } if (n.sp > .15) { if (s.talk > 0) Q.headX += Math.sin(s.t * 6) * .06; if (s.carry) { Object.assign(Q, s.carry); } if (s.pose === 'haul') Q.L = Q.R = 'haul'; syHolds(Q, s, n.P); return; }
+  if (SY_DOWN.includes(n.st) || s.fight) { if (n.st === 'sy') SY_POSE.box(Q, s.t); return; } if (s.arms?.(Q, dt)) { syHolds(Q, s, n.P); return; } if (n.sp > .15) { if (s.talk > 0) Q.headX += Math.sin(s.t * 6) * .06; if (s.carry) { Object.assign(Q, s.carry); } if (s.pose === 'haul') Q.L = Q.R = 'haul'; syHolds(Q, s, n.P); return; }
   syPoseSet(Q, s, s.t + n.ph, n); syHolds(Q, s, n.P); if (!s.low && !Q.gun) Q.headY = syLook(s, n.pos.x, n.pos.z, n.yaw, s.key);
 }
 const SY_DAZ = { P: DAZZA, s: FSCALE };
@@ -30590,8 +30591,8 @@ function syMeUp() { if (EM.cur === SY_EM) { EM.cur = null; F.yaw = EM.yaw0; if (
 
 /* ---------- the camera, while a scene's on. Every shot fits itself to the screen, a phone held upright too ---------- */
 function syHead(who, out) {
-  if (Array.isArray(who)) return out.set(...who); if (who === 'dazza' || who === 'me') { if (F.mode !== 'seated') return out.set(F.pos.x, F.pos.y + 1.58 * FSCALE / .9, F.pos.z); DAZZA.head.getWorldPosition(out); out.y += .1; return out; }
-  const n = syWho(who), k = n.s / .9; if (n.veh || n.tilt < -.4 || n.sy.pose === 'bench' || n.sy.low) { n.P.head.getWorldPosition(out); out.y += .1 * k; return out; } return out.set(n.pos.x, n.pos.y + 1.58 * k, n.pos.z);
+  if (Array.isArray(who)) return out.set(...who); if (who === 'dazza' || who === 'me') { if (F.mode !== 'seated' && SY.me?.pose !== 'camp') return out.set(F.pos.x, F.pos.y + 1.58 * FSCALE / .9, F.pos.z); DAZZA.head.getWorldPosition(out); out.y += .1; return out; }
+  const n = syWho(who), k = n.s / .9; if (n.veh || n.tilt < -.4 || n.sy.pose === 'bench' || n.sy.pose === 'camp' || n.sy.low) { n.P.head.getWorldPosition(out); out.y += .1 * k; return out; } return out.set(n.pos.x, n.pos.y + 1.58 * k, n.pos.z);
 }
 const sySize = who => Array.isArray(who) ? 1 : who === 'dazza' || who === 'me' ? FSCALE / .9 : syWho(who).s / .9;
 function syTurn(who) { if (Array.isArray(who)) return 0; if (who === 'dazza' || who === 'me') return F.mode === 'seated' ? S.yaw : EM.cur === SY_EM ? EM.yaw0 : F.yaw; const n = syWho(who); return n.veh ? (n.veh === activeVeh() ? S.yaw : n.veh.state.yaw) : n.yaw; }
@@ -30811,7 +30812,7 @@ function syBegin(from) {
 }
 // Everybody and everything let go of. over: that's it, not just a retry. home: and you're off home, so nothing's left out there for you
 // The cotton's only pretending, for as long as a mission's on: how it looks is all that changes, and this puts it back how it really is. The same for the bales and the firelight
-function syFieldBack() { for (const k of SY.burnt || []) cfShow(k, CF.cut[k]); SY.burnt = null; BALES.length = 0; for (const L of WPN.lights || []) L.glow = null; F.rollT = 0; }
+function syFieldBack() { for (const k of SY.burnt || []) cfShow(k, CF.cut[k]); SY.burnt = null; BALES.length = 0; for (const h of SY.hums || []) h.stop(); SY.hums = null; for (const n of AIRS) VEH[n].sy = null; for (const L of WPN.lights || []) L.glow = null; F.rollT = 0; }
 function syLet(over, home) {
   const R = SY.run, G = SY.G; SY.run = null; if (R) try { R.stop(); } catch (e) { console.warn('story', e); } SY.scene = SY.skip = SY.hold = SY.tune = SY.quiet = false; syTune(); SY.cam = SY.goal = SY.view = null; SY.btns = []; syPick(null); syFx(null); SY.tags = []; SY.said = ''; syTagStep(); syHush(); twMark(null); syMeUp(); syDisarm(); SY.ui?.snap.classList.remove('show');
   syCarsHome(over && !home); for (const k of [...SY.ppl.keys()]) syFree(k); for (const o of SY.props) { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.keep) m.geometry.dispose(); }); } SY.props = []; SY.has = null; if (SY.crew) { SY.crew = false; TW.crew = false; if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } }
@@ -30903,6 +30904,11 @@ function syExtras() {
 }
 // the phone in your hand, while you're on it
 function syPhone(on, P = DAZZA) { let p = P.tel; if (!p) { if (!on) return; p = P.tel = new THREE.Mesh(new THREE.BoxGeometry(.011, .152, .076), new THREE.MeshLambertMaterial({ color: 0xe06a2c })); p.position.copy(P.can.position); p.position.x -= .004; p.position.y -= .012; P.haR.add(p); } p.visible = on; }
+// a sound that keeps going (a fire, a plane), wherever it's put, till it's told to stop
+function syHum(kind, ref = 14) {
+  const h = { at() {}, stop() {} }, b = AU.ctx && (kind === 'fire' ? AU.buf.fire : AU.rl?.[kind]?.[0]); if (!b) return h; const s = src(b, true), g = gn(0), sp = spatial(); s.connect(g); g.connect(sp.in); s.start(0, Math.random() * Math.max(.1, b.duration - .2)); let on = true;
+  h.at = (p, vol = 1, rate = 1) => { if (!on) return; ramp(g.gain, AU.on ? vol : 0, .06); s.playbackRate.value = rate; sp.place(p, ref, 1); }; h.stop = () => { if (!on) return; on = false; ramp(g.gain, 0, .12); setTimeout(() => { try { s.stop(); } catch (_) {} }, 400); }; (SY.hums ||= []).push(h); return h;
+}
 const sySfx = (k, pos, vol = .9, rate = 1, ref = 20) => sfx('sy_' + k, pos || camera.position, vol, rate, ref);
 // (real recordings, CC0 from Freesound: see README. They're fetched the first time you start a mission)
 function sySounds() {
@@ -30987,9 +30993,11 @@ function syHost() {
     // the rocket launcher (see syArm), and a machine blown up: toss is how it goes (see wpnToss), down: a wreck that's already lying there
     arm: syArm, disarm: syDisarm, get armed() { return SY.arm; },
     // people with guns: gunOn gives them one (or takes it off them), shoot is what it looks and sounds like when it goes off. ammo: what you've got in your pockets, and more of it. rolling: you can't be hit
-    gunOn(w, id) { const n = syWho(w); wpnHold(n.P, id || null, n.sy.gunC ||= {}); return n.P.gun; }, gunPose, shoot(a, b, snd = 'g_pistol', vol = 1, rate = 1) { wpnTracer(a, b); wpnFlashAt(a); sfx(snd, a, vol, rate * (.94 + Math.random() * .12), 30); }, blood: (p, d, n) => wpnBloodSpray(p, d, n), splat: (x, z, s) => wpnSplat(x, funH(x, z), z, s),
+    tread: (n, a, sp, dt, turn) => npcWalk(n, a, sp, dt, turn), still(n, dt) { n.sp *= Math.exp(-9 * dt); if (n.sp < .1) n.sp = 0; n.pos.y += (n.gy - n.pos.y) * Math.min(1, dt * 12); }, gunOn(w, id) { const n = syWho(w); wpnHold(n.P, id || null, n.sy.gunC ||= {}); return n.P.gun; }, gunPose, tracer: wpnTracer, shoot(a, b, snd = 'g_pistol', vol = 1, rate = 1) { wpnTracer(a, b); wpnFlashAt(a); sfx(snd, a, vol, rate * (.94 + Math.random() * .12), 30); }, blood: (p, d, n) => wpnBloodSpray(p, d, n), splat: (x, z, s) => wpnSplat(x, funH(x, z), z, s),
     get ammo() { const id = WPN.cur; return (WPN.ammo[id] || 0) + (WPN.mag[id] || 0); }, take(n) { const id = SY.arm?.gun; if (id) { WPN.ammo[id] = (WPN.ammo[id] || 0) + n; wpnHud(true); } }, short: syShort, reload: () => wpnReload(), get reloading() { return WPN.reloadT > 0; }, get dodging() { return F.rollT > 0; }, heal(k) { F.hp = Math.min(100, F.hp + k); }, singe(k) { wpnHurt(k, null, 'fire'); },
     // the paddock: how one bit of the cotton looks (see look in crop-view.mjs), a bale to hide behind, and something burning (i: 0 or 1, two of them at most) that lights up everything round it
+    // hum: a real sound that goes round and round, wherever at() puts it. fly: a plane, flown by whatever f(st, dt) does with it
+    module: () => cpC()?.ready ? cpModuleMesh(cpC(), CP_CFG.wrap) : null, hum: syHum, fly(name, f) { const v = VEH[name]; v.sy = f; return v.st; },
     cotton, crop(k, v) { (SY.burnt ||= new Set()).add(k); CF.view.look(k, v); }, bale(x, z, yaw) { const M = { pos: new THREE.Vector3(x, funH(x, z) + BALE.R - .04, z), axis: new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)) }; BALES.push(M); return M; }, bales: BALES, glow(i, x, y, z, k) { const L = WPN.lights[i]; (L.glow ||= new THREE.Vector4()).set(x, y, z, k); }, DN, bangs: BANG, burn: (x, y, z, life, size) => wpnBurn(new THREE.Vector3(x, y, z), life, size), spray: (x, y, z, k) => wpnSpray(new THREE.Vector3(x, y, z), k), soak: (w, on = true) => syWet(syWho(w), on), smoulder: (p, size, life) => wpnSmoke(p, size, life), slow(s) { STRUCTS.slowT = Math.max(STRUCTS.slowT || 0, s); },
     blow(name, toss, down) { const v = VEH[name], D = vd(name); if (down) { D.hp = 0; D.wrecked = v.wrecked = true; D.burn = 0; wpnWreck(v); return wpnToss(v, { up: 1, ...toss, down: true }); } const A = SY.arm; if (A) A.due = v; try { wpnVehDamage(v, 1e6, UPV, 'blast', true); } finally { if (A) A.due = null; } return toss ? wpnToss(v, toss) : null; },
     // somebody blown sky high, out of whatever they're in: over and over, trailing smoke, till they come down
