@@ -103,11 +103,26 @@ const dot = (stops, n = 64) => { const c = document.createElement('canvas'); c.w
 let SMOKE = null, HALO = null;
 const seed = a => { const s = Math.sin(a * 12.9898) * 43758.5453; return s - Math.floor(s); };
 
+/* A tankful of something wet, let go from up high: it comes down in lumps, and it splashes where it lands */
+export class Slop {
+  constructor(G, n) {
+    this.G = G; this.n = n; this.i = 0; this.p = new Float32Array(n * 3).fill(-1e4); this.v = new Float32Array(n * 5); const g = this.geo = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage));
+    this.mesh = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x4a3014, size: .46, transparent: true, opacity: .96 })); this.mesh.frustumCulled = false; G.prop(this.mesh);
+  }
+  drop(x, y, z, vx, vy, vz) { const i = this.i, a = i * 5; this.i = (i + 1) % this.n; this.p[i * 3] = x; this.p[i * 3 + 1] = y; this.p[i * 3 + 2] = z; this.v[a] = vx; this.v[a + 1] = vy; this.v[a + 2] = vz; this.v[a + 3] = 9; this.v[a + 4] = this.G.h(x + vx * .85, z + vz * .85); }
+  step(dt) {
+    const { p, v } = this; for (let i = 0; i < this.n; i++) {
+      const a = i * 5, b = i * 3; if (v[a + 3] <= 0) continue; if ((v[a + 3] -= dt) <= 0) { p[b + 1] = -1e4; continue; } v[a + 1] -= 9.8 * dt; p[b] += v[a] * dt; p[b + 1] += v[a + 1] * dt; p[b + 2] += v[a + 2] * dt;
+      if (v[a + 3] > 2 && p[b + 1] < v[a + 4] + .06) { p[b + 1] = v[a + 4] + .08; v[a] = (Math.random() - .5) * 3; v[a + 1] = 1.4 + Math.random() * 2.4; v[a + 2] = v[a + 2] * .2 + (Math.random() - .5) * 2; v[a + 3] = .25 + Math.random() * .3; }
+    } this.geo.attributes.position.needsUpdate = true;
+  }
+}
+
 /* The whole show: the paddock's flames, smoke, sparks and the light off it all. G: what a mission gets given (syHost in index.html). bits is for
    flames that move about (torches, a bloke who's on fire): put them in it every step, before step() */
 export class Blaze {
   constructor(G, box) {
-    const lite = G.lite; Object.assign(this, { G, lite, fire: new CropFire(G.cotton, G.crop, { cap: lite ? 150 : 230, ...box }), field: new Flames(lite ? 90 : 170), bits: new Flames(lite ? 60 : 84), puffs: [], halos: [], lamps: [], pools: [], glows: [], sm: 0 });
+    const lite = G.lite; Object.assign(this, { G, lite, fire: new CropFire(G.cotton, G.crop, { cap: lite ? 150 : 230, ...box }), field: new Flames(lite ? 90 : 170), bits: new Flames(lite ? 60 : 84), puffs: [], halos: [], lamps: [], pools: [], glows: [], sm: 0, haze: 1 });      // (haze: how much smoke comes off it all)
     SMOKE ||= G.bangs.pool(dot([[0, '#fffc'], [.35, '#fff9'], [.7, '#fff3'], [1, '#fff0']]), { order: 15, max: 110 }); HALO ||= G.bangs.pool(dot([[0, '#ffffffb0'], [.18, '#ffffff66'], [.5, '#ffffff1c'], [1, '#ffffff00']]), { add: true, order: 16, max: 40 });
     G.prop(this.field.mesh); G.prop(this.bits.mesh);
     const n = this.N = lite ? 40 : 90, g = new THREE.BufferGeometry(); this.ep = new Float32Array(n * 3).fill(-1e4); this.ev = new Float32Array(n * 4); g.setAttribute('position', new THREE.BufferAttribute(this.ep, 3)); this.embers = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xff8a3a, size: .085, transparent: true, opacity: .95, depthWrite: false, blending: THREE.AdditiveBlending })); this.embers.frustumCulled = false; this.ei = 0; G.prop(this.embers);
@@ -127,7 +142,7 @@ export class Blaze {
   ember(x, y, z, v = 1) { const i = this.ei; this.ei = (i + 1) % this.N; this.ep[i * 3] = x; this.ep[i * 3 + 1] = y; this.ep[i * 3 + 2] = z; const a = i * 4; this.ev[a] = this.fire.wind[0] * 2.6 + (Math.random() - .5) * 2.4 * v; this.ev[a + 1] = (1.8 + Math.random() * 3) * v; this.ev[a + 2] = this.fire.wind[1] * 2.6 + (Math.random() - .5) * 2.4 * v; this.ev[a + 3] = .9 + Math.random() * 1.6; }
   step(dt) {
     const { G, fire, field, bits, lite } = this, cam = G.camera.position, F = fire, ticked = fire.step(dt), L = F.alight, t = field.u.t.value = bits.u.t.value = (field.u.t.value + dt) % 600;
-    for (const p of [...this.pools]) { p.t += dt; if (p.t >= p.life) { this.pools.splice(this.pools.indexOf(p), 1); continue; } const k = Math.min(1, p.t * 4) * Math.min(1, (p.life - p.t) / 1.6); for (let i = 0; i < p.n; i++) { const a = i * 2.4 + p.s, d = p.r * .85 * Math.sqrt((i + .3) / p.n); this.flame(p.x + Math.cos(a) * d, p.y - .05, p.z + Math.sin(a) * d, 1.3 + seed(i + p.s) * .7, (1.1 + seed(i * 3 + p.s) * 1.3) * (.35 + .65 * k), k, i + p.s, i ? 0 : .95 * k); } if (Math.random() < dt * 5) this.smoke(p.x, p.y + 1.3, p.z, 1.5, 2.6); }
+    for (const p of [...this.pools]) { p.t += dt; if (p.t >= p.life) { this.pools.splice(this.pools.indexOf(p), 1); continue; } const k = Math.min(1, p.t * 4) * Math.min(1, (p.life - p.t) / 1.6); for (let i = 0; i < p.n; i++) { const a = i * 2.4 + p.s, d = p.r * .85 * Math.sqrt((i + .3) / p.n); this.flame(p.x + Math.cos(a) * d, p.y - .05, p.z + Math.sin(a) * d, 1.3 + seed(i + p.s) * .7, (1.1 + seed(i * 3 + p.s) * 1.3) * (.35 + .65 * k), k, i + p.s, i ? 0 : .95 * k); } if (Math.random() < dt * 5 * this.haze) this.smoke(p.x, p.y + 1.3, p.z, 1.5, 2.6); }
     bits.end(); bits.begin();
     if (ticked || !this.order) {
       // the nearest ones get the most flames: past what there's room for, they're fewer and bigger
@@ -137,7 +152,7 @@ export class Blaze {
       field.end();
     }
     // smoke and sparks off whatever's burning, more of it near you
-    if (L.length && (this.sm -= dt) <= 0) { this.sm = lite ? .11 : .055; const D = this.order, q = D[Math.floor(Math.random() ** 1.6 * D.length)], a = q?.[0]; if (a !== undefined) { const x = F.X[a], z = F.Z[a], y = this.floor(a, x, z); this.smoke(x, y + 2, z, 2.4 + Math.random() * 1.4, 3.6 + Math.random() * 2); for (let i = 0; i < (lite ? 1 : 2); i++) this.ember(x, y + .8, z); } }
+    if (L.length && this.haze > 0 && (this.sm -= dt) <= 0) { this.sm = (lite ? .11 : .055) / this.haze; const D = this.order, q = D[Math.floor(Math.random() ** 1.6 * D.length)], a = q?.[0]; if (a !== undefined) { const x = F.X[a], z = F.Z[a], y = this.floor(a, x, z); this.smoke(x, y + 2, z, 2.4 + Math.random() * 1.4, 3.6 + Math.random() * 2); for (let i = 0; i < (lite ? 1 : 2); i++) this.ember(x, y + .8, z); } }
     for (let i = this.puffs.length - 1; i >= 0; i--) {
       const p = this.puffs[i], s = p.s; p.t += dt; const k = p.t / p.life; if (k >= 1) { G.bangs.gone(s); this.puffs[i] = this.puffs.at(-1); this.puffs.pop(); continue; }
       p.vy *= Math.exp(-.25 * dt); s.position.x += p.vx * dt; s.position.y += p.vy * dt; s.position.z += p.vz * dt; s.scale.setScalar(p.size * (1 + k * 2.6)); const g = p.glow * Math.max(0, 1 - k * 1.7); if (p.muck) s.material.color.setRGB(.06, .034, .012); else s.material.color.setRGB(p.grey + g * .3, p.grey * .95 + g * .075, p.grey * .93); s.material.opacity = Math.min(1, k * 7) * (1 - k) * (p.thick || .5);

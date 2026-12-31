@@ -524,11 +524,11 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
   #hpbar{top:calc(130px + env(safe-area-inset-top,0px));width:76px}#wasted{font-size:44px}}
 </style>
 
-<link rel="stylesheet" href="./hud.css?v=6">
+<link rel="stylesheet" href="./hud.css?v=7">
 <link rel="stylesheet" href="./menus.css?v=3">
 <link rel="stylesheet" href="./darts.css">
 <link rel="stylesheet" href="./fun.css?v=5">
-<link rel="stylesheet" href="./story.css?v=6">
+<link rel="stylesheet" href="./story.css?v=7">
 <div id="view"></div>
 
 <div id="adult" hidden role="dialog" aria-modal="true" aria-labelledby="adH" aria-describedby="adP">
@@ -785,8 +785,8 @@ import { LapBook, joinServer } from './server-link.mjs?v=2';
 import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=3';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { createMachineLod } from './machine-lod.mjs?v=2';
-import { GRIPS, HAND_VS, armsTo, bakeHands, fromWorld, giveTo, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=1';
-import { PERCH, RIDERS, SEATS, brakeAt, eyeOf, hangIn, hipsUp, kneel, offSeat, perch, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=5';
+import { GRIPS, HAND_VS, armsTo, bakeHands, fromWorld, giveTo, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=2';
+import { PERCH, RIDERS, SEATS, brakeAt, eyeOf, hangIn, hipsUp, kneel, offSeat, perch, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=6';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
 import { TOWN, SEAL, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
 import { buildWarren } from './warren.mjs?v=5';
@@ -799,7 +799,7 @@ import { Angler, CAN, CAST, Cans, Cricket, FIELD, PITCH, RAILS } from './fun-gam
 import * as DL from './delivery.mjs?v=2';
 import { backpack } from './backpack.mjs?v=1';
 import { createBangs } from './bangs.mjs?v=1';
-import * as ST from './story.mjs?v=5';
+import * as ST from './story.mjs?v=6';
 import * as PL from './story-place.mjs?v=4';
 import { makeSteady, makePlace, stopLine } from './keep-going.mjs?v=1';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
@@ -4824,7 +4824,7 @@ function pplGaitSample(M, f, b, out) {
   const i0 = Math.floor(f) % M.n, i1 = (i0 + 1) % M.n, w = f - Math.floor(f), d = M.d, a = i0 * 47 + b * 4, c = i1 * 47 + b * 4;
   out.set(d[a], d[a + 1], d[a + 2], d[a + 3]).normalize(); _pplG2.set(d[c], d[c + 1], d[c + 2], d[c + 3]).normalize(); return out.slerp(_pplG2, w);
 }
-function pplGait(P, ph, sp, k, top = 15) {
+function pplGait(P, ph, sp, k, top = 15, kL = 1, kR = 1) {
   if (!PPL.gt || k <= 0) return false;
   pplGaitMix(sp / pplGScale(P)); ph = ph - Math.floor(ph);
   const A = pplGA, bp = P.body.position;
@@ -4834,7 +4834,7 @@ function pplGait(P, ph, sp, k, top = 15) {
     for (const nm in PPL_GW) { const wt = PPL_GW[nm]; if (wt <= 0) continue; const M = PPL.gt[nm]; tot += wt;
       if (tot === wt) pplGaitSample(M, ph * M.n, b, _pplQ); else { pplGaitSample(M, ph * M.n, b, _pplQ2); _pplQ.slerp(_pplQ2, wt / tot); } }
     if (A < 1) { _pplQ2.copy(_pplQ); _pplQ.copy(_pplStand[b]).slerp(_pplQ2, A); }
-    const q = P[PPL_BN[b]].quaternion; if (k >= 1) q.copy(_pplQ); else q.slerp(_pplQ, k);
+    const q = P[PPL_BN[b]].quaternion, kb = b < 3 || b > 6 ? k : k * (b < 5 ? kL : kR); if (kb >= 1) q.copy(_pplQ); else q.slerp(_pplQ, kb);
   }
   let x = 0, y = 0, z = 0, tot = 0;
   for (const nm in PPL_GW) { const wt = PPL_GW[nm]; if (wt <= 0) continue; const M = PPL.gt[nm], f = ph * M.n, i0 = Math.floor(f) % M.n, i1 = (i0 + 1) % M.n, u = f - Math.floor(f), d = M.d, a = i0 * 47 + 44, c = i1 * 47 + 44;
@@ -5234,7 +5234,7 @@ function animateFarmer(dt) {
     bodyY=plant(P,q);H=q.hands;armsBusy=legsBusy=true;
     F.gw=F.squash=0;
   }
-  const L = working ? 1 : 1 - Math.exp(-(F.mode === 'emote' || over ? 22 : fastK || gun && gun.u ? 34 : 14) * dt);
+  const L = working || H?.pace === Infinity ? 1 : 1 - Math.exp(-(F.mode === 'emote' || over ? 22 : fastK || gun && gun.u ? 34 : 14) * dt);
   if (F.mode === 'emote' && EM.cur && EM.cur.mocap && pplMocap(P, EM.cur.mocap, EM.t, L)) { F.squash = 0; return; }       // breaking: the motion capture drives every joint
   if (P.mc) pplSettle(P, L);
   const lerpRot = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };
@@ -5244,7 +5244,7 @@ function animateFarmer(dt) {
   lerpRot(P.torso, 'x', torsoX); lerpRot(P.torso, 'y', torsoY); lerpRot(P.body, 'z', bodyRz); lerpRot(P.head, 'x', headX); lerpRot(P.head, 'y', headY); lerpRot(P.body, 'x', bodyX); lerpRot(P.body, 'y', bodyRy);
   P.body.position.y += (P.hipY + bodyY - F.squash * 0.25 - P.body.position.y) * L; P.body.position.z += (P.bz + bodyZ - P.body.position.z) * L;
   const grip=working && (priming.t<.46 || priming.t>SET_DOWN+.08) ? 1-Math.exp(-16*dt) : L;
-  armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, grip);
+  armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR, pace: H?.pace ? H.pace * dt : 0 }, grip);
   // on the move: the motion-captured walk / run takes over (arms left to whatever they're holding)
   const gOn = !!PPL.gt && F.mode === 'walk' && sp > 0.15 && !legsBusy;      // (a kick or a swing that uses the legs: theirs, not the walk's)
   F.gw += ((gOn ? 1 : 0) - F.gw) * (1 - Math.exp(-(gOn ? 9 : 7) * dt));
@@ -5527,7 +5527,7 @@ function footCam(dt) {
   gsCamClamp(desired, pivot);
   if (!camInit) { camPos.copy(desired); camInit = true; } else camPos.lerp(desired, 1 - Math.exp(-(hd < Infinity ? 18 : inSeq ? 4 : 10) * dt));
   lookTarget.set(F.pos.x-.28*close, F.pos.y + 1.45-1.06*close, F.pos.z);
-  lookAt.lerp(lookTarget, 1 - Math.exp(-14 * dt));
+  lookAt.lerp(lookTarget, VIEW.cut ? 1 : 1 - Math.exp(-14 * dt));
   camera.position.copy(camPos);
   // under the dongas' roofs (the rooms and the breezeway): through his eyes, so you can see the place instead of the back of a wall
   const fpWant = !priming && !inSeq && (F.mode !== 'emote' || (EM.cur && EM.cur.sit)) && F.mode !== 'tumble' && !(F.dead > 0) && !lookSheetOn() && (fpPref() || (typeof dgUnder === 'function' && dgUnder(F.pos))) ? 1 : 0;      // (first person picked in the menu, or under the dongas' roofs)
@@ -6520,7 +6520,7 @@ function airCam(dt, ac) {
   if (desired.y < gg + 0.3) desired.y = gg + 0.3;
   if (!camInit) { camPos.copy(desired); camInit = true; } else camPos.lerp(desired, 1 - Math.exp(-(hit ? 16 : 6) * dt));
   lookTarget.set(A.pos.x + Math.sin(A.yaw) * P.look, A.pos.y + P.lookH - 2 * lay, A.pos.z + Math.cos(A.yaw) * P.look);
-  lookAt.lerp(lookTarget, 1 - Math.exp(-9 * dt));
+  lookAt.lerp(lookTarget, VIEW.cut ? 1 : 1 - Math.exp(-9 * dt));
   camera.position.copy(camPos);
   if (camShake > 0) camera.position.addScaledVector(_v2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 0.35 * camShake * (ac.name === 'drone' ? 0.3 : 1));
   camera.lookAt(lookAt);
@@ -7699,7 +7699,7 @@ function planeCam(dt, ac) {
   const gg = groundAt(desired.x, desired.z, desired.y + 3, -1e9); if (desired.y < gg + 1) desired.y = gg + 1;
   if (!camInit) { camPos.copy(desired); camInit = true; } else camPos.lerp(desired, 1 - Math.exp(-(hit ? 14 : 6) * dt));
   lookTarget.set(A.pos.x + Math.sin(A.yaw) * P.look, A.pos.y + P.lookH + A.vel.y * 0.3, A.pos.z + Math.cos(A.yaw) * P.look);
-  lookAt.lerp(lookTarget, 1 - Math.exp(-8 * dt));
+  lookAt.lerp(lookTarget, VIEW.cut ? 1 : 1 - Math.exp(-8 * dt));
   camera.position.copy(camPos);
   if (camShake > 0) camera.position.addScaledVector(_v2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 0.5 * camShake);
   camera.lookAt(lookAt);
@@ -11841,7 +11841,7 @@ const VIEWS = {
   foot: ['chase'],
 };
 const VIEW_NAMES = { header:'Cutterbar',pipe:'Auger camera',tank:'Grain tank', close: 'Close chase camera', cab: 'Inside', dig: 'Over the bucket', rear: 'Looking back', chase: 'Chase camera', operator: 'Over the bucket', bucket: 'Bucket view', cine: 'Cinematic', fpv: 'Camera view', down: "Bird's-eye", cockpit: 'Cockpit', wing: 'Wingtip camera' };
-const VIEW = { sel: STORE.get('wfy.views', {}), cur: 'chase', for: '', cine: null, fpvT: 0, battery: 100, baseFov: 58 };
+const VIEW = { cut: false, sel: STORE.get('wfy.views', {}), cur: 'chase', for: '', cine: null, fpvT: 0, battery: 100, baseFov: 58 };
 function viewList(name) { if (EXS[name]) return ['cab', 'chase', 'close', 'dig', 'cine']; return VIEWS[name] || ['chase', 'close', 'cine']; }      // (the excavator starts in its cab)
 function currentView() {
   const name = activeName;
@@ -11887,7 +11887,9 @@ function cabView(v, dt) {
   const dir = _vA.set(Math.sin(yaw) * Math.cos(pt), Math.sin(pt), Math.cos(yaw) * Math.cos(pt)).applyAxisAngle(UPV, art).applyQuaternion(body.getWorldQuaternion(_vq));
   camera.position.copy(eye); camera.lookAt(_vB.copy(eye).add(dir)); setFov(74, dt); setNear(0.04);
 }
-function setFov(f, dt) { const k = dt == null ? 1 : 1 - Math.exp(-6 * dt); const n = camera.fov + (f - camera.fov) * k; if (Math.abs(n - camera.fov) > 0.01) { camera.fov = n; camera.updateProjectionMatrix(); } }
+function setFov(f, dt) { const k = dt == null || VIEW.cut ? 1 : 1 - Math.exp(-6 * dt); const n = camera.fov + (f - camera.fov) * k; if (Math.abs(n - camera.fov) > 0.01) { camera.fov = n; camera.updateProjectionMatrix(); } }
+// back from a scene (or anything else that's had the camera): no easing in from wherever that was looking, it's just there. (It came back zoomed in and looking the wrong way, and slid round for half a second)
+function viewCut() { VIEW.cut = true; VIEW.xPos = VIEW.rPos = VIEW.bPos = VIEW.oPos = null; camInit = false; DTL.fov = 0; }
 function setNear(n) { if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } }
 function keepClear(from, to, minD) {     // pull a camera in front of any wall between the subject and it
   const d = _vK.copy(to).sub(from), L = d.length(); if (L < 1e-3) return; d.divideScalar(L);
@@ -12139,7 +12141,7 @@ function updateCamera(dt) {
   }
   const ly = (rc ? S.yaw + Math.PI : S.yaw) + pc.vyaw + (EXS[activeName] ? THREE.MathUtils.degToRad(EXS[activeName].slew) : 0), lk = (near ? CLOSE.look : V.look) + (rc ? V.rear || 0 : 0);
   lookTarget.set(cp.x + Math.sin(ly) * lk, cp.y + (near ? CLOSE.lookH : V.lookH), cp.z + Math.cos(ly) * lk);
-  lookAt.lerp(lookTarget, 1 - Math.exp(-8 * dt));
+  lookAt.lerp(lookTarget, VIEW.cut ? 1 : 1 - Math.exp(-8 * dt));
   if (lookAt.lengthSq() === 0) lookAt.copy(lookTarget);
   camera.position.copy(camPos);
   if (S.shake > 0) camera.position.y += (Math.random() - 0.5) * 0.15 * S.shake;
@@ -12404,10 +12406,10 @@ function frameDo() {
     camera.position.set(0, 60, 120); camera.lookAt(0, 0, 0);
   }
   if (collider) hereStep(raw);
-  if (collider && !LOST.on) { PIC.step(performance.now()); slodStep(); dtlStep(raw); if (SLOD.done || SLOD.failed) SLIM.step(DTL.list, performance.now()); mtTvRender(dt); blobStep(); mtkShade(); }
+  if (collider && !LOST.on) { camera.updateMatrixWorld(); PIC.step(performance.now()); slodStep(); dtlStep(raw); if (SLOD.done || SLOD.failed) SLIM.step(DTL.list, performance.now()); mtTvRender(dt); blobStep(); mtkShade(); }
   adjustResolution(raw);
-  if (RSZ.want) applyResize();
-  fmxCine(raw); drawFrame(raw); bubDom();
+  if (RSZ.want) { applyResize(); SY.held = 9; }
+  fmxCine(raw); if (!syWaits()) drawFrame(raw); bubDom();
   window.__game.fps = 1000 / ftAvg;
 }
 renderer.setAnimationLoop(frame);
@@ -12419,7 +12421,7 @@ renderer.setAnimationLoop(frame);
 // (phones and tablets on Normal graphics hide anything under about 2 screen pixels across rather than 1, and swap the scan for its
 // simpler versions at a 1-pixel error rather than half: a fifth fewer draws at the yard, which a phone notices and the eye doesn't)
 const TOUCH_LITE = GFX.touch && !HIGH;
-const DTL = { scan: 0, map: new Map(), list: [], i: 0, scanT: 0, PX: TOUCH_LITE ? 2 : 1.0, fov: 0 };
+const DTL = { scan: 0, map: new Map(), list: [], i: 0, scanT: 0, PX: TOUCH_LITE ? 2 : 1.0, fov: 0, at: new THREE.Vector3() };
 // the machines have a light version each for further off (machine-lod.mjs), and their hundreds of pieces are left out while it's on
 let MLOD = null;
 function mlodStart() {
@@ -12470,8 +12472,8 @@ function dtlStep(dt) {
   DTL.scanT -= dt; if (DTL.scanT <= 0) { DTL.scanT = HIGH && !DTL.scan ? 1 : 2; dtlScan(); }
   const L = DTL.list, n = L.length; if (!n) return;
   const f = dtlF(), far = scene.fog ? scene.fog.far : Infinity;
-  const all = Math.abs(camera.fov - DTL.fov) > DTL.fov * 0.15; if (all) DTL.fov = camera.fov;      // zoomed in or out: check them all now
   _dtlC.setFromMatrixPosition(camera.matrixWorld);
+  const all = Math.abs(camera.fov - DTL.fov) > DTL.fov * 0.15 || _dtlC.distanceToSquared(DTL.at) > 144; if (all) { DTL.fov = camera.fov; scene.updateMatrixWorld(); } DTL.at.copy(_dtlC);      // zoomed in or out, or a cut to somewhere else: check them all now (a few hundred at a time, and what had been too far off kept popping in for half a second after it)
   for (let k = 0, N = all ? n : Math.min(n, 400); k < N; k++) {
     dtlTry(L[DTL.i = (DTL.i + 1) % n], f, far);
   }
@@ -18115,18 +18117,19 @@ function npcPose(n, dt) {
     const lf = !Q.L && Q.shLx === shLx && Q.elL === elL, rf = !Q.R && Q.shRx === shRx && Q.elR === elR, tin = n.mm && mmTin(n, Q, rf && !Q.gR);
     if (gArms) gArms = (Q.torsoX === torsoX && Q.torsoY === torsoY ? 1 : 0) | (Q.headX === headX && Q.headY === headY ? 2 : 0) | (lf ? 4 : 0) | (rf && !tin ? 8 : 0);      // (whatever's busy stays that way when they walk)
     ({ hipL, hipR, kneeL, kneeR, shLx, shRx, shLz, shRz, elL, elR, torsoX, torsoY, headX, headY, bodyY, bodyZ } = Q); }
-  const L = 1 - Math.exp(-(n.slip && (n.slip.par !== R.parent || n.slip.t < SLIP) ? 8 : 14) * dt), lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };          // (slower getting in and out of a seat: npcSlip)
+  const L = H?.pace === Infinity ? 1 : 1 - Math.exp(-(n.slip && (n.slip.par !== R.parent || n.slip.t < SLIP) ? 8 : 14) * dt), pace = H?.pace ? H.pace * dt : 0, lr = (o, ax, v) => { o.rotation[ax] += (v - o.rotation[ax]) * L; };          // (slower getting in and out of a seat: npcSlip)
   lr(P.hipL, 'x', hipL); lr(P.hipR, 'x', hipR); lr(P.kneeL, 'x', kneeL); lr(P.kneeR, 'x', kneeR); lr(P.torso, 'x', torsoX); lr(P.torso, 'y', torsoY); lr(P.head, 'x', headX); lr(P.head, 'y', headY);
   P.body.position.y += (bodyY + P.hipY - 0.78 - P.body.position.y) * L; P.body.position.z += (P.bz + bodyZ - P.body.position.z) * L;
   if (P.mc) pplSettle(P, L);
-  if (!n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);
+  if (!n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR, pace }, L);
   n.gw = (n.gw || 0) + ((gOn ? 1 : 0) - (n.gw || 0)) * (1 - Math.exp(-(gOn ? 9 : 7) * dt)); n.gArms = gArms;
-  if (n.gw > 0.01 && PPL.gt) pplGait(P, n.gph || 0, n.sp, n.gw, gArms);          // walking / running: the motion-captured cycles
+  n.gaL = gArms & 4 ? Math.min(1, (n.gaL ?? 1) + dt * 3.5) : 0; n.gaR = gArms & 8 ? Math.min(1, (n.gaR ?? 1) + dt * 3.5) : 0;      // (an arm that's been busy takes a moment to start swinging)
+  if (n.gw > 0.01 && PPL.gt) pplGait(P, n.gph || 0, n.sp, n.gw, gArms, n.gaL, n.gaR);          // walking / running: the motion-captured cycles
   if (!seated) {
     R.position.copy(n.pos); _fe.set(n.tilt, n.yaw, 0, 'YXZ'); R.quaternion.setFromEuler(_fe);
     if (n.sy?.whirl) syWhirl(n, R, dt); else if (n.tilt < -0.2) R.position.y = n.pos.y + Math.min(n.pack && n.pack.visible ? 0.2 : 0.13, -n.tilt * 0.14) * (n.sy?.big || 1);      // (on top of their pack, if they've got one)
   }
-  if (H && H.pin && !n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR }, L);      // (hands that are on something out in the world stay on it, wherever the walk's just put the rest of them)
+  if (H && H.pin && !n.far) armsTo(P, { ...H, shLx, shRx, shLz, shRz, elL, elR, pace }, L);      // (hands that are on something out in the world stay on it, wherever the walk's just put the rest of them)
   npcSlip(n, R, dt);
   n.far = !seated && n.st !== 'twIn' && faCamD(n.pos) >= 180; R.visible = (seated || (n.st !== 'twIn' && !n.far)) && n.sy?.out !== false;
   // speech bubble follows their head and fades
@@ -21608,7 +21611,7 @@ function bpUI(q) {
 function bpCam(dt) {
   if (!(bpLying() || bpSpotting())) return false;
   const lie = bpLying(), eye = bpP(lie ? 2.45 : 2.2, DG.fl + (lie ? 1.95 : 1.9), 1.22, _bpA), at = bpP(lie ? 0.55 : 0.45, DG.fl + 0.85, BP_BAR.v, _bpB);
-  if (!camInit) { camPos.copy(eye); camInit = true; } else camPos.lerp(eye, 1 - Math.exp(-6 * dt)); lookAt.lerp(at, 1 - Math.exp(-8 * dt));
+  if (!camInit) { camPos.copy(eye); camInit = true; } else camPos.lerp(eye, 1 - Math.exp(-6 * dt)); lookAt.lerp(at, VIEW.cut ? 1 : 1 - Math.exp(-8 * dt));
   camera.position.copy(camPos); if (camShake > 0) camera.position.addScaledVector(_v2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), 0.12 * camShake);
   camera.lookAt(lookAt); F.fpK = 0; F.fp = false; return true;
 }
@@ -30462,7 +30465,7 @@ addEventListener('keydown', e => {
 function sySay(text, cls = '') { const e = syUi().big; e.className = 'ui sy'; e.innerHTML = text; void e.offsetWidth; e.className = 'ui sy show ' + cls; }
 
 /* ---------- lines: the subtitle, the voice and who's talking ---------- */
-const SY_VOX = { url: 'voices-story-v1.bin?v=5', map: null, data: null, base: 0, p: null, bufs: new Map() };
+const SY_VOX = { url: 'voices-story-v1.bin?v=6', map: null, data: null, base: 0, p: null, bufs: new Map() };
 // Matt's and Angus's recordings are in with the rest of theirs; everybody else's lines for this are in the story's own pack
 function syClip(who, text) {
   if (!twVoxOk()) return null; const key = who === 'dazza' && LOOK.g === 'f' ? 'dazzaf' : who, C = twVoxClip(key, text, SY_VOX); if (C) return C;
@@ -30506,8 +30509,8 @@ function syWet(n, on) {
 // covered in it, head to foot (on: false puts them all right again)
 function syMuck(w, on = true) {
   const M = SY.muck ||= new Map(); if (!on) { for (const L of M.values()) for (const [c, was] of L) c.copy(was); M.clear(); return; } const P = w === 'dazza' ? DAZZA : syWho(w).P, u = P.ppl?.u; if (!u || M.has(P)) return; const mud = new THREE.Color(0x35230f), L = []; M.set(P, L);
-  for (const [k, q] of [['uSkin', .72], ['uHair', .86], ['uScalp', .86], ['uSh', .84], ['uSh2', .84], ['uPa', .84], ['uShoe', .84]]) { const c = u[k]?.value; if (c?.isColor) { L.push([c, c.clone()]); c.lerp(mud, q); } }
-  P.torso.traverse(o => { const c = o.isMesh && !o.geometry.attributes.color && !o.material.map && o.material.color; if (c && !L.some(l => l[0] === c)) { L.push([c, c.clone()]); c.lerp(mud, .8); } });
+  for (const [k, q] of [['uSkin', .85], ['uHair', .95], ['uScalp', .95], ['uSh', .965], ['uSh2', .95], ['uPa', .955], ['uShoe', .95]]) { const c = u[k]?.value; if (c?.isColor) { L.push([c, c.clone()]); c.lerp(mud, q); } }
+  P.torso.traverse(o => { const c = o.isMesh && !o.geometry.attributes.color && !o.material.map && o.material.color; if (c && !L.some(l => l[0] === c)) { L.push([c, c.clone()]); c.lerp(mud, .96); } });
 }
 function syFree(key) {
   const n = SY.ppl.get(key); if (!n) return; SY.ppl.delete(key); if (n.wet) syWet(n, false); if (n.veh?.npc === n) n.veh.npc = null; n.veh = null; if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); if (n.sy.gunC) wpnHold(n.P, null, n.sy.gunC); delete n.sy; syPhone(false, n.P); n.chaseMove = null; n.angry = n.ko = false; n.hp = n.max; n.bub.time = 0; n.tilt = 0;
@@ -30590,13 +30593,15 @@ function syPoseSet(Q, m, t, n) {
 function syLook(m, x, z, yaw, key) {
   let to = m.look; if (!to && SY.scene && SY.said && SY.said !== key && (SY.said === 'dazza' || SY.ppl.get(SY.said))) to = SY.said; let a = 0; if (to) { const p = syAt(to); if (p) { a = faAng(Math.atan2(p.x - x, p.z - z) - yaw); a = Math.abs(a) > 2.3 ? 0 : THREE.MathUtils.clamp(a, -1.05, 1.05); } } if (m.pose === 'phone') a = Math.max(a, .08); return m.hy = (m.hy || 0) + (a - (m.hy || 0)) * .09;      // (never face first into the phone)
 }
+// How fast an arm goes from one thing to the next in a scene (radians a second). If the picture's just cutting to them or it's dark, straight there: they've been like that all along
+function syPace(dt) { const C = SY.cam; return !SY.scene ? 0 : SY.black >= 1 || C && (!C.set || C.t <= dt * 1.5) ? Infinity : 8; }
 function syPoseHook(n, Q, dt) {
-  const s = n.sy; syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit || s.talk > 0) { Q.L = Q.R = null; Q.lock = 0; const { bodyY, hipL, hipR, kneeL, kneeR } = Q, y = sit ? sit(Q, s.t, s.talk > 0, s, n) : SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else Q.L = Q.R = 'thigh'; } syHolds(Q, s, n.P); Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
+  const s = n.sy; if (!s.fight && !SY_DOWN.includes(n.st)) Q.pace = syPace(dt); syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit || s.talk > 0) { Q.L = Q.R = null; Q.lock = 0; const { bodyY, hipL, hipR, kneeL, kneeR } = Q, y = sit ? sit(Q, s.t, s.talk > 0, s, n) : SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else Q.L = Q.R = 'thigh'; } syHolds(Q, s, n.P); Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
   if (SY_DOWN.includes(n.st) || s.fight) { if (n.st === 'sy') SY_POSE.box(Q, s.t); return; } if (s.arms?.(Q, dt)) { syHolds(Q, s, n.P); return; } if (n.sp > .15) { if (s.talk > 0) Q.headX += Math.sin(s.t * 6) * .06; if (s.carry) { Object.assign(Q, s.carry); } if (s.pose === 'haul') Q.L = Q.R = 'haul'; syHolds(Q, s, n.P); return; }
   syPoseSet(Q, s, s.t + n.ph, n); syHolds(Q, s, n.P); if (!s.low && !Q.gun) Q.headY = syLook(s, n.pos.x, n.pos.z, n.yaw, s.key);
 }
 const SY_DAZ = { P: DAZZA, s: FSCALE };
-function syDazPose(p, t) { const m = SY.me; if (!m) return p; syPoseSet(p, m, t, SY_DAZ); syHolds(p, SY, DAZZA); p.headY = syLook(m, F.pos.x, F.pos.z, EM.yaw0, 'dazza'); return p; }
+function syDazPose(p, t) { const m = SY.me; if (!m) return p; p.pace = syPace(1 / 60); syPoseSet(p, m, t, SY_DAZ); syHolds(p, SY, DAZZA); p.headY = syLook(m, F.pos.x, F.pos.z, EM.yaw0, 'dazza'); return p; }
 // You: stood here, facing this way, and staying put. x, z left out: right where you are
 function syMe(x, z, yaw, pose = '') {
   if (activeName !== 'foot') funLeave(); if (EM.cur && EM.cur !== SY_EM) endEmote(); const p = { x: x ?? F.pos.x, z: z ?? F.pos.z }; yaw ??= F.yaw; standFarmerAt({ ...p, y: funH(p.x, p.z) }, yaw); if (WPN.cur) wpnSelect(null);
@@ -30613,15 +30618,22 @@ const sySize = who => Array.isArray(who) ? 1 : who === 'dazza' || who === 'me' ?
 function syTurn(who) { if (Array.isArray(who)) return 0; if (who === 'dazza' || who === 'me') return F.mode === 'seated' ? S.yaw : EM.cur === SY_EM ? EM.yaw0 : F.yaw; const n = syWho(who); return n.veh ? (n.veh === activeVeh() ? S.yaw : n.veh.state.yaw) : n.yaw; }
 // how far back to stand to get this much in
 function syFit(C, wide, tall, fov) { const a = camera.aspect; C.fov = a < 1 && wide > 1.2 ? Math.min(64, fov * 1.45) : fov; const t = Math.tan(C.fov * Math.PI / 360); return Math.max(tall / 2 / (t * .76), wide / 2 / (t * a * .92)); }
+// Which way somebody's facing, as far as a shot goes: if they've just been told to turn round, the way they'll be facing once they have
+function syFaces(who) {
+  if (typeof who !== 'string' || who === 'dazza' || who === 'me') return syTurn(who); const n = syWho(who), f = n.sy.face; if (f == null || n.veh || n.sy.path) return syTurn(who); if (typeof f === 'number') return f;
+  const p = syAt(f); return p ? Math.atan2(p.x - n.pos.x, p.z - n.pos.z) : syTurn(who);
+}
+// And once it's picked where to look from, it only drifts round after them. (It stuck to the front of them, so somebody turning their head threw the whole picture round.) free: on something with wheels, so it goes with it
+function syDrift(C, q, rate, free) { if (free || C.q === undefined) return C.q = q; const m = rate * (C.dt || 0); return C.q += THREE.MathUtils.clamp(faAng(q - C.q), -m, m); }
 const SY_SHOT = {
   // somebody's face, from a bit to one side
-  close(C, [who, o = {}]) { syHead(who, C.at); const k = sySize(who), q = syTurn(who) + C.side * (o.turn ?? C.turn ?? .48), d = syFit(C, (o.wide || .8) * k, (o.tall || .62) * k, o.fov || 30) * (1 - .05 * Math.min(1, C.t / 8)); C.eye.set(C.at.x + Math.sin(q) * d, C.at.y + (o.up ?? .02) * k, C.at.z + Math.cos(q) * d); C.at.y -= .05 * k; },
+  close(C, [who, o = {}]) { syHead(who, C.at); const k = sySize(who), N = typeof who === 'string' && who !== 'dazza' && who !== 'me' ? syWho(who) : null, q = syDrift(C, syFaces(who), N && (N.sy.path || N.sp > .2) ? 1.1 : .3, N ? !!N.veh : F.mode === 'seated') + C.side * (o.turn ?? C.turn ?? .48), d = syFit(C, (o.wide || .8) * k, (o.tall || .62) * k, o.fov || 30) * (1 - .05 * Math.min(1, C.t / 8)); C.eye.set(C.at.x + Math.sin(q) * d, C.at.y + (o.up ?? .02) * k, C.at.z + Math.cos(q) * d); C.at.y -= .05 * k; },
   // two of them, from the side
   two(C, [a, b, o = {}]) { syHead(a, _syA); syHead(b, _syB); const dx = _syB.x - _syA.x, dz = _syB.z - _syA.z, L = Math.hypot(dx, dz) || 1, s = C.side * (String(a) < String(b) ? 1 : -1), k = Math.max(sySize(a), sySize(b)), q = Math.atan2(dz * s, -dx * s) + s * (o.turn ?? .22), d = syFit(C, L + .95 * k, (o.tall || .95) * k + Math.abs(_syA.y - _syB.y), o.fov || 34) * (1 - .04 * Math.min(1, C.t / 8)); C.at.copy(_syA).add(_syB).multiplyScalar(.5); C.eye.set(C.at.x + Math.sin(q) * d, C.at.y + (o.up ?? .08), C.at.z + Math.cos(q) * d); C.at.y -= .14 * k; },
   // over a's shoulder, at b
   over(C, [a, b, o = {}]) { syHead(a, _syA); syHead(b, _syB); const dx = _syA.x - _syB.x, dz = _syA.z - _syB.z, L = Math.hypot(dx, dz) || 1, s = C.side * (String(a) < String(b) ? 1 : -1), back = o.back ?? .95, side = (o.side ?? .46) * s; C.fov = o.fov || (camera.aspect < 1 ? 40 : 32); C.eye.set(_syA.x + dx / L * back + dz / L * side, _syA.y + (o.up ?? .1), _syA.z + dz / L * back - dx / L * side); C.at.set(_syB.x + dz / L * side * .22, _syB.y - .06, _syB.z - dx / L * side * .22); },
   // a few of them. from: the way the camera looks from, else whichever way they're mostly facing
-  group(C, [L, o = {}]) { C.at.set(0, 0, 0); let sx = 0, sz = 0; for (const w of L) { C.at.add(syHead(w, _syA)); const q = syTurn(w); sx += Math.sin(q); sz += Math.cos(q); } C.at.divideScalar(L.length); const q = (o.from ?? Math.atan2(sx, sz)) + C.side * (o.turn ?? .25), px = Math.cos(q), pz = -Math.sin(q); let half = 0, near = 0; for (const w of L) { syHead(w, _syA); const k = sySize(w); half = Math.max(half, Math.abs((_syA.x - C.at.x) * px + (_syA.z - C.at.z) * pz) + .45 * k); near = Math.max(near, (_syA.x - C.at.x) * Math.sin(q) + (_syA.z - C.at.z) * Math.cos(q)); }
+  group(C, [L, o = {}]) { C.at.set(0, 0, 0); let sx = 0, sz = 0; for (const w of L) { C.at.add(syHead(w, _syA)); const q = syFaces(w); sx += Math.sin(q); sz += Math.cos(q); } C.at.divideScalar(L.length); const q = (o.from ?? syDrift(C, Math.atan2(sx, sz), .3)) + C.side * (o.turn ?? .25), px = Math.cos(q), pz = -Math.sin(q); let half = 0, near = 0; for (const w of L) { syHead(w, _syA); const k = sySize(w); half = Math.max(half, Math.abs((_syA.x - C.at.x) * px + (_syA.z - C.at.z) * pz) + .45 * k); near = Math.max(near, (_syA.x - C.at.x) * Math.sin(q) + (_syA.z - C.at.z) * Math.cos(q)); }
     const d = syFit(C, half * 2, o.tall || 1.25, o.fov || 36) + near; C.eye.set(C.at.x + Math.sin(q) * d, C.at.y + (o.up ?? .2), C.at.z + Math.cos(q) * d); C.at.y -= o.down ?? .2; },
   // round something, from further off
   wide(C, [at, o = {}]) { syHead(at, C.at); C.at.y += o.lift || 0; const q = (o.q ?? 0) + (o.turn ?? .02) * C.t, tall = camera.aspect < 1, d = (o.d || 18) * (tall ? 1.5 : 1) - (o.push || 0) * C.t; C.fov = tall ? Math.min(70, (o.fov || 44) * 1.3) : o.fov || 44; C.eye.set(C.at.x + Math.sin(q) * d, C.at.y + (o.h ?? 5) + (o.rise || 0) * C.t, C.at.z + Math.cos(q) * d); },
@@ -30630,12 +30642,26 @@ const SY_SHOT = {
   // bolted to a car: eye and look are [left, up, ahead] of it
   car(C, [name, eye, look, o = {}]) { const v = VEH[name], st = v === activeVeh() ? S : v.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), put = (p, out) => out.set(st.pos.x + fz * p[0] + fx * p[2], st.pos.y + p[1], st.pos.z - fx * p[0] + fz * p[2]); C.fov = camera.aspect < 1 ? Math.min(78, (o.fov || 46) * 1.55) : o.fov || 46; put(eye, C.eye); put(look, C.at); },
 };
+// A cut, or the end of a scene. The story runs after the camera's been put for this frame, so everybody's already where the next shot wants them and you'd be looking at them from the
+// last one, standing any old how: a flash of the wrong thing on every cut. So the last picture stays up for that one frame, and the next one drawn has the lot of it right
+function syWaits() { SY.drawn = (SY.drawn || 0) + 1; const cut = SY.cutOff || SY.scene && !!SY.cam && !SY.cam.set; SY.cutOff = false; if (!cut || SY.held > 1) { SY.held = 0; return false; } SY.held = (SY.held || 0) + 1; return true; }
+// Paints a phone hasn't used yet, and shapes and pictures it hasn't been sent: they all turned up the moment a shot cut to them, and the picture caught for a bit every time.
+// So while it's still dark, whatever the coming shots are going to look at is drawn once, where you can't see it. (The next few every time, because of who's just turned up. The rest of them, the once is enough. Something that isn't there to look at yet doesn't matter)
+function* syPeek() {
+  if (!SY.scene || SY.skip || !SY.list || SY.black < 1) return; const cam = SY.cam, T0 = performance.now(); SY.want = 1; SY.cam = null; let n = 0, k = 0;
+  for (const b of SY.list) {
+    if (!b?.shot || b.seen) continue; const soon = k++ < 6, on = b.args.flat().filter(w => typeof w === 'string'); if (!soon && b.eyed || b.shot !== 'at' && on.some(w => w !== 'dazza' && w !== 'me' && !SY.ppl.has(w))) continue;
+    b.eyed = true; for (const t of b.args.at(-1)?.to ? [0, 99] : [0]) { if (n++ > 23 || SY.skip || performance.now() - T0 > 1200) break; const C = syShot(b.shot, b.args); C.t = t; try { sySight(C); syStand(C); } catch (e) { break; } SY.peek = { p: C.eye, at: C.at, f: C.fov }; const was = SY.drawn; for (let i = 0; i < 3 && SY.drawn === was; i++) yield; }
+  } SY.peek = null; SY.cam ||= cam;
+}
+// (and something that's about to turn up out of nowhere: a plane, a long way off to start with)
+function syWarm(o) { const was = renderer.getRenderTarget(); try { if (COMP.c) renderer.setRenderTarget(COMP.c.readBuffer); renderer.compile(o, camera, scene); } catch (e) { console.warn('story paints', e); } finally { renderer.setRenderTarget(was); } }
 function syShot(kind, a) { if (!SY_SHOT[kind]) throw new Error('no such shot: ' + kind); return { kind, a, t: 0, side: 1, turn: undefined, fov: 40, eye: new THREE.Vector3(), at: new THREE.Vector3(), set: false }; }
 // is there a wall between them, or somebody else's head? 0 for all clear
 function syMuddle(C) {
   const d = _syC.copy(C.eye).sub(C.at), L = d.length(); if (L < .2) return 0; d.divideScalar(L); const h = castHit(C.at, d, L); let k = h ? 1 + (1 - h.distance / L) * 2 : 0; const on = C.a.flat().filter(w => typeof w === 'string');
   const by = (x, z, r = .42) => { const u = (x - C.at.x) * d.x + (z - C.at.z) * d.z; if (u > .4 && u < L + r && Math.hypot(x - C.at.x - d.x * u, z - C.at.z - d.z * u) < r) k += 1; }; for (const n of NPC.list) if (!on.includes(n.sy?.key) && !n.veh && n.root.visible) by(n.pos.x, n.pos.z, n.s > 1 ? .6 : .42); if (!on.includes('dazza') && F.mode !== 'seated') by(F.pos.x, F.pos.z);
-  if (C.kind === 'two' || C.kind === 'close') for (const w of on) { const q = syTurn(w); if (Math.sin(q) * -d.x + Math.cos(q) * -d.z > .15) k += .8; }      // (and nobody wants to look at their backs)
+  if (C.kind === 'two' || C.kind === 'close') for (const w of on) { const q = syFaces(w); if (Math.sin(q) * -d.x + Math.cos(q) * -d.z > .15) k += .8; }      // (and nobody wants to look at their backs)
   if (camera.aspect < 1) {      // held upright you're standing further off, so there's more to get in the way: parked cars, and whatever's been put there for the scene
     const rides = on.map(w => w === 'dazza' ? activeVeh() : NPC.list.find(n => n.sy?.key === w)?.veh); for (const v of Object.values(VEH)) { if (v.kind === 'air' || rides.includes(v) || !v.model?.root.visible) continue; const b = vehicleOBB(v); if (!b || Math.hypot(b.cx - C.at.x, b.cz - C.at.z) > L + 6) continue; for (let u = .5; u < L + .3; u += .3) { const x = C.at.x + d.x * u - b.cx, z = C.at.z + d.z * u - b.cz; if (C.at.y + d.y * u < b.top && Math.abs(x * b.fx + z * b.fz) < b.hl && Math.abs(x * b.lx + z * b.lz) < b.hw) { k += 2 - u / (L + .3); break; } } }
     const P = SY.props.filter(o => o.visible); if (P.length) { ray.camera = camera; ray.set(C.at, d); ray.far = L + .4; if (ray.intersectObjects(P, true).length) k += 1; }
@@ -30643,14 +30669,20 @@ function syMuddle(C) {
   return k;
 }
 const syTalker = () => SY.line?.key;
+// where a shot's looked at from, to start with: whichever side of them there's nothing in the way (gives back how much is)
+function sySight(C) { const go = SY_SHOT[C.kind], o = C.a.at(-1), side = o?.side < 0 && C.kind !== 'over' ? -1 : 1, tries = ['close', 'two', 'over', 'group'].includes(C.kind) ? [[side], [-side], ...(C.kind === 'close' ? [[side, .12], [side, .95], [-side, .95]] : [])] : [[side]]; let best = null; for (const [s, turn] of tries) { C.side = s; C.turn = turn; go(C, C.a); const k = syMuddle(C); if (!best || k < best[0] - .01) best = [k, s, turn]; if (!k) break; } [, C.side, C.turn] = best; return best[0]; }
+// and from where it's got to now: clear of the walls, or off the ground and whatever's on it. (Not up through the roof, if it's standing under one)
+function syStand(C) { SY_SHOT[C.kind](C, C.a); if (C.kind !== 'at' && C.kind !== 'wide') keepClear(C.at, C.eye, .5); else { const g = Math.max(funH(C.eye.x, C.eye.z), groundAt(C.eye.x, C.eye.z, C.eye.y + .3, -1e9)); if (C.eye.y < g + .3) C.eye.y = g + .3; } }
 function syView(dt) {
-  if (!SY.scene) { if (!SY.view || SY.end && !SY.view.keep) return false; SY.view(dt); return true; } const C = SY.cam; if (!C) return false; C.t += dt; const go = SY_SHOT[C.kind];
-  if (!C.set) { C.set = true; C.cut = true; const o = C.a.at(-1), side = o?.side < 0 && C.kind !== 'over' ? -1 : 1, tries = ['close', 'two', 'over', 'group'].includes(C.kind) ? [[side], [-side], ...(C.kind === 'close' ? [[side, .12], [side, .95], [-side, .95]] : [])] : [[side]]; let best = null; for (const [s, turn] of tries) { C.side = s; C.turn = turn; go(C, C.a); const k = syMuddle(C); if (!best || k < best[0] - .01) best = [k, s, turn]; if (!k) break; } [, C.side, C.turn] = best;
-    if (camera.aspect < 1 && best[0] >= .9 && /two|group/.test(C.kind)) { const on = C.a.flat().filter(w => typeof w === 'string'), w = syTalker(); SY.cam = Object.assign(syShot('close', [on.includes(w) ? w : on.at(-1)]), { on }); return syView(0); } }      // (held upright, there's no room to stand far enough back: whoever's talking, then)
+  if (!SY.scene) { if (!SY.view || SY.end && !SY.view.keep) return false; SY.view(dt); return true; } const C = SY.cam;
+  if (!C) { const q = SY.black >= 1 ? SY.peek : SY.stay; if (!q) return false; camera.position.copy(q.p); if (q.at) camera.lookAt(q.at); else camera.quaternion.copy(q.q); setFov(q.f); setNear(.08); camera.updateMatrixWorld(); camInit = false; return true; }      // (nothing picked yet: it stays right where it was till it's gone dark. And in the dark, see syPeek)
+  C.t += dt; C.dt = dt;
+  if (!C.set) { C.set = true; C.cut = true; const muddle = sySight(C);
+    if (camera.aspect < 1 && muddle >= .9 && /two|group/.test(C.kind)) { const on = C.a.flat().filter(w => typeof w === 'string'), w = syTalker(); SY.cam = Object.assign(syShot('close', [on.includes(w) ? w : on.at(-1)]), { on }); return syView(0); } }      // (held upright, there's no room to stand far enough back: whoever's talking, then)
   if (C.on) { const w = syTalker(); if (w && w !== C.a[0] && C.on.includes(w)) { SY.cam = Object.assign(syShot('close', [w]), { on: C.on }); return syView(0); } }
-  go(C, C.a); if (C.kind !== 'at' && C.kind !== 'wide') keepClear(C.at, C.eye, .5); else { const g = groundAt(C.eye.x, C.eye.z, C.eye.y + 2, -1e9); if (C.eye.y < g + .3) C.eye.y = g + .3; }
+  syStand(C);
   const w = C.fov / 1600, t = SY.t; cabGlass(activeVeh(), false); DAZZA.root.visible = true; camera.position.copy(C.eye); camera.lookAt(_syA.set(C.at.x + Math.sin(t * .9) * w, C.at.y + Math.sin(t * 1.3 + 1) * w * .7, C.at.z + Math.cos(t * .7) * w)); setFov(C.fov); setNear(.08); camera.updateMatrixWorld(); camPos.copy(C.eye); lookAt.copy(C.at); camInit = false;
-  if (C.cut) { C.cut = false; for (const n of SY.ppl.values()) if (n.far && !n.veh && n.sy.out !== false && faCamD(n.pos) < 180) { n.far = false; n.root.visible = true; } }      // (a cut to somewhere a long way off: whoever's there is there from the first of it)
+  if (C.cut) { C.cut = false; DTL.fov = 0; for (const n of SY.ppl.values()) if (n.far && !n.veh && n.sy.out !== false && faCamD(n.pos) < 180) { n.far = false; n.root.visible = true; } }      // (a cut to somewhere a long way off: whoever's there is there from the first of it)
   return true;
 }
 
@@ -30814,7 +30846,7 @@ async function syStart(id, from = 0, had = null) {      // (had: what you'd got 
   const M = ST.MISSION[id]; if (!M) return; const no = syNo(); if (no) { toast(no, 2.4); return; } if (!SY.book.open(id)) { toast('That one comes later. Do the ones before it first', 2.4); return; }
   SY.busy = true; SY.hold = true; SY.M = M; if (RAD.st) radioOff(); SY.end = null; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); FUN.ui.hi?.classList.remove('show'); if (!BOOK.m.met) { BOOK.m.met = true; BOOK.keep(); } syShut(); audioInit(); releaseControls();
   const U = syUi(), [a, b, c] = U.black.firstChild.children; a.textContent = `Chapter ${ST.CHAPTER.n} · ${ST.CHAPTER.name}`; b.textContent = M.name; c.textContent = ''; U.black.classList.add('title'); SY.want = 1; const slow = setTimeout(() => { if (SY.busy) c.textContent = 'Getting everybody in place…'; }, 2500), nap = ms => new Promise(ok => setTimeout(ok, ms));
-  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=11'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
+  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=12'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
   SY.busy = false; const late = syAway() || F.dead > 0 || THF.meOn; if (late) { SY.hold = false; SY.want = 0; return; } SY.x = [...had?.x || [false, false]]; SY.bill = new Map(had?.bill); if (had?.was) SY.was = had.was; syBegin(from);
 }
 // Somewhere near a clean slate, and off it goes. from: the stage to pick it up at, if you're having another crack
@@ -30896,6 +30928,7 @@ function syAnswer() { const R = SY.ring; if (!R) return; R.up = true; const [who
 // your hands off the wheel
 function syHold() { if (!SY.hold && !SY.scene) return; SY.raw.jump = !!input.jump; SY.raw.x = THREE.MathUtils.clamp(input.x + input.kx + input.kAD, -1, 1); SY.raw.y = THREE.MathUtils.clamp(input.y + input.ky + input.kWS, -1, 1); for (const k of ['x', 'y', 'rx', 'ry', 'kx', 'ky', 'kWS', 'kAD', 'kUD', 'kLR']) input[k] = 0; input.gas = input.jump = input.kb = false; input.gasAmt = 0; const v = activeVeh(); const on = !!v && v.kind === 'ground' && !SY.G?.rolling; input.hb = on && Math.abs(S.v) > .3; input.brake = on && S.v > .3; input.gas = on && S.v < -.3; if (input.gas) input.gasAmt = .5; }      /* (the brake's reverse as well, once you've stopped) */
 function syStep(dt) {
+  VIEW.cut = false;
   SY.black = SY.want > SY.black ? Math.min(SY.want, SY.black + dt / .28) : Math.max(SY.want, SY.black - dt / .5); const U = SY.ui; if (U && U.dark !== SY.black) { U.dark = SY.black; U.black.style.opacity = SY.black; U.black.style.display = SY.black ? 'grid' : 'none'; if (!SY.black) U.black.classList.remove('title'); }
   syMarkStep(dt); syRingStep(dt); syBuzz(dt); syEndStep(dt); syTune(); const L = SY.line; if (L && (L.t += dt) >= L.secs) syHush(); if (!SY.run) return;
   SY.t += dt; const lit = SY.scene ? 1.3 : 1; if (FILL.k !== lit) { FILL.k = lit; WX.dirty = true; } if (SY.scene) { F.hp = 100; MM.sayT = Math.max(MM.sayT, .5); syExtras(); }
@@ -30925,7 +30958,7 @@ function syHum(kind, ref = 14) {
 const sySfx = (k, pos, vol = .9, rate = 1, ref = 20) => sfx('sy_' + k, pos || camera.position, vol, rate, ref);
 // (real recordings, CC0 from Freesound: see README. They're fetched the first time you start a mission)
 function sySounds() {
-  if (!AU.ctx) return Promise.resolve(); return SY.sndP ||= Promise.all([fetchLater('story-sfx-v1.bin?v=5').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
+  if (!AU.ctx) return Promise.resolve(); return SY.sndP ||= Promise.all([fetchLater('story-sfx-v1.bin?v=6').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
     const n = new DataView(ab).getUint32(0, true), L = {}; await Promise.all(JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))).map(async ([k, o, l]) => { const b = await new Promise((ok, bad) => { const r = AU.ctx.decodeAudioData(ab.slice(4 + n + o, 4 + n + o + l), ok, bad); if (r && r.catch) r.catch(bad); }); L['sy_' + k] = realTrim(b); }));
     // (name_1, name_2 … are takes of the one sound)
     AU.realVar ||= {}; for (const k in L) { const m = /^(.+)_\d$/.exec(k); if (!m) continue; (AU.realVar[m[1]] ||= []).push(L[k]); L[m[1]] ||= L[k]; delete L[k]; }
@@ -30983,14 +31016,14 @@ function syHost() {
   const G = {
     T: THREE, ST, PL, FP, scene, camera, VEH, F, S, input, NPC, THF, TW, MT, MM, AG, DM, WPN, GOLF, DAZZA, HOME, farmRoad, THF_ROUTE, townPoint, townYaw: TWN.streetYaw, TWN, S0: SY, locked: false, rolling: false,
     get t() { return SY.t; }, get me() { return plRealPos(); }, get in() { return activeName; },
-    sceneOn() { SY.scene = true; SY.skip = false; SY.cam = null; SY.want = 0; twMark(null); releaseControls(); const s = syUi().skip; s.innerHTML = 'Skip' + (typeof PCL !== 'undefined' && PCL.on ? '<kbd>Esc</kbd>' : ''); syHud(); },
-    sceneOff() { if (SY.skip) SY.black = 1; SY.scene = SY.skip = false; SY.cam = SY.shy = null; SY.said = ''; syHush(); camInit = false; DTL.fov = 0; syHud(); },
+    sceneOn(list) { SY.scene = true; SY.skip = false; SY.cam = null; SY.list = list; SY.stay = { p: camera.position.clone(), q: camera.quaternion.clone(), f: camera.fov }; SY.want = 0; twMark(null); releaseControls(); const s = syUi().skip; s.innerHTML = 'Skip' + (typeof PCL !== 'undefined' && PCL.on ? '<kbd>Esc</kbd>' : ''); syHud(); },
+    sceneOff() { SY.cutOff = true; if (SY.skip) SY.black = 1; SY.scene = SY.skip = false; SY.cam = SY.shy = SY.list = SY.peek = SY.stay = null; SY.said = ''; syHush(); viewCut(); syHud(); },
     skipped: () => SY.skip, shot(kind, ...a) { SY.cam = syShot(kind, a); }, line: syLine, talking: () => !!SY.line, hush: syHush,
     // black: go dark, do that, and come back up. shut: just go dark. open: just come up
-    *black(fn) { SY.want = 1; yield () => SY.black >= 1; const g = fn && fn(G); if (g && typeof g.next === 'function') yield* g; yield .06; SY.want = 0; }, *shut() { SY.want = 1; yield () => SY.black >= 1; }, open() { SY.want = 0; },
+    *black(fn) { SY.want = 1; yield () => SY.black >= 1; const g = fn && fn(G); if (g && typeof g.next === 'function') yield* g; yield* syPeek(); yield .06; SY.want = 0; }, warm: syPeek, *shut() { SY.want = 1; yield () => SY.black >= 1; }, open() { SY.want = 0; },
     who: syWho, put: syPut, walk: syWalk, free: syFree, seat: sySeat, me0: syMe, meUp: syMeUp, pose(w, p) { const m = w === 'dazza' ? SY.me : syWho(w).sy; if (m) m.pose = p; }, face(w, f) { syWho(w).sy.face = f; }, mind(w, to) { const m = w === 'dazza' ? SY.me : syWho(w).sy; if (m) m.look = to; },
     car: syCar, cars: syCars, clear: syClear, into: syInto, out: funLeave, driver: syDriver, wrecked: syWrecked, hp: name => { const D = WPN.VD[name]; return D ? Math.max(0, D.hp / D.max) : 1; }, vd, obb: vehicleOBB, gap: syGap,
-    goal: syGoal, btn: syBtn, tags(L = []) { SY.tags = L; }, cam(f, bare) { SY.view = f; SY.bare = !!f && !!bare; if (!f) { camInit = false; DTL.fov = 0; } syHud(); }, raw: SY.raw, music(cue) { SY.tune = cue; }, toast, say: sySay, sfx, twSfx, sySfx, bang(x, y, z) { const p = new THREE.Vector3(x, y, z); sfx('boom', p, .9, 1.25, 40); camShake = Math.max(camShake, .55); for (let i = 0; i < 26; i++) wpnPart(WPN.spark, p, .35 + Math.random() * .5, _syB.set((Math.random() - .5) * 9, 2 + Math.random() * 6, (Math.random() - .5) * 9)); for (let i = 0; i < 16; i++) wpnPart(WPN.flame, p, .3 + Math.random() * .3, _syB.set((Math.random() - .5) * 3, 1 + Math.random() * 3, (Math.random() - .5) * 3)); for (let i = 0; i < 9; i++) { const q = puffs.find(p => p.life <= 0); if (!q) break; q.max = q.life = 1.6 + Math.random() * 1.4; q.load = 3; q.s.position.copy(p); q.s.visible = true; q.vel.set((Math.random() - .5) * 3, 1.5 + Math.random() * 2, (Math.random() - .5) * 3); } }, boom: (x, y, z, r = 5) => wpnBoom(new THREE.Vector3(x, y, z), r, .8, false), dust: (x, y, z, n = 6, k = 1) => dustBurst(new THREE.Vector3(x, y, z), n, k), part: (kind, x, y, z, life, vx = 0, vy = 1, vz = 0) => wpnPart(WPN[kind], _syA.set(x, y, z), life, _syB.set(vx, vy, vz)), shake(k) { camShake = Math.max(camShake, k); },
+    goal: syGoal, btn: syBtn, tags(L = []) { SY.tags = L; }, cam(f, bare) { SY.view = f; SY.bare = !!f && !!bare; if (!f) viewCut(); syHud(); }, raw: SY.raw, music(cue) { SY.tune = cue; }, toast, say: sySay, sfx, twSfx, sySfx, bang(x, y, z) { const p = new THREE.Vector3(x, y, z); sfx('boom', p, .9, 1.25, 40); camShake = Math.max(camShake, .55); for (let i = 0; i < 26; i++) wpnPart(WPN.spark, p, .35 + Math.random() * .5, _syB.set((Math.random() - .5) * 9, 2 + Math.random() * 6, (Math.random() - .5) * 9)); for (let i = 0; i < 16; i++) wpnPart(WPN.flame, p, .3 + Math.random() * .3, _syB.set((Math.random() - .5) * 3, 1 + Math.random() * 3, (Math.random() - .5) * 3)); for (let i = 0; i < 9; i++) { const q = puffs.find(p => p.life <= 0); if (!q) break; q.max = q.life = 1.6 + Math.random() * 1.4; q.load = 3; q.s.position.copy(p); q.s.visible = true; q.vel.set((Math.random() - .5) * 3, 1.5 + Math.random() * 2, (Math.random() - .5) * 3); } }, boom: (x, y, z, r = 5) => wpnBoom(new THREE.Vector3(x, y, z), r, .8, false), dust: (x, y, z, n = 6, k = 1) => dustBurst(new THREE.Vector3(x, y, z), n, k), part: (kind, x, y, z, life, vx = 0, vy = 1, vz = 0) => wpnPart(WPN[kind], _syA.set(x, y, z), life, _syB.set(vx, vy, vz)), shake(k) { camShake = Math.max(camShake, k); },
     h: funH, los: (a, b) => !castHit(_syA.copy(a), _syB.copy(b).sub(a).normalize(), a.distanceTo(b)), cast: castHit, near: (x, z, r) => { const p = plRealPos(); return Math.hypot(p.x - x, p.z - z) < r; }, hidden: syHid,
     prop(o) { scene.add(o); SY.props.push(o); return funSeen(o); }, also: g => SY.run.also(g), fail: why => SY.run.fail(why), star(i, on = true) { SY.x[i] = on; }, bill(what, n) { SY.bill.set(what, (SY.bill.get(what) || 0) + n); },
     // Madman's ute, washed; and a glint off something clean
@@ -31033,7 +31066,7 @@ function syHost() {
     give(w, J, how, o, r, at, use) { const me = w === 'dazza', P = me ? DAZZA : syWho(w).P, m = me ? SY : syWho(w).sy; giveTo(P, J, how, o, r, at); if (!use) (m.has ||= {})[J] = { o, how }; return o; },
     road: funRoad, local: PL.local, spot: PL.spot, inside: PL.inside, tin: twTin, own: name => syWho(name).P, tspot: twSpot, dogs: syDogs, sealed: sealedAt, kit: () => new FP.Kit(), horn: () => AU.hornOn || SY.hornT > SY.t,
     // an aircraft, kept somewhere else for now. photo: what you'd see from here looking at that, drawn once more just for this. snap: one of those held up for you to see
-    plane(name, x, z, yaw) { const v = VEH[name], A = v.st; SY.cars.add(name); if (!SY.homes.has(name)) SY.homes.set(name, { pos: A.home.pos.clone(), yaw: A.home.yaw }); if (activeName === name) setActive('foot'); A.home.pos.set(x, funH(x, z), z); A.home.yaw = yaw; for (const q of vehInWay(v, x, z, yaw, .1)) syShoo(q); rebuildAircraft(v, true); return v; }, ditch: name => crashAircraft(VEH[name], 'ball'),
+    plane(name, x, z, yaw) { const v = VEH[name], A = v.st; SY.cars.add(name); if (!SY.homes.has(name)) SY.homes.set(name, { pos: A.home.pos.clone(), yaw: A.home.yaw }); if (activeName === name) setActive('foot'); A.home.pos.set(x, funH(x, z), z); A.home.yaw = yaw; for (const q of vehInWay(v, x, z, yaw, .1)) syShoo(q); rebuildAircraft(v, true); syWarm(v.root); return v; }, ditch: name => crashAircraft(VEH[name], 'ball'),
     photo(eye, at, fov = 40) { const c = document.createElement('canvas'), D = renderer.domElement, W = D.width, H = D.height, w = Math.min(W, H * 4 / 3), h = w * .75, cam = SY.pcam ||= new THREE.PerspectiveCamera(40, 1, .1, camera.far), v = activeVeh(), R = v?.kind === 'air' ? v.model.root : null, on = R?.visible; c.width = 480; c.height = 360; cam.far = camera.far; cam.aspect = W / H; cam.fov = Math.atan(Math.tan(fov * Math.PI / 360) * H / h) * 360 / Math.PI; cam.updateProjectionMatrix(); cam.position.set(...eye); cam.lookAt(...at); cam.updateMatrixWorld(); if (R) R.visible = false; for (const o of [SY.tagM, TW.ui.mark, TW.ui.arrow]) if (o) o.visible = false;
       { const was = _syC.copy(camera.position); camera.position.set(...eye); for (const n of SY.ppl.values()) if (n.sy.out !== false && !n.veh && Math.hypot(n.pos.x - at[0], n.pos.z - at[2]) < 40) { if (n.far) for (let i = 0; i < 24; i++) npcPose(n, .05); n.root.visible = true; } camera.position.copy(was); }      // (anybody a long way from you isn't there, as a rule)
       renderer.render(scene, cam); c.getContext('2d').drawImage(D, (W - w) / 2, (H - h) / 2, w, h, 0, 0, 480, 360); if (R) R.visible = on; return c; },

@@ -360,6 +360,9 @@ async function check() {
       await page.evaluate(()=>controls.hold('minigun'));
       const fire=await point('#wFire',1), high=page.viewportSize().height, aim=()=>page.evaluate(()=>controls.aim()), second=()=>page.evaluate(()=>{ for (let i=0;i<30;i++) controls.step(); });
       assert.ok(high-fire.y>=80,'room under FIRE: '+(high-fire.y));
+      // (it's the big one, on the inside where your thumb lands. Jump, or the roll, is outside it at the edge, and nothing's touching anything)
+      const [big,jump,scope]=await page.evaluate(()=>['wFire','jump','wAlt'].map(id=>{ const q=document.getElementById(id).getBoundingClientRect(); return {l:q.left,r:q.right,t:q.top,b:q.bottom,w:q.width}; })), clear=(a,b)=>Math.max(b.l-a.r,a.l-b.r,b.t-a.b,a.t-b.b);
+      assert.ok(big.r<=jump.l && big.w>=jump.w*1.2,'FIRE’s inside the other one and bigger than it: '+JSON.stringify([big,jump])); assert.ok(clear(big,jump)>=4 && (!scope.w || clear(scope,jump)>=4 && clear(scope,big)>=4),'with room between them: '+JSON.stringify([big,jump,scope]));
       await touch('touchStart',fire); await second(); const [,rest,on]=await aim();
       assert.ok(on && Math.abs(rest-.1)<.03,'a second of the minigun, and it’s still pointing where you put it: '+rest);
       await touch('touchMove',{...fire,y:high-12}); await page.waitForFunction(()=>controls.aim()[1]>.3,undefined,{timeout:2500}); const [,low]=await aim(); await second(); const [,lower]=await aim();

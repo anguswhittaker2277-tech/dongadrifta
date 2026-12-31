@@ -3,9 +3,9 @@
 // waits by yielding (see Run in story.mjs). fresh: you're starting here, after a fail, so it has to put everything in place itself.
 //
 // Forward is (sin yaw, cos yaw) and somebody's left is (cos yaw, -sin yaw), like everywhere else in the yard.
-import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=5';
-import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=5';
-import { NIGHT, POSES as SHIFT, mask } from './story-night.mjs';
+import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=6';
+import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=6';
+import { NIGHT, POSES as SHIFT, mask } from './story-night.mjs?v=1';
 import * as PL from './story-place.mjs?v=4';
 import * as FP from './fun-props.mjs?v=5';
 import { SIMON } from './delivery.mjs?v=2';
@@ -436,11 +436,11 @@ function* royalEnd(G, fresh) {
   if (fresh) yield* royalSet(G); const P = (u, v) => G.townPoint(u, v), PUB = G.tspot([0, 0, 0, 1])[2], ON = G.tspot([0, 0, 1, 0])[2], ROAD = PUB + PI; G.fists = true;
   yield* G.black(function* () {
     G.time(18.05); G.me0(...P(102.9, 8.7), PUB - .5); G.put('madman', ...P(101.2, 10.1), ON, 'arms'); G.put('dima', ...P(101.7, 12.1), ON + .2, 'arms'); G.put('merv', ...G.tspot([103.55, 11.6, 0, -1]), 'bench'); G.put('lilsteve', ...G.tspot([104.75, 11.6, 0, -1]), 'bench'); G.free('shaz'); G.put('bigsteve', ...P(106.9, 9.9), ON + PI, 'clip'); list(G);
-    [[106.6, 6.2, .3], [107.6, 3.4, 1.9], [103.6, 4.8, 2.9], [100.6, 3.1, -.8]].forEach(([u, v, q], i) => { G.put('steve' + (i + 1), ...P(u, v), PUB + q).sy.low = 1; }); G.put('reid', ...P(99.2, -1.2), ON); G.put('nguyen', ...P(98.2, -2.6), ON);
+    [[106.6, 6.2, .3], [107.6, 3.4, 1.9], [103.6, 4.8, 2.9], [101.3, 2.3, -.8]].forEach(([u, v, q], i) => { G.put('steve' + (i + 1), ...P(u, v), PUB + q).sy.low = 1; }); G.put('reid', ...P(99.2, -1.2), ON); G.put('nguyen', ...P(98.2, -2.6), ON);
     const pie = G.pie ||= G.prop(new FP.Kit().tube(.062, .035, 0xc9c2b4, 0, 0, 0, 0, 0, 0, 14, .072).tube(.074, .028, 0xc98a45, 0, .028, 0, 0, 0, 0, 14, .06).mesh()); G.give('lilsteve', 'R', 'offer', pie, [0, 0, 0], [0, -.005, .02]); yield .3;
   });
   yield* play(G, [shot('group', ['merv', 'lilsteve'], { tall: 1.5, turn: .3, up: .1, fov: 34 }), .4, R_SIT[0], shot('close', 'lilsteve'), R_SIT[1], shot('over', 'lilsteve', 'bigsteve'), G => { G.pose('bigsteve', 'wild'); }, R_SIT[2], shot('close', 'lilsteve', { side: -1 }), R_SIT[3], shot('at', T3(G, 104.5, 7.4, 1.5), T3(G, 108, 9.8, 1.2), { fov: 46 }), R_SIT[4], must(G => { G.pose('bigsteve', ''); G.walk('bigsteve', [P(108.5, 10.6), P(119, 11.2)], 4.6); }), .9,
-    must(G => { G.walk('reid', P(103.6, 5.9), 1.5); G.walk('nguyen', P(102, 5.2), 1.45); }), shot('at', T3(G, 107.8, 1.2, 1.1), T3(G, 101.5, 1, 1.2), { to: [T3(G, 107.4, 2.6, 1.5), T3(G, 103, 5.6, 1.3)], secs: 4.4, fov: 44 }), 2.6, G => { for (const w of ['reid', 'nguyen']) G.face(w, 'merv'); }, R_COP[0], shot('close', 'merv'), R_COP[1], shot('close', 'reid'), R_COP[2], shot('close', 'merv', { side: -1 }), R_COP[3], G => { G.face('nguyen', P(106, 4.5)); }, shot('two', 'reid', 'nguyen'), R_COP[4], shot('at', T3(G, 105, 4.4, .75), T3(G, 106.7, 6.4, .3), { fov: 46 }), R_COP[5], shot('at', T3(G, 105.2, 3.4, .75), T3(G, 103.5, 5, .3), { fov: 46 }), R_COP[6], G => { G.face('reid', 'dazza'); }, shot('over', 'dazza', 'reid'), R_COP[7], shot('close', 'dazza'), R_COP[8], shot('close', 'reid', { side: -1 }), R_COP[9]]);
+    must(G => { G.walk('reid', [P(98.9, 2.4), P(102.1, 6.6)], 1.6); G.walk('nguyen', [P(97.8, 2.2), P(100.7, 5.8)], 1.55); }), shot('at', T3(G, 107.8, 1.2, 1.1), T3(G, 101.5, 1, 1.2), { to: [T3(G, 107.4, 2.6, 1.5), T3(G, 103, 5.6, 1.3)], secs: 4.4, fov: 44 }), 2.6, G => { for (const w of ['reid', 'nguyen']) G.face(w, 'merv'); }, R_COP[0], shot('close', 'merv'), R_COP[1], shot('close', 'reid'), R_COP[2], shot('close', 'merv', { side: -1 }), R_COP[3], G => { G.face('nguyen', P(106, 4.5)); }, shot('two', 'reid', 'nguyen'), R_COP[4], shot('at', T3(G, 105, 4.4, .75), T3(G, 106.7, 6.4, .3), { fov: 46 }), R_COP[5], shot('at', T3(G, 105.2, 3.4, .75), T3(G, 103.5, 5, .3), { fov: 46 }), R_COP[6], G => { G.face('reid', 'dazza'); }, shot('over', 'dazza', 'reid'), R_COP[7], shot('close', 'dazza'), R_COP[8], shot('close', 'reid', { side: -1 }), R_COP[9]]);
   G.bill('One pie, steak and mushroom', 7); G.bill('Hanging baskets at the Royal', 140);
 }
 
@@ -533,7 +533,7 @@ function* valetEnd(G, fresh) {
   yield* G.black(function* () {
     G.time(17.72); G.me0(...PL.spot(55.2, 8.9), PL.facing(.5)); G.car('monster', ...PL.spot(43.5, 7.5), IN); const L = G.GOLF.bugs; for (const w of L) { const [a, b] = PL.local(w.st.pos.x, w.st.pos.z); if (!w.out || over([a, b], [59, 14]) < 10 || over([a, b], [43.5, 7.5]) < 7) w.root.visible = false; } steves(G); G.dogs(true); G.shine(true);
     if (fresh) { G.bugs(8).forEach((w, i) => { const [x, z] = PL.spot([72, 31, 66, 80, 49, 27, 69, 40][i], [14, 20, -14, 24, -17, 1, 26, 30][i]); w.st.pos.set(x, PL.PLACE.y, z); w.st.yaw = w.root.rotation.y = i * 1.7; G.squash(w); }); }
-    G.put('madman', ...PL.spot(54.6, 7.6), PL.facing(.5)); G.put('lilsteve', ...PL.spot(60.1, 11.1), PL.facing(-2.3), 'sulk'); G.put('crispin', ...PL.spot(66, -14), PL.facing(-.6)); G.free('bigsteve'); yield .3;
+    G.put('madman', ...PL.spot(56.9, 8.3), PL.facing(.5)); G.put('lilsteve', ...PL.spot(60.1, 11.1), PL.facing(-2.3), 'sulk'); G.put('crispin', ...PL.spot(66, -14), PL.facing(-.6)); G.free('bigsteve'); yield .3;
     for (const d of G.MM.dogs) { const bow = new FP.Kit().ball(.026, 0xff7ab8, 0, 0, 0, 1, 1, 1, 8).add(new G.T.ConeGeometry(.045, .09, 8), 0xff7ab8, .05, 0, 0, 0, 0, HP).add(new G.T.ConeGeometry(.045, .09, 8), 0xff7ab8, -.05, 0, 0, 0, 0, -HP).mesh(); d.M.head.add(G.prop(bow)); bow.position.set(0, .115, -.01); }
     const jar = new FP.Kit().tube(.045, .1, 0x7a4d28, 0, .05, 0, 0, 0, 0, 12).tube(.05, .135, 0xcfe3e6, 0, .067, 0, 0, 0, 0, 12, .048).tube(.047, .02, 0xd9a534, 0, .142, 0, 0, 0, 0, 12).mesh(); G.give('lilsteve', 'R', 'offer', G.prop(jar), [0, 0, 0], [0, -.015, .01]); jar.visible = false; G.jar = jar;
     const bucket = G.prop(new FP.Kit().tube(.13, .26, 0x3a5f9a, 0, .13, 0, 0, 0, 0, 14, .16).tube(.15, .02, 0xeef6f8, 0, .25, 0, 0, 0, 0, 12).ball(.07, 0xffd24a, .05, .27, .02, 1.3, .7, 1, 8).mesh()), [bx, bz] = PL.spot(61.2, 11.4); bucket.position.set(bx, PL.PLACE.y, bz); yield .2;
@@ -918,7 +918,7 @@ function* rings(G, x, y, z) { const T = G.T, g = new T.RingGeometry(.86, 1, 36).
 function* launchEnd(G, fresh) {
   if (fresh) yield* launchSet(G, true); let car, wheel;
   yield* G.black(function* () {
-    G.goal(null); G.time(12); G.pad(false); G.GOLF.place.pop(true); G.bugs(0); G.free('bigsteve'); const y = G.h(188, 47); car = G.car('patrol', 194.4, 53.6, -2.5); G.home('dirtbike'); if (G.rag) G.rag.visible = false; const r = G.prop(PL.drape(7, 1.1)); r.position.set(186, G.h(186, 58), 58.6);
+    G.goal(null); G.time(12); G.pad(false); G.GOLF.place.pop(true); G.bugs(0); for (const k of ['bigsteve', ...L_GUARDS]) G.free(k); const y = G.h(188, 47); car = G.car('patrol', 194.4, 53.6, -2.5); G.home('dirtbike'); if (G.rag) G.rag.visible = false; const r = G.prop(PL.drape(7, 1.1)); r.position.set(186, G.h(186, 58), 58.6);
     G.put('crispin', 188.6, 46.8, PI, 'head'); swum(G); G.put('reid', 187.3, 48.1, 2.9, 'hips'); G.put('nguyen', 190, 48, -2.8); G.me0(188.3, 43.6, .05); G.put('madman', 186.3, 43.3, .5); G.put('dima', 190.3, 43.1, -.4, 'arms'); G.put('matt', 191.8, 44.4, -.9); G.put('lilsteve', 214, 40, -HP); G.pose('crispin', ''); wheel = G.prop(new G.T.Mesh(new G.T.TorusGeometry(.62, .24, 12, 26), new G.T.MeshLambertMaterial({ color: 0x1d1d1f }))); const hub = new FP.Kit().tube(.4, .16, 0xe2b52a, 0, 0, 0, HP, 0, 0, 18).mesh(); wheel.add(hub); G.who('lilsteve').root.add(wheel); wheel.position.set(0, 2.92, .06); wheel.rotation.x = .3; yield .4;
   });
   const h = G.h(188, 45), look = k => G => { for (const w of ['madman', 'dima', 'matt', 'reid', 'nguyen', 'crispin']) if (w !== k) G.mind(w, k); };

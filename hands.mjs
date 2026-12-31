@@ -281,17 +281,20 @@ const T_ = { at: V(0, 0, 0), f: V(0, 0, 0), p: V(0, 0, 0), e: V(0, 0, 0), part: 
 // doing: Q.L / Q.R, a name from HOLDS, [name, how far], or something of your own that fills in the same thing. k: how much of the way to go this time.
 // Do the rest of the body first: a hand on a knee has to know where the knee is
 // (Q.lock: they've got hold of something that moves. Once they're there the hands stay on it, instead of always being a touch behind)
+// (Q.pace: the most an arm may turn this time, so going from one thing to the next is a movement and not a flash. Infinity: straight there, because nobody's looking)
 export function armsTo(P, Q, k) {
-  P.lock = Q.lock ? Math.min(1, (P.lock || 0) + k * .15) : 0; k += (1 - k) * P.lock * P.lock;
+  P.lock = Q.lock ? Math.min(1, (P.lock || 0) + k * .15) : 0; k += (1 - k) * P.lock * P.lock; const most = P.lock > .5 ? 0 : Q.pace || 0, all = most === Infinity ? 1 : k; P.rush ||= [0, 0];
   for (let i = 0; i < 2; i++) {
     const left = !i, K = left ? 'L' : 'R', s = left ? 1 : -1, w = Q[K]; let q = _s, el, x = 0, y = -.35 * s, z = 0, g = Q['g' + K] || null;
     if (w) { T_.part = 'palm'; const list = Array.isArray(w), fn = list ? w[0] : w; g = (typeof fn === 'function' ? fn : HOLDS[fn])(P, s, T_, list ? w[1] : undefined) || g; armTo(P, left, T_); ({ q, el, x, y, z } = ARM); }
     else { q.setFromEuler(_e.set(Q['sh' + K + 'x'], Q['sh' + K + 'y'] || 0, Q['sh' + K + 'z'])); el = Q['el' + K]; const h = Q['ha' + K]; if (h) { x = h[0]; y = h[1] * s; z = h[2] * s; } }
-    const r = P['ha' + K].rotation, e = P['el' + K].rotation, G = P['gr' + K], name = g && (typeof g === 'string' ? g : g[0]), n = g ? typeof g === 'string' ? 1 : g[1] : 0;
+    const r = P['ha' + K].rotation, e = P['el' + K].rotation; k = all;
+    if (most > 0 && most < Infinity) { const far = Math.max(P['sh' + K].quaternion.angleTo(q), Math.abs(el - e.x), .7 * Math.abs(x - r.x), .7 * Math.abs(y - r.y), .7 * Math.abs(z - r.z)) * k, v = P.rush[i] = Math.min(far, most, P.rush[i] + most * .2); if (far > 1e-6) k *= v / far; } else P.rush[i] = 0;      // (the whole arm together, and getting up to speed first)
+    const G = P['gr' + K], name = g && (typeof g === 'string' ? g : g[0]), n = g ? typeof g === 'string' ? 1 : g[1] : 0;
     P['sh' + K].quaternion.slerp(q, k); e.x += (el - e.x) * k; r.x += (x - r.x) * k; r.y += (y - r.y) * k; r.z += (z - r.z) * k;
-    G.x += ((name === 'hold' ? n : 0) - G.x) * k; G.y += ((name === 'fist' ? n : 0) - G.y) * k; G.z += ((name === 'flat' ? n : 0) - G.z) * k; G.w += ((name === 'point' ? n : 0) - G.w) * k;
+    G.x += ((name === 'hold' ? n : 0) - G.x) * all; G.y += ((name === 'fist' ? n : 0) - G.y) * all; G.z += ((name === 'flat' ? n : 0) - G.z) * all; G.w += ((name === 'point' ? n : 0) - G.w) * all;
   }
-  if (P.gun) gunTrue(P, Q.gun, k, Q.R && Q.R[0] === 'stick' ? Q.R[1] : null);
+  if (P.gun) gunTrue(P, Q.gun, all, Q.R && Q.R[0] === 'stick' ? Q.R[1] : null);
 }
 // Something in a hand (K: L or R), put the way it should sit once that hand's doing this. how: as in Q.L; r: how it's turned and at: how far it is from the middle of the grip, both as the chest sees them
 export function giveTo(P, K, how, o, r = [0, 0, 0], at = [0, 0, 0]) {

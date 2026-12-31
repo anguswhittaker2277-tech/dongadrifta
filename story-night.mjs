@@ -2,11 +2,11 @@
 // through the rows, the gunfight round the bales, Steve from Grounds, and what the plane had in its tank. The fire's in story-fire.mjs and the
 // men with guns are in story-guns.mjs. What G can do is in syHost in index.html, as it is for the rest of the story (see story-acts.mjs).
 import * as THREE from 'three';
-import { voice, shot, must, pick, play, Quips } from './story.mjs?v=5';
+import { voice, shot, must, pick, play, Quips } from './story.mjs?v=6';
 import * as FP from './fun-props.mjs?v=5';
-import { PERCH, perch } from './seats.mjs?v=5';
-import { Blaze } from './story-fire.mjs';
-import { Crew, CAN } from './story-guns.mjs';
+import { PERCH, perch } from './seats.mjs?v=6';
+import { Blaze, Slop } from './story-fire.mjs?v=1';
+import { Crew, CAN } from './story-guns.mjs?v=1';
 
 const PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math.random() * (b - a), face = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]), any = L => L[Math.floor(Math.random() * L.length)];
 function* tick() { return yield dt => dt || false; }
@@ -27,6 +27,8 @@ const hold = (t, at, f, p, e, part = 'bar') => { t.at.set(...at); t.f.set(...f);
 const TORCH = (P, s, t, o = 0) => hold(t, [.2 - o * .06, .34 - o * .42, .42 + o * .12], [-.1, -.1 - o * .5, 1], [-1, 0, -.1], [.7, -.7, -.2]), LUG = (P, s, t) => hold(t, [.17, -.42, .05], [0, -.35, .94], [-1, 0, 0], [.5, .1, -.85]);
 const sip = t => { const u = (t % 7.5) / 7.5; return u < .62 ? 0 : Math.sin((u - .62) / .38 * PI) ** .7; };
 export const POSES = {
+  // down low with their hands over their heads
+  duck: Q => { Object.assign(Q, { L: 'crown', R: 'crown', torsoX: .62, headX: .3, hipL: -1.15, hipR: -.75, kneeL: 1.6, kneeR: 1.5 }); Q.bodyY -= .24; },
   // in a camp chair with a cold one
   camp: (Q, t, k, m, n) => { perch(n.P, n.s || .9, PERCH.bench, Q); if (n.root) Q.bodyY += .78; Object.assign(Q, { L: 'thigh', R: ['tin', k ? 0 : sip(t)], headX: k ? -.05 : -.12 * sip(t) - .02 }); return [0, 0]; },
   // beating at it with a wet sack
@@ -73,7 +75,7 @@ class Night {
   }
   // showing off, in the scene he turns up in
   squirt(dt) { const n = this.G.S0.ppl.get('grounds'); if (!n || !n.P.gun) return; this.jet -= dt; (this.hiss ||= this.G.hum('jet', 20)).at(n.pos, this.jet > .15 ? 1.1 : 0); const t = this.t, u0 = Math.min(1, (1.6 - this.jet) * 3), b = this.crew?.list.find(q => q.K.boss), a = n.yaw + (b?.rel ?? .9), k = Math.min(1, dt * 12); if (b) { b.low -= b.low * k; b.rel += (1.15 - b.rel) * k; b.pit += (.12 - b.pit) * k; } n.P.gun.getWorldPosition(V); for (let i = 0; i < 9; i++) { const u = (t * 1.9 + i / 9) % 1, r = .8 + u * 6 * u0; this.blaze.flame(V.x + Math.sin(a) * r, V.y - .3 + u * u * .9, V.z + Math.cos(a) * r, .35 + u * 1.7, .5 + u * 2.1, 1 - u * .45, i * 1.7, i === 4 ? 1.1 : 0); } }
-  light() { const { G, key: { who, k, c } } = this, p = G.camera.position; let x = 0, z = 0; for (const w of who) { const q = w === 'dazza' ? G.me : G.who(w).pos; x += q.x / who.length; z += q.z / who.length; } const dx = p.x - x, dz = p.z - z, l = Math.hypot(dx, dz) || 1; G.lamp([x + (dx * 2.7 + dz * 1.5) / l, G.h(x, z) + 2.4, z + (dz * 2.7 - dx * 1.5) / l], 34 * k, c); }
+  light() { const { G, key: { who, k, c } } = this, p = G.camera.position; let x = 0, z = 0; for (const w of who) { const q = w === 'dazza' ? G.me : G.who(w).pos; x += q.x / who.length; z += q.z / who.length; } const dx = p.x - x, dz = p.z - z, l = Math.hypot(dx, dz) || 1; G.lamp([x + (dx * 2.2 + dz * 2.6) / l, G.h(x, z) + 3, z + (dz * 2.2 - dx * 2.6) / l], 44 * k, c); }      // (off to one side and up a bit: straight on, all you see of Madman's sunnies is two white squares)
   get burnt() { return clamp((1 - this.blaze.fire.standing) / (1 - KEEP), 0, 1); }
 
   /* ---------- torches ---------- */
@@ -272,23 +274,38 @@ function* burner(G, fresh) {
 /* ================================================================
    4. Heads down, boys
    ================================================================ */
-const YARD = [madman('Dazza! It’s heading for the yard!', { gap: .2 }), angus('Heads down, boys.', { tin: 1 })], SOAKED = [madman('Is that water?', { gap: .4 }), angus('Pig shit. It’s all that was mixed.', { tin: 1, gap: .3 }), dazza('…Mate.', { gap: .3 }), madman('Well. It’s out.', { gap: .5 })];
+const YARD = [madman('Dazza! It’s heading for the yard!', { gap: .3 }), madman('Angus! Cotton’s on fire! Get the plane over here and dump the lot on it!', { gap: .2 }), angus('Heads down, boys.', { tin: 1 })];
+const SOAKED = [madman('It’s out! You bloody beauty, Angus!', { gap: .5 }), madman('Is that water?', { gap: .4 }), angus('Pig shit. It’s all that was mixed.', { tin: 1, gap: .3 }), dazza('…Mate.', { gap: .3 }), madman('Well. It’s out.', { gap: .5 })];
 const LOTS = [madman('That’s a lot of Steves.', { gap: .4 }), dima('Pigs will be so happy.', { gap: .3 }), madman('Where’d ya get a barrow that big?')], CARD = [crispin('How many have we lost?'), big('All of them, sir. The agency wants to know if we’d like the same again.'), crispin('Are they cheaper by the dozen?'), big('They do a loyalty card.', { gap: .3 }), crispin('Get two dozen.', { gap: .4 }), crispin('And fetch me the surveyor.', { gap: .5 })];
 
 function* dawn(G, fresh) {
   if (fresh) { G.time(.3); G.dogs(false); night(G, true); singed(G, [[-9, 162, 5], [-34, 168, 7], [-46, 196, 9], [-31, 214, 9], [-6, 212, 6], [-14, 224, 5]]); tip(G, false); G.stand(6, 184, WEST - .6); } else night(G);
   disarm(G); const C = N.crew, B = N.blaze, F = B.fire, saved = F.standing; G.star(0, saved >= .75); G.star(1, N.heads >= 8); G.bill('Cotton, toasted', (1 - saved) * 26000); N.over = true; C.hold = true;
-  const P0 = [12.2, 179.4], P1 = [12.2, 181.2]; let dark = false, drip = 0; const wet = () => { if (dark) return; dark = true; F.douse(); B.pools.length = 0; G.muck('madman'); G.muck('dazza'); drip = 7; G.WPN.clod.m.material.color.setHex(0x2b1b0a); };
+  // wet: they were stood a bit close. out: that's the lot of it, not a flame left
+  const P0 = [12.2, 179.4], P1 = [12.2, 181.2]; let dark = false, drip = 0; const wet = () => { if (dark) return; dark = true; G.muck('madman'); G.muck('dazza'); drip = 9; G.WPN.clod.m.material.color.setHex(0x2b1b0a); G.sySfx('splat', G.me, .9, .8, 16); }, out = () => { F.douse(); B.pools.length = 0; B.haze = 1; };
   G.also((function* () { for (;;) { const dt = yield* tick(); if (drip <= 0) continue; drip -= dt; for (const [x, z] of [P0, P1]) if (Math.random() < dt * (3 + drip * 5)) G.part('clod', x + rnd(-.25, .25), G.h(x, z) + rnd(.7, 1.8), z + rnd(-.25, .25), .6, 0, -.4, 0); } })());
-  yield* play(G, [G => G.black(function* () { G.me0(...P0, WEST + .3, ''); G.put('madman', ...P1, WEST - .1); for (let i = 0; i < 9; i++) F.light(2 - i * 1.7, 170 + i * 3.1, 1.5); F.rate = .1; G.plane('duster', 60, 330, PI); KEY(['dazza', 'madman'], .42, 0xff9a4a)(); }), shot('two', 'dazza', 'madman'), .3, ...YARD,
-    G => { fly(G, wet); }, shot('at', [15.6, 1.25, 171.6], [9.4, 4.4, 214], { to: [[15.6, 1.25, 171.6], [10.4, 5.4, 200]], secs: 3.4, fov: 52 }), 3.9, KEY(['dazza', 'madman'], .6, 0xe6ddc8), shot('at', [8.9, 1.35, 180], [12.4, 1.15, 180.4], { fov: 40 }), 1.2, ...SOAKED,
-    must(G => G.black(function* () { wet(); N.plane = null; G.fly('duster', null); KEY(null)(); G.time(6.15); G.muck(null, false); drip = 0; G.WPN.clod.m.material.color.setHex(0x6b5136); C.clear(); laid(G); G.me0(17.6, 184.3, .1, 'hips'); G.put('madman', 19.2, 184.1, 0, 'hips'); G.put('dima', 21.2, 185, -.5, ''); G.free('simon'); }))]);
-  if (!dark) wet(); yield* play(G, [shot('at', [18.7, 2.9, 178.2], [19.6, .5, 196], { to: [[18.9, 2.1, 179.6], [19.6, .7, 196]], secs: 7, fov: 46 }), 1.3, LOTS[0], shot('group', ['dazza', 'madman', 'dima'], { from: 0 }), LOTS[1], LOTS[2], .3,
+  // the front of it, coming for them right across the paddock: whatever's still standing there, and what's under it
+  const FRONT = Array.from({ length: 10 }, (_, i) => [1 + Math.sin(i * 2.1) * 1.7, 160 + i * 4.6]), both = p => { for (const w of ['dazza', 'madman']) G.pose(w, p); }; let slop, fl;
+  yield* play(G, [G => G.black(function* () {
+      G.me0(...P0, WEST + .3, ''); G.put('madman', ...P1, WEST - .1); G.free('simon'); B.pools.length = 0; B.haze = .22; F.rate = .06; slop = new Slop(G, G.lite ? 300 : 640);
+      FRONT.forEach(([x, z], i) => { B.pools.push({ x, z, r: 2.7, life: 99, t: 1, y: G.h(x, z), s: i * 7.3, n: 6 }); F.scar(x - 5.5, z, 4.4); F.scar(x - 11, z, 4); for (const d of [-3, 0, 3]) F.light(x - d, z, 1.7); }); G.plane('duster', 60, 330, PI); yield .5;
+    }), shot('at', [18.9, 1.95, 175.6], [1, 1.5, 187.6], { to: [[17.8, 1.85, 176.2], [1, 1.6, 188]], secs: 5, fov: 46 }), .9, G => { G.pose('madman', 'wild'); }, YARD[0], KEY(['madman'], .4, 0xff9a4a), G => { G.pose('madman', 'phone'); }, shot('close', 'madman'), YARD[1],
+    // here he comes: right along it, with the tank open
+    G => { KEY(null)(); both(''); fl = fly(G, slop, wet, out); }, shot('at', [20.6, 2.2, 174.6], [6.5, 4.6, 196], { to: [[21, 2.3, 175.6], [1.5, 2.3, 184.5]], secs: 4.2, fov: 50 }), .5, YARD[2], G => { both('duck'); }, function* () { yield () => fl.t > 5.7 || G.skipped(); },
+    G => { out(); G.pose('dazza', ''); G.pose('madman', 'cheer'); }, KEY(['dazza', 'madman'], .7, 0xe6ddc8), shot('at', [17.7, 1.8, 175.9], [1, 1.1, 188.4], { to: [[17.2, 1.75, 176.4], [1, 1.1, 188.8]], secs: 5, fov: 44 }), .7, SOAKED[0], G => { G.pose('madman', ''); }, KEY(['dazza', 'madman'], 1.25, 0xf0e4c8), shot('at', [8.9, 1.35, 180], [12.4, 1.15, 180.4], { fov: 40 }), .8, ...SOAKED.slice(1),
+    must(G => G.black(function* () { wet(); out(); both(''); N.plane = null; G.fly('duster', null); KEY(null)(); G.time(6.15); G.muck(null, false); drip = 0; G.WPN.clod.m.material.color.setHex(0x6b5136); C.clear(); laid(G); G.me0(17.6, 184.3, .1, 'hips'); G.put('madman', 19.2, 184.1, 0, 'hips'); G.put('dima', 21.2, 185, -.5, ''); G.free('simon'); }))]);
+  if (!dark) wet(); out(); yield* play(G, [shot('at', [18.7, 2.9, 178.2], [19.6, .5, 196], { to: [[18.9, 2.1, 179.6], [19.6, .7, 196]], secs: 7, fov: 46 }), 1.3, LOTS[0], shot('group', ['dazza', 'madman', 'dima'], { from: 0 }), LOTS[1], LOTS[2], .3,
     G => G.black(function* () { G.time(6.6); const [x, z] = G.spot(50, -12), y = G.PL.facing(PI); G.put('crispin', x, z, y, 'hips'); G.put('bigsteve', ...G.spot(50.4, -13.7), G.PL.facing(0), 'clip'); G.face('crispin', 'bigsteve'); G.face('bigsteve', 'crispin'); }), shot('two', 'crispin', 'bigsteve'), .3, CARD[0], CARD[1], shot('close', 'crispin'), CARD[2], shot('close', 'bigsteve'), CARD[3], shot('over', 'bigsteve', 'crispin'), CARD[4], CARD[5], .4]);
 }
-// down the paddock at about head height, with the tank open
-function fly(G, wet) {
-  const B = N.blaze, h = G.hum('duster', 60), A = G.fly('duster', (st, dt) => { t += dt; const v = 38, z = 304 - t * v, x = 9.5 + Math.sin(t * .5) * 1.5, y = G.h(x, clamp(z, 120, 300)) + 9 + Math.max(0, 172 - z) * .28 + Math.max(0, z - 262) * .22; st.pos.set(x, y, z); st.yaw = PI; st.pitch = z < 172 ? -.16 : z > 262 ? .12 : 0; st.roll = Math.sin(t * 1.3) * .05; st.landed = false; st.spd = v; st.vel.set(0, 0, -v); h.at(st.pos, 1.5, 1.05 - clamp((st.pos.z - G.camera.position.z) / -400, -.1, .1)); if (z < 236 && z > 150) for (let i = 0; i < (G.lite ? 3 : 6); i++) B.smoke(x + rnd(-6, 6), y - .6, z + rnd(-3, 1), rnd(1.6, 3), rnd(1.2, 1.9), { glow: 0, muck: 1, vx: rnd(-1.5, 1.5), vy: -7 - rnd(0, 3), vz: -14, thick: .95 }); if (z < 172) wet(); if (z < 60) G.fly('duster', null); }); let t = 0; return A;
+// Down the paddock at about head height, right along the front of it with the tank open. It goes out where that lands, and there's steam coming off it. Gives back how long he's been at it
+function fly(G, slop, wet, out) {
+  const B = N.blaze, F = B.fire, h = G.hum('duster', 60), S = { t: 0 }; let mist = 0, heard = 0; const hot = [];      // (hot: what's been put out, and is still steaming)
+  G.fly('duster', (st, dt) => {
+    const t = S.t += dt, v = 38, z = 304 - t * v, x = .6 + Math.sin(t * .5) * 1.2, y = G.h(x, clamp(z, 120, 300)) + 9 + Math.max(0, 172 - z) * .28 + Math.max(0, z - 262) * .22; st.pos.set(x, y, z); st.yaw = PI; st.pitch = z < 172 ? -.16 : z > 262 ? .12 : 0; st.roll = Math.sin(t * 1.3) * .05; st.landed = false; st.spd = v; st.vel.set(0, 0, -v); h.at(st.pos, 1.5, 1.05 - clamp((st.pos.z - G.camera.position.z) / -400, -.1, .1));
+    if (z < 236 && z > 150) { B.haze = 0; for (let i = (G.lite ? 330 : 700) * dt + Math.random(); i >= 1; i--) slop.drop(x + (Math.random() < .8 ? rnd(-6, 6) : rnd(4, 14)), y - rnd(.7, 1.3), z + rnd(-2.5, 1), rnd(-1.4, 2.2), -rnd(4, 8), -rnd(10, 18)); if ((mist += dt) > (G.lite ? .034 : .015)) { mist = 0; B.smoke(x + rnd(-5.5, 5.5), y - rnd(1, 2), z + rnd(-1, 1), rnd(1.7, 3), rnd(1.1, 1.7), { glow: 0, muck: 1, vx: rnd(-1, 2), vy: -6.5 - rnd(0, 3), vz: -14, thick: 1 }); } }
+    // (it's a good half a second behind him by the time it's down)
+    const land = z + 20; if (z < 212) { F.douse((a, b) => b > land); for (const p of [...B.pools]) if (p.z > land) { B.pools.splice(B.pools.indexOf(p), 1); hot.push([p.x, p.z, 0]); if (heard < 3 && p.z < 204 - heard * 15) { heard++; G.sySfx('douse', V.set(p.x, G.h(p.x, p.z) + 1, p.z).clone(), 1, 1.02 - heard * .09, 26); } } } if (z < 158) wet(); if (z < 118) out(); if (z < 60) G.fly('duster', null);
+  }); G.also((function* () { for (;;) { const dt = yield* tick(); slop.step(dt); for (const q of hot) { q[2] += dt; if (Math.random() < dt * (G.lite ? 1.8 : 4) * Math.exp(-q[2] / 3.4)) B.smoke(q[0] + rnd(-3, 3), G.h(q[0], q[1]) + rnd(.2, .9), q[1] + rnd(-2.6, 2.6), rnd(1.5, 2.8), rnd(2.4, 4), { glow: 0, grey: rnd(.5, .72), vy: rnd(1.3, 3), vx: rnd(.1, 1.2), thick: .4 }); } } })()); return S;
 }
 // everybody who's left, in two rows, with a sheet over them, and the first two in the barrow
 function laid(G) {
