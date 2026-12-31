@@ -140,14 +140,19 @@ export class Party {
   burst(x, y, z, n = 30, v = 6, s = 1, floor = 0) { for (let k = 0; k < n; k++) { const q = this.p[this.i = (this.i + 1) % this.n], a = Math.random() * PI * 2, u = Math.random() * 1.6 - .5; Object.assign(q, { t: 1.1 + Math.random() * .9, x, y, z, vx: Math.cos(a) * v * Math.random(), vy: v * u + v * .4, vz: Math.sin(a) * v * Math.random(), a, w: (Math.random() - .5) * 22, s: s * (.6 + Math.random() * .8), g: floor }); } }
   step(dt) { this.p.forEach((q, i) => { if (q.t <= 0) return; q.t -= dt; if (q.t <= 0) { this.lots.off(i); return; } const f = Math.exp(-1.6 * dt); q.vx *= f; q.vz *= f; q.vy = q.vy * f - 7 * dt; q.x += q.vx * dt; q.y = Math.max(q.g + .04, q.y + q.vy * dt); q.z += q.vz * dt; q.a += q.w * dt; this.lots.put(i, q.x, q.y, q.z, q.a, q.s * Math.min(1, q.t * 3), q.a * 1.3, q.a * .7); }); }
 }
-/* A few big pixels where somebody's trousers ought to be. There's nothing behind it: it's a person in no clothes, and they come out
-   of the box like a shop dummy. It faces you, and it won't keep still */
+/* What they'd do on the telly: a handful of small squares, just big enough, where somebody's got no clothes on. There's nothing behind
+   it: it's a person with nothing on, and they come out of the box like a shop dummy. The squares are the colour of them, lighter in the
+   middle and darker round the sides like they are, there's none out past the edge of them, and it won't keep still */
 export class Pixels {
-  constructor(skin = 0xc99672, w = .5, h = .42, nx = 7, ny = 6) {
-    const n = nx * ny, c = this.c = new THREE.DataTexture(new Uint8Array(n * 4).fill(255), nx, ny); c.magFilter = c.minFilter = THREE.NearestFilter; c.colorSpace = THREE.SRGBColorSpace; c.needsUpdate = true; this.n = [nx, ny]; this.t = 0; const s = new THREE.Color(skin); this.rgb = [s.r, s.g, s.b].map(v => Math.pow(v, 1 / 2.2) * 255);
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: c, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.roll();
+  constructor(skin = 0xc99672, w = .3, h = .25, nx = 9, ny = 8) {
+    const n = nx * ny, c = this.c = new THREE.DataTexture(new Uint8Array(n * 4), nx, ny); c.magFilter = c.minFilter = THREE.NearestFilter; c.colorSpace = THREE.SRGBColorSpace; this.n = [nx, ny]; this.t = 0; this.w = Array.from({ length: n }, () => Math.random()); const s = new THREE.Color(skin); this.rgb = [s.r, s.g, s.b].map(v => Math.pow(v, 1 / 2.2) * 255);
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: c, alphaTest: .5, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.roll();
   }
-  roll() { const [nx, ny] = this.n, d = this.c.image.data; for (let i = 0; i < nx * ny; i++) { const k = .74 + Math.random() * .36, p = Math.random() * .06; for (let j = 0; j < 3; j++) d[i * 4 + j] = clamp(this.rgb[j] * (k + (j ? 0 : p)), 0, 255); } this.c.needsUpdate = true; }
-  // round the middle of them, between them and whoever's looking
-  step(dt, x, y, z, cam, out = .3) { if ((this.t -= dt) <= 0) { this.t = .11; this.roll(); } const m = this.mesh, dx = cam.x - x, dy = cam.y - y, dz = cam.z - z, l = Math.hypot(dx, dy, dz) || 1; m.position.set(x + dx / l * out, y + dy / l * out, z + dz / l * out); m.lookAt(cam); }
+  roll() {
+    const [nx, ny] = this.n, d = this.c.image.data, W = this.w; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i, x = Math.abs((i + .5) / nx * 2 - 1), y = Math.abs((j + .5) / ny * 2 - 1), r = x ** 2.3 + y ** 2.3; W[k] += (Math.random() - W[k]) * .5; const l = (1 - .3 * x * x) * (.86 + W[k] * .2); for (let q = 0; q < 3; q++) d[k * 4 + q] = clamp(this.rgb[q] * (l + (q ? 0 : W[k] * .035)), 0, 255); d[k * 4 + 3] = r < .98 + (W[k] - .5) * .3 ? 255 : 0;
+    } this.c.needsUpdate = true;
+  }
+  // round the middle of them. It's as big as it'd be right on them, but in front of anything of theirs that sticks out (out: how far)
+  step(dt, x, y, z, cam, out = .3) { if ((this.t -= dt) <= 0) { this.t = .12; this.roll(); } const m = this.mesh, p = cam.position, dx = p.x - x, dy = p.y - y, dz = p.z - z, l = Math.hypot(dx, dy, dz) || 1, o = Math.min(out, l * .6); m.position.set(x + dx / l * o, y + dy / l * o, z + dz / l * o); m.scale.setScalar((l - o) / l); m.quaternion.copy(cam.quaternion); }
 }
