@@ -241,7 +241,7 @@ export function makePictures({ renderer, on, low = false }) {
   P.lost = () => { gone = true; };
   // Once three.js has started again: pack every picture again, handing each to the chip as it's done. Gives how many didn't make it.
   P.back = async show => {
-    if (P.on) try { start(); } catch (e) { P.why = String(e.message || e); console.warn('pictures', P.why); } finally { if (gl && !gl.isContextLost()) renderer.resetState(); } gone = false; wake.splice(0).forEach(f => f()); pump(); if (!P.on) return P.all.size;
+    if (P.on) try { start(); } catch (e) { P.on = false; P.why = String(e.message || e); console.warn('pictures', P.why); } finally { if (gl && !gl.isContextLost()) renderer.resetState(); } gone = false; wake.splice(0).forEach(f => f()); pump(); if (!P.on) return P.all.size;
     const L = [...P.all].filter(o => o.users.size); let n = 0, bad = 0; await Promise.all(L.map(async o => { try { if (!o.blocks) await o.make(3); for (const t of o.users) { again(t); if (!gl.isContextLost()) renderer.initTexture(t); } } catch (e) { bad++; console.warn('picture', o.name, e); } show?.(++n / L.length); })); return bad;
   };
   P.ready = (async () => { try { start(); await test(); P.on = true; } catch (e) { P.why = String(e.message || e); console.warn('pictures stay as they are:', P.why); drawn.clear(); } finally { if (gl && !gl.isContextLost()) renderer.resetState(); } return P.on; })();
