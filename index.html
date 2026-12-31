@@ -12404,10 +12404,10 @@ function frameDo() {
     camera.position.set(0, 60, 120); camera.lookAt(0, 0, 0);
   }
   if (collider) hereStep(raw);
-  if (collider && !LOST.on) { PIC.step(performance.now()); slodStep(); dtlStep(raw); if (SLOD.done || SLOD.failed) SLIM.step(DTL.list, performance.now()); mtTvRender(dt); blobStep(); mtkShade(); }
+  if (collider && !LOST.on) { camera.updateMatrixWorld(); PIC.step(performance.now()); slodStep(); dtlStep(raw); if (SLOD.done || SLOD.failed) SLIM.step(DTL.list, performance.now()); mtTvRender(dt); blobStep(); mtkShade(); }
   adjustResolution(raw);
-  if (RSZ.want) applyResize();
-  fmxCine(raw); drawFrame(raw); bubDom();
+  if (RSZ.want) { applyResize(); SY.held = 9; }
+  fmxCine(raw); if (!syWaits()) drawFrame(raw); bubDom();
   window.__game.fps = 1000 / ftAvg;
 }
 renderer.setAnimationLoop(frame);
@@ -12419,7 +12419,7 @@ renderer.setAnimationLoop(frame);
 // (phones and tablets on Normal graphics hide anything under about 2 screen pixels across rather than 1, and swap the scan for its
 // simpler versions at a 1-pixel error rather than half: a fifth fewer draws at the yard, which a phone notices and the eye doesn't)
 const TOUCH_LITE = GFX.touch && !HIGH;
-const DTL = { scan: 0, map: new Map(), list: [], i: 0, scanT: 0, PX: TOUCH_LITE ? 2 : 1.0, fov: 0 };
+const DTL = { scan: 0, map: new Map(), list: [], i: 0, scanT: 0, PX: TOUCH_LITE ? 2 : 1.0, fov: 0, at: new THREE.Vector3() };
 // the machines have a light version each for further off (machine-lod.mjs), and their hundreds of pieces are left out while it's on
 let MLOD = null;
 function mlodStart() {
@@ -12470,8 +12470,8 @@ function dtlStep(dt) {
   DTL.scanT -= dt; if (DTL.scanT <= 0) { DTL.scanT = HIGH && !DTL.scan ? 1 : 2; dtlScan(); }
   const L = DTL.list, n = L.length; if (!n) return;
   const f = dtlF(), far = scene.fog ? scene.fog.far : Infinity;
-  const all = Math.abs(camera.fov - DTL.fov) > DTL.fov * 0.15; if (all) DTL.fov = camera.fov;      // zoomed in or out: check them all now
   _dtlC.setFromMatrixPosition(camera.matrixWorld);
+  const all = Math.abs(camera.fov - DTL.fov) > DTL.fov * 0.15 || _dtlC.distanceToSquared(DTL.at) > 9; if (all) DTL.fov = camera.fov; DTL.at.copy(_dtlC);      // zoomed in or out, or a cut to somewhere else: check them all now (a few hundred at a time, and what had been too far off kept popping in for half a second after it)
   for (let k = 0, N = all ? n : Math.min(n, 400); k < N; k++) {
     dtlTry(L[DTL.i = (DTL.i + 1) % n], f, far);
   }
@@ -30630,6 +30630,9 @@ const SY_SHOT = {
   // bolted to a car: eye and look are [left, up, ahead] of it
   car(C, [name, eye, look, o = {}]) { const v = VEH[name], st = v === activeVeh() ? S : v.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), put = (p, out) => out.set(st.pos.x + fz * p[0] + fx * p[2], st.pos.y + p[1], st.pos.z - fx * p[0] + fz * p[2]); C.fov = camera.aspect < 1 ? Math.min(78, (o.fov || 46) * 1.55) : o.fov || 46; put(eye, C.eye); put(look, C.at); },
 };
+// A cut, or the end of a scene. The story runs after the camera's been put for this frame, so everybody's already where the next shot wants them and you'd be looking at them from the
+// last one, standing any old how: a flash of the wrong thing on every cut. So the last picture stays up for that one frame, and the next one drawn has the lot of it right
+function syWaits() { const cut = SY.cutOff || SY.scene && !!SY.cam && !SY.cam.set; SY.cutOff = false; if (!cut || SY.held > 1) { SY.held = 0; return false; } SY.held = (SY.held || 0) + 1; return true; }
 function syShot(kind, a) { if (!SY_SHOT[kind]) throw new Error('no such shot: ' + kind); return { kind, a, t: 0, side: 1, turn: undefined, fov: 40, eye: new THREE.Vector3(), at: new THREE.Vector3(), set: false }; }
 // is there a wall between them, or somebody else's head? 0 for all clear
 function syMuddle(C) {
@@ -30984,7 +30987,7 @@ function syHost() {
     T: THREE, ST, PL, FP, scene, camera, VEH, F, S, input, NPC, THF, TW, MT, MM, AG, DM, WPN, GOLF, DAZZA, HOME, farmRoad, THF_ROUTE, townPoint, townYaw: TWN.streetYaw, TWN, S0: SY, locked: false, rolling: false,
     get t() { return SY.t; }, get me() { return plRealPos(); }, get in() { return activeName; },
     sceneOn() { SY.scene = true; SY.skip = false; SY.cam = null; SY.want = 0; twMark(null); releaseControls(); const s = syUi().skip; s.innerHTML = 'Skip' + (typeof PCL !== 'undefined' && PCL.on ? '<kbd>Esc</kbd>' : ''); syHud(); },
-    sceneOff() { if (SY.skip) SY.black = 1; SY.scene = SY.skip = false; SY.cam = SY.shy = null; SY.said = ''; syHush(); camInit = false; DTL.fov = 0; syHud(); },
+    sceneOff() { SY.cutOff = true; if (SY.skip) SY.black = 1; SY.scene = SY.skip = false; SY.cam = SY.shy = null; SY.said = ''; syHush(); camInit = false; DTL.fov = 0; syHud(); },
     skipped: () => SY.skip, shot(kind, ...a) { SY.cam = syShot(kind, a); }, line: syLine, talking: () => !!SY.line, hush: syHush,
     // black: go dark, do that, and come back up. shut: just go dark. open: just come up
     *black(fn) { SY.want = 1; yield () => SY.black >= 1; const g = fn && fn(G); if (g && typeof g.next === 'function') yield* g; yield .06; SY.want = 0; }, *shut() { SY.want = 1; yield () => SY.black >= 1; }, open() { SY.want = 0; },
