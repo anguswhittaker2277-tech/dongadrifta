@@ -4,7 +4,8 @@ import {fields, fieldAt, storages, storageAt, lanes, onFarm, contains, farmMask,
 import {cell} from '../cultivation.mjs';
 import {packBits, paintSwath} from '../field-state.mjs';
 import {channels,channelPoint,irrigationAt,cottonHeads,siphonRows} from '../irrigation.mjs';
-import {wheat} from '../wheat.mjs';
+import {combineHome,motherHome,binHome,receival} from '../wheat.mjs';
+import {wheat,cotton,cropBits,readCrop,cropBounds} from '../crop-grid.mjs';
 
 const mask=farmMask();
 function sample(x,z){
@@ -57,11 +58,42 @@ test('reservoirs fit the notches at 1 and 5 and the west side of 11 and 13',()=>
   assert.ok(!storageAt(-730,570));
 });
 
-test('Field 6 keeps the two working patches and the MotherBin headland',()=>{
-  const {x0,z0,N,C}=wheat;
-  for(const [x,z,w,h] of [[x0,z0,N*C,N*C],[-152,-128,66,80],[-170,46,25,6]]){
-    for(const u of [x,x+w])for(const v of [z,z+h])assert.equal(fieldAt(u,v)?.id,6);
+test('all harvest cells match the numbered paddocks, row positions and ground texture',()=>{
+  const mask=new Uint8Array(cropBounds.width*cropBounds.height);
+  for(const f of fields){
+    assert.equal(cotton.at(...f.at)>=0,[4,6,8].includes(f.id));
+    assert.equal(wheat.at(...f.at)>=0,f.id===2);
   }
+  assert.ok(cotton.count>150000 && wheat.count>20000);
+  for(const grid of [cotton,wheat]){
+    for(let k=0;k<grid.count;k++){
+      const x=grid.x(k),z=grid.z(k);
+      assert.equal(grid.at(x,z),k);
+      assert.equal(grid===cotton?fieldAt(x,z).t:fieldAt(x,z).id,grid===cotton?1:2);
+      grid.paint(mask,k,1);
+    }
+  }
+  assert.equal(mask.reduce((n,b)=>n+b,0),cotton.count+2*wheat.count);
+  for(const [x,z] of [[-119,-60],[-150,10],[-390,40]]){
+    assert.ok(cotton.at(x,z)>=0 && wheat.at(x,z)<0);
+    assert.equal(sample(x,z).soil,1);
+  }
+});
+test('EVION and grain bins sit on the clear headland inside Field 2',()=>{
+  for(const [x,z] of [[combineHome.x,combineHome.z],binHome.hitch,[receival.x,receival.z],
+    motherHome.hitch,[motherHome.hitch[0]-25,motherHome.hitch[1]]]){
+    assert.equal(fieldAt(x,z)?.id,2);
+    assert.equal(wheat.at(x,z),-1);
+  }
+});
+test('crop snapshots compress normal passes, round-trip dense cuts and reject broken runs',()=>{
+  const bytes=new Uint8Array(Math.ceil(cotton.count/8));
+  bytes.fill(255,14,900);
+  assert.ok(cropBits(bytes).length<30);
+  assert.deepEqual(readCrop(cropBits(bytes),bytes.length),bytes);
+  for(let i=0;i<bytes.length;i++)bytes[i]=i%256;
+  assert.deepEqual(readCrop(cropBits(bytes),bytes.length),bytes);
+  for(const bad of ['~','~AAAA','~////','~AAEE','~bad',null])assert.equal(readCrop(bad,bytes.length),null);
 });
 
 test('all drone and duster passes stay inside a single cotton field',()=>{

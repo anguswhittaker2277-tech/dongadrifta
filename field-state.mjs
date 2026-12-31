@@ -1,4 +1,4 @@
-// A bit per sample. Field 6 fits in 330 bytes before base64 encoding.
+// A bit per sample.
 export function packBits(bytes) {
   let text='';
   for (let i=0;i<bytes.length;i+=8192) text+=String.fromCharCode(...bytes.subarray(i,i+8192));

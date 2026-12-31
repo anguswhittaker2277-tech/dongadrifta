@@ -1,21 +1,42 @@
 import {waterPanel,drawFlow} from './water-panel.mjs';
 import {channels} from './irrigation.mjs';
-import {fields,storages,lanes,fieldAt,storageAt,rowAngle} from './wingfield.mjs';
+import {fields,wheatField,storages,lanes,fieldAt,storageAt,rowAngle} from './wingfield.mjs';
 
 const ink='#172b28', cream='#fff5d9', gold='#ffce5a';
-const names=['','Cotton','Prepared beds','Stubble','','Water & channels'];
-const colours=['','#79975b','#a36c4b','#c19d56','','#4298b2'];
+const names=['','Cotton','Prepared beds','Stubble','Wheat','Water & channels'];
+const type=f=>f===wheatField?4:f.t;
+const colours=['','#79975b','#a36c4b','#ae8d66','#e7bd4a','#4298b2'];
 
-export function fieldNumbers(ctx,me,radius,dpr,project,width){
+export function fieldNumbers(ctx,me,radius,dpr,project,height){
   ctx.save();
-  const size=Math.max(10,Math.min(14,90*width/(radius*dpr)))*dpr;
+  const size=Math.max(10,Math.min(14,90*height/(radius*dpr)))*dpr;
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 '+size+'px system-ui';
   for(const f of fields){
     const [x,z]=f.at,dist=Math.hypot(me.x-x,me.z-z);
-    if(dist>radius*.86 || dist*width/(2*radius)<1.5*size)continue;
-    const [u,v]=project(x,z);
+    if(dist*height/(2*radius)<1.5*size)continue;
+    const [u,v]=project(x,z,false);
+    if(u<size || u>ctx.canvas.width-size || v<size || v>ctx.canvas.height-size)continue;
     ctx.beginPath();ctx.arc(u,v,.88*size,0,2*Math.PI);
     ctx.fillStyle='#132522dd';ctx.fill();ctx.fillStyle=cream;ctx.fillText(f.id,u,v);
+  }
+  ctx.restore();
+}
+
+// Trace field edges at screen resolution over the coarse world overview.
+const mapPlots=[...fields,...storages].map(f=>{
+  const xs=f.poly.map(p=>p[0]),zs=f.poly.map(p=>p[1]);
+  return {f,x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs)};
+});
+export function localFields(ctx,me,ppm,dpr,reach){
+  if(me.x-reach>120 || me.x+reach< -1005 || me.z-reach>700 || me.z+reach< -1290)return;
+  ctx.save();ctx.scale(ppm,ppm);ctx.translate(-me.x,-me.z);
+  ctx.lineWidth=1.3*dpr/ppm;ctx.lineJoin='round';
+  for(const {f,x0,x1,z0,z1} of mapPlots){
+    if(me.x+reach<x0 || me.x-reach>x1 || me.z+reach<z0 || me.z-reach>z1)continue;
+    ctx.beginPath();
+    for(const p of f.poly)ctx.lineTo(...p);
+    ctx.closePath();ctx.fillStyle=colours[type(f)];ctx.fill();
+    ctx.strokeStyle='#4b4235';ctx.stroke();
   }
   ctx.restore();
 }
@@ -44,7 +65,7 @@ function plan(ctx,project,scale,pixel,selected){
   for(const lane of lanes){path(lane);ctx.stroke();}
   for(const item of [...fields,...storages]){
     path(item.poly);ctx.closePath();
-    ctx.fillStyle=colours[item.t];ctx.fill();
+    ctx.fillStyle=colours[type(item)];ctx.fill();
     ctx.save();ctx.clip();
     ctx.strokeStyle='#142b2540';ctx.lineWidth=pixel*.8;
     ctx.beginPath();
@@ -105,7 +126,7 @@ export function installFieldMap(box,redraw,state,send){
     <button class="fieldToggle" type="button" aria-pressed="false">Fields</button>
     <section class="fieldInfo">
       <header>FIELD MAP<h2>Wingfield</h2></header>
-      <div class="fieldKey">${[1,2,3,5].map(t=>`<span><i style="background:${colours[t]}"></i>${names[t]}</span>`).join('')}</div>
+      <div class="fieldKey">${[1,4,2,3,5].map(t=>`<span><i style="background:${colours[t]}"></i>${names[t]}</span>`).join('')}</div>
       <div class="fieldDetail" aria-live="polite"></div>
       <button type="button" class="waterOpen">Irrigation</button>
       <div class="fieldNav"><button type="button" aria-label="Previous field">‹</button><span>SELECT FIELD</span><button type="button" aria-label="Next field">›</button></div>
@@ -121,7 +142,7 @@ export function installFieldMap(box,redraw,state,send){
     selected=f;dirty=true;
     if(!f)detail.innerHTML='<b>14 fields</b>Tap a field or water storage for details';
     else if(f.t===5)detail.innerHTML='<b>Reservoir</b>'+(f.ml?f.ml.toLocaleString('en-AU')+' ML':'Field 1 storage');
-    else detail.innerHTML=`<b>Field ${f.id}</b>${names[f.t]} · ${hectares(f.poly)} ha<br>${f.ha.toFixed(1)} ha on farm plan`;
+    else detail.innerHTML=`<b>Field ${f.id}</b>${names[type(f)]} · ${hectares(f.poly)} ha<br>${f.ha.toFixed(1)} ha on farm plan`;
   }
   function show(on){
     box.classList.toggle('fields',on);

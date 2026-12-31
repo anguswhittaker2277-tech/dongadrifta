@@ -17,6 +17,25 @@ function install(){
         siphons:farmFields.filter(f=>scene.getObjectByName('Cotton siphons · Field '+f.id)).map(f=>f.id)
       };
     },
+    cottonPass(id){
+      const [x,z]=farmFields[id-1].at;
+      if(activeName!=='foot')setActive('foot');
+      standFarmerAt({x,y:groundAt(x,z,5,0),z},AG_ROW,false);
+      wait(.3);
+      const before=CF.left;
+      if(!hpPick())return false;
+      wait(1.4);
+      return before-CF.left===1;
+    },
+    pickerPass(){
+      enterVehicle('picker',true);
+      const [x,z]=farmFields[3].at;
+      funPut(x+25,z,AG_ROW);wait(.5);
+      const before=CF.left;
+      doAction('cp:on');doAction('cp:hdr');wait(4.5);
+      keys.add('w');wait(5);keys.delete('w');
+      return {cut:before-CF.left,load:CP.acc+CP.ch};
+    },
     chatMode(on){MP.on=on;CHAT.box.classList.toggle('mp',on);},
     water(t=0){
       for(let i=0;i<t*10;i++)waterStep(.1);
@@ -92,6 +111,12 @@ function install(){
       if(view==='channel'){
         camera.position.set(-549,4.5,407.5);camera.lookAt(-539,.71,412);
       }
+      if(view==='wheat'){
+        camera.position.set(-142,5.6,545);camera.lookAt(-155,1,519);
+      }
+      if(view==='cotton'){
+        camera.position.set(-368,3.6,34);camera.lookAt(-362,.55,17);
+      }
       if(view==='aerial'){
         camera.position.set(-544,42,213);camera.lookAt(-514,0,144);
       }
@@ -130,7 +155,15 @@ function install(){
     }
     await page.locator('#minimap')[click]({timeout:8000});
     const localMap=await page.locator('#mapSheet canvas').boundingBox();
-    assert.ok(Math.abs(localMap.width-localMap.height)<1,'expanded radar stays square');
+    assert.ok(Math.abs(localMap.width/localMap.height-1.5)<.015,'expanded map is 3:2');
+    const zoom=page.locator('#mapSheet [data-z="-1"]');
+    for(let i=0;i<4;i++)await zoom[click]();
+    await capture(mobile?'Open-map-phone':'Open-map-desktop');
+    assert.ok(await page.locator('#mapSheet canvas').evaluate(cv=>{
+      const c=cv.getContext('2d');
+      return [[1,1],[cv.width-2,1],[1,cv.height-2],[cv.width-2,cv.height-2]].every(
+        p=>c.getImageData(...p,1,1).data[3]===255);
+    }),'expanded map fills its corners');
     const toggle=page.locator('.fieldToggle');
     await toggle[click]({timeout:8000});
     await capture(mobile?'Wingfield-phone':'Wingfield');
@@ -142,6 +175,8 @@ function install(){
       await canvas[click]({position,timeout:5000});
       return page.locator('.fieldDetail').innerText();
     };
+    assert.match(await pick(-238,467),/Field 2\s+Wheat/);
+    assert.match(await pick(-342,14),/Field 6\s+Cotton/);
     assert.match(await pick(-660,-926),/Field 13\b/);
     assert.match(await pick(-850,175),/850 ML/);
     assert.match(await pick(-804,569),/Field 1\b/);
@@ -264,12 +299,18 @@ function install(){
     const crossing=await page.evaluate(()=>checkFarm.crossing());
     console.log('Field 6 crossing',crossing);
     assert.ok(crossing.rise>.6 && crossing.wet>0 && crossing.z>152);
+    for(const id of [4,6,8]){
+      assert.ok(await page.evaluate(id=>checkFarm.cottonPass(id),id),'pick cotton in field '+id);
+    }
     if(!mobile){
-      for(const view of process.env.SHOTS?['siphons','channel','aerial','ground']:['siphons']){
+      for(const view of process.env.SHOTS?['cotton','wheat','siphons','channel','aerial','ground']:['siphons']){
         const frame=await page.evaluate(v=>checkFarm.render(v),view);
         if(process.env.SHOTS)require('fs').writeFileSync(process.env.SHOTS+'/Wingfield-'+view+'.jpg',Buffer.from(frame,'base64'));
       }
     }
+    const picker=await page.evaluate(()=>checkFarm.pickerPass());
+    console.log('Field 4 picker',picker);
+    assert.ok(picker.cut>=12 && picker.load>0);
     assert.deepEqual(errors,[]);
     console.log('Wingfield checks passed',mobile?'touch':'desktop');
   }finally{await browser.close();}

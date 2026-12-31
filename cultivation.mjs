@@ -40,13 +40,10 @@ export function cultivate(ground,op,a,b,c,d,visit) {
   triangle(ground,op,b,c,d,visit);
 }
 
-// Guide the centre of the row units along the nearest full pass. Field 6
-// has 66 rows, so finish with an overlapping pass tight to the far edge.
-export function rowGuide(field,x,yaw,width) {
-  const first=field.x0+width/2, last=field.x0+field.rows-width/2;
-  const lane=Math.max(0,Math.round((x-first)/width));
-  const centre=Math.min(last,first+lane*width);
-  const target=Math.abs(x-last)<Math.abs(x-centre) ? last : centre;
+// Use one GPS grid across the cotton fields. The centre of each full
+// swath sits half a pass from a multiple of its working width.
+export function rowGuide(x,yaw,width) {
+  const target=(Math.floor(x/width)+.5)*width;
   const forward=Math.cos(yaw);
   if (Math.abs(forward)<.94) return 'GPS align with rows';
   // Local +X is the driver's left, which reverses on the return pass.

@@ -47,13 +47,14 @@ const install = () => {
       wpnVehDamage(VEH.trophy, 9999, V(0, -1, 0), 'boom'); const b = VEH.bmw.model.root; b.updateWorldMatrix(true, true); damageContact(VEH.bmw, VEH.bmw.state, b.localToWorld(V(.4, .65, VEH.bmw.spec.front - .22)), V(0, 0, -1).transformDirection(b.matrixWorld), 150, 15, true);
       const wall = p => p.kind === 'wall' && !p.fixed && p.obj, part = STRUCTS.groups.find(g => g.D && !g.keep && g.parts.some(wall)).parts.find(wall); part.alive = false; part.obj.visible = false; STRUCTS.dirty = true;
       const c = (x, z) => V(x, 0, z); for (let i = 0; i < 40; i++) cultAdd(IMPL.list[0], c(-100 + i * 2, -100), c(-98 + i * 2, -100), c(-100 + i * 2, -98), c(-98 + i * 2, -98), 0);
+      for (let k = 4000; k < 4130; k++) cfPick(k); { const a = HARV.snapshot(), b = new Uint8Array(Math.ceil(HV.total / 8)); b.fill(255, 40, 60); a[0] = cropBits(b); a[a.length - 4] = 3000; HARV.restore(a); }
       wpnTake('shotgun'); WPN.ammo.shotgun = 17; WX.hour = 20.5; WX.mode = 'storm'; WX.cycle = false; WX.dirty = true; const d = VEH.duster.st; d.pos.y += 60; d.landed = false; placeAircraft(VEH.duster); __game.enterNow('buggy'); S.car = null; S.pos.set(140, groundAt(140, 90, 30, 0), 90); S.yaw = 2; HR.up = 200;
     },
     // everything that was put about, as it is now
     get all() {
       const at = s => [r1(s.pos.x), r1(s.pos.z), r1(((s.yaw % 6.2832) + 6.2832) % 6.2832)];
       return { you: activeName, at: at(S), cars: Object.fromEntries(['bmw', 'tractor', 'scooter', 'mack'].map(n => [n, at(VEH[n].state)])), wreck: !!VEH.trophy.wrecked, flat: DMG.v.suv?.tyres?.map(t => +t.popped).join(''), dents: DMG.v.bmw?.contacts?.length || 0, door: !!VEH.bmw.door.tgt,
-        tools: IMPL.list.slice(0, 3).map(I => [implOwner(I) || '', r1(I.hitch.x), r1(I.hitch.z)]), pile: r1(PILES[0]?.vol || 0), shed: GS.want, load: TIP.load, arm: r1(TB.ext), picked: CP.acc, modules: CP.mods.map(m => m.netId), trailer: M8.slots.filter(Boolean).length, broken: yardStructures().broken, worked: CULT.used, gun: [WPN.owned.shotgun, WPN.ammo.shotgun], sky: [WX.hour, WX.mode] };
+        tools: IMPL.list.slice(0, 3).map(I => [implOwner(I) || '', r1(I.hitch.x), r1(I.hitch.z)]), pile: r1(PILES[0]?.vol || 0), shed: GS.want, load: TIP.load, arm: r1(TB.ext), picked: CP.acc, modules: CP.mods.map(m => m.netId), trailer: M8.slots.filter(Boolean).length, broken: yardStructures().broken, worked: CULT.used, cotton: CF.total - CF.left, wheat: [HV.total - HARV.state.left, HARV.state.litres], gun: [WPN.owned.shotgun, WPN.ammo.shotgun], sky: [WX.hour, WX.mode] };
     },
     get told() { return [HERE.on, HERE.why, HERE.n, !!HERE.last]; }, toast() { return $('toast').textContent; }, get stopped() { return !$('lerr').hidden || !$('loader').classList.contains('done') || goingAgain; },
     mission() { return SY.run && !SY.busy ? [SY.M.id, SY.run.i, SY.x0, [...SY.bill0]] : null; }, start(id, i) { syStart(id, i); }, earn() { SY.x0 = [true, false]; SY.bill0.set('One shed door', 120); }, save() { hereSave(true); }, clock() { return WX.t; }, ev: s => eval(s),
@@ -73,7 +74,7 @@ const checks = {
   async 'the rules'() { await rules(); },
   async 'the page is killed: everything goes back where it was'() {
     const D = await device(); let p = await D.open(); assert.deepEqual(await p.evaluate(() => kg.told), [true, '', 0, false]); await p.evaluate(() => kg.seed()); await nap(1500); const was = await p.evaluate(() => { kg.save(); return kg.all; });
-    assert.ok(was.wreck && was.dents && was.door && was.tools[0][0] === 'tractor' && was.broken.length && was.worked >= 40 && was.trailer && was.flat.includes('1'), JSON.stringify(was));
+    assert.ok(was.wreck && was.dents && was.door && was.tools[0][0] === 'tractor' && was.broken.length && was.worked >= 40 && was.cotton >= 130 && was.wheat[0] === 160 && was.wheat[1] === 3000 && was.trailer && was.flat.includes('1'), JSON.stringify(was));
     const size = await p.evaluate(() => ['wfy.here', 'wfy.yard', 'wfy.trail'].map(k => localStorage[k].length)); assert.ok(size[0] < 2500 && size[1] < 60000, size.join()); await D.kill(p); p = await D.open(); await nap(800);
     const now = await p.evaluate(() => kg.all), near = (a, b, what) => { if (typeof a === 'number') assert.ok(Math.abs(a - b) <= .31, `${what}: ${a} then, ${b} now`); else if (a && typeof a === 'object') for (const k of Object.keys(a)) near(a[k], b?.[k], what + '.' + k); else assert.equal(b, a, what); }; near(was, now, 'yard');
     assert.deepEqual(await p.evaluate(() => kg.told), [true, 'closed', 1, true]); assert.match(await p.evaluate(() => localStorage['wfy.stops']), /"why":"closed"/);

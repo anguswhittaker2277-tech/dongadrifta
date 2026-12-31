@@ -3,13 +3,12 @@ import {coverage} from './field-state.mjs';
 // North is -Z. The printed 1,500 m bar and the listed areas give a scale of
 // about one game metre per three real metres after correcting the photo's
 // perspective. The east ends of 4, 6 and 8 fit the scanned yard and homestead.
-// Preserve the working wheat and cotton rows at the east end of Field 6.
 export const rowAngle=.043;
 const field=(id,ha,t,at,poly)=>({id,ha,t,at,poly,row:rowAngle});
 // ha is the printed area. t uses the ground shader's cotton, beds and stubble.
 export const fields=[
   field(1,36.2,3,[-804,569],[[-903,506],[-717,464],[-715,513],[-686,517],[-678,656],[-801,683],[-897,649]]),
-  field(2,114.6,2,[-238,467],[[-546,432],[-108,326],[-88,332],[45,299],[84,495],[-535,637]]),
+  field(2,114.6,3,[-238,467],[[-546,432],[-108,326],[-88,332],[45,299],[84,495],[-535,637]]),
   field(3,69.6,2,[-738,345],[[-914,287],[-905,272],[-577,195],[-566,420],[-903,495]]),
   field(4,117.3,1,[-270,259],[[-564,189],[-109,85],[-83,137],[13,146],[41,281],[-548,417]]),
   field(5,50.1,3,[-684,84],[[-932,34],[-594,-49],[-581,184],[-762,226],[-769,105],[-792,90],[-926,116]]),
@@ -23,6 +22,7 @@ export const fields=[
   field(13,94.3,3,[-660,-926],[[-898,-948],[-430,-1104],[-413,-879],[-887,-747]]),
   field(14,102.4,2,[-178,-1069],[[-419,-1107],[52,-1263],[70,-1011],[-402,-882]])
 ];
+export const wheatField=fields.find(f=>f.id===2);
 const dam=(ml,poly)=>({ml,poly,t:5,row:0});
 export const storages=[
   dam(1400,[[-1005,-939],[-914,-967],[-894,-587],[-985,-566]]),
@@ -74,7 +74,7 @@ export const jobs={
 
 // RG8 at one metre per sample. Red stores the exact soil type and tint,
 // green the soft edges of the fields and tracks. Only green is filtered.
-export function farmMask(blocks=[]){
+export function farmMask(){
   const {x0,z0,x1,z1}=farmBounds, width=x1-x0,height=z1-z0;
   const soil=new Uint8Array(width*height);
   function fill(poly,value){
@@ -110,7 +110,6 @@ export function farmMask(blocks=[]){
     fill(poly,5*32+14);
   }
 
-  for(const {t,poly} of blocks)fill(poly,32*t+16);
   const pixels=new Uint8Array(2*soil.length);
   // Green runs from 0 in a field to 64 on the headland and 255 on
   // the track centre. Distances stay smooth along diagonals, without

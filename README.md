@@ -135,7 +135,7 @@ Nobody else can pinch what he's brought you for the first few minutes. With mate
 
 Tap the minimap and select **Fields** to open the north-up farm plan. Tap a paddock or use the arrows to see its number, ground cover, playable area and the hectares on the original plan. **Local map** returns to your previous zoom.
 
-Wingfield is about one third of the real driving distances, with 14 paddocks covering roughly 144 playable hectares. Follow the two offset centre tracks and watch for numbered signs at the turn-ins. The smaller western fields wrap around the water storages. The yard and homestead stay on the eastern side. You can work soil across the farm. The harvestable wheat and cotton blocks remain at the eastern end of Field 6.
+Wingfield is about one third of the real driving distances, with 14 paddocks covering roughly 144 playable hectares. Follow the two offset centre tracks and watch for numbered signs at the turn-ins. The smaller western fields wrap around the water storages. The yard and homestead stay on the eastern side. Open the rectangular minimap and zoom out to see the numbered paddocks. Choose **Fields** for the north-up plan. Harvest wheat in **Field 2** (gold) and pick cotton in **Fields 4, 6 and 8** (green). The crop follows the paddock boundaries with room to turn at the ends of the rows.
 
 The field arrows point north, from the head ditches towards the tail drains. Look for the supply channels beside the centre tracks, the slide gates and the crossings at the entrances. The banks lift your wheels, water slows you down and implements stop working over the ditches. In cotton Fields 4, 6 and 8, black siphons arch over the bank into the one-metre furrows between raised rotorbucks.
 
@@ -154,13 +154,13 @@ The field map keeps water moving while solo driving is paused. Settings and wet 
 
 ## Harvesting wheat
 
-Find the **EVION 450** pin at the wheat end of **Field 6**, west of the sheds. The blue **Finch 38T** chaser bin and the silver field bin are beside it. The parked machines start lined up, so you can try the whole job on your own.
+Find the **EVION 450** pin on the southern headland of **Field 2**. The blue **Finch 38T** chaser bin and the silver field bin are beside it. The parked machines start lined up, so you can try the whole job on your own.
 
 1. Choose **Start separator** and **Lower header**. Drive forward through the wheat. The VARIO 620 cuts a 6.2 m pass at up to 10 km/h. Use the header camera to follow the edge of the last cut.
 2. Return to the blue bin or have a mate tow it alongside on your left. Choose **Pipe out**, then **Unload**. Check the pipe camera and the **Finch lined up** message. Use **More** if a control is tucked away.
 3. Reverse the 8R or 9RX up to the eye on the Finch and **Hook up**. Choose **Auger out**, line up over the silver field bin, then **Unload Finch**. The display tracks tonnes stored.
 4. For a deliberate spill, keep unloading as you pull away or run an auger over bare ground. **Off target** warns you before grain falls. Spilled wheat comes out of the load and builds a pile where it lands. **Stop unloading** shuts the flow off.
-5. Clear the block and empty the combine to unlock **Next crop**. It regrows the wheat and keeps the haul and storage totals. Raise the table and stop the separator for 30 km/h road travel.
+5. Clear the field and empty the combine to unlock **Next crop**. It regrows the wheat and keeps the haul and storage totals. Raise the table and stop the separator for 30 km/h road travel.
 
 The EVION holds 8,000 L and unloads at 90 L/s. The game treats wheat as 760 kg/m³, so the 38 tonne Finch carries 50,000 L. Each cut cell yields three litres once per crop.
 
@@ -199,9 +199,9 @@ For **fertilising**, take the little wheeled tractor to the white BIG N tank bes
 
 For **planting**, back the little tractor up to the [John Deere 1705](https://www.deere.com/en-us/products-solutions/planters/mounted-planters/1705-eight-row-36-38-or-40-in-planter-mzuwweg) beside the gas rig. Choose **Hook up**, then **Lower** on picked ground and drive forward. The closing wheels leave eight seed furrows. The HUD tracks planted area separately from fertilising. You can plant without the BIG N tank. Seed boxes need no refills and planting leaves the existing harvest cycle unchanged.
 
-The planter uses GPS in place of mechanical row markers. Near **Field 6**, the existing implement display guides both the planter and gas rig along the nearest 8 m pass. Steer in the arrow’s direction until it reads **GPS on line**. The final pass overlaps to catch the last two rows.
+The planter uses GPS in place of mechanical row markers. In the cotton fields, the implement display guides both the planter and gas rig along the nearest 8 m pass. Steer in the arrow’s direction until it reads **GPS on line**. Follow the same guidance on the return pass.
 
-In **Field 6**, harvest a strip with the cotton picker first. It picks six rows at a time, so make two adjacent passes to clear enough room for the planter or gas rig. The tools automatically lift when they reach standing cotton. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
+In **Fields 4, 6 and 8**, harvest a strip with the cotton picker first. It picks six rows at a time, so make two adjacent passes to clear enough room for the planter or gas rig. The tools automatically lift when they reach standing cotton or wheat. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
 
 The [K-Line Speedtiller](https://k-lineag.com.au/agricultural-machinery/speedtiller), [Gessner Rhino](https://www.gessner.com.au/products/rhino-ripper/) and [Countrywide 8-4](https://www.industrysearch.com.au/8-4-series-offset-disc-plough/p/71419) are modelled in Three.js from photo references. The Speedtiller has three equal 3 m sections, each with 24 individually mounted 22-inch blades and a cage roller. Allow 5.1 m of clearance with both wings folded up. The ripper has 500 mm tine spacing and dual wheels, and the plough uses 28-inch blades at 9-inch front and 10½-inch rear spacing.
 
