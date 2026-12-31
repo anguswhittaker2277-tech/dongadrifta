@@ -106,7 +106,7 @@ export const readSecs = text => Math.max(1.5, Math.min(7, .7 + text.length * .05
 
 /* Plays a scene. Each bit of it is a line, a camera shot (which stays till the next one), a number of seconds, or something to do,
    which can be a generator itself. Skipping goes straight past everything but the bits that must happen. */
-export function* play(G, list) { G.sceneOn(list); if (G.peek) { yield* G.peek(); G.open(); } yield* bits(G, list); G.sceneOff(); }      // (peek: if it's starting in the dark, see syPeek in index.html)
+export function* play(G, list) { G.sceneOn(list); if (G.warm) { yield* G.warm(); G.open(); } yield* bits(G, list); G.sceneOff(); }      // (warm: if it's starting in the dark, see syPeek in index.html)
 // Dazza gets a say: up to three things he could say, and what comes of each. Think about it for too long and it's the first one
 export const pick = (opts, secs = 9) => ({ pick: Object.entries(opts).map(([k, then]) => [say('dazza', k), then]), secs });
 function* picked(G, { pick: P, secs }) {
