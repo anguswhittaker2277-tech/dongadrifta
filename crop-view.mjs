@@ -16,7 +16,7 @@ export const cropOrigin=new T.Vector2(left,top);
 export function cropView(scene,grid,padHeight,low,standing,stubble){
   const size=20,range=low?2:3,capacity=size*size/(2*grid.step);
   // Blend the cards down into the coloured terrain before a tile leaves
-  // the pool. Use the same distance for every vertex of a plant.
+  // the pool. Use the same distance for every vertex of a plant. (One that's been burnt down to a stub is black.)
   const horizon=size*range;
   for(const [,mat] of stubble?[standing,stubble]:[standing]){
     const compile=mat.onBeforeCompile.bind(mat);
@@ -24,8 +24,10 @@ export function cropView(scene,grid,padHeight,low,standing,stubble){
     mat.customProgramCacheKey=()=>cacheKey+'-crop-'+horizon;
     mat.onBeforeCompile=(shader,renderer)=>{
       compile(shader,renderer);
-      shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
+      shader.fragmentShader='varying float vChar;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n  diffuseColor.rgb*=1.-.93*vChar;');
+      shader.vertexShader='varying float vChar;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
+        vChar=1.-step(.6,length(instanceMatrix[1].xyz));
         float farCrop=smoothstep(${horizon-16}.,${horizon}.,distance(cameraPosition,instanceMatrix[3].xyz));
         transformed.y*=1.-farCrop;
       `);
@@ -49,11 +51,11 @@ export function cropView(scene,grid,padHeight,low,standing,stubble){
         const k=grid.index(i,j);
         if(k<0)continue;
         const state=cover[(j-top)*width+i*grid.step-left];
-        const m=state===255?a:state===1?b:null;
+        const m=state===255?a:state?b:null;
         if(!m)continue;
         const x=grid.x(k),z=grid.z(k);
         matrix.makeRotationY(rowAngle+(k%2)*Math.PI);
-        matrix.elements[5]=.91+((k*137)%89)/500;
+        matrix.elements[5]=(.91+((k*137)%89)/500)*(m===b && state>1?.42:1);
         matrix.setPosition(x,padHeight(x,z)-.03,z);
         m.setMatrixAt(m.count++,matrix);
       }
@@ -64,12 +66,17 @@ export function cropView(scene,grid,padHeight,low,standing,stubble){
     }
     tile.dirty=false;
   }
-  function set(k,cut,worked=false){
-    grid.paint(cover,k,cut?(stubble&&!worked?1:0):255);
+  // How one bit of it looks, whatever's really there: 255 standing, 1 stalks, 0 bare, 2 burnt (3 to 12: burnt, and the ground still glowing).
+  function look(k,v){
+    const p=grid.texel(k),was=cover[p];
+    if(was===v)return;
+    grid.paint(cover,k,v);
     cropTexture.needsUpdate=true;
+    if(was>1&&was<99&&v>1&&v<99)return;
     const tile=active.get(key(Math.floor(grid.u(k)/size),Math.floor(grid.v(k)/size)));
     if(tile)tile.dirty=true;
   }
+  const set=(k,cut,worked=false)=>look(k,cut?(stubble&&!worked?1:0):255);
   let lastX,lastZ;
   function follow({x,z}){
     const cx=Math.floor(across(x,z)/size),cz=Math.floor(along(x,z)/size);
@@ -92,5 +99,5 @@ export function cropView(scene,grid,padHeight,low,standing,stubble){
   }
   const occupied=new Set();
   for(let k=0;k<grid.count;k++)occupied.add(key(Math.floor(grid.u(k)/size),Math.floor(grid.v(k)/size)));
-  return {follow,set};
+  return {follow,set,look};
 }
