@@ -105,8 +105,8 @@ function install() {
     },
     line() {
       const I=implOn(activeName);
-      funPut(-148,-117,0);
-      I.hitch.copy(drawbarPos(S,activeName)); I.yaw=0; I.last=null;
+      funPut(rowX(-148,-117),rowZ(-148,-117),AG_ROW);
+      I.hitch.copy(drawbarPos(S,activeName)); I.yaw=AG_ROW; I.last=null;
       wait(.3);
     },
     wetRoad() {
@@ -119,13 +119,11 @@ function install() {
       return !!ROADWORK.storm && roadMesh.visible && WX.wet===0;
     },
     harvest(rows=10) {
-      for (let i=0;i<rows;i++) for(let j=0;j<25;j++) cfPick(j*CF.rows+i);
+      for (let i=0;i<rows;i++) for(let j=0;j<25;j++) cfPick(cotton.index((rows===10?-153:-152)+i,j-64));
     },
     stop() { S.v=S.vx=S.vz=0; wait(.2); },
     report() {
       const I=implOn(activeName);
-      const k=cfCellAt(-148,-121), [,b,n]=CF.where[k], m=new THREE.Matrix4();
-      b.getMatrixAt(n,m);
       const tool=I?.M, wheel=tool?.root.getObjectByName('Dual compactor wheels') || tool?.root.getObjectByName('Transport wheels') || tool?.root.getObjectByName('Gauge wheels') ||
         tool?.root.getObjectByName('Planter gauge wheels');
       const units=tool?.root.getObjectByName('1705 row units');
@@ -145,7 +143,7 @@ function install() {
         if (o.name==='Speedtiller blades') blades.push(o.count);
         if (o.name==='Speedtiller section') {
           const mid=tool.root.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
-          sections.push(Math.round(mid.x*100)/100);
+          sections.push(Math.round(mid.x*100)/100 + 0); // normalise signed zero after rotating into the row
         }
       });
       // All coulters share one mesh. Group their vertices by row centre.
@@ -154,13 +152,19 @@ function install() {
       if (points) for (let j=0;j<points.count;j++) rows.add(Math.floor(points.getX(j))+.5);
       const tank=IMPL.tank, weights=VEHICLES.tractor.weights;
       const strip=CULT.mesh.geometry.attributes.position;
+      // Inspect the middle of the actual angled swath, clear of its ends.
+      const mid=Math.floor(CULT.used/2)*2*(CULT.seg+1)+Math.floor(CULT.seg/2);
+      const k=cfCellAt(strip.getX(mid),strip.getZ(mid));
+      const cleared=k>=0 && cropTexture.image.data[cotton.texel(k)]===0;
       const swath=CULT.used && Math.hypot(strip.getX(0)-strip.getX(CULT.seg),strip.getZ(0)-strip.getZ(CULT.seg));
-      return {swath,seedRows,height,closing,driveTyre,stands,rows:[...rows].sort((a,b)=>a-b),hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
+      const end=(CULT.used*2-1)*(CULT.seg+1);
+      const passLength=CULT.used && Math.hypot(strip.getX(end)-strip.getX(0),strip.getZ(end)-strip.getZ(0));
+      return {swath,passLength,seedRows,height,closing,driveTyre,stands,rows:[...rows].sort((a,b)=>a-b),hitch:I?.hitch.toArray(),mounted:tank.on && tank.root.parent===VEHICLES.tractor.body && !tank.legs.visible && !weights.visible,
         parked:!tank.on && tank.root.parent===scene && tank.legs.visible && weights.visible,front:SPECS.tractor.front,
         tyres:tool?.root.getObjectByName('Rear gauge tyres')?.rotation.x,
         bowl:tool?.root.getObjectByName('Roadking bowl')?.parent.rotation.x,graded:ROADWORK.area,
         wheel:wheel?.rotation.x,discs,rollers,wings,blades,sections,span:I && implWidth(I),id:I?.D.id,low:I?.low,fold:I?.fold,lower:I?.lowered,area:IMPL.ground.area,
-        crop:CF.total-CF.left,cleared:m.elements[0]===0,strip:CULT.used,speed:Math.hypot(S.vx,S.vz)*3.6,
+        crop:CF.total-CF.left,cleared,strip:CULT.used,speed:Math.hypot(S.vx,S.vz)*3.6,
         hud:document.getElementById('cultchip').innerText};
     }
   };
@@ -317,7 +321,7 @@ function install() {
         assert.deepEqual(r.seedRows,[-3.5,-2.5,-1.5,-.5,.5,1.5,2.5,3.5]);
         assert.ok(r.height<1.85 && r.height>1.5,'low profile, no upright marker arms');
         assert.ok(r.span===8 && Math.abs(r.swath-8)<.01,'both the frame and planted strip span eight metres');
-        assert.equal(r.area[i]%8,0,'eight rows of cotton per pass');
+        assert.ok(Math.abs(r.area[i]-8*r.passLength)<=8,'eight metres wide on the angled rows');
         assert.ok(r.closing>r.wheel && r.driveTyre>5,'closing and ground drive wheels turn at different speeds');
         assert.ok(/JD 1705/i.test(r.hud) && /8 rows · planting · GPS on line/i.test(r.hud) && /planted/i.test(r.hud),r.hud);
       }

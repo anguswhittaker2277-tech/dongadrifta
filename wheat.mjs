@@ -1,12 +1,12 @@
-import {packBits,readBits} from './field-state.mjs';
+import {wheat,cropBits,readCrop} from './crop-grid.mjs';
+export {wheat};
 
-// The existing 72 m wheat tile in Field 6. Three litres per four-square-metre
-// cell at 760 kg/m³ works out to 5.7 tonnes per hectare.
-export const wheat={x0:-188,z0:-36,N:36,C:2};
+// Three litres per four-square-metre cell at 760 kg/m³ gives 5.7 t/ha.
 export const capacity=8000, finchCapacity=50000, motherCapacity=220000;
-export const motherHome={hitch:[-145,47],yaw:Math.PI/2};
+
 export const motherSpout={x:4.55,y:4.636,z:-2.59};
-export const combineHome={x:-119,z:49.6,yaw:Math.PI};
+export const combineHome={x:-150,z:534,yaw:Math.PI};
+export const motherHome={hitch:[combineHome.x-26,combineHome.z-2.6],yaw:Math.PI/2};
 // Discharge node at full extension (-105 degrees), measured from rear axle.
 export const spout={x:6.04,y:4.85,z:3.56}, finchSpout={x:4.75,y:4.98,z:-2.122};
 export const centre=6.16;
@@ -14,7 +14,7 @@ export const binHome={hitch:[combineHome.x-spout.x,combineHome.z-spout.z-centre]
 export const receival={x:binHome.hitch[0]-finchSpout.x,z:binHome.hitch[1]-finchSpout.z};
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const move=(a,b,d)=>a+clamp(b-a,-d,d);
-const count=wheat.N*wheat.N;
+const count=wheat.count;
 export function outlet(p,yaw,off) {
   const s=Math.sin(yaw),c=Math.cos(yaw);
   return {x:p.x+c*off.x+s*off.z,z:p.z+c*off.z-s*off.x};
@@ -31,18 +31,22 @@ export function overMother(p,bin) {
 export const overStore=p=>Math.hypot(p.x-receival.x,p.z-receival.z)<1.76;
 
 export function harvestState(onCell,spill,locate) {
-  const state={}, bits=new Uint8Array(Math.ceil(count/8));
+  const state={left:count}, bits=new Uint8Array(Math.ceil(count/8));
   const cut=k=>!!(bits[k>>3] & (1<<(k&7)));
   const controls=['on','down','extended','feeding','binExtended','binFeeding','motherExtended','motherFeeding','covered'];
   const amounts=['mother','litres','bin','stored','lost'];
+  let encoded;
   function replace(next) {
-    state.left=count;
-    for(let i=0;i<count;i++) {
-      const picked=!!(next[i>>3] & (1<<(i&7)));
-      if(picked!==cut(i)) onCell(i,picked);
-      if(picked)state.left--;
+    for(let byte=0;byte<bits.length;byte++){
+      if(next[byte]===bits[byte])continue;
+      for(let i=byte*8;i<Math.min(count,byte*8+8);i++){
+        const picked=!!(next[byte] & (1<<(i&7)));
+        if(picked===cut(i))continue;
+        onCell(i,picked);state.left+=picked?-1:1;
+      }
+      bits[byte]=next[byte];
     }
-    bits.set(next);
+    encoded=null;
   }
   function reset() {
     replace(new Uint8Array(bits.length));
@@ -67,19 +71,18 @@ export function harvestState(onCell,spill,locate) {
     if(!state.motherExtended)state.motherFeeding=false;
   }
   function reap(st) {
-    const {N,C,x0,z0}=wheat;
     const s=Math.sin(st.yaw),c=Math.cos(st.yaw);
     const x=st.pos.x+6.71*s,z=st.pos.z+6.71*c;
-    const u=Math.floor((x-x0)/C),v=Math.floor((z-z0)/C);
-    for(let j=Math.max(0,v-4);j<=Math.min(N-1,v+4);j++)
-      for(let i=Math.max(0,u-4);i<=Math.min(N-1,u+4);i++) {
-        const k=j*N+i;
-        if(cut(k))continue;
-        const dx=x0+(i+.5)*C-x,dz=z0+(j+.5)*C-z;
+    const u=wheat.row(x,z),v=wheat.section(x,z);
+    for(let j=v-2;j<=v+2;j++)
+      for(let i=u-2;i<=u+2;i++) {
+        const k=wheat.index(i,j);
+        if(k<0 || cut(k))continue;
+        const dx=wheat.x(k)-x,dz=wheat.z(k)-z;
         const across=dx*c-dz*s;
         if(across< -3.1 || across>=3.1 || Math.abs(dx*s+dz*c)>.71)continue;
         if(state.litres+3>capacity)return;
-        bits[k>>3]|=1<<(k&7);state.left--;state.litres+=3;
+        encoded=null;bits[k>>3]|=1<<(k&7);state.left--;state.litres+=3;
         onCell(k,true);
       }
   }
@@ -134,11 +137,11 @@ export function harvestState(onCell,spill,locate) {
   // Include positions for joining while the auger is already out or running.
   const flags=[...controls,'flow','binFlow','crop','rotor','lift','open','pipe','arm','boom','motherFlow'];
   function snapshot() {
-    return [packBits(bits),...flags.map(k=>+state[k]),...amounts.map(k=>Math.round(state[k]*1000)/1000)];
+    return [encoded??=cropBits(bits),...flags.map(k=>+state[k]),...amounts.map(k=>Math.round(state[k]*1000)/1000)];
   }
   function restore(row) {
     if(!Array.isArray(row)||row.length!==1+flags.length+amounts.length||!row.slice(1).every(v=>Number.isFinite(v)&&v>=0))return false;
-    const next=readBits(row[0],bits.length);
+    const next=readCrop(row[0],bits.length);
     if(!next||row.at(-5)>motherCapacity||row.at(-4)>capacity||row.at(-3)>finchCapacity)return false;
     replace(next);
     [...flags,...amounts].forEach((k,i)=>state[k]=i<controls.length?!!row[i+1]:row[i+1]);

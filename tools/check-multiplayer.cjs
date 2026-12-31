@@ -156,6 +156,13 @@ function install() {
         time:MP.clock, sent:this.sent, boom:TB.ext, bmw:VEH.bmw.model.root.position.toArray()};
     },
     pick(k) { return cfPick(k); },
+    cropCentres(pick=false) {
+      return [4,6,8].map(n=>{
+        const k=cfCellAt(...farmFields[n-1].at);
+        if(pick)cfPick(k);
+        return CF.cut[k];
+      });
+    },
     handStart(){
       const [x,z]=WATER.runFor(6).rows[100];
       setActive('foot');
@@ -344,6 +351,10 @@ async function run() {
       const solo=await wheat(guest);
       await host.evaluate(()=>net.hitch('tractor','finch'));
       await join();
+      assert.deepEqual(await cotton(guest),[1,0,1,0]);
+      await guest.evaluate(()=>{net.dropCrop=true;net.cropCentres(true);});
+      await step(32);
+      for(const p of pages)assert.deepEqual(await p.evaluate(()=>net.cropCentres()),[1,1,1]);
       await guest.evaluate(()=>__game.enterNow('evion'));
       await step(32);
       assert.equal((await info(host)).vehicle,'evion');
@@ -386,6 +397,8 @@ async function run() {
       console.log('Guest Model A towing the Walkabout, pitch on host',lift);
       await guest.evaluate(()=>net.leave());
       assert.deepEqual(await wheat(guest),solo);
+      assert.deepEqual(await cotton(guest),[1,1,0,0]);
+      assert.deepEqual(await guest.evaluate(()=>net.cropCentres()),[0,0,0]);
       assert.deepEqual(errors,[]);
       console.log('Guest EVION, host Finch, shared harvest, spills, and solo restoration passed.');
       return;
