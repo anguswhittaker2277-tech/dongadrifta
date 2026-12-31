@@ -234,7 +234,7 @@ export function createMachineLod(o) {
   function send(K, M) {
     if (!worker) {
       const url = URL.createObjectURL(new Blob([WORKER(o.lib)], { type: 'text/javascript' })); worker = new Worker(url, { type: 'module' }); URL.revokeObjectURL(url);
-      worker.onmessage = ({ data }) => { const j = job; job = null; if (!j || j.M.name !== data.id) return; if (data.fail) { j.M.fail = data.fail; return; } L.ms += data.ms; try { dress(j.M, j.K, data); } catch (e) { j.M.fail = String(e && e.message || e); } };
+      worker.onmessage = ({ data }) => { const j = job; job = null; if (!j || j.M.name !== data.id) return; if (data.fail) { j.M.fail = data.fail; return; } L.ms += data.ms; try { dress(j.M, j.K, data); } catch (e) { if (renderer.getContext().isContextLost()) j.M.stale = true; else j.M.fail = String(e && e.message || e); } };
       worker.onerror = e => { e.preventDefault?.(); L.failed = (e && e.message) || 'worker error'; job = null; quit(); };
     }
     worker.postMessage(K.J, [...new Set(K.move)]); K.J = null;

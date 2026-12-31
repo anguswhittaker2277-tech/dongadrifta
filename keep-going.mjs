@@ -9,8 +9,9 @@
 
 /* ---------- mistakes ----------
    run(name, fn, a) does it, and if it trips says so and carries on. Only when it's done nothing but trip for a few seconds does it
-   count as stuck. tough(fn) is the same for one part of the world's step, so the other parts still get their turn. */
-export function makeSteady({ stuck, after = 3000, now = () => performance.now(), tell = e => setTimeout(() => { throw e; }) }) {
+   count as stuck. tough(fn) is the same for one part of the world's step, so the other parts still get their turn. off() says there's
+   nothing to draw with: anything that draws trips over that, half way through a frame even, and it isn't a mistake. */
+export function makeSteady({ stuck, after = 3000, now = () => performance.now(), tell = e => setTimeout(() => { throw e; }), off = () => false }) {
   const S = { slips: [], n: 0 }, told = new Map(), since = new Map();
   // True if it's news. The same thing over and over is only worth saying now and then.
   S.slip = (e, where = '') => {
@@ -21,14 +22,14 @@ export function makeSteady({ stuck, after = 3000, now = () => performance.now(),
   };
   S.run = (name, fn, a) => {
     try { fn(a); since.delete(name); return true; }
-    catch (e) { const t = now(); if (S.slip(e, name)) tell(e); if (!since.has(name)) since.set(name, t); else if (t - since.get(name) > after) { since.delete(name); stuck(e, name); } return false; }
+    catch (e) { if (off()) { since.delete(name); return false; } const t = now(); if (S.slip(e, name)) tell(e); if (!since.has(name)) since.set(name, t); else if (t - since.get(name) > after) { since.delete(name); stuck(e, name); } return false; }
   };
   S.tough = fn => {
     let bad = 0, rest = 0;
     return (a, b, c) => {
       if (rest) { if (now() < rest) return; rest = 0; }
       try { const r = fn(a, b, c); bad = 0; return r; }
-      catch (e) { if (S.slip(e, fn.name)) tell(e); if (++bad > 200) { bad = 0; rest = now() + 10000; } }      // (it isn't coming right: leave it be for a bit)
+      catch (e) { if (off()) return; if (S.slip(e, fn.name)) tell(e); if (++bad > 200) { bad = 0; rest = now() + 10000; } }      // (it isn't coming right: leave it be for a bit)
     };
   };
   return S;

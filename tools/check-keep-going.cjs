@@ -30,6 +30,8 @@ async function rules() {
   // a frame that goes wrong is skipped. Nothing but wrong for three seconds is stuck
   let t = 0, stuck = 0; const told = [], S = makeSteady({ stuck: () => stuck++, now: () => t, tell: e => told.push(e.message) }), bad = () => { throw new Error('no good'); };
   for (let i = 0; i < 600; i++) { t += 16; S.run('frame', i % 5 ? bad : () => {}); } assert.deepEqual([stuck, told.length], [0, 1], 'four in five wrong, and it carries on'); for (let i = 0; i < 180; i++) { t += 16; S.run('frame', bad); } assert.equal(stuck, 0); for (let i = 0; i < 20; i++) { t += 16; S.run('frame', bad); } assert.equal(stuck, 1);
+  // with the graphics gone, anything that draws trips: that's nobody's mistake
+  let gone = true; const G = makeSteady({ stuck: () => stuck++, now: () => t, tell: e => told.push(e.message), off: () => gone }), draws = G.tough(bad); for (let i = 0; i < 600; i++) { t += 16; G.run('frame', bad); draws(); } assert.deepEqual([stuck, told.length, G.n, G.slips.length], [1, told.length, 0, 0]); gone = false; G.run('frame', bad); assert.equal(G.n, 1);
   let tries = 0; const part = S.tough(() => { tries++; throw new Error('part'); }); for (let i = 0; i < 400; i++) { t += 16; part(); } assert.equal(tries, 201, 'a part that never works is left be for a bit'); t += 10000; part(); assert.equal(tries, 202); assert.equal(S.tough((a, b) => a + b)(2, 3), 5);
 }
 
