@@ -37,7 +37,7 @@ function install() {
         // the fire, and what goes on it
         if (SY.M.id==='night' && SY.run.i===3 && k%15===0) { const B=G.night?.blaze; if (B) (now.seen.fire||=[]).push([now.t,B.fire.alight.length+B.pools.length*6,SY.muck?.size||0,L?.text||'']); }
       }
-      return JSON.stringify({...now,ended:!SY.scene,dima:DM.n.P.head.scale.x});
+      return JSON.stringify({...now,oops:window.__storyErr?String(window.__storyErr.stack).slice(0,400):'',ended:!SY.scene,dima:DM.n.P.head.scale.x});
     },
   }; const scene_=scene;
 }
@@ -53,7 +53,7 @@ function install() {
       const was=await p.evaluate(who=>{ reel.run(who==='f'?'lookSet({g:"f",hair:"long"},false); void 0':'lookSet({g:"m",hair:"short"},false); void 0'); return reel.run('["uSh","uPa","uShoe"].map(k=>DAZZA.ppl.u[k].value.getHexString()).join()'); },who);
       await p.evaluate(([id,part])=>{ reel.run(`syStart("${id}",${part}); void 0`); },[id,part]); let on=false; for (let i=0;i<500 && !on;i++) { on=await p.evaluate(()=>{ if (!reel.run('!!SY.run')) reel.step(.05); return reel.run('!!SY.run'); }); if (!on) await p.waitForTimeout(30); } assert.ok(on,'it starts');
       const s=JSON.parse(await p.evaluate(()=>reel.watch()));
-      assert.ok(s.ended && s.shots>1 && s.held>=s.shots-2,'a scene, with a held frame at every cut: '+JSON.stringify([s.t,s.shots,s.held])); assert.deepEqual(s.odd,[],'the camera');
+      assert.equal(s.oops,'','no errors'); assert.ok(s.ended && s.shots>1 && s.held>=s.shots-2,'a scene, with a held frame at every cut: '+JSON.stringify([s.t,s.shots,s.held])); assert.deepEqual(s.odd,[],'the camera');
       if (s.after) assert.ok(s.after[0]<.5 && s.after[1]<4,'straight back to the game’s own view, not sliding round to it: '+s.after.map(v=>v.toFixed(1)));
       const in_=Object.entries(s.inside).filter(([k,q])=>q.n>1 && !(id==='brew' && k==='dazza and madman' && /rides a man/.test(q.said))); assert.deepEqual(in_,[],'nobody inside anybody');      // (sat on his back, that's as it should be)
       if (id==='brew' && !part) { assert.ok(s.sips.dazza>=2 && s.sips.madman>=3,'they have some of the soup: '+JSON.stringify(s.sips)); assert.equal(s.dima,1,'and Dima’s head’s its own size again'); }
