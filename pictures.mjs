@@ -4,7 +4,8 @@
 // a 1024 x 1024 one is a few hundred kilobytes as a file, but 5.6 MB once it's in front of the graphics chip, plus another 4 MB copy
 // that the browser keeps. So on phones and tablets every picture that comes with a model or the scan, and every sign or livery drawn
 // here that hasn't changed for a while, is packed into ASTC blocks by a shader: 16 bytes for each 4 x 4 pixels instead of 64, which the
-// chip reads straight from. The spare copies are thrown away; what's kept is the file (small) or the packed blocks.
+// chip reads straight from. The spare copies are thrown away; what's kept is the file, or the packed blocks, handed to the browser to
+// look after (a Blob) so they don't count as the page's own.
 //
 // Nothing here is needed for the game to work. If the phone can't do it, or the test picture doesn't come out right, pictures load
 // the way they always did.
@@ -43,7 +44,7 @@ uint group(uint a, uint b, uint c, uint d, uint e, bool clear) {
 }
 void main() {
   // (for the little stand-in: a whole block of the one colour for each pixel of a tiny version of the picture)
-  if (at.w > 1) { vec4 c = texelFetch(pic, ivec2(gl_FragCoord.xy) - at.xy, at.z); if (at.w == 3) c.rgb = srgb(c.rgb); uvec4 v = uvec4(floor(c * 255. + .5)) * 257u; bits = uvec4(0xfffffdfcu, 0xffffffffu, v.r | v.g << 16, v.b | v.a << 16); return; }
+  if (at.w > 1) { vec4 c = texelFetch(pic, (ivec2(gl_FragCoord.xy) - at.xy) * (at.w >> 2), at.z); if ((at.w & 1) == 1) c.rgb = srgb(c.rgb); uvec4 v = uvec4(floor(c * 255. + .5)) * 257u; bits = uvec4(0xfffffdfcu, 0xffffffffu, v.r | v.g << 16, v.b | v.a << 16); return; }
   ivec2 b = (ivec2(gl_FragCoord.xy) - at.xy) * 4, size = textureSize(pic, at.z); vec4 mean = vec4(0.), seen = vec4(0.); bool clear = false;
   for (int i = 0; i < 16; i++) { vec4 c = texelFetch(pic, min(b + ivec2(i & 3, i >> 2), size - 1), at.z); if (at.w == 1) c.rgb = srgb(c.rgb); c = floor(c * 255. + .5); px[i] = c; mean += c; seen += vec4(c.rgb * c.a, c.a); if (c.a < 254.5) clear = true; }
   // (the colour of something that can't be seen doesn't matter, so it takes after what can be)
@@ -97,7 +98,7 @@ const WAIT = 9000;      // how long a drawing's left alone before it counts as f
 
 export function makePictures({ renderer, on, low = false }) {
   const P = { on: false, why: on ? '' : 'not a phone', count: 0, bytes: 0, held: 0, ms: 0, waiting: 0, bad: 0, all: new Set() };
-  if (!on) return Object.assign(P, { gltf() {}, still: t => t, scan: null, ready: Promise.resolve(false), idle: async () => {}, step() {}, lost() {}, back: async () => {} });
+  if (!on) return Object.assign(P, { gltf() {}, still: t => t, scan: null, ready: Promise.resolve(false), idle: async () => {}, step() {}, lost() {}, back: async () => 0 });
   let gl, ext, pack, look, fbo, out, outSize, vao, uAt, spare = null, gone = false, wake = [];
   const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }, nap = ms => new Promise(r => setTimeout(r, ms)), T2 = () => gl.TEXTURE_2D;
   const program = src => { const p = gl.createProgram(), v = shader(gl.VERTEX_SHADER, VERT), f = shader(gl.FRAGMENT_SHADER, src); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('shader: ' + (gl.getShaderInfoLog(f) || gl.getProgramInfoLog(p))); gl.deleteShader(v); gl.deleteShader(f); gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p, 'pic'), 0); return p; };
@@ -109,18 +110,18 @@ export function makePictures({ renderer, on, low = false }) {
   // A plain texture, w by h, with all its smaller versions (if whole): packed. Gives [{ width, height, bytes }], biggest first, and
   // .mini: the picture at 16 pixels or less, a block to a pixel, to stand in for it.
   // It's read back once the chip gets to it, not waited for, so a frame's never held up.
-  async function blocks(tex, w, h, colour, whole, skip = 0, mini = false) {
+  async function blocks(tex, w, h, colour, whole, skip = 0) {
     const L = []; for (let l = 0, a = w, b = h; ; l++, a = Math.max(1, a >> 1), b = Math.max(1, b >> 1)) { if (l >= skip) L.push({ l, w: a, h: b, bw: (a + 3) >> 2, bh: (b + 3) >> 2 }); if (!whole || (a === 1 && b === 1)) break; }
-    let y = 0; for (const e of L.slice(1)) { e.x = L[0].bw; e.y = y; y += e.bh; } L[0].x = L[0].y = 0; const M = mini && whole ? { l: Math.max(0, Math.ceil(Math.log2(Math.max(w, h) / 16))) } : null; if (M) Object.assign(M, { bw: Math.max(1, w >> M.l), bh: Math.max(1, h >> M.l), x: L[0].bw, y }); const W = L[0].bw + Math.max(L[1]?.bw || 0, M?.bw || 0), H = Math.max(L[0].bh, y + (M?.bh || 0));
+    let y = 0; for (const e of L.slice(1)) { e.x = L[0].bw; e.y = y; y += e.bh; } L[0].x = L[0].y = 0; const down = Math.max(0, Math.ceil(Math.log2(Math.max(w, h) / 16))), M = { l: whole ? down : 0, step: whole ? 1 : 1 << down, bw: Math.max(1, w >> down), bh: Math.max(1, h >> down), x: L[0].bw, y }, W = L[0].bw + Math.max(L[1]?.bw || 0, M.bw), H = Math.max(L[0].bh, y + M.bh);
     clean(); if (!out || outSize[0] < W || outSize[1] < H) { if (out) gl.deleteTexture(out); outSize = [Math.max(outSize[0], W), Math.max(outSize[1], H)]; out = gl.createTexture(); gl.bindTexture(T2(), out); gl.texStorage2D(T2(), 1, gl.RGBA32UI, outSize[0], outSize[1]); }
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2(), out, 0); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('no target to pack into');
-    gl.useProgram(pack); gl.bindTexture(T2(), tex); for (const e of M ? [...L, M] : L) { gl.viewport(e.x, e.y, e.bw, e.bh); gl.uniform4i(uAt, e.x, e.y, e.l, (colour ? 1 : 0) + (e === M ? 2 : 0)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.useProgram(pack); gl.bindTexture(T2(), tex); for (const e of [...L, M]) { gl.viewport(e.x, e.y, e.bw, e.bh); gl.uniform4i(uAt, e.x, e.y, e.l, (colour ? 1 : 0) + (e === M ? 2 + M.step * 4 : 0)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     const buf = gl.createBuffer(), n = W * H * 16; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, n, gl.STREAM_READ); gl.readPixels(0, 0, W, H, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); renderer.resetState(); if (!done) throw new Error('graphics gone');
     for (let k = 0; ; k++) { await nap(k < 4 ? 2 : 8); if (gl.isContextLost()) throw new Error('graphics gone'); const s = gl.clientWaitSync(done, 0, 0); if (s === gl.WAIT_FAILED) throw new Error('packing failed'); if (s !== gl.TIMEOUT_EXPIRED) break; }
     gl.deleteSync(done); const all = new Uint32Array(n / 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, all); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(buf);
     const part = e => { const d = new Uint32Array(e.bw * e.bh * 4); for (let r = 0; r < e.bh; r++) { const s = ((e.y + r) * W + e.x) * 4; d.set(all.subarray(s, s + e.bw * 4), r * e.bw * 4); } return d; }, R = L.map(e => ({ width: e.w, height: e.h, bytes: new Uint8Array(part(e).buffer) }));
-    if (M) R.mini = { w: M.bw, h: M.bh, px: part(M) }; return R;
+    R.mini = { w: M.bw, h: M.bh, px: part(M) }; return R;
   }
   // A picture into a plain texture for the shader to read. (The same one again if the next is the same size.)
   function paint(src, w, h, colour, whole, flip) {
@@ -144,8 +145,8 @@ export function makePictures({ renderer, on, low = false }) {
   const job = (prio, fn) => new Promise((ok, bad) => { jobs.push({ prio, fn, ok, bad }); jobs.sort((a, b) => b.prio - a.prio); P.waiting++; pump(); });
   function pump() { while (busy < 2 && jobs.length && !gone) { const j = jobs.shift(); busy++; j.fn().then(j.ok, j.bad).finally(() => { busy--; P.waiting--; if (!P.waiting) quiet.splice(0).forEach(f => f()); pump(); }); } }
   const safari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent), ver = +(navigator.userAgent.match(/Version\/(\d+)/)?.[1] || 0), bitmap = typeof createImageBitmap === 'function' && !(safari && ver < 17);      // (older Safari opens some of them wrong that way)
-  async function open(bytes, type) {
-    const blob = new Blob([bytes], { type }); if (bitmap) return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  async function open(blob) {
+    if (bitmap) return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     const url = URL.createObjectURL(blob), im = new Image(); try { await new Promise((ok, bad) => { im.onload = ok; im.onerror = () => bad(new Error('this browser could not open a picture')); im.src = url; }); } finally { URL.revokeObjectURL(url); } im.close = () => { im.onload = im.onerror = null; im.src = ''; }; return im;
   }
   const chip = () => gone ? new Promise(r => { wake.push(r); }) : null;      // (wait till there's a graphics chip to work with)
@@ -153,30 +154,35 @@ export function makePictures({ renderer, on, low = false }) {
   async function squash(fn) { for (;;) { await chip(); const t0 = performance.now(); try { return await fn(); } catch (e) { if (!gl.isContextLost()) throw e; gone = true; } finally { P.ms += performance.now() - t0; if (!gl.isContextLost()) renderer.resetState(); } } }
 
   /* ---------- a packed picture: what three.js is given in place of the big one ----------
-     If there's a file it came from, its blocks are only kept until the chip has them. Asked for again after that, it gets a very rough
-     version of itself for a moment while the file's opened again. */
+     Its blocks are only kept until the chip has them. Asked for again after that, it gets a very rough version of itself for a moment
+     while they're fetched back: out of the file it came from, or for a drawing out of the browser's keeping. */
   class Level { constructor(pic, i, width, height) { this.pic = pic; this.i = i; this.width = width; this.height = height; } get data() { return this.pic.give(this.i, this.width, this.height); } }
   class Pic {
-    constructor(o) { Object.assign(this, { bytes: null, type: '', colour: true, name: '', users: new Set(), blocks: null, mini: null, timer: 0, size: 0, layers: 1 }, o); }
-    set(blocks) { const n = blocks.reduce((n, e) => n + e.bytes.length, 0); if (!this.size) { this.size = n; P.count++; P.bytes += n; P.all.add(this); } if (!this.blocks) P.held += n; this.blocks = blocks; this.mini = blocks.mini || this.mini; this.w = blocks[0].width; this.h = blocks[0].height; if (this.bytes) { fresh.push(this); hand(); } }
-    make(prio) { return this.job ||= job(prio, async () => { const im = await open(this.bytes, this.type); try { const w = im.width, h = im.height; this.set(await squash(() => blocks(paint(im, w, h, this.colour, true, false), w, h, this.colour, true, low && w > 512 ? 1 : 0, true))); } finally { im.close?.(); } }).finally(() => { this.job = null; }); }
+    constructor(o) { Object.assign(this, { file: null, store: null, type: '', colour: true, name: '', users: new Set(), blocks: null, mini: null, timer: 0, size: 0, layers: 1 }, o); }
+    set(blocks) { const n = blocks.reduce((n, e) => n + e.bytes.length, 0); if (!this.size) { this.size = n; P.count++; P.bytes += n; P.all.add(this); } if (!this.blocks) P.held += n; this.blocks = blocks; this.mini = blocks.mini || this.mini; this.w = blocks[0].width; this.h = blocks[0].height; this.sat = performance.now(); fresh.push(this); hand(); }
+    make(prio) {
+      return this.job ||= job(prio, async () => {
+        if (this.store) { const b = new Uint8Array(await this.store.arrayBuffer()); let at = 0; if (b.length !== this.size) throw new Error('lost'); return this.set(this.sizes.map(([width, height, n]) => ({ width, height, bytes: b.subarray(at, at += n) }))); }
+        const im = await open(this.file); try { const w = im.width, h = im.height; this.set(await squash(() => blocks(paint(im, w, h, this.colour, true, false), w, h, this.colour, true, low && w > 512 ? 1 : 0))); } finally { im.close?.(); }
+      }).finally(() => { this.job = null; });
+    }
     give(i, w, h) {
-      if (this.blocks) { if (this.bytes) this.drop(4000); return this.blocks[i].bytes; } if (!this.job && !gone) this.make(2).then(() => { for (const t of this.users) again(t); }, () => {});
-      const M = this.mini, bw = (w + 3) >> 2, bh = (h + 3) >> 2, d = new Uint32Array(bw * bh * 4); for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const k = (Math.floor(y * M.h / bh) * M.w + Math.floor(x * M.w / bw)) * 4, o = (y * bw + x) * 4; d[o] = M.px[k]; d[o + 1] = M.px[k + 1]; d[o + 2] = M.px[k + 2]; d[o + 3] = M.px[k + 3]; } return new Uint8Array(d.buffer);
+      if (this.blocks) { this.drop(4000); return this.blocks[i].bytes; } if (!this.job && !gone) this.make(2).then(() => { for (const t of this.users) again(t); }, () => {});
+      const M = this.mini, bw = (w + 3) >> 2, bh = (h + 3) >> 2, d = new Uint32Array(bw * bh * 4 * this.layers); for (let l = 0; l < this.layers; l++) for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const k = ((l * M.h + Math.floor(y * M.h / bh)) * M.w + Math.floor(x * M.w / bw)) * 4, o = ((l * bh + y) * bw + x) * 4; d[o] = M.px[k]; d[o + 1] = M.px[k + 1]; d[o + 2] = M.px[k + 2]; d[o + 3] = M.px[k + 3]; } return new Uint8Array(d.buffer);
     }
     drop(ms) { clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = 0; if (this.blocks) { this.blocks = null; P.held -= this.size; } }, ms); }
     dress(t) { Object.assign(t, { isCompressedTexture: true, mipmaps: this.blocks.map((e, i) => new Level(this, i, e.width, e.height)), format: THREE.RGBA_ASTC_4x4_Format, type: THREE.UnsignedByteType, internalFormat: null, generateMipmaps: false, flipY: false }); this.adopt(t); again(t); return t; }
-    adopt(t) { const o = this, off = () => { if (o.keep) return; o.users.delete(t); t.removeEventListener('dispose', off); if (!o.users.size && !o.bytes) o.free(); }; this.users.add(t); t.ddPic = this; t.clone = function () { return o.adopt(Object.getPrototypeOf(this).clone.call(this)); }; t.addEventListener('dispose', off); return t; }
-    free() { if (!this.size) return; if (this.blocks) P.held -= this.size; this.blocks = null; P.bytes -= this.size; this.size = 0; P.count--; P.all.delete(this); }
+    adopt(t) { const o = this, off = () => { if (o.keep) return; o.users.delete(t); t.removeEventListener('dispose', off); if (!o.users.size && !o.file) o.free(); }; this.users.add(t); t.ddPic = this; t.clone = function () { return o.adopt(Object.getPrototypeOf(this).clone.call(this)); }; t.addEventListener('dispose', off); return t; }
+    free() { clearTimeout(this.timer); this.store = null; if (!this.size) return; if (this.blocks) P.held -= this.size; this.blocks = null; P.bytes -= this.size; this.size = 0; P.count--; P.all.delete(this); }
   }
 
   // Each picture goes to the chip a moment after it's packed (once whoever asked for it has set it up), so the page isn't left holding it.
   const fresh = []; let handing = 0;
   function hand() {
     if (handing) return; handing = setTimeout(() => {
-      handing = 0; let n = 0; while (fresh.length && n < 1e6 && !gone) { const o = fresh[0]; if (!o.sat) { o.sat = performance.now(); break; } if (performance.now() - o.sat < 1500) break; fresh.shift(); o.sat = 0; if (!o.blocks) continue; n += o.size; for (const t of o.users) if (!gone) renderer.initTexture(t); if (o.blocks) o.drop(4000); }
+      handing = 0; let n = 0; while (fresh.length && n < 1e6 && !gone) { const o = fresh[0]; if (performance.now() - o.sat < 1500) break; fresh.shift(); if (!o.blocks) continue; n += o.size; for (const t of o.users) if (!gone) renderer.initTexture(t); if (o.blocks) o.drop(4000); }
       if (fresh.length) hand();
-    }, fresh.length && fresh[0].sat ? 60 : 400);
+    }, 100);
   }
 
   /* ---------- pictures out of a file ---------- */
@@ -192,8 +198,8 @@ export function makePictures({ renderer, on, low = false }) {
   }
   // one picture from a file's bytes. If it can't be packed it comes the plain way.
   P.scan = async (bytes, type, { colour = true, name = '', prio = 1 } = {}) => {
-    const named = t => { t.flipY = false; t.name = name; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; }, plain = async () => { const t = named(new THREE.Texture(await open(bytes, type))); t.needsUpdate = true; return t; }; if (!await P.ready) return plain();
-    const o = new Pic({ bytes, type, colour, name }); try { await o.make(prio); } catch (e) { o.free(); P.bad++; console.warn('picture', name, e); return plain(); } return named(o.dress(new THREE.CompressedTexture([], o.w, o.h)));
+    const named = t => { t.flipY = false; t.name = name; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; }, plain = async () => { const t = named(new THREE.Texture(await open(file))); t.needsUpdate = true; return t; }, file = new Blob([bytes], { type }); if (!await P.ready) return plain();
+    const o = new Pic({ file, colour, name }); try { await o.make(prio); } catch (e) { o.free(); P.bad++; console.warn('picture', name, e); return plain(); } return named(o.dress(new THREE.CompressedTexture([], o.w, o.h)));
   };
 
   /* ---------- something drawn here ----------
@@ -208,9 +214,9 @@ export function makePictures({ renderer, on, low = false }) {
   }
   async function change(t, empty) {
     const im = t.image, w = im.width, h = im.height, whole = t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter, colour = t.colorSpace === THREE.SRGBColorSpace, v = t.version, D = im.depth || 1, S = im.data ? w * h * 4 : 0; let L;
-    for (let k = 0; k < D; k++) { const G = renderer.properties.get(t), there = D === 1 && G.__version === v && G.__webglTexture, one = await squash(() => blocks(there && !gone ? there : paint(im.data ? im.data.subarray(k * S, (k + 1) * S) : im, w, h, colour, whole, t.flipY), w, h, colour, whole)); if (!L) L = D === 1 ? one : one.map(e => ({ width: e.width, height: e.height, bytes: new Uint8Array(e.bytes.length * D) })); if (D > 1) one.forEach((e, i) => L[i].bytes.set(e.bytes, k * e.bytes.length)); }
+    for (let k = 0; k < D; k++) { const G = renderer.properties.get(t), there = D === 1 && G.__version === v && G.__webglTexture, one = await squash(() => blocks(there && !gone ? there : paint(im.data ? im.data.subarray(k * S, (k + 1) * S) : im, w, h, colour, whole, t.flipY), w, h, colour, whole)); if (!L) L = D === 1 ? one : Object.assign(one.map(e => ({ width: e.width, height: e.height, bytes: new Uint8Array(e.bytes.length * D) })), { mini: { ...one.mini, px: new Uint32Array(one.mini.px.length * D) } }); if (D > 1) { one.forEach((e, i) => L[i].bytes.set(e.bytes, k * e.bytes.length)); L.mini.px.set(one.mini.px, k * one.mini.px.length); } }
     if (t.version !== v || t.image !== im) return;      // (changed while that was going on: leave it)
-    const o = new Pic({ colour, name: t.name || 'drawing', layers: D }), data = { width: w, height: h, depth: D }; if (im.pinWidth) data.pinWidth = im.pinWidth; o.set(L);
+    const o = new Pic({ colour, name: t.name || 'drawing', layers: D }), data = { width: w, height: h, depth: D }; if (im.pinWidth) data.pinWidth = im.pinWidth; o.sizes = L.map(e => [e.width, e.height, e.bytes.length]); o.store = new Blob(L.map(e => e.bytes)); o.set(L);
     if (im.getContext && !empty) { o.canvas = new WeakRef(im); o.was = { proto: Object.getPrototypeOf(t), set: { isCompressedTexture: undefined, mipmaps: [], format: t.format, type: t.type, internalFormat: t.internalFormat, generateMipmaps: t.generateMipmaps, flipY: t.flipY, isCanvasTexture: true } }; }
     t.dispose(); Object.setPrototypeOf(t, (D > 1 ? THREE.CompressedArrayTexture : THREE.CompressedTexture).prototype); t.isCanvasTexture = t.isDataTexture = t.isDataArrayTexture = undefined; if (D > 1) { t.isCompressedArrayTexture = true; t.layerUpdates = new Set(); } t.source = new THREE.Source(data); o.dress(t); if (empty && im.getContext) im.width = im.height = 0;
   }
@@ -222,10 +228,10 @@ export function makePictures({ renderer, on, low = false }) {
 
   /* ---------- the chip taken away, and given back ---------- */
   P.lost = () => { gone = true; };
-  // Once three.js has started again: pack every picture again, handing each to the chip as it's done.
+  // Once three.js has started again: pack every picture again, handing each to the chip as it's done. Gives how many didn't make it.
   P.back = async show => {
-    if (P.on) try { start(); } catch (e) { P.why = String(e.message || e); console.warn('pictures', P.why); } finally { if (gl && !gl.isContextLost()) renderer.resetState(); } gone = false; wake.splice(0).forEach(f => f()); pump(); if (!P.on) return;
-    const L = [...P.all].filter(o => o.users.size); let n = 0; await Promise.all(L.map(async o => { try { if (!o.blocks) await o.make(3); for (const t of o.users) { again(t); if (!gl.isContextLost()) renderer.initTexture(t); } } catch (e) { console.warn('picture', o.name, e); } show?.(++n / L.length); }));
+    if (P.on) try { start(); } catch (e) { P.why = String(e.message || e); console.warn('pictures', P.why); } finally { if (gl && !gl.isContextLost()) renderer.resetState(); } gone = false; wake.splice(0).forEach(f => f()); pump(); if (!P.on) return P.all.size;
+    const L = [...P.all].filter(o => o.users.size); let n = 0, bad = 0; await Promise.all(L.map(async o => { try { if (!o.blocks) await o.make(3); for (const t of o.users) { again(t); if (!gl.isContextLost()) renderer.initTexture(t); } } catch (e) { bad++; console.warn('picture', o.name, e); } show?.(++n / L.length); })); return bad;
   };
   P.ready = (async () => { try { start(); await test(); P.on = true; } catch (e) { P.why = String(e.message || e); console.warn('pictures stay as they are:', P.why); drawn.clear(); } finally { if (gl && !gl.isContextLost()) renderer.resetState(); } return P.on; })();
   return P;

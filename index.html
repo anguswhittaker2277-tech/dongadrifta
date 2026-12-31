@@ -765,6 +765,7 @@ import { soilGrain, workedSoil } from './worked-soil.mjs?v=2';
 import { newGround, cell as cultCell, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from './cultivation.mjs?v=4';
 import { readScan } from './scan-loader.mjs';
 import { makePictures } from './pictures.mjs?v=1';
+import { makeSlimmer } from './slim.mjs?v=1';
 import { hold, releasePointers, stickControl } from './controls.mjs';
 import { fitWorkshop, workshopSlab, bay as MT_BAY, layout as MT_LAYOUT } from './workshop.mjs';
 import { buildRecRoom } from './rec-room.mjs?v=2';
@@ -904,7 +905,7 @@ view.appendChild(renderer.domElement);
 let assetsGo = null; const ASSETS = new Promise(r => { assetsGo = r; });
 const fetchLater = (u, o) => ASSETS.then(() => fetch(u, o));
 // Phones and tablets: every picture packed small, so the browser doesn't close the page for holding too much (see pictures.mjs)
-const PIC = makePictures({ renderer, on: GFX.touch, low: LOWMEM }); PIC.gltf(GLTFLoader);
+const PIC = makePictures({ renderer, on: GFX.touch, low: LOWMEM }); PIC.gltf(GLTFLoader); const SLIM = makeSlimmer({ on: GFX.touch });
 
 const scene = new THREE.Scene();
 scene.matrixAutoUpdate = false;  // the scene itself is always the identity
@@ -11235,7 +11236,7 @@ function synthGroove(style, bpm) {
    Each is cut as a seamless loop. If a file can't be fetched (index.html opened straight from disk), the old generated music plays. */
 const MUSIC_V = 1;
 function musicGet(name) {
-  AU.music = AU.music || {}; if (AU.music[name]) return AU.music[name];
+  AU.music = AU.music || {}; if (AU.music[name]) return AU.music[name]; for (const k in AU.music) delete AU.music[k];      // (a track's 15 to 30 MB once it's ready to play: one at a time)
   return (AU.music[name] = fetch('music/' + name + '.mp3?v=' + MUSIC_V).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then(ab => new Promise((ok, bad) => { const p = AU.ctx.decodeAudioData(ab, ok, bad); if (p && p.catch) p.catch(bad); })).then(musicTrim)
     .catch(e => { delete AU.music[name]; throw e; }));
@@ -12329,7 +12330,7 @@ function frame() {
   } else if (!collider) {
     camera.position.set(0, 60, 120); camera.lookAt(0, 0, 0);
   }
-  if (collider) { PIC.step(performance.now()); slodStep(); dtlStep(raw); mtTvRender(dt); blobStep(); mtkShade(); }
+  if (collider) { PIC.step(performance.now()); slodStep(); dtlStep(raw); if (SLOD.done || SLOD.failed) SLIM.step(DTL.list, performance.now()); mtTvRender(dt); blobStep(); mtkShade(); }
   adjustResolution(raw);
   if (RSZ.want) applyResize();
   fmxCine(raw); drawFrame(raw); bubDom();
@@ -17508,15 +17509,20 @@ const voxNorm = (t) => String(t).replace(/[’‘]/g, "'").toLowerCase().replace
 function voxLoad() {
   if (VOX.head || VOX.loading || VOX.failed) return; VOX.loading = true;
   fetchLater(VOX.url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(ab => {      // (after the scan, like the models: a tap on the loading screen mustn't slow the scan)
-    const n = new DataView(ab).getUint32(0, true); VOX.head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))); VOX.data = ab; VOX.base = 4 + n;
+    const n = new DataView(ab).getUint32(0, true); VOX.head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))); VOX.data = new Blob([ab]); VOX.base = 4 + n;
     VOX.mmKeys = new Set(Object.keys(VOX.head.mm)); VOX.maxW = Math.max(...[...VOX.mmKeys].map(k => k.split(' ').length));
   }).catch(() => { VOX.failed = true; }).finally(() => { VOX.loading = false; });
 }
-function voxBuf(ent) {
-  const key = ent[0]; if (VOX.bufs.has(key)) return VOX.bufs.get(key);
-  const pr = new Promise((ok, bad) => { const b = VOX.data.slice(VOX.base + ent[0], VOX.base + ent[0] + ent[1]); const r = AU.ctx.decodeAudioData(b, ok, bad); if (r && r.catch) r.catch(bad); }).catch(() => null);
-  VOX.bufs.set(key, pr); return pr;
+// One clip out of a voice pack, ready to play. The packs are left with the browser to look after (a Blob), so they don't count as the
+// page's own memory. If it's lost one since (a phone clears things out while you're in another app), the pack's fetched again.
+async function packClip(V, e) {
+  const cut = () => V.data.slice(V.base + e[0], V.base + e[0] + e[1]).arrayBuffer(); let b;
+  try { b = await cut(); } catch (_) { const r = await fetch(V.url); if (!r.ok) throw new Error(r.status); V.data = await r.blob(); b = await cut(); }
+  return new Promise((ok, bad) => { const r = AU.ctx.decodeAudioData(b, ok, bad); if (r && r.catch) r.catch(bad); });
 }
+// Clips are a hundred times bigger once they're ready to play, so only the last few are kept that way.
+function keepFew(M, key, make, n) { const p = M.get(key) || make(); M.delete(key); M.set(key, p); while (M.size > n) M.delete(M.keys().next().value); return p; }
+const voxBuf = ent => keepFew(VOX.bufs, ent[0], () => packClip(VOX, ent).catch(() => null), 24);
 // split one of Madman's lines into recorded pieces (longest pieces first, backing off if that strands the rest); null if any of it isn't recorded
 function voxSplit(text) {
   const w = voxNorm(text).split(' ').filter(Boolean), memo = new Map();
@@ -28218,7 +28224,7 @@ const THF_VOX = { url: 'voices-thf.bin?v=1', head: null, map: null, data: null, 
 function thfVoxLoad() {
   if (THF_VOX.head || THF_VOX.loading || THF_VOX.failed) return; THF_VOX.loading = true;
   fetchLater(THF_VOX.url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(ab => {
-    const n = new DataView(ab).getUint32(0, true); THF_VOX.head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))); THF_VOX.data = ab; THF_VOX.base = 4 + n;
+    const n = new DataView(ab).getUint32(0, true); THF_VOX.head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))); THF_VOX.data = new Blob([ab]); THF_VOX.base = 4 + n;
     THF_VOX.map = {}; for (const w in THF_VOX.head) { const M = THF_VOX.map[w] = new Map(); for (const t in THF_VOX.head[w]) M.set(voxNorm(t), THF_VOX.head[w][t]); }
   }).catch(() => { THF_VOX.failed = true; }).finally(() => { THF_VOX.loading = false; });
 }
@@ -28227,8 +28233,7 @@ function thfVoxSay(n, text) {
   if (!THF_VOX.head) { thfVoxLoad(); return 0; }
   const who = n.thief ? 'th' + ((n.ti || 0) + 1) : 'c' + ((n.ci || 0) + 1), e = THF_VOX.map[who] && THF_VOX.map[who].get(voxNorm(text)); if (!e) return 0;
   const p = npcSpkPos(n), me = plRealPos(), d = Math.hypot(p.x - me.x, p.z - me.z); if (d > 34) return 0;
-  const key = who + e[0]; let pr = THF_VOX.bufs.get(key);
-  if (!pr) { pr = new Promise((ok, bad) => { const b = THF_VOX.data.slice(THF_VOX.base + e[0], THF_VOX.base + e[0] + e[1]); const r = AU.ctx.decodeAudioData(b, ok, bad); if (r && r.catch) r.catch(bad); }).catch(() => null); THF_VOX.bufs.set(key, pr); }
+  const pr = keepFew(THF_VOX.bufs, who + e[0], () => packClip(THF_VOX, e).catch(() => null), 12);
   if (n.vox) { try { n.vox.stop(); } catch (_) {} n.vox = null; }
   const request = n.voiceRequest = {};
   pr.then(buf => {
@@ -28899,13 +28904,11 @@ function twNetIn(o) { TW.host = o || null; if (!o) return; if (o.k) { const [n, 
 const TW_VOX = { url: 'voices-town.bin?v=1', map: null, data: null, base: 0, p: null, bufs: new Map() };
 function twVoxLoad(V = TW_VOX) {
   return V.p ||= fetchLater(V.url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(ab => {
-    const n = new DataView(ab).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))); V.data = ab; V.base = 4 + n; const M = {}; for (const w in head) { M[w] = new Map(); for (const t in head[w]) M[w].set(voxNorm(t), head[w][t]); } V.map = M;
+    const n = new DataView(ab).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))); V.data = new Blob([ab]); V.base = 4 + n; const M = {}; for (const w in head) { M[w] = new Map(); for (const t in head[w]) M[w].set(voxNorm(t), head[w][t]); } V.map = M;
   }).catch(() => { V.map = null; if (V !== TW_VOX) V.p = null; });
 }
 function twVoxClip(who, text, V = TW_VOX) {
-  const e = V.map?.[who]?.get(voxNorm(text)); if (!e || !AU.ctx) return null; const key = who + e[0], L = V.bufs; let p = L.get(key); L.delete(key);
-  if (!p) p = new Promise((ok, bad) => { const r = AU.ctx.decodeAudioData(V.data.slice(V.base + e[0], V.base + e[0] + e[1]), ok, bad); if (r && r.catch) r.catch(bad); }).catch(() => null);
-  L.set(key, p); if (L.size > 12) L.delete(L.keys().next().value); return { p, secs: e[2] };
+  const e = V.map?.[who]?.get(voxNorm(text)); if (!e || !AU.ctx) return null; return { p: keepFew(V.bufs, who + e[0], () => packClip(V, e).catch(() => null), 12), secs: e[2] };
 }
 const twVoxOk = () => VOX.on && AU.ctx && AU.on && !document.hidden;
 function twVoxSay(n, text, who = n.tk ? 'nugget' : n.tw.key, V = TW_VOX) {

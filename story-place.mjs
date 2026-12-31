@@ -179,7 +179,7 @@ export function buildResort({ scene, wall, low, height }) {
   /* The marquee, up or down. When it's hit it goes over the way it was pushed: every corner of the canvas and the poles has a place to
      end up, draped over whatever's stood on the floor, and slides there in a second or so. */
   const up = kt.mesh(), tentLamps = new THREE.Mesh(glowT.geometry(), lamps.material), tentPics = pictures(picT, sign), inside1 = kf.mesh(); up.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); root.add(up, tentLamps, tentPics, inside1);
-  const TENT = { down: false, t: 0, at: null }, soft3 = [up, tentLamps, tentPics].map(m => ({ m, from: m.geometry.attributes.position.array.slice(), n: m.geometry.attributes.normal.array.slice(), to: null }));
+  const TENT = { down: false, t: 0, at: null }, soft3 = [up, tentLamps, tentPics].map(m => (m.geometry.userData.live = true, { m, from: m.geometry.attributes.position.array.slice(), n: m.geometry.attributes.normal.array.slice(), to: null }));
   const lumps = [[ta - .4, 0, 1.1, 2.1, .72], [ta + 3.9, -5.4, .8, 2.3, 1.06], [ta + 2.9, 5.2, 1.9, 1.2, .5]], drape = (a, b, flat) => { let h = .1 + Math.max(0, Math.sin(a * 1.9 + b * .7) * .07 + Math.sin(a * .8 - b * 2.3) * .08); for (const [x, z, ra, rb, t] of lumps) { const d = Math.max(Math.abs(a - x) - ra, Math.abs(b - z) - rb, 0); h = Math.max(h, (flat ? .22 : 1) * t * Math.exp(-d * d * 1.6) + .08); } return h; };
   // va, vb: the way it was pushed. flat: something heavy's gone right over it, so what was in it's gone too
   function tentFall(va, vb) {
