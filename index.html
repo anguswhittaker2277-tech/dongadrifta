@@ -764,6 +764,7 @@ import { buildDragbucket, dragbucketSize, buildTrailedTool, buildFrontTank, buil
 import { soilGrain, workedSoil } from './worked-soil.mjs?v=2';
 import { newGround, cell as cultCell, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from './cultivation.mjs?v=4';
 import { readScan } from './scan-loader.mjs';
+import { makePictures } from './pictures.mjs?v=1';
 import { hold, releasePointers, stickControl } from './controls.mjs';
 import { fitWorkshop, workshopSlab, bay as MT_BAY, layout as MT_LAYOUT } from './workshop.mjs';
 import { buildRecRoom } from './rec-room.mjs?v=2';
@@ -902,6 +903,8 @@ view.appendChild(renderer.domElement);
 // instead of a share of ~25 MB of models fetched at the same time. load() opens the gate (assetsGo) as soon as the scan is in.
 let assetsGo = null; const ASSETS = new Promise(r => { assetsGo = r; });
 const fetchLater = (u, o) => ASSETS.then(() => fetch(u, o));
+// Phones and tablets: every picture packed small, so the browser doesn't close the page for holding too much (see pictures.mjs)
+const PIC = makePictures({ renderer, on: GFX.touch, low: LOWMEM }); PIC.gltf(GLTFLoader);
 
 const scene = new THREE.Scene();
 scene.matrixAutoUpdate = false;  // the scene itself is always the identity
@@ -3390,7 +3393,9 @@ async function load() {
     const man = JSON.parse(new TextDecoder().decode(embedded('s-man')));
     texMap = man.mat;
     const ids = Array.from({ length: man.n }, (_, i) => (PHONE && man.lo.includes(i) ? `s-lo${i}` : `s-hi${i}`));
-    for (let i = 0; i < ids.length; i++) {
+    if (await PIC.ready) {
+      let n = 0; await Promise.all(ids.map(async (id, i) => { sceneTextures[i] = await PIC.scan(embedded(id), 'image/webp', { name: 'scan ' + i, prio: 2 }); step('Loading textures…', 0.35 + 0.5 * ++n / ids.length); }));
+    } else for (let i = 0; i < ids.length; i++) {
       step('Loading textures…', 0.35 + 0.5 * i / ids.length);
       if (!window.__DATA) $('lbytes').textContent = (i + 1) + ' of ' + ids.length + ' textures';
       const im = await decodeImage(embedded(ids[i]));
@@ -9869,34 +9874,42 @@ function padHeight(x, z) {
 const insideWorld = (x, z) => x > WB.x0 && x < WB.x1 && z > WB.z0 && z < WB.z1;
 function buildPaddocks() {
   buildPadGrid(); buildMX();
-  const S = 2048, cv = document.createElement('canvas'); cv.width = S; cv.height = Math.round(S * PAD.sz / PAD.sx); drawLayout(cv.getContext('2d'), S, null);
-  const lay = new THREE.CanvasTexture(cv); lay.magFilter = lay.minFilter = THREE.NearestFilter; lay.generateMipmaps = false; lay.flipY = false;
+  // Which kind of ground is where goes to the graphics chip as a number for each dot, and a list of the few thousand colours they
+  // stand for: half the size, and not a dot different. It's only kept until the chip has it. If the chip ever loses it, it's drawn again.
+  const S = 2048, SH = Math.round(S * PAD.sz / PAD.sx), inks = new THREE.DataTexture(new Uint8Array(65536 * 4), 256, 256), lay = new THREE.DataTexture(null, S, SH, THREE.RGFormat);
+  const dots = () => {
+    const cv = document.createElement('canvas'); cv.width = S; cv.height = SH; const x = cv.getContext('2d', { willReadFrequently: true }); drawLayout(x, S, null); const px = new Uint32Array(x.getImageData(0, 0, S, SH).data.buffer), out = new Uint8Array(S * SH * 2), all = new Uint32Array(inks.image.data.buffer), known = new Map(); cv.width = cv.height = 0; let last = -1, n = 0;
+    for (let i = 0; i < px.length; i++) { const c = px[i]; if (c !== last) { last = c; n = known.get(c); if (n === undefined) { n = Math.min(known.size, 65535); known.set(c, n); all[n] = c; } } out[i * 2] = n; out[i * 2 + 1] = n >> 8; }
+    inks.needsUpdate = true; return out;
+  };
+  { let first = dots(); lay.image = { width: S, height: SH, get data() { const d = first || dots(); first = null; return d; } }; lay.needsUpdate = true; }
   // A local RG8 texture near the farm keeps eight-metre tracks sharp
   // without increasing the resolution of the entire 12 km floodplain.
-  const {pixels,width,height,x0,z0}=farmMask(workBlocks);
-  const farm=new THREE.DataTexture(pixels,width,height,THREE.RGFormat);
+  let mask=farmMask(workBlocks); const {width,height,x0,z0}=mask;
+  const farm=new THREE.DataTexture(null,width,height,THREE.RGFormat);
+  farm.image={width,height,get data(){ const d=(mask||farmMask(workBlocks)).pixels; mask=null; return d; }};      // (the same: worked out again if it's ever needed twice)
   farm.minFilter=farm.magFilter=THREE.LinearFilter;
   farm.needsUpdate=true;
   // display colours for the minimap
   const mc = document.createElement('canvas'); mc.width = 1024; mc.height = Math.round(1024 * PAD.sz / PAD.sx);
   drawLayout(mc.getContext('2d'), 1024, ['#7a6a5a', '#735c4f', '#8f7b63', '#a8957a', '#b5a58e', '#56705f', '#6f7550', '#000']);
   PAD.mapCanvas = mc;
-  const g = new THREE.PlaneGeometry(PAD.sx, PAD.sz, PAD.NX - 1, PAD.NZ - 1); g.rotateX(-Math.PI / 2);
+  const g = new THREE.PlaneGeometry(PAD.sx, PAD.sz, PAD.NX - 1, PAD.NZ - 1); g.rotateX(-Math.PI / 2); g.deleteAttribute('normal'); g.deleteAttribute('uv');      // (its shader works from where it is and nothing else)
   const pos = g.attributes.position, ox = PAD.x0 + PAD.sx / 2, oz = PAD.z0 + PAD.sz / 2;
   for (let k = 0; k < pos.count; k++) { const x = pos.getX(k) + ox, z = pos.getZ(k) + oz; pos.setXYZ(k, x, padHeight(x, z), z); }
   g.computeBoundingSphere();
   const fogC = scene.fog.color;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { furrows: {value:null}, farm: {value:farm}, farmRect: {value:new THREE.Vector4(x0,z0,width,height)}, lay: { value: lay }, lay0: { value: new THREE.Vector2(PAD.x0, PAD.z0) }, laySize: { value: new THREE.Vector2(PAD.sx, PAD.sz) }, fogColor: { value: fogC }, fogNear: { value: 110 }, fogFar: { value: 360 }, wet: { value: 0 }, sunXZ: { value: new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize() } },
+    uniforms: { furrows: {value:null}, farm: {value:farm}, farmRect: {value:new THREE.Vector4(x0,z0,width,height)}, lay: { value: lay }, inks: { value: inks }, lay0: { value: new THREE.Vector2(PAD.x0, PAD.z0) }, laySize: { value: new THREE.Vector2(PAD.sx, PAD.sz) }, fogColor: { value: fogC }, fogNear: { value: 110 }, fogFar: { value: 360 }, wet: { value: 0 }, sunXZ: { value: new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize() } },
     vertexShader: `varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `
       uniform sampler2D farm,furrows; uniform vec4 farmRect;
-      uniform sampler2D lay; uniform vec2 lay0; uniform vec2 laySize; uniform vec3 fogColor; uniform float fogNear, fogFar, wet; uniform vec2 sunXZ; varying vec3 vW;
+      uniform sampler2D lay, inks; uniform vec2 lay0; uniform vec2 laySize; uniform vec3 fogColor; uniform float fogNear, fogFar, wet; uniform vec2 sunXZ; varying vec3 vW;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(hash(i), hash(i+vec2(1.0,0.0)), f.x), mix(hash(i+vec2(0.0,1.0)), hash(i+vec2(1.0,1.0)), f.x), f.y); }
       void main(){
-        vec4 L = texture2D(lay, (vW.xz - lay0) / laySize);
+        vec4 L = texelFetch(inks, ivec2(texture2D(lay, (vW.xz - lay0) / laySize).rg * 255. + .5), 0);
         float t = floor(L.r * 255.0 / 32.0);
         if (t > 6.5) discard;
         float track=6., bank=0.;
@@ -10048,7 +10061,7 @@ function buildWarrenRoad() {
     group.parts.push(part);
     return part;
   }
-  warren = buildWarren(scene,{ height: padHeight, trees: hsTreeGeos(), random:rng(2824), gate:THF_GATE, ground:groundAt, wall, clear:(x,z)=>PL.drivable(x,z,5) });
+  warren = buildWarren(scene,{ height: padHeight, trees: hsTreeGeos(), random:rng(2824), gate:THF_GATE, ground:groundAt, wall, clear:(x,z)=>PL.drivable(x,z,5), still:PIC.still });
   twCamp(wall);
   golfBuild((x,y,z,w,h,d,a)=>wall(x-TOWN.x,y,z-TOWN.z,w,h,d,a));
   updateFogForHeight();
@@ -12316,7 +12329,7 @@ function frame() {
   } else if (!collider) {
     camera.position.set(0, 60, 120); camera.lookAt(0, 0, 0);
   }
-  if (collider) { slodStep(); dtlStep(raw); mtTvRender(dt); blobStep(); mtkShade(); }
+  if (collider) { PIC.step(performance.now()); slodStep(); dtlStep(raw); mtTvRender(dt); blobStep(); mtkShade(); }
   adjustResolution(raw);
   if (RSZ.want) applyResize();
   fmxCine(raw); drawFrame(raw); bubDom();

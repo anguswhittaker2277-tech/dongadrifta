@@ -29,8 +29,9 @@ const SCHOOL=[[155.9,-167.9],[120.9,-172.3],[121.7,-179],[117.9,-182.2],[122.2,-
 
 // Fixed geometry is grouped by location, not by property, so a view across a
 // block costs a handful of draws per 240 m cell however much stands there.
-export function makeTown({sector,solid,random}) {
-  const materials=townMaterials(paintTiles(random)), signs=signSheet(), cells=new Map(), doors=hangDoors({xy});
+// still: called with a picture that's finished with, so a phone can pack it small
+export function makeTown({sector,solid,random,still=t=>t}) {
+  const materials=townMaterials(still(paintTiles(random))), signs=signSheet(), cells=new Map(), doors=hangDoors({xy});
   // Cells out in the paddocks hold little, so nine of them share one.
   function cellAt(i,j) {
     const n=i<-6 || i>5 || j<-6 || j>5?3:1, a=Math.floor(i/n),b=Math.floor(j/n), id=(a+64*b)*4+n;
@@ -99,7 +100,7 @@ export function makeTown({sector,solid,random}) {
 
   // Lettering, wires and lamp light for the lot, out to the furthest entry sign.
   const whole=sector(TOWN.x,TOWN.z,2000); whole.position.set(TOWN.x,0,TOWN.z);
-  const letters=signs.mesh.finish(null), sheet=signs.material();
+  const letters=signs.mesh.finish(null), sheet=signs.material(); still(sheet.map);
   if (letters) {
     const t=letters.attributes.tile, uv=new Float32Array(t.count*2);
     for (let i=0;i<t.count;i++) { uv[i*2]=t.getX(i); uv[i*2+1]=t.getY(i); }
