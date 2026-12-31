@@ -6,8 +6,8 @@ function installDoorChecks() {
   window.checkOpenings=()=>{
     resetAll();
     const counts={bmw:4,ute:4,suv:4,truck:2,mack:2,buggy:2,trophy:2,dozer:2,
-      tractor:1,tele:1,picker:1,cx:1,exc:1,rx:1,gyro:1,duster:1};
-    expect(allDoors().length===30,'opening count');
+      tractor:1,tele:1,picker:1,cx:1,exc:1,rx:1,gyro:1,duster:1,evion:1};
+    expect(allDoors().length===31,'opening count');
     for(const [name,n] of Object.entries(counts)) {
       const v=VEH[name], doors=vehDoorList(v);
       expect(doors.length===n && doors.some(([,d])=>d===v.door),name+' driver');

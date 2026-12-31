@@ -31,6 +31,7 @@ export function weathered(env,wear=1) {
   }
   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.16,
     envMap:env,envMapIntensity:.46,side:T.DoubleSide});
+  mat.userData.dust=wear;      // (for its light version, see machine-lod.mjs)
   mat.onBeforeCompile=shader=>{
     shader.uniforms.soil={value:patina};
     shader.uniforms.wear={value:wear};

@@ -61,7 +61,7 @@ export function mesher() {
     const attribute=(name,at,Type,size,norm)=>g.setAttribute(name,new THREE.BufferAttribute(whole(blocks.map(b=>b[at]),new Type(n*size),n*size),size,norm));
     attribute('position',0,Float32Array,3); attribute('normal',1,Int8Array,4,true); attribute('color',2,Uint8Array,4,true); attribute('tile',3,Float32Array,3);
     g.setIndex(new THREE.BufferAttribute(whole(faces,new (n<65536?Uint16Array:Uint32Array)(count),count),1));
-    blocks.length=faces.length=0;
+    blocks.length=faces.length=0; pos=nor=col=tex=idx=null; k=BLOCK; m=BLOCK*3;      // (there are hundreds of these, and each would keep its last block for good)
     if (!parent) return g;
     const mesh=new THREE.Mesh(g,material);
     mesh.receiveShadow=true;
@@ -297,6 +297,7 @@ export function signSheet() {
       tint.set(ink).convertLinearToSRGB();
       for (let v=j;v<j+h;v++) for (let u=i;u<i+w;u++) { const k=(v*W+u)*4; if (d[k+3]<200) { d[k]=tint.r*255; d[k+1]=tint.g*255; d[k+2]=tint.b*255; } }
     }
+    c.width=c.height=0;      // (the sheet's full now: nothing else goes on it)
     const map=new THREE.DataTexture(new Uint8Array(d.buffer),W,H);
     map.colorSpace=THREE.SRGBColorSpace; map.magFilter=THREE.LinearFilter; map.minFilter=THREE.LinearMipmapLinearFilter;
     map.generateMipmaps=true; map.anisotropy=8; map.needsUpdate=true;

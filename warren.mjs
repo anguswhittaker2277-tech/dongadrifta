@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SEAL, route } from './warren-road.mjs?v=3';
 import { cabinGeometry } from './warren/detail.mjs?v=3';
 import { makeServo } from './warren/servo.mjs?v=3';
-import { makeTown } from './warren/town.mjs?v=4';
+import { makeTown } from './warren/town.mjs?v=5';
 
 // Keep the street layer above the paddock even with a shallow viewing angle
 // or a lower precision depth buffer on mobile.
@@ -200,7 +200,7 @@ function farmSigns(parent,b,height) {
   }
 }
 
-export function buildWarren(scene,{height,trees,random,wall,gate,ground,clear}) {
+export function buildWarren(scene,{height,trees,random,wall,gate,ground,clear,still=t=>t}) {
   const shapes = {
     box:new THREE.BoxGeometry(), glow:new THREE.BoxGeometry(), cylinder:new THREE.CylinderGeometry(1,1,1,12),
     leaf:new THREE.IcosahedronGeometry(1), cabin:cabinGeometry(), gum:trees[4], boxTree:trees[0], shade:new THREE.PlaneGeometry().rotateX(-PI/2)
@@ -248,7 +248,7 @@ export function buildWarren(scene,{height,trees,random,wall,gate,ground,clear}) 
   const grit=canvas(256,256);
   grit.fillStyle='#efefef'; grit.fillRect(0,0,256,256); grain(grit,random,34);
   const grainMap=texture(grit); grainMap.wrapS=grainMap.wrapT=THREE.RepeatWrapping;
-  const town=makeTown({sector,solid:wall,random});
+  const town=makeTown({sector,solid:wall,random,still});
   const servo=makeServo({sector,label,wall,grainMap,batch:g=>batch(g,shapes,material,shade)});
   function update(position,far,day,wet) {
     for (const {g,cx,cz,r} of sectors) g.visible=(position.x-cx)**2+(position.z-cz)**2 < (far+r)**2;

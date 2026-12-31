@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { T } from './tiles.mjs?v=3';
-import { mesher, frame } from './kit.mjs?v=3';
+import { mesher, frame } from './kit.mjs?v=4';
 import { TOWN } from '../warren-road.mjs?v=3';
 
 const PI=Math.PI, TOWN_YAW=TOWN.yaw;
@@ -88,7 +88,7 @@ export function shades() {
     finish(parent,material) {
       if (!n) return;
       const g=new THREE.BufferGeometry();
-      g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(col),4,true)); g.setIndex(idx);
+      g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(col),4,true)); g.setIndex(idx); pos.length=col.length=idx.length=0;
       parent.add(new THREE.Mesh(g,material));
     }
   };

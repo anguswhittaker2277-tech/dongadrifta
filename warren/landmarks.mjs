@@ -1,5 +1,5 @@
 import { T, SIZE } from './tiles.mjs?v=3';
-import { frame, roof } from './kit.mjs?v=3';
+import { frame, roof } from './kit.mjs?v=4';
 import { TOWN, bridges, SERVO } from '../warren-road.mjs?v=3';
 import { areas } from './streets.mjs';
 import { ribbon } from './ground.mjs?v=3';

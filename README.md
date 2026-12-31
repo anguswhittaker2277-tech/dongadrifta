@@ -115,7 +115,7 @@ On foot, use **Shift** to run, **Space** to jump, **Q** to punch and **X** to ki
 
 Choose **Menu → Driving** for touch steering, car slide and slide help. **Slide help** steers into a slide for you and catches it before it spins: **Loose** lets the back out a long way first, **Tidy** hardly at all. With it **Off**, the car can spin. Adjust look sensitivity in **Menu → Settings**. Steering and sensitivity are saved on this device.
 
-In a solo yard, opening the main menu pauses play, including the clock on a job or time trial. A multiplayer yard stays live. Switching apps no longer resets a running yard. Reloading the page still starts a new session.
+In a solo yard, opening the main menu pauses play, including the clock on a job or time trial. A multiplayer yard stays live. Switching apps no longer resets a running yard. Reloading the page starts a new session. If your phone closed the page by itself, you come back to where you were instead: see [Phones that run out of memory](#phones-that-run-out-of-memory).
 
 If you get stuck on foot, choose **Menu → Yard → Recover or reset → Return to start on foot**. You keep your jobs and leave the vehicles where you parked them. **Reset everything** still restarts the yard.
 
@@ -242,7 +242,7 @@ Once the yard's loaded, each machine gets a lighter version of itself, made on y
 
 Explosions are drawn all in one go too: every flame, puff of smoke and flying bit of each kind is a single drawing job, however many there are ([bangs.mjs](bangs.mjs)). So a yard full of burning wrecks doesn't drag a phone down.
 
-Choose **Low**, **Normal** or **High** graphics under **Menu → Settings**. The game keeps your choice. If the device runs out of graphics memory while you play, the game restarts one step lower for that visit and says so in the menu. Phones that report 4 GB of memory or less, which includes 6 GB phones, start on Low until you choose.
+Choose **Low**, **Normal** or **High** graphics under **Menu → Settings**. The game keeps your choice and never changes it by itself. Phones that report 4 GB of memory or less, which includes 6 GB phones, start on Low until you choose.
 
 Choose **Menu → Play with a mate** to host or join a yard. Open that menu again to check your connection and round-trip time. Everyone should refresh the game to the same version before joining.
 
@@ -257,6 +257,17 @@ The host shares wheat cuts, grain loads and spills, weather, characters, nearby 
 Leaving restores your solo wheat harvest, cotton rows, picker load, modules and spray coverage. Personal scores and timed picker jobs stay local, as do effects such as dust and loose debris. The host's game runs the yard. When the host leaves the public yard, or has the game in the background for 30 seconds, one of the others opens it again within about 10 seconds, as a fresh yard. A private yard closes when its host leaves. Recent ground marks and the last six panel impacts per vehicle are retained for players joining mid-game. Small differences in the appearance of a dent or debris are possible.
 
 Matt skips healthy and moving vehicles when looking for a repair. Repairs carry across the connected yard.
+
+### Phones that run out of memory
+
+A phone only gives a web page so much memory. iPhones are the strictest: go over, or leave the game in the background for a while, and the page is closed without a word and loaded again. So the game keeps what it holds down, and if it's stopped anyway you carry on where you were.
+
+- **Smaller pictures.** Photos and drawings are packed on the phone's own graphics chip as they load, into a format it can draw from directly, at a quarter of the size ([pictures.mjs](pictures.mjs)). The phone packs a test picture first. If it can't do it, or it comes out wrong, everything stays as it was. Long lists of numbers in the shapes are swapped for shorter ones once a shape's been left alone for a bit ([slim.mjs](slim.mjs)). Computers skip both.
+- **Graphics taken away.** Phones take a page's graphics back when they're short, or when it's been in the background. The game waits, gets them back and carries on from the same spot. Only if they don't come back in eight seconds does the page load again, and that carries on where you were too.
+- **Page closed.** Every few seconds the game notes where you are, what you're driving, what's in your hands, where every machine is, what you've wrecked, picked, cut, sprayed or knocked over, and which part of a mission you're up to ([keep-going.mjs](keep-going.mjs)). It stays on your device. If the page is closed on you, the next one puts it all back, and puts you back in your mates' yard if you were in one. Close it or reload it yourself and you get a fresh start, like always. After three quick stops in a row it starts fresh too, in case what it's putting back is the trouble, and offers Low.
+- **Something goes wrong.** A mistake in one part of the game, or a sound that won't start after a phone call, doesn't stop the rest. If nothing but mistakes come out for three seconds, the page loads again and carries on.
+
+If it's happened to you, **Menu → Settings** says when, how long you'd been playing and what you were doing. That's the bit to send with a bug report.
 
 ### The optional yard server
 
@@ -351,6 +362,7 @@ node tools/check-loading.cjs
 node tools/check-startup.cjs
 node tools/check-startup.cjs --mobile
 node tools/check-graphics.cjs
+node tools/check-keep-going.cjs
 node tools/check-workshop.cjs
 node tools/check-workshop.cjs --mobile
 node tools/check-cars.cjs
@@ -405,7 +417,7 @@ node tools/check-story.cjs music
 node tools/check-story.cjs --mobile music
 ```
 
-The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The graphics check takes the graphics context away from an emulated phone, both during play and in the background, and makes sure the player’s setting survives. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. The games check has robots play every game on the board, go again and stop. It drives two laps against the ghost, walks somebody new through the welcome and every **Show me**, starts games from awkward places like up a silo or halfway through a lap, and shares scores between two players. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. The online check starts its own yard server and plays the real game in two windows over a line with 40 to 100 ms of lag each way and 220 ms stalls. It checks that no car visibly jumps, that a lap finished during a 10-second dropout still counts, that impossible laps are refused, that cars come apart properly, that 20 cars use under 60 KB a second each, and that the yard survives its host leaving. Run `node tools/check-network.mjs`, `node tools/check-server.mjs` and `node tools/check-yard.mjs` without a browser to exercise motion playback, the server's checks, seat ownership, state recovery and simulated relay disconnections.
+The startup check blocks external requests and deliberately interrupts a map download. On mobile it also exercises the retry button. The graphics check takes the graphics context away from an emulated phone, both during play and in the background, and makes sure the game comes back in the same spot, looks the same and keeps the player’s setting. The keep going check wrecks, picks, drives and knocks over a bit of everything, kills the page’s process and makes sure the next one puts it all back. It does the same in the middle of a mission, and breaks parts of the game on purpose while it runs. The scene check compares cached transforms with forced Three.js updates in the same yard. It reports matrix work and CPU time for that pass. The multiplayer check opens two local browser tabs over BroadcastChannel and exercises vehicle ownership, equipment, cotton harvesting, repairs, aircraft, timeouts and rejoining. It does not connect to the public yard. The games check has robots play every game on the board, go again and stop. It drives two laps against the ghost, walks somebody new through the welcome and every **Show me**, starts games from awkward places like up a silo or halfway through a lap, and shares scores between two players. Add `--loss` to delay, reorder and drop movement, lose the first yard update, drop an acknowledgement and miss a reset. The check verifies that both players recover the same yard and the guest gets their solo farm back. The online check starts its own yard server and plays the real game in two windows over a line with 40 to 100 ms of lag each way and 220 ms stalls. It checks that no car visibly jumps, that a lap finished during a 10-second dropout still counts, that impossible laps are refused, that cars come apart properly, that 20 cars use under 60 KB a second each, and that the yard survives its host leaving. Run `node tools/check-network.mjs`, `node tools/check-server.mjs` and `node tools/check-yard.mjs` without a browser to exercise motion playback, the server's checks, seat ownership, state recovery and simulated relay disconnections.
 
 ## Chapter 1 music and Pub Rock
 

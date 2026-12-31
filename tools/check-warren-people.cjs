@@ -154,7 +154,7 @@ const head=file=>{const b=fs.readFileSync(path.join(root,file)), n=b.readUInt32L
     const url='http://127.0.0.1:3000/?solo=1&mp=local';
     await page.route(url,async route=>{const response=await route.fetch(); await route.fulfill({response,body:(await response.text()).replace('renderer.setAnimationLoop(frame);','('+install.toString()+')();')});});
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
-    await page.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors && __game.VEH.mack.ready!==false,undefined,{timeout:180000});
+    await page.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors && Object.values(__game.VEH).every(v=>v.model.ready!==false && v.model.root.userData.ready!==false) && ['deereA','evion'].every(n=>__game.VEH[n].model.root.userData.ready),undefined,{timeout:180000});
     const ev=(fn,...args)=>page.evaluate(([code,args])=>town.run('('+code+')')(...args),[String(fn),args]);
     const go=async k=>{await ev(k=>{twGoThere(k);},k); await page.waitForFunction(()=>town.run("activeName!=='foot' && Math.hypot(S.pos.x-TOWN.x,S.pos.z-TOWN.z)<400"),undefined,{timeout:9000}); await ev(()=>town.tick(2.5));};
 

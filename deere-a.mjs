@@ -2,7 +2,7 @@
 // keep the paired front wheels on a common steering spindle.
 import * as T from 'three';
 import {GLTFLoader,MeshoptDecoder} from './vendor/loaders.mjs';
-import {weathered,painted,dustUV} from './farm-paint.mjs';
+import {weathered,painted,dustUV} from './farm-paint.mjs?v=1';
 import {assembly} from './implement-models.mjs?v=6';
 
 export function buildDeereA(fetchLater,env,cpTyre) {

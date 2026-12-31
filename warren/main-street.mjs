@@ -1,4 +1,4 @@
-import { roof } from './kit.mjs?v=3';
+import { roof } from './kit.mjs?v=4';
 
 // Dubbo and Burton Streets, one building at a time. Fronts, depths and awning
 // lines are measured in street metres from the roundabout: u runs south-east

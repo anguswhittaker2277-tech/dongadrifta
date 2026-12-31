@@ -124,16 +124,17 @@ onmessage = async ({ data: J }) => {
    corners. The machines that were built by hand are in an older sort of paint, with a shine of its own colour, so theirs is too: the
    shine's colour and how tight it is, and the glow's colour. mParts is where each moving part is, in the machine's own space, as three
    rows. Which part a corner's on is the bottom six bits of mA.w, and the next one up says it goes darker in the rain: how much is mWet,
-   the material's own colour, which the weather sees to. */
+   the material's own colour, which the weather sees to. The top one says there's red dust on it, thicker nearer the ground: that's
+   farm-paint.mjs's, how it comes out on average, and mDust is how much of it this machine's got. */
 const HEAD = `attribute vec4 mA; uniform vec4 mParts[${PARTS * 3}];
 vec3 mTo(vec4 p){ int i = (int(mA.w * 255.0 + 0.5) & 63) * 3; return vec3(dot(mParts[i], p), dot(mParts[i + 1], p), dot(mParts[i + 2], p)); }
 `;
-function moved(material, U, paint, old) {          // paint: read it off the corners too
+function moved(material, U, paint, old, dust = 0) {          // paint: read it off the corners too
   const was = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : null, key = was ? material.customProgramCacheKey() : '';
   material.onBeforeCompile = function (sh, r) {
-    was?.call(this, sh, r); sh.uniforms.mParts = U; if (paint) sh.uniforms.mWet = { value: material.color };
-    sh.vertexShader = HEAD + (paint ? 'attribute vec4 mB; uniform vec3 mWet; varying vec3 mTint; varying vec4 mPaint;\n' : '') + (old ? 'attribute vec4 mC; varying vec4 mGlow;\n' : '') + sh.vertexShader
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mTo(vec4(normal, 0.0)));').replace('#include <begin_vertex>', 'vec3 transformed = mTo(vec4(position, 1.0));' + (paint ? ' mTint = mA.rgb * mA.rgb; if (mA.w > 0.25) mTint *= mWet; mPaint = mB;' : '') + (old ? ' mGlow = mC;' : ''));
+    was?.call(this, sh, r); sh.uniforms.mParts = U; if (paint) { sh.uniforms.mWet = { value: material.color }; sh.uniforms.mDust = { value: dust }; }
+    sh.vertexShader = HEAD + (paint ? 'attribute vec4 mB; uniform vec3 mWet; uniform float mDust; varying vec3 mTint; varying vec4 mPaint;\n' : '') + (old ? 'attribute vec4 mC; varying vec4 mGlow;\n' : '') + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mTo(vec4(normal, 0.0)));').replace('#include <begin_vertex>', 'vec3 transformed = mTo(vec4(position, 1.0));' + (paint ? ' int mK = int(mA.w * 255.0 + 0.5); mTint = mA.rgb * mA.rgb; if ((mK & 64) != 0) mTint *= mWet; if (mK > 127) mTint = mix(mTint * mix(1.0, 0.905, mDust), vec3(0.285, 0.167, 0.086), mDust * 0.56 * ((1.0 - smoothstep(0.08, 2.5, (modelMatrix * vec4(transformed, 1.0)).y)) * 0.51 + 0.08)); mPaint = mB;' : '') + (old ? ' mGlow = mC;' : ''));
     if (old) sh.fragmentShader = 'varying vec3 mTint; varying vec4 mPaint; varying vec4 mGlow;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', 'diffuseColor.rgb = mTint;' + (paint === 'glass' ? ' diffuseColor.a = mGlow.w;' : '')).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += mGlow.rgb * mGlow.rgb;')
       .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\nmaterial.specularColor = mPaint.rgb * mPaint.rgb; material.specularShininess = max(1.0, mPaint.w * 255.0);')
@@ -153,7 +154,7 @@ function moved(material, U, paint, old) {          // paint: read it off the cor
    is using the worker), target() (what the picture's drawn into), guest(node) (leave this one out of it), and to be told things:
    back(M) (it's gone back to the real one), dressed(paints) and gone(paint) */
 export function createMachineLod(o) {
-  const { renderer, scene, camera } = o, list = [], byName = new Map(), hid = new Set(), M4 = THREE.Matrix4, I4 = new M4(), _m = new M4(), _v = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), off = [], masks = [];
+  const { renderer, scene, camera } = o, list = [], byName = new Map(), hid = new Set(), M4 = THREE.Matrix4, I4 = new M4(), _m = new M4(), _v = new THREE.Vector3(), _c = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), off = [], masks = [];
   const L = { list, hid, on: true, failed: '', ms: 0, built: 0, all: false, errs: o.errs || ERRS }; let worker = null, job = null, idle = 0, drawing = false, turn = 0;
 
   /* ---------- what there is to a machine ---------- */
@@ -163,9 +164,9 @@ export function createMachineLod(o) {
     for (const k in v.model) if (!['nodes', 'root', 'glb'].includes(k)) look(v.model[k], 0); return out; };
   // moves: names of things that move, besides what the machine's own code holds on to (it finds out for itself if there's any more).
   // still: names of things that only ever turn on the spot, too small to see from any way off. keep: things that change their looks
-  // all the time (flashing lights)
-  function add(v, { moves = null, still = null, keep = [] } = {}) {
-    const root = v.model.root, M = { v, root, body: v.model.body || v.model.tilt || null, name: v.name, known: moves, moves: new Set(), still, keep: new Set(keep.filter(Boolean)), rec: [], light: null, stale: true, use: false, round: false, thin: false, wait: 0, tries: 0, at: 0, chain: [], guests: [], tops: [], own: [], hoses: [], belts: [], fail: '' };
+  // all the time (flashing lights), asked for every time, because a model can turn up after the game's started
+  function add(v, { moves = null, still = null, keep = () => [] } = {}) {
+    const root = v.model.root, M = { v, root, body: v.model.body || v.model.tilt || null, name: v.name, known: moves, moves: new Set(), still, keeps: keep, keep: new Set(), few: 0, rec: [], light: null, stale: true, use: false, round: false, thin: false, wait: 0, tries: 0, at: 0, chain: [], guests: [], tops: [], own: [], hoses: [], fine: [], belts: [], fail: '' };
     list.push(M); byName.set(v.name, M); const plain = root.updateMatrixWorld;
     root.updateMatrixWorld = function (force) { if (drawing && M.use) place(M); else return plain.call(this, force); };
     return M;
@@ -188,7 +189,13 @@ export function createMachineLod(o) {
 
   /* ---------- a new light one ----------
      Everything that's showing is copied out a bit at a time (a phone has the game to run as well) and sent off. */
+  // Bits on bones are drawn as they are. A hose or a cable's too thin to see from any way off, so then it's left out. (The old John Deere's
+  // whole body is on bones, and you'd notice that.)
+  const slight = ({ geometry: g }) => { const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count; let area = 0; for (let i = 0; i + 2 < n; i += 3) { _v.fromBufferAttribute(p, ix ? ix.getX(i) : i); _c.fromBufferAttribute(p, ix ? ix.getX(i + 1) : i + 1).sub(_v); area += _w.fromBufferAttribute(p, ix ? ix.getX(i + 2) : i + 2).sub(_v).cross(_c).length() / 2; } if (!g.boundingBox) g.computeBoundingBox(); return area < 1.5 * g.boundingBox.getSize(_v).length(); };
+  // how many pieces it's showing (it stops counting once there's enough of them)
+  const showing = (M, n = M.root) => { let k = bakes(n) || n.isInstancedMesh && !Array.isArray(n.material) ? 1 : 0; for (const c of n.children) { if (k >= FEW) break; if (c.visible && !guest(M, c)) k += showing(M, c); } return k; };
   function* collect(M) {
+    M.keep = new Set(M.keeps().filter(Boolean)); M.few = 0;
     const J = { id: M.name, geos: [], pieces: [], paints: [], pics: [], errs: L.errs, parts: 0 }, rec = [], parts = [M.root], partOf = new Map([[M.root, 0]]), gids = new Map(), pids = new Map(), cans = [], pmats = [], baked = new Set(), belts = [], hoses = [], move = [], moves = held(M.v); let left = 24;
     for (const n of M.moves) moves.add(n);
     const attr = (g, k) => { const a = g.attributes[k]; if (!a) return null; const I = a.isInterleavedBufferAttribute, arr = (I ? a.data.array : a.array).slice(); move.push(arr.buffer); return { arr, has: a.itemSize, step: I ? a.data.stride : a.itemSize, off: I ? a.offset : 0, norm: a.normalized, n: a.count }; };
@@ -209,7 +216,7 @@ export function createMachineLod(o) {
         else if (bakes(n) || n.isInstancedMesh && !Array.isArray(n.material)) {
           const m = n.material, g = n.geometry, pic = !!m.map && !!g.attributes.uv, clear = m.transparent && (m.opacity < .995 || !m.depthWrite), col = m.vertexColors && !!g.attributes.color; let kind = (clear ? 2 : 0) + (m.side === THREE.DoubleSide ? 1 : 0);
           if (pic) { let k = pmats.indexOf(m); if (k < 0) { k = pmats.length; pmats.push(m); J.pics.push(0); } kind = 4 + k; }
-          const id = shape(g, pic, col), base = { g: id, part, paint: pic ? 0 : paint(m, clear), kind, flat: m.flatShading ? 1 : 0, belt: 0, wet: m.userData.wet ? 64 : 0 };
+          const id = shape(g, pic, col), base = { g: id, part, paint: pic ? 0 : paint(m, clear), kind, flat: m.flatShading ? 1 : 0, belt: 0, wet: (m.userData.wet ? 64 : 0) + (m.userData.dust ? 128 : 0) };
           if (n.isInstancedMesh) { belts.push(n); for (let k = 0; k < n.count; k++) { n.getMatrixAt(k, _m); J.pieces.push({ ...base, belt: 1, m: Float32Array.from(new M4().multiplyMatrices(mat, _m).elements) }); } } else { J.pieces.push({ ...base, m: Float32Array.from(mat.elements) }); baked.add(n); }
           left--;
         } else hoses.push(n);
@@ -220,14 +227,14 @@ export function createMachineLod(o) {
     // (parts with nothing on them don't need a place of their own)
     const used = new Set(J.pieces.map(p => p.part)), to = new Map(); used.add(0); let n = 0; parts.forEach((q, i) => { if (used.has(i)) to.set(i, n++); }); for (const p of J.pieces) p.part = to.get(p.part); J.parts = n;
     if (n > PARTS) { if (M.moves.size) { M.moves.clear(); return 'later'; } M.fail = n + ' moving parts'; return null; }      // (too many: forget the ones it's found out about, and whichever of them's still at it will turn up again)
-    if (baked.size + belts.length < FEW) { M.fail = 'only ' + (baked.size + belts.length) + ' pieces'; return null; }
+    if (baked.size + belts.length < FEW) { M.few = 5; M.fail = 'only ' + (baked.size + belts.length) + ' pieces'; return null; }
     const most = clear => cans.reduce((s, c) => s + (!c.clear === clear ? 0 : c.m.isMeshStandardMaterial ? c.n : -c.n), 0) > 0, old = !most(false), oldGlass = !most(true); J.paints = cans.map(c => mix(c, c.clear ? oldGlass : old));      // (burnt out, it's all the older sort but the windows)
-    return { old, oldGlass, wet: cans.some(c => c.m.userData.wet) ? 1 : 0, J, move, rec, parts: parts.filter((_, i) => used.has(i)), pmats, baked, belts, hoses, held: [...moves] };
+    return { old, oldGlass, wet: cans.some(c => c.m.userData.wet) ? 1 : 0, dust: Math.max(0, ...cans.map(c => c.m.userData.dust || 0)), fine: hoses.filter(slight), J, move, rec, parts: parts.filter((_, i) => used.has(i)), pmats, baked, belts, hoses, held: [...moves] };
   }
   function send(K, M) {
     if (!worker) {
       const url = URL.createObjectURL(new Blob([WORKER(o.lib)], { type: 'text/javascript' })); worker = new Worker(url, { type: 'module' }); URL.revokeObjectURL(url);
-      worker.onmessage = ({ data }) => { const j = job; job = null; if (!j || j.M.name !== data.id) return; if (data.fail) { j.M.fail = data.fail; return; } L.ms += data.ms; try { dress(j.M, j.K, data); } catch (e) { j.M.fail = String(e && e.message || e); } };
+      worker.onmessage = ({ data }) => { const j = job; job = null; if (!j || j.M.name !== data.id) return; if (data.fail) { j.M.fail = data.fail; return; } L.ms += data.ms; try { dress(j.M, j.K, data); } catch (e) { if (renderer.getContext().isContextLost()) j.M.stale = true; else j.M.fail = String(e && e.message || e); } };
       worker.onerror = e => { e.preventDefault?.(); L.failed = (e && e.message) || 'worker error'; job = null; quit(); };
     }
     worker.postMessage(K.J, [...new Set(K.move)]); K.J = null;
@@ -238,13 +245,13 @@ export function createMachineLod(o) {
     strip(M); const U = { value: new Float32Array(PARTS * 12) }, group = new THREE.Group(), ball = new THREE.Sphere(), sets = []; for (let i = 0; i < PARTS; i++) U.value[i * 12] = U.value[i * 12 + 5] = U.value[i * 12 + 10] = 1;
     group.name = 'lightMachine'; group.userData = { light: true, noWreck: true, nodent: true, noMap: true }; group.matrixAutoUpdate = false; group.visible = false;
     const mesh = (S, mat, paint) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(S.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(S.nor, 4, true)); g.setAttribute('mA', new THREE.BufferAttribute(S.a, 4, true)); for (const [q, k] of [['b', 'mB'], ['c', 'mC']]) if (S[q]) g.setAttribute(k, new THREE.BufferAttribute(S[q], 4, true)); if (S.uv) g.setAttribute('uv', new THREE.BufferAttribute(S.uv, 2)); if (S.tint) g.setAttribute('color', new THREE.BufferAttribute(S.tint, 4, true)); if (S.idx) g.setIndex(new THREE.BufferAttribute(S.idx, 1));
-      g.boundingSphere = ball; const m = new THREE.Mesh(g, moved(mat, U, paint, paint && (paint === 'glass' ? K.oldGlass : K.old))); m.name = 'lightMachine'; m.userData = { light: true, noWreck: true, nodent: true }; m.matrixAutoUpdate = false; m.raycast = () => {}; if (S.levels) { sets.push({ g, levels: S.levels, p: 0 }); g.setDrawRange(S.levels[0].at, S.levels[0].n); }
+      g.boundingSphere = ball; const m = new THREE.Mesh(g, moved(mat, U, paint, paint && (paint === 'glass' ? K.oldGlass : K.old), K.dust)); m.name = 'lightMachine'; m.userData = { light: true, noWreck: true, nodent: true }; m.matrixAutoUpdate = false; m.raycast = () => {}; if (S.levels) { sets.push({ g, levels: S.levels, p: 0 }); g.setDrawRange(S.levels[0].at, S.levels[0].n); }
       if (o.shadows && !mat.transparent) { m.castShadow = m.receiveShadow = true; m.customDepthMaterial = moved(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map || null, alphaTest: mat.alphaTest }), U); } group.add(m); return m; };
     const can = (q, old = K.old) => { const m = old ? new THREE.MeshPhongMaterial(q) : new THREE.MeshStandardMaterial({ envMap: o.env, envMapIntensity: 1, ...q }); m.userData.wet = K.wet; return m; };
     for (const [S, side] of [[R.solid, THREE.FrontSide], [R.sheet, THREE.DoubleSide]]) if (S) mesh(S, can({ side }), 'paint');
     R.pics.forEach((S, i) => { const src = K.pmats[i], m = src.clone(), [c, sky] = o.dry(src); if (Object.hasOwn(src, 'onBeforeCompile')) { m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; } m.color.copy(c); if (m.envMap) m.envMapIntensity = sky; if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; mesh(S, m); });
     for (const [S, side] of [[R.glass, THREE.FrontSide], [R.pane, THREE.DoubleSide]]) if (S) { const m = can({ transparent: true, depthWrite: false, side }, K.oldGlass); m.forceSinglePass = true; mesh(S, m, 'glass'); }
-    M.light = { group, U, ball, sets, boxes: R.boxes, box: new Float64Array(6), parts: K.parts, tris: L.errs.map(e => sets.reduce((s, { levels: l }) => s + (l.findLast(q => q.err <= e) || l[0]).n / 3, 0)) }; M.rec = K.rec; M.baked = K.baked; M.belts = K.belts; M.hoses = K.hoses; M.held = K.held; M.stale = false; M.fail = ''; M.at = 0; M.root.add(group); sort(M); place(M);
+    M.light = { group, U, ball, sets, boxes: R.boxes, box: new Float64Array(6), parts: K.parts, tris: L.errs.map(e => sets.reduce((s, { levels: l }) => s + (l.findLast(q => q.err <= e) || l[0]).n / 3, 0)) }; M.rec = K.rec; M.baked = K.baked; M.belts = K.belts; M.hoses = K.hoses; M.fine = K.fine; M.held = K.held; M.stale = false; M.fail = ''; M.at = 0; M.root.add(group); sort(M); place(M);
     if (!same(M)) M.stale = true;      // (something's happened to it while that was being worked out)
     L.built++; o.dressed?.(group.children.map(m => m.material)); const t = renderer.getRenderTarget(); renderer.setRenderTarget(o.target?.() || null); renderer.compile(group, camera, scene); renderer.setRenderTarget(t);
   }
@@ -299,6 +306,7 @@ export function createMachineLod(o) {
       if (use && (M.shuffled || M.root.children.length !== M.count2 || M.body && M.body.children.length !== M.count)) { M.shuffled = false; sort(M); }
       if (use !== M.use) { M.use = use; for (const n of M.tops) use ? hid.add(n) : hid.delete(n); if (!use) o.back?.(M); }
       if (use) { M.round = false; for (const s of G.sets) { let p = 0; const l = s.levels; for (let i = l.length - 1; i > 0; i--) if (l[i].err * k < d) { p = i; break; } if (p !== s.p) { s.p = p; s.g.setDrawRange(l[p].at, l[p].n); } M.round ||= l[p].belts; } M.thin = d > L.errs[0] * k * 2.6; }
+      if (M.few && seen && (M.few -= dt) <= 0) { M.few = 5; if (showing(M) >= FEW) { M.few = M.wait = 0; M.fail = ''; } }      // (its model was still on its way when it was tried)
       if (M.wait > 0) M.wait -= dt; if (M.tries > 0) M.tries = Math.max(0, M.tries - dt / 20); if (L.on && seen && M.stale && !M.fail && M.wait <= 0 && !(job && job.M === M)) { const w = d - (G ? 0 : 1e4); if (w < nd) { nd = w; near = M; } }
       if (G && !use && seen) M.sent = 1e9; else if (use && d < L.errs[0] * k + 24 && !(M.sent >= M.rec.length) && !warmed) warmed = warm(M);
     }
@@ -311,7 +319,7 @@ export function createMachineLod(o) {
   // round the drawing of the picture: the light ones on, the bits they stand for off, and everything back how it was after
   function begin() {
     if (drawing) return; drawing = true;
-    for (const M of list) if (M.use) { for (const n of M.tops) if (n.visible) { n.visible = false; off.push(n); } for (const n of M.own) { masks.push(n, n.layers.mask); n.layers.mask = 0; } if (M.round) for (const n of M.belts) if (n.visible) { n.visible = false; off.push(n); } if (M.thin) for (const n of M.hoses) if (n.visible) { n.visible = false; off.push(n); } M.light.group.visible = true; }
+    for (const M of list) if (M.use) { for (const n of M.tops) if (n.visible) { n.visible = false; off.push(n); } for (const n of M.own) { masks.push(n, n.layers.mask); n.layers.mask = 0; } if (M.round) for (const n of M.belts) if (n.visible) { n.visible = false; off.push(n); } if (M.thin) for (const n of M.fine) if (n.visible) { n.visible = false; off.push(n); } M.light.group.visible = true; }
   }
   function end() {
     if (!drawing) return; drawing = false; for (const n of off) n.visible = true; off.length = 0; for (let i = 0; i < masks.length; i += 2) masks[i].layers.mask = masks[i + 1]; masks.length = 0; for (const M of list) if (M.light) M.light.group.visible = false;
@@ -319,5 +327,5 @@ export function createMachineLod(o) {
   // it's had new paint (told, because the paint's the same paint with another colour)
   const stale = name => { const M = byName.get(name); if (M) { M.stale = true; M.wait = .3; } };
   const busy = () => !!job || list.some(M => M.stale && !M.fail && M.root.visible && M.root.parent === scene && M.d < 480);      // (is there still one to be made?)
-  return Object.assign(L, { add, step, begin, end, stale, same, busy, get: n => byName.get(n), quit });
+  return Object.assign(L, { add, step, begin, end, stale, same, busy, showing, get: n => byName.get(n), quit });
 }

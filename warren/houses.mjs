@@ -1,4 +1,4 @@
-import { frame, roof } from './kit.mjs?v=3';
+import { frame, roof } from './kit.mjs?v=4';
 import { TOWN, lines, roadSurface, onForecourt, approachRise } from '../warren-road.mjs?v=3';
 import { buildings, areas } from './streets.mjs';
 import { footprints } from './footprints.mjs';

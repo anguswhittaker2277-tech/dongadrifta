@@ -18,7 +18,8 @@ export class Kit {
   box(w, h, d, color, x, y, z, rx, ry, rz) { return this.add(new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz); }
   tube(r, l, color, x, y, z, rx, ry, rz, n = 12, r2 = r) { return this.add(new THREE.CylinderGeometry(r2, r, l, n), color, x, y, z, rx, ry, rz); }
   ball(r, color, x, y, z, sx = 1, sy = 1, sz = 1, n = 12) { return this.add(new THREE.SphereGeometry(r, n, Math.max(6, n >> 1)), color, x, y, z, 0, 0, 0, sx, sy, sz); }
-  geometry() { const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', this.p], ['normal', this.n], ['color', this.c]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); g.computeBoundingSphere(); return g; }
+  // (the lists it was made from are let go of: asked again, it hands out a copy)
+  geometry() { if (this.made) return this.made.clone(); const g = this.made = new THREE.BufferGeometry(); for (const [k, a] of [['position', this.p], ['normal', this.n], ['color', this.c]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); this.p = this.n = this.c = null; g.computeBoundingSphere(); return g; }
   mesh(shadow = true, mat = PAINT) { const m = new THREE.Mesh(this.geometry(), mat); m.castShadow = shadow; m.receiveShadow = shadow; return m; }
 }
 const rng = seed => () => ((seed = seed * 16807 % 2147483647) - 1) / 2147483646;
@@ -154,6 +155,7 @@ export function wreck(i, rand, half, clean) {
   const body = new THREE.Mesh(g, PANEL(coat(D, i, rand, half, clean))); body.castShadow = body.receiveShadow = true;
   const k = new Kit(), wb = D.len * .29, rib0 = rib(0)[1], rib1 = rib(1)[1]; for (const a of [-1, 1]) for (const b of [-1, 1]) k.tube(.3, .19, 0x1b1b1c, a * (D.wide / 2 - .07), .27, b * wb + .1, 0, 0, Math.PI / 2, 14).tube(.17, .2, clean || rand() < .5 ? 0x8d9294 : 0x7d4a2c, a * (D.wide / 2 - .07), .27, b * wb + .1, 0, 0, Math.PI / 2, 10); k.box(D.wide - .3, .16, D.len - .5, 0x231f1c, 0, .32, 0);
   k.box(D.wide * .72, .11, .1, 0x9da2a3, 0, .4, D.len / 2 + .02).box(D.wide * .8, .11, .1, 0x9da2a3, 0, .42, -D.len / 2 - .02); for (const a of [-1, 1]) k.ball(.085, 0xe8e4d2, a * .42, rib0 + .02, D.len / 2 - .01, 1.2, 1, .5).box(.2, .1, .04, 0xa3301f, a * .5, rib1 - .02, -D.len / 2 - .01);
+  g.userData.live = true;      // (it gets squashed and painted by writing straight into its lists: see slim.mjs)
   const under = k.mesh(), root = new THREE.Group(); root.add(body, under); return { root, body, len: D.len, wide: D.wide, tall: D.roof, home: g.attributes.position.array.slice(), paint: g.attributes.color.array.slice() };
 }
 

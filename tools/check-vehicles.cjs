@@ -190,7 +190,7 @@ async function check() {
       await toggle();
       assert.deepEqual(await page.evaluate(()=>openBMW()),[]);
     }
-    console.log('30 openings, BMW selection and crash shading passed',await page.evaluate(()=>checkDamage()));
+    console.log('31 openings, BMW selection and crash shading passed',await page.evaluate(()=>checkDamage()));
     const cycle = async draw => {
       // Software WebGL can still be drawing the first frame when the next tap is queued.
       if (mobile) await page.tap('#viewbtn', {timeout:120000});

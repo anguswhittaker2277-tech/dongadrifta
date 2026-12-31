@@ -43,8 +43,12 @@ function install() {
   };
   // The rocket launcher: whoever's closest to what they're after, a turn of the wrist at a time, and FIRE once it's got them. on foot (chase): after him, too
   const shoot=chase=>{
-    WPN.fire=false; const A=SY.arm; if (!A || SY.hold || SY.want) return; if (up(/roof/i)) return press(); if ((B.rest=(B.rest||0)-dt)>0) return; const to=chase?F.pos:DN, V=new THREE.Vector3(), p=camera.position, c=chase && SY.ppl.get('crispin')?.veh?.state.pos; if (c && dist(c.x,c.z,F.pos)>24 && F.mode==='walk') input.y=1;
-    if (B.T && !B.T.on()) { B.T=null; B.rest=.35; return; } if ((B.look=(B.look||0)-dt)<0) { B.look=.5; let least=1e9; for (const T of A.targets()) { if (!T.on() || T.only) continue; T.at(V); const d=dist(V.x,V.z,to)/Math.max(2.5,Math.hypot(T.st?.vx||0,T.st?.vz||0))-(T===B.T?1.5:0); if (V.distanceTo(p)<(A.far||190) && d<least) { least=d; B.T=T; } } }
+    WPN.fire=false; const A=SY.arm; if (!A || SY.hold || SY.want) return; if (up(/roof/i)) return press(); if ((B.rest=(B.rest||0)-dt)>0) return; const to=chase?F.pos:DN, V=new THREE.Vector3(), p=camera.position, c=chase && SY.ppl.get('crispin')?.veh?.state.pos; if (c && F.mode==='walk' && dist(c.x,c.z,F.pos)>18) {
+      // after him, round whatever's in the way, whichever way it's looking
+      if (!(B.go>B.now)) { if (B.was && dist(...B.was,F.pos)<1) { B.side=-(B.side||1); B.round=B.now+1.3; } B.was=[F.pos.x,F.pos.z]; B.go=B.now+1; }
+      const r=Math.atan2(c.x-F.pos.x,c.z-F.pos.z)-camYawF+(B.round>B.now?B.side*1.3:0); input.y=Math.cos(r); input.x=-Math.sin(r);
+    }
+    if (B.T && !B.T.on()) { B.T=null; B.rest=.35; return; } if ((B.look=(B.look||0)-dt)<0) { B.look=.5; let least=1e9; const old=B.T; B.T=null; for (const T of A.targets()) { if (!T.on() || T.only) continue; T.at(V); const d=dist(V.x,V.z,to)/Math.max(2.5,Math.hypot(T.st?.vx||0,T.st?.vz||0))-(T===old?1.5:0); const far=V.distanceTo(p); if (far<(A.far||190) && d<least && !castHit(p,V.clone().sub(p).normalize(),far-T.r-.6)) { least=d; B.T=T; } } }
     if (!B.T) { if (c) camYawF+=lim(wrap(Math.atan2(c.x-F.pos.x,c.z-F.pos.z)-camYawF))*3*dt; return; } B.T.at(V); const f=camera.getWorldDirection(new THREE.Vector3()), m=2.6*dt, lim2=v=>Math.max(-m,Math.min(m,v)), ey=wrap(Math.atan2(V.x-p.x,V.z-p.z)-Math.atan2(f.x,f.z)), ep=-Math.atan2(V.y-p.y,Math.hypot(V.x-p.x,V.z-p.z))+Math.asin(f.y);
     camYawF+=lim2(ey*9*dt); camPitchF=Math.max(-.75,Math.min(1.15,camPitchF+lim2(ep*9*dt))); lookIdleT=0; WPN.fire=!!A.lock || Math.abs(ey)<.06 && Math.abs(ep)<.08;
   };
