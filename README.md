@@ -39,7 +39,7 @@ Your phone rings when there's a mission on. Head for the yellow letter on the ma
 | --- | --- | --- |
 | **In One Piece** | The Boss | You're in charge, and somebody's in the diesel |
 | **Piece of Cake** | Shaz | Run a wedding cake out to the bloke in the white suit. Slowly |
-| **Night Shift** | Madman | Sit in a chair and watch the cotton. Then the Steves come out of the dark with torches |
+| **Night Shift** | Madman | Pig hunting in the wheat, off the back of his ute. Then the light lands on something that isn’t a pig |
 | **Bird’s Eye** | Madman and Angus | Three photos over the fence with the camera drone. Mind the driving range |
 | **Happy Hour** | Merv | Six blokes called Steve want to turn the Royal into a juice bar |
 | **Home Brew** | Dima | His grandmother's mushroom soup. One bowl each, he said. Then the moon's got a hat on, a pig knows the way to town, and somebody's given the other pigs guns |
@@ -52,7 +52,7 @@ Had enough? **Give up** is in the **☰** menu, well away from the buttons you'r
 
 Launch Day is played with a rocket launcher, off the roof of the dunny. Drag to aim and hold **FIRE** (on a computer, aim with the mouse and hold the left button). The rockets chase whatever's in the brackets, and one good hit can take out a whole bunch of golf buggies. Most of the big machines take more than one.
 
-Night Shift is a gunfight with the farm's shotgun, at night, in the cotton. Fires and torches are the only light, so that's how you find them, and it's how they find you. Some hide behind the bales, some come round the side of you, some throw petrol bombs and one's got a road sign for a shield. Stand still and they'll get you.
+Night Shift starts on the back of Madman's ute with his nan's shotgun and a spotlight, after more pigs than he can run over. The big one's called Graham. Then White Suit's men turn up to burn the wheat. Fires and torches are the only light, so that's how you find them, and it's how they find you. Keep in the standing wheat and they won't see you till you're nearly on top of them. Once they've got guns, some hide behind the straw bales, some come round the side of you, some throw petrol bombs and one's got a road sign for a shield. Stand still and they'll get you.
 
 - You aim it yourself, and heads count for more. Only the rocket launcher finds its own way to anything. On a phone **FIRE** is the big one on the inside, with the roll (or jump) outside it, and you aim with the thumb that's on it. If it runs out of screen, leave it at the edge and the aim keeps going.
 - A gun kicks, then comes straight back to where you were aiming.
@@ -72,7 +72,7 @@ It's for one player. If you're in the public yard it takes you out for the missi
 
 On the cake run the potholes have a pink ring sprayed round them and a witch's hat in them. The blue line on the map shows you the way there.
 
-[story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, [story-night.mjs](story-night.mjs) Night Shift, with who shoots back in [story-guns.mjs](story-guns.mjs) and the burning cotton in [story-fire.mjs](story-fire.mjs), [story-brew.mjs](story-brew.mjs) Home Brew, with what it looks like in [trip.mjs](trip.mjs), and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
+[story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, [story-night.mjs](story-night.mjs) Night Shift, with the pig hunt in [story-pigs.mjs](story-pigs.mjs), who shoots back in [story-guns.mjs](story-guns.mjs) and the burning wheat in [story-fire.mjs](story-fire.mjs), [story-brew.mjs](story-brew.mjs) Home Brew, with what it looks like in [trip.mjs](trip.mjs), and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
 
 ## Drive to Warren
 
@@ -438,7 +438,9 @@ The Czech National Symphony Orchestra played these works for [Musopen’s 2012 p
 | Mission | Action | Recording |
 | --- | --- | --- |
 | In One Piece | Diesel chase | Beethoven, *Egmont Overture*, Op. 84 |
-| Night Shift | Gunfight in the cotton | Brahms, Symphony No. 4, IV. Allegro energico e passionato |
+| Night Shift | Pig hunt | Mendelssohn, *Italian Symphony*, IV. Saltarello |
+| Night Shift | Graham | Beethoven, *Coriolan Overture*, Op. 62 |
+| Night Shift | Gunfight in the wheat | Brahms, Symphony No. 4, IV. Allegro energico e passionato |
 | Night Shift | Steve from Grounds | Tchaikovsky, Symphony No. 6, III. Allegro molto vivace |
 | Home Brew | Pig ride | Mendelssohn, *Italian Symphony*, IV. Saltarello |
 | Home Brew | Giant Steves | Beethoven, *Coriolan Overture*, Op. 62 |

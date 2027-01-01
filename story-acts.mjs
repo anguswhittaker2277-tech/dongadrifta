@@ -3,9 +3,9 @@
 // waits by yielding (see Run in story.mjs). fresh: you're starting here, after a fail, so it has to put everything in place itself.
 //
 // Forward is (sin yaw, cos yaw) and somebody's left is (cos yaw, -sin yaw), like everywhere else in the yard.
-import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=6';
-import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=6';
-import { NIGHT, POSES as SHIFT, mask } from './story-night.mjs?v=1';
+import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=7';
+import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=7';
+import { NIGHT, POSES as SHIFT, mask } from './story-night.mjs?v=2';
 import * as PL from './story-place.mjs?v=4';
 import * as FP from './fun-props.mjs?v=5';
 import { SIMON } from './delivery.mjs?v=2';

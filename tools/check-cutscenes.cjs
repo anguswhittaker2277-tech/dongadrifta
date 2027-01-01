@@ -3,7 +3,7 @@
 // Serve the checkout on port 3000. Name missions to do only those. (The missions themselves: check-story.cjs)
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
-const only = process.argv.slice(2).filter(a=>!a.startsWith('-')), SCENES = [['piece',0],['cake',0],['night',0],['night',3],['eye',0],['royal',0],['royal',3],['brew',0],['brew',4],['brew',4,'f'],['valet',0],['valet',4],['launch',0],['launch',3],['launch',5],['launch',6]];
+const only = process.argv.slice(2).filter(a=>!a.startsWith('-')), SCENES = [['piece',0],['cake',0],['night',0],['night',1],['night',4],['eye',0],['royal',0],['royal',3],['brew',0],['brew',4],['brew',4,'f'],['valet',0],['valet',4],['launch',0],['launch',3],['launch',5],['launch',6]];
 
 function install() {
   let seed=11; Math.random=()=>{ seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
@@ -35,7 +35,7 @@ function install() {
         // the morning after: who's got anything on, and what's across them
         if (SY.M.id==='brew' && SY.run.i===4 && k%30===0) { FX?.look?.(dt,camera); const u=P=>P.ppl.u, bare=P=>['uSh','uPa','uShoe'].every(q=>u(P)[q].value.equals(u(P).uSkin.value)), mm=SY.ppl.get('madman').P, blur=[], gnomes=[]; scene_.traverse(o=>{ if (o.isMesh && o.visible && o.geometry.type==='PlaneGeometry' && o.material.map?.isDataTexture && o.material.alphaTest===.5) blur.push(o.geometry.parameters.width*o.scale.x); if (o.isInstancedMesh && o.count===14 && o.visible) gnomes.push([...o.instanceMatrix.array].reduce((a,b)=>a+Math.abs(b),0)); }); (now.seen.morning||=[]).push({t:now.t,h:WX.hour,bare:[bare(DAZZA),bare(mm)],shirt:DAZZA.ppl.u.uSt.value.y,blur,gnomes,gut:mm.torso.children.filter(o=>o.isMesh && !o.geometry.attributes.color && !o.material.map).map(o=>o.material.color.getHexString()),cap:mm.ppl.u.uSkin.value.getHexString()}); }
         // the fire, and what goes on it
-        if (SY.M.id==='night' && SY.run.i===3 && k%15===0) { const B=G.night?.blaze; if (B) (now.seen.fire||=[]).push([now.t,B.fire.alight.length+B.pools.length*6,SY.muck?.size||0,L?.text||'']); }
+        if (SY.M.id==='night' && SY.run.i===4 && k%15===0) { const B=G.night?.blaze; if (B) (now.seen.fire||=[]).push([now.t,B.fire.alight.length+B.pools.length*6,SY.muck?.size||0,L?.text||'']); }
       }
       return JSON.stringify({...now,oops:window.__storyErr?String(window.__storyErr.stack).slice(0,400):'',ended:!SY.scene,dima:DM.n.P.head.scale.x});
     },
@@ -63,7 +63,7 @@ function install() {
         assert.ok(!dressed.bare[0] && !dressed.bare[1] && !dressed.blur.length,'dressed, earlier on'); assert.ok(last.bare[0] && last.bare[1],'and by eleven they aren’t, either of them'); await p.evaluate(()=>reel.stop());
         assert.equal(await p.evaluate(()=>reel.run('["uSh","uPa","uShoe"].map(k=>DAZZA.ppl.u[k].value.getHexString()).join()')),was,'and everything’s back on when it’s over'); assert.equal(await p.evaluate(()=>reel.run('DM.n.P.head.scale.x')),1);
       }
-      if (id==='night' && part===3) { const F=s.seen.fire, call=F.findIndex(f=>/dump the lot/.test(f[3])), out=F.findIndex((f,i)=>i>call && !f[1]), told=F.findIndex(f=>/It’s out!/.test(f[3])); assert.ok(call>=0 && F[call][1]>60,'plenty of fire when they ring for the plane: '+F[call]); assert.ok(out>call && out<=told,'none of it left by the time they say it’s out'); assert.ok(F[told][2]===2 && F[call][2]===0,'and they’re covered in it'); }
+      if (id==='night' && part===4) { const F=s.seen.fire, call=F.findIndex(f=>/dump the lot/.test(f[3])), out=F.findIndex((f,i)=>i>call && !f[1]), told=F.findIndex(f=>/It’s out!/.test(f[3])); assert.ok(call>=0 && F[call][1]>60,'plenty of fire when they ring for the plane: '+F[call]); assert.ok(out>call && out<=told,'none of it left by the time they say it’s out'); assert.ok(F[told][2]===2 && F[call][2]===0,'and they’re covered in it'); }
       n++; console.log(`ok   ${name}: ${s.shots} shots, ${s.t.toFixed(0)} s of it in ${((Date.now()-T0)/1000).toFixed(1)}`);
     } catch (e) { failed++; console.log(`FAIL ${name}: ${String(e.message).slice(0,900)}`); } await p.evaluate(()=>reel.stop());
   }

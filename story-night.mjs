@@ -3,10 +3,10 @@
 // Grounds, and what the plane had in its tank. The fire's in story-fire.mjs and the men with guns are in story-guns.mjs. What G can do is in syHost
 // in index.html, as it is for the rest of the story (see story-acts.mjs).
 import * as THREE from 'three';
-import { voice, shot, must, pick, play, Quips } from './story.mjs?v=6';
+import { voice, shot, must, pick, play, Quips } from './story.mjs?v=7';
 import * as FP from './fun-props.mjs?v=5';
 import { PERCH, perch } from './seats.mjs?v=6';
-import { Blaze, Slop } from './story-fire.mjs?v=1';
+import { Blaze, Slop } from './story-fire.mjs?v=2';
 import { Crew, CAN } from './story-guns.mjs?v=1';
 import { Pigs, LANE, along, cut, where, hunt, stampede } from './story-pigs.mjs?v=1';
 
@@ -119,7 +119,7 @@ class Night {
   lost(b, head, how) { if (b.torch) b.hush ||= how === 'hit'; if (head) this.heads++; if (how !== 'ran') this.G.bill('Steves, second hand', 0); this.on?.(b, head, how); const left = this.crew.up; if (left.length && how !== 'ran') { const q = left.filter(o => o.n.pos.distanceTo(b.n.pos) < 34); if (q.length && Math.random() < .6) this.chat(head ? 'head' : 'down', any(q)); } }
   clear() { this.crew.clear(); this.pigs.clear(); this.blaze.dispose(); this.hay[1].map.dispose(); this.hay[1].dispose(); for (const h of this.hums || []) h.stop(); }
 }
-const KEEP = .34, BURN = [.2, [11, 9]];      // (this much of it left, and it wasn't worth getting out of bed for. And how quick it goes: see CropFire)
+const KEEP = .34, BURN = [.14, [11, 9]];      // (this much of it left, and it wasn't worth getting out of bed for. And how quick it goes: see CropFire)
 let N = null;
 function night(G) {
   G.locked = true; if (!N || N.G !== G) { N = G.night = new Night(G); G.after = () => { if (N) { const n = N; N = null; n.clear(); } G.lamp(null); G.WPN.clod.m.material.color.setHex(0x6b5136); }; }
@@ -197,7 +197,7 @@ function* post(G, fresh) {
   const back = () => { N.stroll = N.sweep = one.torch.off = false; one.torch.o.visible = true; men.forEach((b, i) => { const [x, z, way] = BEAT[i]; G.put(b.key, x, z, way > 0 ? 0 : PI); b.n.sy.think = dt => C.think(b, dt); b.n.root.visible = true; }); };
   // everybody where they were when the ute stopped: Madman on the esky, you with the light, a couple that got away, and one of them having a leak
   const sit = () => { G.tray(); G.home('ute', ...UTE); N.gun = [6, 18]; H.clear(); G.me0(...YOU, WEST + .12, ''); G.put('madman', ...HIM, WEST, 'camp'); put(far); N.stroll = true; one.torch.off = true; one.torch.o.visible = one.n.root.visible = false; };
-  const wee = G.also((function* () { for (;;) { const dt = yield* tick(), n = one.n; if (N.sweep && n.sy?.pose === 'leak' && !n.sy.froze) for (let i = 70 * dt + Math.random(); i >= 1; i--) G.part('grain', n.pos.x + Math.sin(n.yaw) * .2, n.pos.y + .8, n.pos.z + Math.cos(n.yaw) * .2, .42, Math.sin(n.yaw) * 1.7 + rnd(-.06, .06), .7, Math.cos(n.yaw) * 1.7 + rnd(-.06, .06)); } })());
+  G.also((function* () { for (;;) { const dt = yield* tick(), n = one.n; if (N.sweep && n.sy?.pose === 'leak' && !n.sy.froze) for (let i = 70 * dt + Math.random(); i >= 1; i--) G.part('grain', n.pos.x + Math.sin(n.yaw) * .2, n.pos.y + .8, n.pos.z + Math.cos(n.yaw) * .2, .42, Math.sin(n.yaw) * 1.7 + rnd(-.06, .06), .7, Math.cos(n.yaw) * 1.7 + rnd(-.06, .06)); } })());
   yield .1; if (fresh) { sit(); yield .15; }
   yield* play(G, [...(fresh ? [] : [G => G.black(sit)]), shot('at', [57.6, 3.1, 350.4], [41, 1.15, 352.8], { to: [[55.4, 2.15, 351.2], [41, 1.25, 353.4]], secs: 7, fov: 44 }), .8, ...(won ? [won[0] > won[1] ? WIN : LOSE] : []), MORE,
     // the light goes round: one pig, another pig…
@@ -209,7 +209,7 @@ function* post(G, fresh) {
     KEY(['dazza', 'madman'], .34, 0xffc98a), shot('two', 'dazza', 'madman'), NOW[2], G => { G.sfx('g_reload', G.me, .9, 1, 8); }, .3,
     // back on the esky to cover you, and straight off the back of it
     KEY(null), G => { G.put('madman', ...HIM, WEST, 'camp'); }, shot('at', [48.4, 1.3, 355], [51.8, .75, 352.7], { fov: 42 }), .2, NOW[3], 1.35, G => tip(G, true), 1.5]);
-  wee; N.key = null; G.lamp(null); if (men[0].n.sy.think == null || N.stroll) back(); H.clear(); G.meUp(); G.view(WEST + .15, .06); if (!N.tipped) tip(G, false); yield* creep(G, men);
+  N.key = null; G.lamp(null); if (men[0].n.sy.think == null || N.stroll) back(); H.clear(); G.meUp(); G.view(WEST + .15, .06); if (!N.tipped) tip(G, false); yield* creep(G, men);
 }
 // over he goes, esky and all
 function tip(G, slow) {
@@ -284,13 +284,13 @@ function* fight(G, fresh) {
   }
   yield () => !C.up.length; N.on = null; G.goal(null); G.music(null); yield 2.4;
 }
-// Whatever's been living in there has had enough of it, and it's all coming out at once. It doesn't much care who's in the way
+// Whatever's been living in there has had enough of it, and it's all coming out at once, between you and them. It doesn't much care who's in the way
 const BOLT = madman('Here come the rest of ’em! Get out of the road!'), TROD = [steve('Pig! PIG! That’s a PIG!'), steve('It went straight through me!')];
 function* bolt(G) {
-  const C = N.crew, H = N.pigs; yield 6; yield () => !G.talking(); G.line(BOLT.who, BOLT.text); G.sfx('fa_squeal', V.set(0, 1, 391).clone(), 1, .9, 60); yield .6; let n = 0; H.on = {};
-  yield* stampede(G, H, [-22, 390.5], [64, 393], G.lite ? 5 : 6, a => {
-    const s = Math.sin(a.yaw), c = Math.cos(a.yaw), me = G.me; for (const b of C.list) if (b.up && b.n.pos.distanceTo(a.pos) < 1.1) { C.die(b, s, c, { how: 'pig', k: 1.7 }); G.sfx('thud', a.pos, 1, .8, 22); const l = TROD[n++ % 2], q = C.up[0]; if (q && !G.talking()) G.line('steve', l.text, { as: q.key }); }
-    if (!a.o.got && !G.dodging && !G.fell && me.distanceTo(a.pos) < 1.05) { a.o.got = true; G.cop(9, s, c); G.shake(.5); G.sfx('thud', me, 1, .8, 12); }
+  const C = N.crew, H = N.pigs; yield 6; yield () => !G.talking(); G.line(BOLT.who, BOLT.text); G.sfx('fa_squeal', V.set(0, 1, 391).clone(), 1, .9, 60); yield .6; let n = 0; H.on = {}; const me = G.me, L = C.up, off = L.length ? clamp(L.reduce((t, b) => t + b.n.pos.z, 0) / L.length - me.z, -15, 15) : 11, z = clamp(me.z + (Math.abs(off) < 8 ? off < 0 ? -8 : 8 : off), 346, 436), gone = (a, p, r) => Math.hypot(p.x - a.pos.x, p.z - a.pos.z) < r;
+  yield* stampede(G, H, [Math.max(-46, me.x - 50), z - 1], [Math.min(72, me.x + 24), z + 1], G.lite ? 5 : 6, a => {
+    const s = Math.sin(a.yaw), c = Math.cos(a.yaw); for (const b of C.list) if (b.up && !b.K.boss && gone(a, b.n.pos, 1.5)) { C.die(b, s, c, { how: 'pig', k: 1.7 }); G.sfx('thud', a.pos, 1, .8, 22); const l = TROD[n++ % 2], q = C.up[0]; if (q && !G.talking()) G.line('steve', l.text, { as: q.key }); }
+    if (!a.o.got && !G.dodging && !G.fell && gone(a, me, 1)) { a.o.got = true; G.cop(9, s, c); G.shake(.5); G.sfx('thud', me, 1, .8, 12); }
   });
 }
 // Somebody has ordered ammunition. They all stop for him. He's only doing his job

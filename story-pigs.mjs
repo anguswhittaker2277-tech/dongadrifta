@@ -1,7 +1,7 @@
 // Pigs in the wheat, for Night Shift: the hunt off the back of Madman's ute, Graham, and the mob that comes through when it's all on fire. They're
 // the same pigs that live round the yard (buildPig in index.html), only these go where they're told. What G can do is in syHost in index.html.
 import * as THREE from 'three';
-import { voice, Quips } from './story.mjs?v=6';
+import { voice, Quips } from './story.mjs?v=7';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.floor(Math.random() * L.length)];
 function* tick() { return yield dt => dt || false; }
@@ -46,7 +46,9 @@ export class Pigs {
     if (a.hurt > 0) { a.hp -= a.hurt; a.hurt = 0; if (a.hp <= 0) return this.die(a, 'shot', a.dir.x, a.dir.z); a.sore = a.big ? .5 : 1.5; G.got('hit'); this.cry(a, any(['fa_squeal', 'fa_squeal_b']), 1.25); }
     let to = a.path[0]; if (!to) return this.off(a); if (typeof to === 'function') to = to(); const dx = to[0] - p.x, dz = to[1] - p.z; if (Math.hypot(dx, dz) < 2.4 && typeof a.path[0] !== 'function') { a.path.shift(); if (!a.path.length) { if (a.o.done) a.o.done(a); else this.off(a); } return; }
     const w = wrap(Math.atan2(dx, dz) + Math.sin(a.t * 2.6) * a.sway * (a.sore ? 3 : 1) - a.yaw), sp = a.sp0 * (a.sore ? a.big ? .8 : 1.2 : 1); a.yaw += clamp(w, -3.4 * dt, 3.4 * dt); a.sp += (sp * (1 - Math.min(.45, Math.abs(w) * .4)) - a.sp) * Math.min(1, dt * 3.2);
-    p.x += Math.sin(a.yaw) * a.sp * dt; p.z += Math.cos(a.yaw) * a.sp * dt; p.y = a.gy = G.h(p.x, p.z); G.hoof(a, dt);
+    p.x += Math.sin(a.yaw) * a.sp * dt; p.z += Math.cos(a.yaw) * a.sp * dt; p.y = a.gy = G.h(p.x, p.z);
+    // in a hurry, and it's taller than they are: up over the top of it in leaps, like something coming up for air
+    const u = (a.t * 1.3 + a.sway * 37) % 1 / .7, h = a.o.hop && u < 1 ? a.hid ? 1 : .3 : 0; if (h) p.y = a.gy += Math.sin(u * PI) * .95 * h; G.hoof(a, dt); if (h) { a.M.body.rotation.x -= Math.cos(u * PI) * .42 * h; for (const L of a.M.legs) L.rotation.x += ((L.front ? -.9 : .8) - L.rotation.x) * Math.sin(u * PI) * h; }
     // through the wheat: flat behind him, so you can see him coming before you can see him
     const k = this.stood(p.x, p.z), v = 200 + (Math.round(a.yaw / (PI / 4)) % 8 + 8) % 8, lay = i => { if (i >= 0 && !this.laid.has(i)) { this.laid.add(i); G.wheat.look(i, v); } }; lay(k); if (a.wide) for (const s of [1.7, -1.7]) lay(this.stood(p.x + Math.cos(a.yaw) * s, p.z - Math.sin(a.yaw) * s));
     if (k >= 0) { if ((a.rustle = (a.rustle || 0) - dt) <= 0) { a.rustle = a.wide ? .09 : .22; this.chaff(a, a.wide ? 2 : 1, 1.05); } } else if (a.hid) { this.chaff(a, a.big ? 14 : 7, .5); G.dust(p.x, p.y + .2, p.z, a.big ? 7 : 3, .55); this.on.out?.(a); if (Math.random() < .6) this.cry(a, any(['fa_squeal', 'fa_squeal_b', 'fa_grunt0', 'fa_snort']), 1.1); } a.hid = k >= 0;
@@ -91,14 +93,14 @@ export function* hunt(G, N) {
   const over = (s, n, o = 13) => { side(s).say(G, G.t, true); mob(n, .5, i => [[o + i, s * 21], [o + 7 + i, s * 7], [o + 20 + i, -s * 7], [o + 27, -s * 27]]); }, under = (s, n) => { side(s).say(G, G.t, true); mob(n, .45, i => { const o = 12.5 + i * 1.7; return [[o, s * 19], [o + 3, s * 7], [o + 5, -s * 7], [o + 9, -s * 25]]; }); };
   const by = (s, n) => { CALL.by.say(G, G.t, true); mob(n, .55, i => [[-9 - i, s * 18], [2 - i, s * 6.4], [22, s * (4.4 + i * .5)], [38, s * 5.4], [47, s * 24]]); }, head = n => { CALL.on.say(G, G.t, true); mob(n, .4, i => { const w = i % 2 ? 1 : -1; return [[62, w * 14], [55, w * 4], [34, w * (1.4 + i * .5)], [-12, w * (2.2 + i * .9)], [-22, w * 22]]; }); };
   const MOBS = [[14, () => over(1, 3)], [46, () => by(-1, 3)], [82, () => under(-1, 4)], [118, () => head(4)], [152, () => { CALL.all.say(G, G.t, true); mob(3, .5, i => [[15 + i, 21], [21 + i, 7], [34 + i, -7], [40, -26]]); mob(3, .6, i => [[9 + i * 2, -19], [12 + i * 2, -7], [15 + i * 2, 7], [20, 25]]); }]];
-  const tally = () => G.goal('Get more pigs than Madman', { small: () => `You ${H.mine} · Madman ${H.his}` }); tally(); G.line(OFF.who, OFF.text); let t = 0; const slow = () => t > 130;
+  const tally = () => G.goal('Get more pigs than Madman', { small: () => `You ${H.mine} · Madman ${H.his}` }); tally(); G.music('pig'); G.line(OFF.who, OFF.text); let t = 0; const slow = () => t > 130;
   G.also((function* () { for (;;) t += yield* tick(); })());
   for (const [s, f] of MOBS) { yield () => u.s >= s || slow(); f(); }
   // and then there was one
-  yield () => u.s >= 192 || slow(); for (const l of QUIET.slice(0, 1)) { yield () => !G.talking(); G.line(l.who, l.text); } const g = H.big, hp = G.pc ? 460 : 370; if (!slow()) {
+  yield () => u.s >= 192 || slow(); G.music(null); for (const l of QUIET.slice(0, 1)) { yield () => !G.talking(); G.line(l.who, l.text); } const g = H.big, hp = G.pc ? 460 : 370; if (!slow()) {
     H.send([at(-22, -24), at(-4, -15), at(16, -14), at(34, -14.5)], { who: g, sp: 8.8, hp, wide: true }); g.calm = 0; g.on = 'stalk'; g.o.done = () => charge(g, -1); yield 1.3; for (const l of QUIET.slice(1)) { yield () => !G.talking(); G.line(l.who, l.text); }
-    yield () => !g.up || g.on === 'lead' || !g.hid || slow(); G.goal('Graham', { bar: ['Graham', () => g.up ? clamp(g.hp / hp, 0, 1) : 0] }); G.also((function* () { for (const l of GRAHAM) { yield () => !G.talking(); if (!g.up) return; G.line(l.who, l.text); } })());
-    yield () => !g.up || u.s > LONG - 34 || slow(); if (!g.up) { G.slow(1.7); N.graham = true; yield () => g.st === 'down'; yield .5; G.line(DOWN.who, DOWN.text); if (u.s < LONG - 84) { yield 2.4; under(1, 4); } } else { g.calm = 99; g.on = ''; g.path = [at(12, u.d < 0 ? 9 : -9), at(26, u.d < 0 ? 30 : -30)]; g.o.done = null; g.sp0 = 10; yield () => !G.talking(); G.line(GONE.who, GONE.text); } tally();
+    yield () => !g.up || g.on === 'lead' || !g.hid || slow(); G.music('giants'); G.goal('Graham', { bar: ['Graham', () => g.up ? clamp(g.hp / hp, 0, 1) : 0] }); G.also((function* () { for (const l of GRAHAM) { yield () => !G.talking(); if (!g.up) return; G.line(l.who, l.text); } })());
+    yield () => !g.up || u.s > LONG - 34 || slow(); G.music(null); if (!g.up) { G.slow(1.7); N.graham = true; yield () => g.st === 'down'; yield .5; G.line(DOWN.who, DOWN.text); if (u.s < LONG - 84) { yield 2.4; under(1, 4); } } else { g.calm = 99; g.on = ''; g.path = [at(12, u.d < 0 ? 9 : -9), at(26, u.d < 0 ? 30 : -30)]; g.o.done = null; g.sp0 = 10; yield () => !G.talking(); G.line(GONE.who, GONE.text); } tally();
   }
   if (rams) G.bill('Graham-shaped dents', rams * 640); yield () => D.done() || slow(); D.halt = true; yield () => Math.abs(st().v) < .5 || slow(); yield () => !G.talking(); G.goal(null); H.on = {}; H.each = null; N.tally = [H.mine, H.his]; yield .4;
 }
@@ -106,6 +108,6 @@ export function* hunt(G, N) {
 /* ---------- when it's on fire ---------- */
 // Everything that lives in there comes out at once, straight through the middle of whoever's in the way. from, to: where from and where to. hit(a, dt): somebody it might have run into
 export function* stampede(G, H, from, to, n, hit) {
-  H.each = hit; const go = []; for (let i = 0; i < n; i++) { const d = rnd(-5, 5); const a = H.send([[from[0] + rnd(-2, 2), from[1] + d], [(from[0] + to[0]) / 2 + rnd(-3, 3), (from[1] + to[1]) / 2 + d * 1.3], [to[0], to[1] + d * 1.8], [to[0] + 34, to[1] + d * 3]], { sp: rnd(8.4, 9.6) }); if (a) go.push(a); yield rnd(.1, .4); }
+  H.each = hit; const go = []; for (let i = 0; i < n; i++) { const d = rnd(-5, 5); const a = H.send([[from[0] + rnd(-2, 2), from[1] + d], [(from[0] + to[0]) / 2 + rnd(-3, 3), (from[1] + to[1]) / 2 + d * 1.3], [to[0], to[1] + d * 1.8], [to[0] + 34, to[1] + d * 3]], { sp: rnd(8.4, 9.6), hop: true, wide: i % 2 }); if (a) go.push(a); yield rnd(.1, .4); }
   let t = 0; yield dt => (t += dt) > 12 || !go.some(a => a.up); H.each = null;
 }
