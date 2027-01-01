@@ -59,17 +59,17 @@ function install() {
     if (!T) return;
     T.at(V); camYawF+=wrap(Math.atan2(V.x-p.x,V.z-p.z)-camYawF)*.16; camPitchF+=(Math.max(-1.1,Math.min(.8,.02-Math.atan2(V.y-p.y,Math.hypot(V.x-p.x,V.z-p.z))))-camPitchF)*.16; lookIdleT=0; WPN.fire=true;
   };
-  // The shotgun: whichever Steve's closest and can be seen, from not too close; out of the fire, not into a bale, shells and pies off the ground; and for the big one, round the back of him, or wait till somebody's got him looking the other way
+  // Whatever's in your hands: whichever Steve's closest and can be seen, from not too close, and round the gear if he can't; out of the fire, and guns, ammo and pies off the ground; and for the big one, round the back of him, or wait till somebody's got him looking the other way
   const hunt=()=>{
     const A=SY.arm, N=SY.G?.night, me=F.pos; if (!A || !N || SY.hold || SY.want) return; if (up(/Sign|Knock/)) press(); const V=new THREE.Vector3(), p=camera.position, L=A.targets().filter(q=>q.on() && q.b && q.b.st!=='scoot'), boss=L.find(q=>q.last), back=boss && Math.abs(wrap(Math.atan2(me.x-boss.b.n.pos.x,me.z-boss.b.n.pos.z)-boss.b.n.yaw))>1.75; let T=null, near=1e9, go=null, mx=0, my=0;
     for (const q of L) { if (q.b.K.boss && (q!==boss || !back && L.some(o=>!o.b.K.boss))) continue; q.at(V); const d=dist(V.x,V.z,me)+(q.b.alert===false && L.some(o=>o.b.alert!==false)?30:0)-(q===boss && back?99:0); if (d<near) { near=d; T=q; } }
-    const s=Math.sin(camYawF), c=Math.cos(camYawF), bad=(x,y)=>{ const X=me.x+(s*y-c*x)*2.2, Z=me.z+(c*y+s*x)*2.2; return N.blaze.near(X,Z,1.1) || SY.G.bales.some(M=>dist(X,Z,M.pos)<1.9); }, get=N.crew.loot.filter(q=>q.i?F.hp<70:WPN.ammo.shotgun<10).map(q=>[dist(q.x,q.z,me),q]).sort((a,b)=>a[0]-b[0])[0]; if (get && get[0]<26) go=get[1];
+    const s=Math.sin(camYawF), c=Math.cos(camYawF), bad=(x,y)=>{ const X=me.x+(s*y-c*x)*2.2, Z=me.z+(c*y+s*x)*2.2; return N.blaze.near(X,Z,1.1) || !!N.crew.about.in(X,Z,.4); }, gun=WPN.cur, W=WEAPONS[gun], get=N.crew.loot.filter(q=>q.i==='pie'?F.hp<70:SY.G.ammo<W.mag*2 || q.gun && !A.guns.includes(q.i)).map(q=>[dist(q.x,q.z,me),q]).sort((a,b)=>a[0]-b[0])[0]; if (get && get[0]<26) go=get[1];
     if (T) {
       T.at(V); near=dist(V.x,V.z,me); const e=wrap(Math.atan2(V.x-me.x,V.z-me.z)-camYawF), see=!castHit(p,V.clone().sub(p).normalize(),V.distanceTo(p)-.5), want=T===boss?back?6:12:11; camYawF+=e*.1+(Math.random()-.5)*.03; camPitchF+=(Math.atan2(p.y-V.y,Math.hypot(V.x-p.x,V.z-p.z))-camPitchF)*.1; lookIdleT=0;
-      my=near>want?1:near<want-(T===boss?1.5:5) || F.hp<45 && T!==boss?-1:0; if (!see && near<20 || T===boss && !back) mx=Math.sin(B.now*.4)>0?1:-1; input.run=near>40; if (near<want+8 && Math.abs(e)<.1 && see && (T!==boss || back) && WPN.mag.shotgun>0 && !(WPN.reloadT>0) && WPN.cd<=0) WPN.fire=B.now%.5<.2;
+      my=near>want?1:near<want-(T===boss?1.5:5) || F.hp<45 && T!==boss?-1:0; if (!see) { const w=N.crew.about.path(me.x,me.z,V.x,V.z)[0]; go ||= {x:w[0],z:w[1]}; } if (T===boss && !back) mx=Math.sin(B.now*.4)>0?1:-1; input.run=near>40; if (near<want+8 && Math.abs(e)<.1 && see && (T!==boss || back) && WPN.mag[gun]>0 && !(WPN.reloadT>0) && WPN.cd<=0) WPN.fire=B.now%.5<.2;
     }
     if (go) { const a=Math.atan2(go.x-me.x,go.z-me.z)-camYawF; my=Math.cos(a); mx=-Math.sin(a); } if ((mx || my) && bad(mx,my) || N.blaze.near(me.x,me.z,.9)) for (const [x,y] of [[mx+1,my],[mx-1,my],[1,0],[-1,0],[0,-1],[0,1],[.7,.7],[-.7,.7]]) if ((x || y) && !bad(x,y)) { mx=x; my=y; break; }
-    const l=Math.hypot(mx,my)||1; input.x=mx/l; input.y=my/l; input.jump=(mx || my) && F.hp<60 && B.now%1.6<.03; if ((!WPN.mag.shotgun || WPN.mag.shotgun<3 && near>20) && WPN.ammo.shotgun>0 && !(WPN.reloadT>0)) wpnReload();
+    const l=Math.hypot(mx,my)||1; input.x=mx/l; input.y=my/l; input.jump=(mx || my) && F.hp<60 && B.now%1.6<.03; if ((!WPN.mag[gun] || WPN.mag[gun]<W.mag*.5 && near>20) && WPN.ammo[gun]>0 && !(WPN.reloadT>0)) wpnReload();
   };
   // Off the back of the ute: whichever pig's closest and out of the wheat, pointed a bit in front of where he is
   const pigs=()=>{
@@ -109,6 +109,7 @@ function install() {
     }, ()=>shoot(true)],
   };
 
+  const gear=()=>JSON.stringify([...IMPL.list.map(I=>I.hitch),VEH.evion.state.pos].map(p=>[Math.round(p.x),Math.round(p.z)]));      // (where the things that get towed are, and the header)
   const crop=()=>{ let n=0; for (const v of cropTexture.image.data) n+=v; return n; };      // (how the cotton and the wheat look, all of it)
   const worn=()=>{ const u=DAZZA.ppl?.u; return JSON.stringify([DAZZA.hat.visible,Math.round(DAZZA.hipL.rotation.z*100)/100+0,u && [u.uSt.value.toArray(),...['uSh','uSh2','uPa','uShoe'].map(k=>u[k].value.getHex())]]); };      // (what Dazza's got on)
   window.yard={
@@ -126,13 +127,13 @@ function install() {
     // The same part again: R, twice, or failing it and the button on the card
     again(how) { if (how==='r') { tapKey('r'); updateWorld(dt,dt); const said=id('toast').textContent; tapKey('r'); return said; } SY.run.fail('Only a test'); this.settle('SY.ui.sheet.classList.contains("show")'); return id('sySheet').innerText; },
     // Where everything is: to hold up against how it was before
-    look() { used.clear(); return {hour:WX.hour,mode:WX.mode,on:worn(),crop:crop()}; },
+    look() { used.clear(); return {hour:WX.hour,mode:WX.mode,on:worn(),crop:crop(),gear:gear()}; },
     left(was) {
       const out=[], me=plRealPos(); if (/\bsy|twjob/.test(document.documentElement.className)) out.push('the screen’s still in it: '+document.documentElement.className); for (const k of ['run','end','scene','hold','goal','cam','view','G','line']) if (SY[k]) out.push('SY.'+k); if (SY.ppl.size+SY.props.length+SY.btns.length+SY.tags.length) out.push('people, props or buttons');
       if (TW.target || TW.ui.mark?.visible) out.push('its marker'); if (SY.arm || SY.guns || WPN.cur || WPN.owned.rpg || WPN.proj.length) out.push('the rocket launcher'); if (WPN.burns.length || new THREE.Vector3(0,1,0).applyQuaternion(DN.root.quaternion).y<.999) out.push('a fire, or the dunny on a lean'); if (FX || worn()!==was.on) out.push('the look of it, or what you’ve got on '+worn()+was.on); for (const n of NPC.list) if (!n.veh && Math.abs(n.root.scale.x-n.s)>1e-3 || n.s<.8 || n.s>1.3) out.push(n.name+' is '+n.root.scale.x+' of a person'); if (SY.crew || SY.nodogs || GOLF.bugs.some(w=>w.root.visible)) out.push('crew, dogs or buggies'); if (!VEH.ute.model.box.visible) out.push('no toolbox on the ute');
       for (const k of used) { const v=VEH[k], p=posOf(v), h=k==='bomb' || k==='patrol'?null:HOME[k]; if (v.wrecked || WPN.VD[k]?.wrecked || h && Math.hypot(p.x-h.x,p.z-h.z)>1.5 && Math.hypot(p.x-me.x,p.z-me.z)>50 && !(v.npc && !v.npc.sy)) out.push('the '+k+' at '+Math.round(p.x)+','+Math.round(p.z)); }      // (home, or left where you can get back in it)
       for (const n of NPC.list) if (n.sy) out.push(n.name+' is still in it'); else if (n.pos.y-groundAt(n.pos.x,n.pos.z,n.pos.y+1,n.pos.y)>1.2) out.push(n.name+' is up in the air'); for (const n of ['Madman','Dima','Matt','Angus']) { const q=NPC.list.find(m=>m.name===n); if (!q || q.ko || !insideYard(q.pos.x,q.pos.z)) out.push(n+' isn’t home'); }
-      if (crop()!==was.crop || BALES.length || workLight.userData.off || F.rollT>0) out.push('burnt or flattened crop, bales or the torch'); if (SY.tray || SY.spot || F.low) out.push('the back of the ute, or bent over');
+      if (crop()!==was.crop || SOLIDS.length || workLight.userData.off || F.rollT>0) out.push('burnt or flattened crop, something to hide behind or the torch'); if (gear()!==was.gear) out.push('the harvest gear: '+gear()+' not '+was.gear); if (SY.tray || SY.spot || F.low) out.push('the back of the ute, or bent over');
       if (Math.abs(WX.hour-was.hour)>.4 || WX.mode!==was.mode) out.push('it’s '+WX.hour+' '+WX.mode); if (F.hp<100 || F.dead || !DAZZA.root.visible && activeName==='foot' && !F.fp || !['walk','seated'].includes(F.mode)) out.push('you’re '+F.mode+' '+F.hp); return out;
     },
     // A gun shoots where it's pointed and nobody helps: three goes a good bit wide of a Steve who's standing still, then three right at him
@@ -141,6 +142,15 @@ function install() {
       let at=0; for (let a=0;a<6.2;a+=.3) { put(a); b.T.at(V); const o=new THREE.Vector3(F.pos.x,F.pos.y+1.6,F.pos.z); if (!castHit(o,V.clone().sub(o).normalize(),9.5)) { at=a; break; } }
       const go=off=>{ for (let i=0;i<40;i++) { put(at); still(); b.T.at(V); const p=camera.position; camYawF=Math.atan2(V.x-p.x,V.z-p.z)+off; camPitchF=Math.atan2(p.y-V.y,Math.hypot(V.x-p.x,V.z-p.z)); lookIdleT=0; updateWorld(dt,dt); } b.hurt=0; for (let i=0;i<3;i++) wpnShoot(WEAPONS.shotgun); const h=b.hurt; b.hurt=0; return h; };
       C.hold=true; const out=[go(.17),go(0),SY.arm.lock]; C.hold=false; return out;
+    },
+    // What they drop is yours: one of each of them goes down in front of you, and then another lot the same. Nobody else does anything. [what you've got after the first lot, what's in your hands after each one, bullets after the first lot and after the second]
+    loot() {
+      const N=SY.G.night, C=N.crew, kinds=['pistol','nailer','revolver','sawn','smg','rifle'], put=k=>{ C.lay(k,F.pos.x+Math.sin(F.yaw),F.pos.z+Math.cos(F.yaw),0,40); for (let i=0;i<4;i++) { still(); updateWorld(dt,dt); } return WPN.cur; };
+      C.hold=true; C.clear(); N.blaze.fire.rate=0; WPN.cd=WPN.reloadT=0; F.hp=100; const hands=kinds.map(put), has=[...SY.arm.guns], first=SY.G.rounds; WPN.cd=WPN.reloadT=0; kinds.forEach(put); return {hands,has,first,second:SY.G.rounds,still:[...SY.arm.guns]};
+    },
+    // The one in your hands runs out, and then all of them do. [what you end up holding, whether there's a couple of boxes on their way, what you've got a bit later]
+    dry() {
+      const N=SY.G.night, C=N.crew, was=WPN.cur, go=s=>{ for (let i=0;i<s*60;i++) { still(); updateWorld(dt,dt); } }; C.hold=false; WPN.mag[was]=WPN.ammo[was]=0; go(.7); const then=WPN.cur; for (const k of SY.arm.guns) WPN.mag[k]=WPN.ammo[k]=0; go(2.4); const boxes=C.loot.filter(q=>q.i==='ammo'), b=boxes[0], n=boxes.length; go(1); if (b) { F.pos.x=b.x; F.pos.z=b.z; go(.3); } return {was,then,boxes:n,rounds:SY.G.rounds};
     },
     // The holes on the way with the cake, and how many of them there's nothing lying over but their own pink ring
     holes() {
@@ -185,7 +195,7 @@ async function mission(p,id,start,out) {
   for (let i=0;i<parts;i++) {
     s=await now(); assert.equal(s.part,i,id+' is up to part '+(i+1)+' '+JSON.stringify(s)); const last=i===parts-1;
     if (i && !last) {      // a couple of seconds of it, the way you'd get there, then the same part again
-      s=await play(3,{idle:true}); assert.ok(s.part===i && !s.end && !s.oops,id+' part '+(i+1)+' gets going '+JSON.stringify(s)); if (i%2) { if (id==='night') await run('WPN.mag.shotgun=6; void 0'); assert.match(await p.evaluate(()=>yard.again('r')),/R again/); }      // (R's for reloading, unless it's full)
+      s=await play(3,{idle:true}); assert.ok(s.part===i && !s.end && !s.oops,id+' part '+(i+1)+' gets going '+JSON.stringify(s)); if (i%2) { if (id==='night') await run('WPN.mag[WPN.cur]=WEAPONS[WPN.cur].mag; for (const q of SY.G.night.crew.loot) q.x+=400; void 0'); assert.match(await p.evaluate(()=>yard.again('r')),/R again/); }      // (R's for reloading, unless it's full. And nothing to walk over just then)
        else { const card=await p.evaluate(()=>yard.again('fail')); assert.match(card,/Mission failed[\s\S]*Only a test/i); await tap('#sySheet [data-sy=again]'); }
       assert.ok(await settle('SY.run && !SY.end && SY.t<1'),id+' part '+(i+1)+' starts again'); assert.equal((await now()).part,i);
       if (id==='cake' && i===1) { await settle('!!GD.way',6); const a=await p.evaluate(()=>yard.holes()); assert.ok(a.holes>20 && a.off<6 && a.line>100,'the potholes are on the way there '+JSON.stringify(a)); assert.equal(await run('VEH.ute.model.box.visible'),false,'the toolbox stays home'); }
@@ -212,11 +222,19 @@ async function some(browser,errors,list,first,out) {
   const L=list.filter(wanted); if (!L.length) return; const p=await open(browser,errors); let was=null; for (const id of L) { const how=id===list[0]?first:was===ALL[ALL.indexOf(id)-1] && id!=='royal'?'next':'letter'; if (how!=='next') await done(p,id); await mission(p,id,starts[how](p,id),out); was=id; } await p.context().close();
 }
 
+// Their guns: pick them up, swap them, run out of bullets, and get some more. swap: how you get to the next one (tapping its name, or G). On a phone with more than two it's a list, and everything slows down
+async function guns(p,swap) {
+  const run=c=>p.evaluate(c=>yard.run(c),c), cur=()=>run('WPN.cur'), one=await run('SY.arm.guns.length'), g=await p.evaluate(()=>yard.loot()); assert.equal(one,1,'just the one to start with'); assert.deepEqual(g.hands,['pistol','nailer','revolver','sawn','smg','rifle'],'the first of each of them goes in your hands'); assert.deepEqual([...g.has].sort(),['nailer','pistol','revolver','rifle','sawn','shotgun','smg'],'and you keep the lot'); assert.equal(g.second-g.first,240,'more of the same is more bullets '+JSON.stringify(g)); assert.equal(g.still.length,7);
+  const was=await cur(); await run('WPN.reloadT=0; WPN.cd=0; void 0'); await swap(); await p.evaluate(()=>yard.step(.2));
+  if (mobile) { assert.ok(await run('SY.wheel && STRUCTS.slowT>0'),'the list’s up, and everything’s slowed down'); assert.equal(await p.locator('#wChoices [data-w]:visible').count(),7); assert.deepEqual(await p.evaluate(()=>yard.fits('#wChoices button')),[]); await p.tap('#wChoices [data-w=revolver]'); await p.evaluate(async()=>{ for (let i=0;i<12;i++) { oneFrame(); await new Promise(r=>setTimeout(r,30)); } }); assert.deepEqual(await run('[!!SY.wheel,STRUCTS.slowT>0,WPN.cur]'),[false,false,'revolver'],'that one, and back to normal'); } else assert.notEqual(await cur(),was,'the next one along');
+  const d=await p.evaluate(()=>yard.dry()); assert.ok(d.then!==d.was && d.then,'it’s empty, so it’s on to another one '+JSON.stringify(d)); assert.ok(d.boxes===2 && d.rounds>5,'and when they all are, somebody chucks you a couple of boxes '+JSON.stringify(d)); return 'seven guns: picked up, swapped, run dry and filled up again';
+}
+
 // Doing nothing, giving up, the phone ringing, and a bug in it
 async function idle(browser,errors,out) {
   const p=await open(browser,errors), {tap,run,now,step,play,settle,begun,quit}=tools(p), was=await p.evaluate(()=>yard.look()), begin=(id,i)=>run('SY.book.open=()=>true; syStart("'+id+'",'+i+'); void 0').then(begun);
   for (const [id,i,why,max] of [['piece',1,/got away/i,90],['launch',1,/dunny|toilet/i,90],['launch',5,/got away|golf buggy/i,90],['royal',1,/./,150],['eye',1,/pranged/i,20],['brew',1,/fell off the pig/i,90],['brew',2,/shot by a pig/i,90],['brew',3,/golf ball/i,120],['night',1,/wheat.s gone/i,20],['night',2,/shot by a bloke called Steve/i,150],['night',3,/edged by Steve from Grounds/i,150]]) {
-    await begin(id,i); let s=id==='eye'?await (async()=>{ await play(2); await run('VEH.drone.st.pos.y=40; VEH.drone.st.landed=false; wpnVehDamage(VEH.drone,999,new THREE.Vector3(0,-1,0),"shot"); void 0'); return play(max,{idle:true}); })():id==='night' && i===1?await (async()=>{ for (let k=0;k<60 && !(await now()).goal;k++) await play(1); await run('{ const F=SY.G.night.blaze.fire; for (const [x,z] of [[-30,350],[10,345],[40,365],[-25,390],[15,395],[45,410],[-30,430],[10,440],[45,445]]) F.gone(x,z,34); } void 0'); return play(max,{idle:true}); })():id==='night' && i===2?await (async()=>{ for (let k=0;k<60 && !await run('!!SY.arm && !SY.scene && !SY.want && SY.G.night.crew.up.length>0');k++) await play(1,{idle:true}); const [wide,on,lock]=await p.evaluate(()=>yard.straight()); assert.ok(wide===0 && on>0 && lock===null,'no aiming for you with a gun '+[wide,on,lock]); return play(max,{idle:true}); })():await play(max,{idle:true}); assert.ok(s.end==='fail' && why.test(s.why),id+', doing nothing: '+JSON.stringify(s)); out.push('nothing done in '+id+': “'+s.why+'” after '+Math.round(s.took)+'s');
+    await begin(id,i); let s=id==='eye'?await (async()=>{ await play(2); await run('VEH.drone.st.pos.y=40; VEH.drone.st.landed=false; wpnVehDamage(VEH.drone,999,new THREE.Vector3(0,-1,0),"shot"); void 0'); return play(max,{idle:true}); })():id==='night' && i===1?await (async()=>{ for (let k=0;k<60 && !(await now()).goal;k++) await play(1); await run('{ const F=SY.G.night.blaze.fire; for (const [x,z] of [[-30,350],[10,345],[40,365],[-25,390],[15,395],[45,410],[-30,430],[10,440],[45,445]]) F.gone(x,z,34); } void 0'); return play(max,{idle:true}); })():id==='night' && i===2?await (async()=>{ for (let k=0;k<60 && !await run('!!SY.arm && !SY.scene && !SY.want && SY.G.night.crew.up.length>0');k++) await play(1,{idle:true}); const [wide,on,lock]=await p.evaluate(()=>yard.straight()); assert.ok(wide===0 && on>0 && lock===null,'no aiming for you with a gun '+[wide,on,lock]); out.push(await guns(p,()=>p.keyboard.press('g'))); await run('syQuit(); void 0'); await settle('!SY.run && !SY.end'); await begin(id,i); return play(max,{idle:true}); })():await play(max,{idle:true}); assert.ok(s.end==='fail' && why.test(s.why),id+', doing nothing: '+JSON.stringify(s)); out.push('nothing done in '+id+': “'+s.why+'” after '+Math.round(s.took)+'s');
     await settle('SY.ui.sheet.classList.contains("show")'); assert.match(await p.innerText('#sySheet'),why); await tap('#sySheet [data-sy=quit]'); assert.ok(await settle('!SY.run && !SY.end')); await step(.4); assert.deepEqual(await p.evaluate(w=>yard.left(w),was),[],'given up '+id); assert.ok((await now()).on==='foot');
   }
   await begin('night',0); for (let k=0;k<60 && !await run('!!SY.tray && !!SY.arm && !SY.scene && !SY.want');k++) await play(1,{idle:true}); await play(9,{idle:true}); const ride=await run('[VEH.ute.state.v,F.pos.y-funH(F.pos.x,F.pos.z),Math.hypot(F.pos.x-VEH.ute.state.pos.x,F.pos.z-VEH.ute.state.pos.z),SY.G.night.pigs.list.filter(a=>a.there).length]'); assert.ok(ride[0]>3 && ride[1]>.8 && ride[2]<2 && ride[3]>0,'you’re on the back of it, it’s going, and there’s pigs '+ride);
@@ -246,6 +264,7 @@ async function phone(browser,errors,list,out) {
     if (i===n-1) { await play(90); assert.ok(await settle('!SY.end && SY.ui.sheet.classList.contains("show")'),id+' gets to its card'); await cards(id+'’s card'); await tap('#sySheet [data-sy=x]'); break; }
     if (!i) { await p.evaluate(()=>yard.settle('!SY.scene && !!SY.goal && SY.black<.01 || SY.run?.i>0',20)); } await settle('!SY.scene && !SY.hold && !!SY.goal && SY.black<.01 || SY.view && !!SY.goal',25); if (!(await now()).goal) { await run('syStop(); void 0'); continue; }
     await step(.5); await run('toast("Dented: front left",60); syLine("madman","Eleven years I’ve had that ute. Never washed it once. That’s how you look after a ute."); void 0'); await each(async size=>{ assert.deepEqual(await p.evaluate(()=>[...yard.clash(),...yard.fits('#act button')]),[],id+' '+(i+1)+', playing it, '+size); }); await run('toastT=0; document.getElementById("toast").classList.remove("show"); void 0');
+    if (id==='night' && i===2) { assert.equal(await run('document.documentElement.classList.contains("syguns")'),false,'nothing to swap to yet'); out.push(await guns(p,()=>tap('#wPill'))); }
     if (id==='eye' && i===1) { await run('SY.G.snap(Object.assign(document.createElement("canvas"),{width:320,height:240}),"Whose drums?"); void 0'); await each(async size=>{ assert.deepEqual(await p.evaluate(()=>[...yard.clash(),...yard.fits('#sySnap')]),[],'the photo, '+size); }); await run('SY.G.snap(null); void 0'); }
     if (i%2) await quit(); else { await run('SY.run.fail("You parked on Madman’s ute"); void 0'); await settle('SY.ui.sheet.classList.contains("show")'); await cards('failing '+id); await tap('#sySheet [data-sy=quit]'); assert.ok(await settle('!SY.run && !SY.end')); }
   }

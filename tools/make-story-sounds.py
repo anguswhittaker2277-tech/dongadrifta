@@ -30,6 +30,8 @@ CLIPS = {      # name: recording, from and to (seconds), fade in, fade out, kbit
     'ugh_1': ('464486', .07, .56, .004, .12, 64), 'ugh_2': ('803168', 5.58, 6.22, .004, .12, 64), 'ugh_3': ('803168', 11.66, 12.12, .004, .12, 64),
     'ugh_4': ('803168', 13.34, 14.2, .004, .15, 64), 'ugh_5': ('745726', 2.92, 3.62, .004, .12, 64), 'ugh_6': ('803168', 4.24, 4.66, .004, .12, 64),
     'jet': ('244230', 1.9, 6.4, 0, 0, 64, .4),            # a big gas weed torch: what Steve from Grounds has got
+    # what the Steves brought with them: a .357, a 12 gauge, the last round out of an MP5, and a framing nailer
+    'revolver': ('683186', .022, .9, .0005, .35, 64), 'sawn': ('569309', .115, 1.5, .0005, .7, 64), 'smg': ('201671', 1.692, 2.2, .0005, .3, 64), 'nailer': ('131304', .215, .8, .001, .2, 64),
     'douse': ('522882', 0, 3.9, .008, 1.6, 64),          # water on the rocks in a sauna: a lot of fire going out at once
     'crickets': ('210540', 4, 12.5, 0, 0, 56, .6),        # a late summer night
 }

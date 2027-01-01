@@ -52,7 +52,9 @@ Had enough? **Give up** is in the **☰** menu, well away from the buttons you'r
 
 Launch Day is played with a rocket launcher, off the roof of the dunny. Drag to aim and hold **FIRE** (on a computer, aim with the mouse and hold the left button). The rockets chase whatever's in the brackets, and one good hit can take out a whole bunch of golf buggies. Most of the big machines take more than one.
 
-Night Shift starts on the back of Madman's ute with his nan's shotgun and a spotlight, after more pigs than he can run over. The big one's called Graham. Then White Suit's men turn up to burn the wheat. Fires and torches are the only light, so that's how you find them, and it's how they find you. Keep in the standing wheat and they won't see you till you're nearly on top of them. Once they've got guns, some hide behind the straw bales, some come round the side of you, some throw petrol bombs and one's got a road sign for a shield. Stand still and they'll get you.
+Night Shift starts on the back of Madman's ute with his nan's shotgun and a spotlight, after more pigs than he can run over. The big one's called Graham. Then White Suit's men turn up to burn the wheat. Fires and torches are the only light, so that's how you find them, and it's how they find you. Keep in the standing wheat and they won't see you till you're nearly on top of them. Harvest's on, so the header, the tractor and the chaser bin, the big mother bin, the field bins and the bags of grain are all still out there, and they're good to get behind. The Steves think so too: some of them hide behind them, some come round the side of you, some throw petrol bombs and one's got a road sign for a shield. Stand still and they'll get you.
+
+They didn't have enough guns to go round, so they've each got something different: pistols, a revolver, a sawn-off, a pump shotgun, submachine guns, rifles and a nail gun. Whatever one of them drops is yours: walk over it. Tap the gun's name (or press G) to swap, and with three or more you get a list and everything slows down while you choose. Anything you've already got goes in your pockets as more bullets.
 
 - You aim it yourself, and heads count for more. Only the rocket launcher finds its own way to anything. On a phone **FIRE** is the big one on the inside, with the roll (or jump) outside it, and you aim with the thumb that's on it. If it runs out of screen, leave it at the edge and the aim keeps going.
 - A gun kicks, then comes straight back to where you were aiming.
@@ -72,7 +74,7 @@ It's for one player. If you're in the public yard it takes you out for the missi
 
 On the cake run the potholes have a pink ring sprayed round them and a witch's hat in them. The blue line on the map shows you the way there.
 
-[story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, [story-night.mjs](story-night.mjs) Night Shift, with the pig hunt in [story-pigs.mjs](story-pigs.mjs), who shoots back in [story-guns.mjs](story-guns.mjs) and the burning wheat in [story-fire.mjs](story-fire.mjs), [story-brew.mjs](story-brew.mjs) Home Brew, with what it looks like in [trip.mjs](trip.mjs), and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
+[story.mjs](story.mjs) has the missions, the people and the saves, [story-acts.mjs](story-acts.mjs) what happens and what's said in each one, [story-night.mjs](story-night.mjs) Night Shift, with the pig hunt in [story-pigs.mjs](story-pigs.mjs), who shoots back in [story-guns.mjs](story-guns.mjs), what there is to hide behind and the way round it in [story-cover.mjs](story-cover.mjs) and the burning wheat in [story-fire.mjs](story-fire.mjs), [story-brew.mjs](story-brew.mjs) Home Brew, with what it looks like in [trip.mjs](trip.mjs), and [story-place.mjs](story-place.mjs) builds Dustwater Springs, the golf resort down the farm road. Stars and the bill are saved on your own device.
 
 ## Drive to Warren
 
@@ -556,9 +558,10 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the crowd on the roundabout: Voice_Crowd_Small_Expression_Laugh_Stereo (752711) by **Nox_Sound**;
   - when nothing's what it was a second ago: Good answer harp glissando (610703) by **oggraphics**;
   - a Steve copping one: Male Grunting In Pain (464486) by **elynch0901**, Soft Male Vocal, Short Pained/Exhertion Groans (803168) by **salemaudio** and Male Screams Grunts (745726) by **JD_Brick_Productions**;
+  - what the Steves brought with them: 357 Magnum Revolver Gunshot (683186) by **Shark_Anthony**, Saiga 12k Gunshot(12ga) (569309) by **Kobrakon47**, MP5 submachine gun down the street.aif (201671) by **Franki-01234** and air_nailer_single_shot_1.wav (131304) by **reg7783**;
   - the flamethrower: Gas Torch Burn (244230) by **SyntaxSeed**;
   - the paddock going out: Sauna Sizzle - Water on hot rocks (522882) by **Nakhas**;
-  - the cotton at night: crickets (210540) by **Sclolex**;
+  - the paddock at night: crickets (210540) by **Sclolex**;
   - a Steve being blown up: S38-01 Man eaten by alligator; screams [Wilhelm screams] (675810), the old Hollywood sound effect, digitised by **craigsmith**.
 - Dance music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
   - Windmill: A Hectic Backpacker Trip (441150) by **dekstromoramid**;

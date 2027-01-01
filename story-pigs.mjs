@@ -30,7 +30,7 @@ export class Pigs {
   // Off one goes, through those places one after the other (any of them can be somewhere that moves: a function). Nobody to spare? Then whoever's lying dead furthest away
   send(pts, o = {}) {
     const cam = this.G.camera.position, a = o.who || this.list.find(q => !q.big && !q.there) || this.list.filter(q => !q.big && !q.up && q.pos.distanceTo(cam) > 24).sort((p, q) => q.pos.distanceTo(cam) - p.pos.distanceTo(cam))[0]; if (!a) return null;
-    const at = p => typeof p === 'function' ? p() : p, [x, z] = at(pts[0]), to = at(pts[1]); a.pos.set(x, this.G.h(x, z), z); Object.assign(a, { gy: a.pos.y, yaw: Math.atan2(to[0] - x, to[1] - z), path: pts.slice(1), sp0: o.sp || 8, sp: (o.sp || 8) * .8, hp: o.hp ?? 15 + 12 * a.s, full: o.hp, hurt: 0, hit: 0, sore: 0, st: 'sy', up: true, there: true, still: false, root: 0, t: rnd(0, 9), sway: rnd(.1, .24), hid: this.stood(x, z) >= 0, wide: !!o.wide, o }); a.M.root.visible = true; this.G.hoof(a, .01); return a;
+    const at = p => typeof p === 'function' ? p() : p, [x, z] = at(pts[0]), to = at(pts[1]); a.pos.set(x, this.G.h(x, z), z); Object.assign(a, { gy: a.pos.y, yaw: Math.atan2(to[0] - x, to[1] - z), path: pts.slice(1), sp0: o.sp || 8, sp: (o.sp || 8) * .8, hp: o.hp ?? 15 + 12 * a.s, full: o.hp, hurt: 0, hit: 0, sore: 0, st: 'sy', up: true, there: true, still: false, root: 0, t: rnd(0, 9), sway: rnd(.1, .24), hid: this.stood(x, z) >= 0, wide: !!o.wide, route: null, o }); this.about?.out(a.pos, .6); a.M.root.visible = true; this.G.hoof(a, .01); return a;
   }
   off(a) { a.up = a.there = a.still = false; a.M.root.visible = false; }
   // that one's just standing there, having its tea
@@ -45,8 +45,9 @@ export class Pigs {
     const { G } = this, p = a.pos; a.t += dt; a.sore = Math.max(0, a.sore - dt); a.hit = 0;
     if (a.hurt > 0) { a.hp -= a.hurt; a.hurt = 0; if (a.hp <= 0) return this.die(a, 'shot', a.dir.x, a.dir.z); a.sore = a.big ? .5 : 1.5; G.got('hit'); this.cry(a, any(['fa_squeal', 'fa_squeal_b']), 1.25); }
     let to = a.path[0]; if (!to) return this.off(a); if (typeof to === 'function') to = to(); const dx = to[0] - p.x, dz = to[1] - p.z; if (Math.hypot(dx, dz) < 2.4 && typeof a.path[0] !== 'function') { a.path.shift(); if (!a.path.length) { if (a.o.done) a.o.done(a); else this.off(a); } return; }
-    const w = wrap(Math.atan2(dx, dz) + Math.sin(a.t * 2.6) * a.sway * (a.sore ? 3 : 1) - a.yaw), sp = a.sp0 * (a.sore ? a.big ? .8 : 1.2 : 1); a.yaw += clamp(w, -3.4 * dt, 3.4 * dt); a.sp += (sp * (1 - Math.min(.45, Math.abs(w) * .4)) - a.sp) * Math.min(1, dt * 3.2);
-    p.x += Math.sin(a.yaw) * a.sp * dt; p.z += Math.cos(a.yaw) * a.sp * dt; p.y = a.gy = G.h(p.x, p.z);
+    // (round whatever's parked in there, and not through it)
+    const g = this.about && typeof a.path[0] !== 'function' ? this.about.next(a, p.x, p.z, to[0], to[1], this.t) : to, w = wrap(Math.atan2(g[0] - p.x, g[1] - p.z) + Math.sin(a.t * 2.6) * a.sway * (a.sore ? 3 : 1) - a.yaw), sp = a.sp0 * (a.sore ? a.big ? .8 : 1.2 : 1); a.yaw += clamp(w, -3.4 * dt, 3.4 * dt); a.sp += (sp * (1 - Math.min(.45, Math.abs(w) * .4)) - a.sp) * Math.min(1, dt * 3.2);
+    p.x += Math.sin(a.yaw) * a.sp * dt; p.z += Math.cos(a.yaw) * a.sp * dt; this.about?.out(p, .45); p.y = a.gy = G.h(p.x, p.z);
     // in a hurry, and it's taller than they are: up over the top of it in leaps, like something coming up for air
     const u = (a.t * 1.3 + a.sway * 37) % 1 / .7, h = a.o.hop && u < 1 ? a.hid ? 1 : .3 : 0; if (h) p.y = a.gy += Math.sin(u * PI) * .95 * h; G.hoof(a, dt); if (h) { a.M.body.rotation.x -= Math.cos(u * PI) * .42 * h; for (const L of a.M.legs) L.rotation.x += ((L.front ? -.9 : .8) - L.rotation.x) * Math.sin(u * PI) * h; }
     // through the wheat: flat behind him, so you can see him coming before you can see him
