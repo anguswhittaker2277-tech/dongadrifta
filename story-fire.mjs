@@ -103,6 +103,7 @@ export class Flames {
 const dot = (stops, n = 64) => { const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), g = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); for (const [a, b] of stops) g.addColorStop(a, b); x.fillStyle = g; x.fillRect(0, 0, n, n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 // (these two are made once and kept: the game's puffs have nowhere to give them back to)
 let SMOKE = null, HALO = null;
+export const smokePool = G => SMOKE ||= G.bangs.pool(dot([[0, '#fffc'], [.35, '#fff9'], [.7, '#fff3'], [1, '#fff0']]), { order: 15, max: 110 });
 const seed = a => { const s = Math.sin(a * 12.9898) * 43758.5453; return s - Math.floor(s); };
 
 /* A tankful of something wet, let go from up high: it comes down in lumps, and it splashes where it lands */
@@ -125,7 +126,7 @@ export class Slop {
 export class Blaze {
   constructor(G, crop, box) {
     const lite = G.lite; Object.assign(this, { G, lite, wide: Math.sqrt(crop.grid.step), fire: new CropFire(crop.grid, crop.look, { cap: lite ? 150 : 230, ...box }), field: new Flames(lite ? 90 : 170), bits: new Flames(lite ? 60 : 84), puffs: [], halos: [], lamps: [], pools: [], glows: [], sm: 0, haze: 1 });      // (haze: how much smoke comes off it all)
-    SMOKE ||= G.bangs.pool(dot([[0, '#fffc'], [.35, '#fff9'], [.7, '#fff3'], [1, '#fff0']]), { order: 15, max: 110 }); HALO ||= G.bangs.pool(dot([[0, '#ffffffb0'], [.18, '#ffffff66'], [.5, '#ffffff1c'], [1, '#ffffff00']]), { add: true, order: 16, max: 40 });
+    smokePool(G); HALO ||= G.bangs.pool(dot([[0, '#ffffffb0'], [.18, '#ffffff66'], [.5, '#ffffff1c'], [1, '#ffffff00']]), { add: true, order: 16, max: 40 });
     G.prop(this.field.mesh); G.prop(this.bits.mesh);
     const n = this.N = lite ? 40 : 90, g = new THREE.BufferGeometry(); this.ep = new Float32Array(n * 3).fill(-1e4); this.ev = new Float32Array(n * 4); g.setAttribute('position', new THREE.BufferAttribute(this.ep, 3)); this.embers = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xff8a3a, size: .085, transparent: true, opacity: .95, depthWrite: false, blending: THREE.AdditiveBlending })); this.embers.frustumCulled = false; this.ei = 0; G.prop(this.embers);
   }
