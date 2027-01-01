@@ -24,9 +24,10 @@ const sess = await ort.InferenceSession.create('model_q8.onnx', { intraOpNumThre
 const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'grounds', 'boar', 'giant'], POSH = ['crispin', 'mummy', 'moon', 'prudence', 'barnaby'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
 
 // one word on its own is over before anybody's caught it: how it's said, and how slowly
-const SAID = { 'Nah.': ['nˈæə.', .85], '…Nah.': ['nˈæə.', .85], '…Yeah, nah.': ['jˈɛː, nˈæə.', .85], '…Golf.': ['ɡˈɒlf.', .8], 'My clipboard!': ['mˈɑɪ klˈɪpbˌoːd!', .85], 'Par.': ['pˈɑː.', .72], 'Fore!': ['fˈɔː!', .75] };
+const SAID = { 'Nah.': ['nˈæə.', .85], '…Nah.': ['nˈæə.', .85], '…Yeah, nah.': ['jˈɛː, nˈæə.', .85], '…Golf.': ['ɡˈɒlf.', .8], 'My clipboard!': ['mˈɑɪ klˈɪpbˌoːd!', .85], 'Par.': ['pˈɑː.', .72], 'Fore!': ['fˈɔː!', .75], 'Dirt.': ['dˈɜːt.', .74] };
 // and a few that go past too quickly
-const SLOW = { 'Go left! Your other left!': .93, 'Who parked there?': .92, 'Right. Send in Grounds!': .93, 'Cheers, mate!': .84, 'Reloading!': .9, 'They’ve shot Steve!': .92, 'Not the face! It’s for modelling!': .92, 'It’s arson, Steve. It’s a flat rate.': .98 };
+const SLOW = { 'Go left! Your other left!': .93, 'Who parked there?': .92, 'Right. Send in Grounds!': .93, 'Cheers, mate!': .84, 'Reloading!': .9, 'They’ve shot Steve!': .92, 'Not the face! It’s for modelling!': .92, 'It’s arson, Steve. It’s a flat rate.': .98,
+  '…Angus.': .72, 'A swan?': .74, 'Your mother.': .84, 'Drive, you imbecile!': .84, 'And the farmers?': .88, 'Crispin. The roof.': .9, 'Close! Bring it round!': .78, 'Who needs a shed with no windows?': .79, 'They’re for the CHEESE, Steve!': .9 };
 const L = JSON.parse(fs.readFileSync(process.argv[2])), dir = process.argv[3]; fs.mkdirSync(dir, { recursive: true });
 const idx = {}, only = process.argv[4] && process.argv[4] !== 'all' ? process.argv[4].split(',') : null; let i = 0;
 for (const who of Object.keys(L)) { if (only && !only.includes(who)) continue; idx[who] = {}; let j = 0;
