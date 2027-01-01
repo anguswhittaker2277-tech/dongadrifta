@@ -24,7 +24,7 @@ function install() {
         updateWorld(dt,dt); const scene=SY.scene, G=SY.G; if (SY.pickN) document.querySelector('#syPick button')?.click(); if (SY.line!==L && (L=SY.line)) now.lines.push(L.text); if (!scene && now.shots) over++; else over=0;
         const held=syWaits(); if (held) { now.held++; fresh=true; continue; } camera.updateMatrixWorld();
         // (it doesn't matter where anything is while it's dark)
-        if (SY.black>.9) { fresh=true; C=SY.cam; continue; } if (scene && SY.cam && !SY.cam.set) odd('drawn with the last shot’s camera');
+        if (SY.black>.9) { fresh=true; C=SY.cam; hands.clear(); continue; } if (scene && SY.cam && !SY.cam.set) odd('drawn with the last shot’s camera');
         const cut=scene?SY.cam!==C:over===1, moved=eye.distanceTo(camera.position), turned=way.angleTo(camera.quaternion)*deg; if (cut) { now.shots+=scene?1:0; C=SY.cam; } else if (!fresh && scene && (moved>.6 || turned>7)) odd('the camera jumps '+moved.toFixed(1)+' m and '+turned.toFixed(0)+'° in the middle of a shot ('+(C?.kind||'none')+')');
         if (over) { const e=[camera.fov,camera.quaternion.clone(),camera.position.clone()]; if (!after) after=e; else if (over===20) now.after=[Math.abs(e[0]-after[0]),after[1].angleTo(e[1])*deg,after[2].distanceTo(e[2])]; } eye.copy(camera.position); way.copy(camera.quaternion); fresh=false;
         if (!scene) continue; if (++k%8===0) crowd(now);
