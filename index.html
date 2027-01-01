@@ -4707,10 +4707,14 @@ uniform vec4 uFx;
 uniform vec4 uPat;
 uniform vec3 uEye;
 uniform vec4 uGlv;
+uniform vec4 uMud;
 varying vec3 vR;
 varying vec4 vA0;
 varying vec4 vA1;
 varying vec2 vA2;
+float pplH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float pplN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); vec2 o = vec2(0.0, 1.0);
+  return mix(mix(mix(pplH(i), pplH(i + o.yxx), f.x), mix(pplH(i + o.xyx), pplH(i + o.yyx), f.x), f.y), mix(mix(pplH(i + o.xxy), pplH(i + o.yxy), f.x), mix(pplH(i + o.xyy), pplH(i + o.yyy), f.x), f.y), f.z); }
 ` + PPL_REG;
 const PPL_FS_MAIN = `#include <color_fragment>
   float pplRo = 0.55;
@@ -4736,12 +4740,18 @@ const PPL_FS_MAIN = `#include <color_fragment>
     pplRo = mix(pplRo, 0.88, clamp(rg.x + rg.y, 0.0, 1.0)); pplRo = mix(pplRo, uSt.w < 0.5 ? 0.35 : 0.65, rg.z); pplRo = mix(pplRo, 0.4, gl);
     if (vA2.y > 0.5) { vec3 d = normalize(p - vec3(sign(p.x) * uEye.x, uEye.y, uEye.z)); float ir = smoothstep(0.915, 0.93, d.z), pu = smoothstep(0.978, 0.985, d.z);
       c = mix(mix(vec3(0.8, 0.78, 0.74), vec3(0.22, 0.13, 0.07), ir), vec3(0.01), pu); pplRo = 0.15; }
+    // muck (uMud: what colour, and how much of it): it lands on them from above and runs down, so it's in patches, and there's hardly any on their face
+    if (uMud.w > 0.0 && vA2.y < 0.5) {
+      vec3 q = p * vec3(15.0, 6.5, 15.0); float n = pplN(q) * 0.62 + pplN(q * 2.7 + 7.1) * 0.27 + pplN(q * 6.1 + 3.7) * 0.11, face = 1.0 - smoothstep(0.075, 0.15, distance(p, vec3(0.0, uEye.y - 0.035, uEye.z + 0.01)));
+      float t = mix(0.9, 0.43, uMud.w) + 0.2 * face - 0.06 * smoothstep(1.1, 1.6, p.y), m = smoothstep(t - 0.02, t + 0.03, n); vec3 mud = uMud.rgb; if (mud.b > mud.r) mud = mix(mud, vec3(0.05, 0.026, 0.009), smoothstep(0.45, 0.55, pplN(q * 0.8 + 31.0)));
+      c *= 1.0 - 0.45 * smoothstep(t - 0.09, t - 0.01, n); c = mix(c, mud * (0.6 + 1.1 * smoothstep(t, t + 0.28, n)), m); pplRo = mix(pplRo, 0.32, m);
+    }
     c *= 0.55 + 0.45 * (0.3 + 0.7 * vA0.x);
     diffuseColor.rgb = c;
   }`;
 function pplMat() {
   const C = () => ({ value: new THREE.Color() }), V = () => ({ value: new THREE.Vector4() });
-  const u = { uSkin: C(), uHair: C(), uScalp: C(), uSh: C(), uSh2: C(), uPa: C(), uShoe: C(), uSt: V(), uFx: V(), uPat: V(), uGlv: { value: new THREE.Vector4(0, 0, 0, 0) }, uEye: { value: new THREE.Vector3() }, ...handUniforms() };
+  const u = { uSkin: C(), uHair: C(), uScalp: C(), uSh: C(), uSh2: C(), uPa: C(), uShoe: C(), uSt: V(), uFx: V(), uPat: V(), uGlv: { value: new THREE.Vector4(0, 0, 0, 0) }, uMud: { value: new THREE.Vector4(0, 0, 0, 0) }, uEye: { value: new THREE.Vector3() }, ...handUniforms() };
   const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
@@ -4749,7 +4759,7 @@ function pplMat() {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PPL_FS).replace('#include <color_fragment>', PPL_FS_MAIN)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = pplRo;');
   };
-  m.customProgramCacheKey = () => 'ppl3'; m.userData.u = u; return m;
+  m.customProgramCacheKey = () => 'ppl4'; m.userData.u = u; return m;
 }
 const _pplC = new THREE.Color();
 function pplPaint(P, L) {
@@ -30546,16 +30556,16 @@ function syWet(n, on) {
   for (const k of ['uSh', 'uSh2', 'uPa', 'uShoe']) { const c = u?.[k]?.value; if (c?.isColor) { n.wet.push([c, c.clone()]); c.multiplyScalar(.46).lerp(mud, .2); } }
   n.P.torso.traverse(o => { const a = o.isMesh && o.geometry.attributes.color; if (!a) return; n.wet.push([a, a.array.slice()]); for (let i = 0; i < a.array.length; i++) a.array[i] *= .5; a.needsUpdate = true; });
 }
-// covered in it, head to foot (on: false puts them all right again)
+// covered in it (on: how much of them, up to 1, and it only ever gets worse. false puts everybody right again)
 function syMuck(w, on = true, color = 0x35230f) {
-  const M = SY.muck ||= new Map(); if (!on) { for (const L of M.values()) for (const [c, was] of L) c.copy(was); M.clear(); return; } const P = w === 'dazza' ? DAZZA : syWho(w).P, u = P.ppl?.u; if (!u) return; const mud = new THREE.Color(color), k = +on; let L = M.get(P); if (L && k <= L.k && color === L.color) return;
+  const M = SY.muck ||= new Map(); if (!on) { for (const [P, L] of M) { for (const [c, was] of L) c.copy(was); if (P.ppl) P.ppl.u.uMud.value.w = 0; } M.clear(); return; } const P = w === 'dazza' ? DAZZA : syWho(w).P, u = P.ppl?.u; if (!u) return; const mud = new THREE.Color(color), k = +on; let L = M.get(P); if (L && k <= L.k && color === L.color) return;
   if (!L) {
-    M.set(P, L = []); for (const [n, q] of [['uSkin', .85], ['uHair', .95], ['uScalp', .95], ['uSh', .965], ['uSh2', .95], ['uPa', .955], ['uShoe', .95]]) { const c = u[n]?.value; if (c?.isColor) L.push([c, c.clone(), q]); }
-    P.torso.traverse(o => { const c = o.isMesh && !o.geometry.attributes.color && !o.material.map && o.material.color; if (c && !L.some(l => l[0] === c)) L.push([c, c.clone(), .96]); });
+    M.set(P, L = []);      // (the body and the clothes do it themselves, in patches: see uMud. This is what they're wearing that's a shape of its own, and that's all one colour)
+    P.torso.traverse(o => { const c = o.isMesh && !o.geometry.attributes.color && !o.material.map && o.material.color; if (c && !L.some(l => l[0] === c)) L.push([c, c.clone(), .72]); });
     // (what they've got pinned on is coloured by the corner, and there's one lot of paint for all of that: so it gets its own)
-    P.torso.traverse(o => { if (o.isMesh && o.userData.trim) { const m = o.userData.dirt ||= o.material.clone(); o.material = m; L.push([m.color, m.color.clone(), .93]); } });
+    P.torso.traverse(o => { if (o.isMesh && o.userData.trim) { const m = o.userData.dirt ||= o.material.clone(); o.material = m; L.push([m.color, m.color.clone(), .6]); } });
   }
-  L.k = k; L.color = color; for (const [c, was, q] of L) c.copy(was).lerp(mud, q * k);
+  L.k = k; L.color = color; u.uMud.value.set(mud.r, mud.g, mud.b, k); for (const [c, was, q] of L) c.copy(was).lerp(mud, q * k);
 }
 function syFree(key) {
   const n = SY.ppl.get(key); if (!n) return; SY.ppl.delete(key); if (n.wet) syWet(n, false); if (n.veh?.npc === n) n.veh.npc = null; n.veh = null; if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); if (n.sy.gunC) wpnHold(n.P, null, n.sy.gunC); delete n.sy; syPhone(false, n.P); n.chaseMove = null; n.angry = n.ko = false; n.hp = n.max; n.bub.time = 0; n.tilt = 0;
@@ -30798,10 +30808,10 @@ function syTagStep() {
   if (!m) { m = SY.tagM = new THREE.InstancedMesh(new THREE.ConeGeometry(.2, .4, 4), new THREE.MeshBasicMaterial({ color: 0xff3b2f, fog: false }), 12); m.frustumCulled = false; scene.add(m); } m.visible = true; m.count = at.length; _fQ.setFromEuler(_fE.set(Math.PI, SY.t * 2, 0));
   at.forEach(([x, y, z], i) => { const d = Math.max(1, Math.hypot(camera.position.x - x, camera.position.z - z) / 16); m.setMatrixAt(i, _fM.compose(_syA.set(x, y + (.45 + Math.sin(SY.t * 5) * .08) * d, z), _fQ, _fS.setScalar(d))); }); m.instanceMatrix.needsUpdate = true;
 }
-// bar: [what it's a bar of, how full (0 to 1)]. It hangs off the bottom of the goal, wherever that is on this screen
+// bar: [what it's a bar of, how full (0 to 1), 'good' if the fuller the better]. It hangs off the bottom of the goal, wherever that is on this screen
 function syBarStep(b) {
   const e = SY.ui?.bar; if (!e) return; if (!b) { if (SY.barOn) { SY.barOn = false; e.classList.remove('show'); } return; } const f = THREE.MathUtils.clamp(b[1](), 0, 1); if (!SY.barOn) { SY.barOn = true; SY.lowAt = -1; e.classList.add('show'); e.firstChild.textContent = b[0]; }
-  const u = e.lastChild.firstChild; u.style.transform = `scaleX(${f.toFixed(3)})`; e.className = 'ui sy show' + (f > .8 ? ' hot' : f > .55 ? ' warm' : '');
+  const u = e.lastChild.firstChild; u.style.transform = `scaleX(${f.toFixed(3)})`; e.className = 'ui sy show' + (b[2] === 'good' ? '' : f > .8 ? ' hot' : f > .55 ? ' warm' : '');
 }
 // where the goal's got down to, however many lines it's taken: the bar goes under it, and on a phone the buttons and the messages go under that
 function syLow(on) {
@@ -30816,7 +30826,7 @@ function syGoalStep() {
 function syBtn(label, when, cls = 'warn') { const b = { id: 'sy:b' + ++SY.bn, label, when, cls, hit: false }; SY.btns.push(b); const got = () => { if (!b.hit) return false; SY.btns = SY.btns.filter(q => q !== b); return true; }; got.off = () => { SY.btns = SY.btns.filter(q => q !== b); }; return got; }
 const syUp = b => !b.hit && (!b.when || b.when());
 function syButtons(items) {
-  if (SY.scene || SY.end || SY.want) return []; if (SY.pour) items = []; return [...SY.btns.filter(syUp).map(b => ({ id: b.id, label: typeof b.label === 'function' ? b.label() : b.label, cls: b.cls })), ...items.filter(it => /^(in:|out$|land$|to$|horn$|npc:kick$)/.test(it.id) && (!it.id.startsWith('in:') || !SY.G.only || it.id === 'in:' + SY.G.only) && !(SY.G.locked && !/kick|horn|^land$|^to$/.test(it.id)))];      // (giving up's in the menu, well away from these)
+  if (SY.scene || SY.end || SY.want) return []; if (SY.pour) items = []; return [...SY.btns.filter(syUp).map(b => ({ id: b.id, label: typeof b.label === 'function' ? b.label() : b.label, cls: b.cls })), ...items.filter(it => /^(in:|out$|land$|to$|horn$|npc:kick$)/.test(it.id) && (!it.id.startsWith('in:') || !SY.G.only || it.id === 'in:' + SY.G.only) && !(SY.G.aloft && it.id === 'land') && !(SY.G.locked && !/kick|horn|^land$|^to$/.test(it.id)))];      // (giving up's in the menu, well away from these)
 }
 function syItems(items) { const M = sySpot(3.4); if (M) items.unshift({ id: 'sy:go', label: 'Start: ' + M.name, cls: 'warn' }); }
 // E, on a keyboard: the first thing there is to do
