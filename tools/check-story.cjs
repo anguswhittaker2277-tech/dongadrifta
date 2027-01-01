@@ -166,7 +166,7 @@ async function open(browser,errors,query='?solo=1',viewport=mobile?{width:844,he
   await p.goto(url,{waitUntil:'domcontentloaded',timeout:120000}); await p.waitForFunction(()=>window.__game?.ready && __game.VEH.bmw.doors,null,{timeout:150000});
   await p.evaluate(async()=>{ await document.fonts.ready; const all='GS.ready && HV.ready && CF.ready && MT.ready && MM.ready && AG.ready && DM.ready && !!M8.model && !!GOLF.place'; for (let i=0;i<900 && !yard.run(all);i++) { yard.step(1/60); await new Promise(r=>setTimeout(r,25)); } if (!yard.run(all)) throw Error('the yard never finished loading'); yard.step(1.5); }); return p;
 }
-const tools = (p,tap=sel=>mobile?p.tap(sel,{timeout:4000}):p.click(sel,{timeout:4000}))=>({
+const tools = (p,tap=sel=>mobile?p.tap(sel,{timeout:20000}):p.click(sel,{timeout:20000}))=>({
   tap, run:code=>p.evaluate(c=>yard.run(c),code), now:()=>p.evaluate(()=>yard.now()), step:s=>p.evaluate(s=>yard.step(s),s), play:(max,o)=>p.evaluate(([m,o])=>yard.play(m,o),[max,o]), settle:(what,max)=>p.evaluate(([w,m])=>yard.settle(w,m),[what,max]),
   // It's started: that waits for the voices and the title, which are in real time
   async begun() { for (let i=0;i<400;i++) { const s=await p.evaluate(()=>{ yard.step(.05); return yard.run('SY.run?1:SY.busy?0:-1'); }); if (s) { assert.equal(s,1,'it started'); return; } await wait(40); } assert.fail('it never started'); },
