@@ -3,12 +3,12 @@
 // say, the flying, and the four courses. The table itself and the muck are in story-lunch.mjs, the resort's in story-place.mjs, and what G can do
 // is in syHost in index.html, as it is for the rest of the story (see story-acts.mjs).
 import * as THREE from 'three';
-import { voice, shot, must, pick, play, Quips } from './story.mjs?v=7';
-import * as PL from './story-place.mjs?v=4';
+import { voice, shot, must, pick, play, Quips } from './story.mjs?v=8';
+import * as PL from './story-place.mjs?v=5';
 import { Kit } from './fun-props.mjs?v=5';
-import { PERCH, perch } from './seats.mjs?v=7';
+import { PERCH, perch } from './seats.mjs?v=8';
 import { toChest } from './hands.mjs?v=3';
-import { smokePool } from './story-fire.mjs?v=3';
+import { smokePool } from './story-fire.mjs?v=4';
 import { Lunch, Muck, Stars, TABLE, SEATS, SPOT, COLOURS, grub, rocket, sight } from './story-lunch.mjs?v=1';
 
 const PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math.random() * (b - a), face = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]), over = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), any = L => L[Math.floor(Math.random() * L.length)], ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
@@ -97,7 +97,7 @@ function heights(G) {
     if (Math.abs(a - TABLE.a) < TABLE.w / 2 && Math.abs(b - TABLE.b) < TABLE.half) return y + TABLE.h; if (Math.hypot(a - 54, b) < 2.4) return y + .6; return PL.inside(...PL.spot(a, b)) ? y + .03 : null; };
 }
 class Do {
-  constructor(G) { this.G = G; G.resort(); this.lunch = new Lunch(G); this.muck = new Muck(G, smokePool(G), heights(G)); this.stars = new Stars(G); this.sight = sight(G); this.holds = []; this.eating = new Set(); this.hums = {}; }
+  constructor(G) { this.G = G; G.resort(); this.lunch = new Lunch(G); this.muck = new Muck(G, smokePool(G), heights(G)); this.stars = new Stars(G); this.sight = sight(G); this.holds = []; this.eating = new Set(); this.hums = {}; G.paints(smokePool(G).mesh, G.GOLF.place.root); }      // (the lot of it ready to draw while it's dark, so the first splash doesn't stop the game)
   step(dt) { const l = this.G.S0.ppl.get('lilsteve'); if (l?.sy.flute) l.sy.flute.visible = l.sy.pose === 'flute'; this.lunch.chairs.step(dt); this.muck.step(dt); this.stars.step(dt); eat(this, dt); this.lumpsGo?.(dt); }
   clear() { this.lunch.clear(); this.muck.clear(); this.stars.clear(); this.sight.material.dispose(); this.holds = []; if (this.bare) this.bare.visible = true; }
 }

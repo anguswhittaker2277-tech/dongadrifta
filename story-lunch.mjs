@@ -5,7 +5,7 @@
 // Everything's measured the resort's way (see story-place.mjs): a is metres off the road, b is metres along it towards Warren.
 import * as THREE from 'three';
 import { Kit } from './fun-props.mjs?v=5';
-import * as PL from './story-place.mjs?v=4';
+import * as PL from './story-place.mjs?v=5';
 
 const PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a), ease = k => k * k * (3 - 2 * k), noise = a => { const s = Math.sin(a * 12.9898) * 43758.5453; return s - Math.floor(s); };
 export const MUD = 0x3a2410;
