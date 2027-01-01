@@ -1031,7 +1031,7 @@ const workLight = new THREE.SpotLight(0xffebc3, 0, 46, 0.56, 0.64, 1.45);
 scene.add(workLight, workLight.target);
 const GROUND_LIGHT = {
   terrainLight: { value: new THREE.Color(1,1,1) }, sunStrength: { value: 1 },
-  lampPos: { value: workLight.position }, lampDir: { value: new THREE.Vector3() }, lampPower: { value: 0 }, lampOffset: { value: 0 },
+  lampPos: { value: workLight.position }, lampDir: { value: new THREE.Vector3() }, lampPower: { value: 0 }, lampOffset: { value: 0 }, lampFar: { value: 43 },
   // two more, off unless the diesel thieves are on: their torch (then their headlights) and the yard floodlight
   lamp2Pos: { value: new THREE.Vector3() }, lamp2Dir: { value: new THREE.Vector3(0, -1, 0) }, lamp2Power: { value: 0 }, lamp2Cone: { value: 0.94 },
   lamp3Pos: { value: new THREE.Vector3() }, lamp3Dir: { value: new THREE.Vector3(0, -1, 0) }, lamp3Power: { value: 0 },
@@ -1040,7 +1040,7 @@ const GROUND_LIGHT = {
 };
 const GROUND_GLSL = `
   uniform vec3 terrainLight, lampPos, lampDir, lamp2Pos, lamp2Dir, lamp3Pos, lamp3Dir;
-  uniform float lampPower, lampOffset, sunStrength, lamp2Power, lamp2Cone, lamp3Power;
+  uniform float lampPower, lampOffset, lampFar, sunStrength, lamp2Power, lamp2Cone, lamp3Power;
   uniform vec4 glowA, glowB;
   vec3 fireLight(vec3 to, float k) { float d = dot(to,to); return k * vec3(1.,.44,.13) * (1.-smoothstep(26.,72.,sqrt(d))) / (1.+d*.011); }
   vec3 groundLight(vec3 w) {
@@ -1053,7 +1053,7 @@ const GROUND_GLSL = `
         vec3 side = vec3(lampDir.z,0.,-lampDir.x);
         to -= side * (dot(side,to) < 0. ? -lampOffset : lampOffset);
       }
-      float beam = smoothstep(.83,.97,dot(normalize(to),lampDir)) * (1.-smoothstep(3.,43.,length(to)));
+      float beam = smoothstep(.83,.97,dot(normalize(to),lampDir)) * (1.-smoothstep(3.,lampFar,length(to)));
       L += lampPower * beam * vec3(1.1,.91,.64);
     }
     if (lamp2Power > .001) {
@@ -5257,7 +5257,7 @@ function placeFarmerRoot() {
   const R = DAZZA.root;
   if (F.mode === 'seated' || F.mode === 'seq') return;
   if (F.mode === 'emote' && EM.cur) { emoteRoot(R); return; }
-  R.position.copy(F.pos);
+  R.position.copy(F.pos); if (F.low) R.position.y -= F.low;      // (bent double in the wheat: nobody can see his knees in there)
   if (F.mode === 'tumble' || F.mode === 'down' || F.mode === 'getup') { R.quaternion.copy(F.q); if (F.mode !== 'tumble') R.position.y += 0.13 * (1 - Math.max(0, _flipP.set(0, 1, 0).applyQuaternion(F.q).y)); }      // (laid on the ground, not in it)
   else R.quaternion.setFromAxisAngle(UPV, F.yaw);
   // a dodge roll: over once, tucked up and down low
@@ -5327,6 +5327,7 @@ function recoverFoot(automatic=false) {
   toast(automatic?'Back on solid ground':'Returned to your start point',1.6);
 }
 function farmerStep(dt, controlled) {
+  if (SY.tray) { syTray(); placeFarmerRoot(); animateFarmer(dt); return; }      // (stood on the back of the ute: that's what's moving him)
   if (controlled && F.pos.y < -60 && canRecoverFoot()) { recoverFoot(true); return; }
   if (F.mode === 'seated' || F.mode === 'pilot') { animateFarmer(dt); return; }
   if (F.mode === 'emote') { if (emoteStep(dt)) { animateFarmer(dt); placeFarmerRoot(); return; } }
@@ -10039,6 +10040,7 @@ function buildPaddocks() {
           vec3 grain=mix(vec3(.54,.36,.13),vec3(.84,.66,.32),n);
           grain+=.12*(hash(floor(vec2(4.*u,4.*v)))-.5);
           col=mix(col,grain,standing*distant);
+          if(burnt>0.) col=mix(vec3(.05,.045,.042),vec3(.17,.155,.145),n*.5+.5*n9)*(1.-.22*lines*near);
         } else if (t < 4.5) {
           col=mix(vec3(.66,.60,.52),vec3(.74,.68,.58),n);
         }
@@ -13707,8 +13709,9 @@ function wxLighting() {
   combine.model.lamps.emissiveIntensity=!combine.wrecked && (v===combine || combine.mp) ? 3*lightLevel : 0;
   const power = (v && !drive) || (lamps && v.wrecked) || workLight.userData.off ? 0 : lightLevel;
   GROUND_LIGHT.lampOffset.value = lamps ? lamps.offset : 0;
-  GROUND_LIGHT.lampPower.value = power;
-  workLight.intensity = power * ((activeName === 'picker'||activeName==='evion') ? 78 : drive ? 58 : 24);
+  const spot = !drive && !lamps && SY.spot || 0;      // (the big one off the back of Madman's ute, and how far up it's turned)
+  GROUND_LIGHT.lampPower.value = power * (1 + .5 * spot); GROUND_LIGHT.lampFar.value = 43 + 57 * spot; workLight.distance = 46 + 59 * spot;
+  workLight.intensity = power * ((activeName === 'picker'||activeName==='evion') ? 78 : drive ? 58 : 24 + 146 * spot);
   if (power > 0) {
     const f = GROUND_LIGHT.lampDir.value;
     if (lamps) {
@@ -13724,8 +13727,9 @@ function wxLighting() {
       f.normalize();
     } else {
       camera.getWorldDirection(f);
-      workLight.position.copy(F.pos); workLight.position.y += 1.45;
-      f.y = THREE.MathUtils.clamp(f.y,-.8,.45); f.normalize();
+      workLight.position.copy(F.pos); workLight.position.y += spot ? 2.9 : 1.45;
+      if (spot) f.multiplyScalar(26).add(camera.position).sub(workLight.position);      // (up on a pole, out of everybody's way, and pointing where you're looking)
+      f.normalize(); f.y = THREE.MathUtils.clamp(f.y,-.8,.45); f.normalize();
     }
     workLight.target.position.copy(workLight.position).add(f);
   }
@@ -16034,7 +16038,7 @@ function wpnTrace(o, d, far) {
   let best = { t: far, kind: 'none' };
   const h = castHit(o, d, far);
   if (h && h.distance < best.t) { best = { t: h.distance, kind: h.struct ? 'struct' : 'world', part: h.struct || null, n: h.face ? (h.struct ? _w1.copy(h.face.normal) : _w1.copy(h.face.normal).transformDirection(collider.matrixWorld)).clone() : new THREE.Vector3(0, 1, 0) }; }
-  for (const v of Object.values(VEH)) { if ((v === activeVeh() && (v.kind === 'ground' || v.name === 'para')) || (MH.pax && v.name === 'ute') || v === RIDE.v) continue; if (v.kind === 'air' && v.st.crashed) continue;      // (and not the car you're shooting out of)
+  for (const v of Object.values(VEH)) { if ((v === activeVeh() && (v.kind === 'ground' || v.name === 'para')) || ((MH.pax || SY.tray) && v.name === 'ute') || v === RIDE.v) continue; if (v.kind === 'air' && v.st.crashed) continue;      // (and not the car you're shooting out of)
     let b = solidOBB(v); if (!b && v.kind === 'air' && v.P.r < .6 && !v.st.crashed && !v.gone) { const p = v.st.pos; b = { cx: p.x, cz: p.z, fx: 1, fz: 0, lx: 0, lz: 1, hl: 0.25, hw: 0.25, bottom: p.y, top: p.y + 0.15 }; } if (!b) continue;
     const t = rayOBB(o, d, b, best.t); if (t !== null && t < best.t && t > 0.3) best = { t, kind: 'veh', v }; }
   for (const a of FA.pigs) { const s = a.s || 1, c = _w2.set(a.pos.x, a.pos.y + (a.st === 'down' ? 0.25 : 0.45) * s, a.pos.z);
@@ -16421,7 +16425,7 @@ function wpnCam(dt) {
   if (!wpnArmed()) { if (WPN.fovMod) { camera.fov = 58; camera.updateProjectionMatrix(); WPN.fovMod = false; WPN.fovNow = null; } if (DAZZA.root.visible === false && activeName === 'foot' && WPN.hidFarmer) { DAZZA.root.visible = true; WPN.hidFarmer = false; } return; }
   const yaw = camYawF, pit = camPitchF, cp = Math.cos(pit), sp = Math.sin(pit);
   const f = _w1.set(Math.sin(yaw) * cp, -sp, Math.cos(yaw) * cp), right = _w2.set(-Math.cos(yaw), 0, Math.sin(yaw));
-  const pivot = _w3.set(F.pos.x, F.pos.y + 1.58, F.pos.z);
+  const pivot = _w3.set(F.pos.x, F.pos.y + 1.58 - (F.low || 0), F.pos.z);
   const fpIn = activeName === 'foot' && !lookSheetOn() && (fpPref() || (typeof dgUnder === 'function' && dgUnder(F.pos))); if (fpIn) { F.fpK = 1; F.fp = true; }            // under the dongas' roofs you aim through his eyes (a camera over the shoulder ends up in the ceiling)
   // its own zoom, set outright each frame (eased on its own): eased onto whatever the walking camera had just set, the two met halfway
   const want = WPN.scope ? SCOPE_FOV : fpIn ? 76 : 58; WPN.fovNow = WPN.fovNow == null ? camera.fov : WPN.fovNow; WPN.fovNow += (want - WPN.fovNow) * Math.min(1, dt * 14);
@@ -17928,7 +17932,7 @@ function ntMake(name) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false })); const h = 0.2; sp.scale.set(h * c.width / c.height, h, 1); sp.renderOrder = 9; sp.visible = false; scene.add(sp); return sp;
 }
 function ntStep() {
-  if (!NPC.ready) return; const off = SY.scene || (typeof CRE !== 'undefined' && CRE.on) || (typeof lookSheetOn === 'function' && lookSheetOn());
+  if (!NPC.ready) return; const off = SY.scene || SY.tray || (typeof CRE !== 'undefined' && CRE.on) || (typeof lookSheetOn === 'function' && lookSheetOn());
   for (const n of NPC.list) { let sp = NT.list.get(n); if (!sp) NT.list.set(n, sp = ntMake(n.name));
     const B = n.bub, talking = B && B.sp && B.sp.visible && B.time > 0;
     if (off || talking || !n.P.root.visible || !npcAlive(n)) { sp.visible = false; continue; }
@@ -30448,7 +30452,7 @@ function syUi() {
   for (const e of [U.sheet, U.call]) e.addEventListener('click', ev => { const a = ev.target.closest('[data-sy]')?.dataset; if (a) syPress(a.sy, a.id); });
   return U;
 }
-function syHud() { const h = document.documentElement.classList, on = SY.scene || !!SY.end; if (h.contains('syscene') !== on) { h.toggle('syscene', on); actKey = ''; } if (h.contains('syhold') !== !!SY.hold) h.toggle('syhold', !!SY.hold); if (h.contains('symission') !== !!SY.run) h.toggle('symission', !!SY.run); if (h.contains('syarm') !== !!SY.arm) h.toggle('syarm', !!SY.arm); if (h.contains('syroll') !== !!SY.arm?.roll) { const on = h.toggle('syroll', !!SY.arm?.roll); const n = $('jump').querySelector('span'); if (n) n.textContent = on ? 'Roll' : 'jump'; $('jump').setAttribute('aria-label', on ? 'Roll' : 'Jump'); } const cam = !!SY.view && !!SY.bare && !on; if (h.contains('sycam') !== cam) h.toggle('sycam', cam); }
+function syHud() { const h = document.documentElement.classList, on = SY.scene || !!SY.end; if (h.contains('syscene') !== on) { h.toggle('syscene', on); actKey = ''; } if (h.contains('syhold') !== !!SY.hold) h.toggle('syhold', !!SY.hold); if (h.contains('sytray') !== !!SY.tray) h.toggle('sytray', !!SY.tray); if (h.contains('symission') !== !!SY.run) h.toggle('symission', !!SY.run); if (h.contains('syarm') !== !!SY.arm) h.toggle('syarm', !!SY.arm); if (h.contains('syroll') !== !!SY.arm?.roll) { const on = h.toggle('syroll', !!SY.arm?.roll); const n = $('jump').querySelector('span'); if (n) n.textContent = on ? 'Roll' : 'jump'; $('jump').setAttribute('aria-label', on ? 'Roll' : 'Jump'); } const cam = !!SY.view && !!SY.bare && !on; if (h.contains('sycam') !== cam) h.toggle('sycam', cam); }
 // a tap goes on to the next line, and so do Space and Enter
 // What Dazza could say: buttons along the bottom (or 1, 2 and 3), till he's picked one. Gives back what tells you which
 function syPick(L) {
@@ -30857,7 +30861,7 @@ function syBegin(from) {
 }
 // Everybody and everything let go of. over: that's it, not just a retry. home: and you're off home, so nothing's left out there for you
 // The cotton's only pretending, for as long as a mission's on: how it looks is all that changes, and this puts it back how it really is. The same for the bales and the firelight
-function syFieldBack() { for (const k of SY.burnt || []) cfShow(k, CF.cut[k]); SY.burnt = null; BALES.length = 0; for (const h of SY.hums || []) h.stop(); SY.hums = null; for (const n of AIRS) VEH[n].sy = null; for (const L of WPN.lights || []) L.glow = null; F.rollT = 0; }
+function syFieldBack() { for (const k of SY.burnt?.cotton || []) cfShow(k, CF.cut[k]); for (const k of SY.burnt?.wheat || []) harvCell(k, HARV.cut(k)); SY.burnt = SY.tray = null; SY.spot = 0; F.low = 0; BALES.length = 0; for (const h of SY.hums || []) h.stop(); SY.hums = null; for (const n of AIRS) VEH[n].sy = null; for (const L of WPN.lights || []) L.glow = null; F.rollT = 0; }
 function syLet(over, home) {
   const R = SY.run, G = SY.G; SY.run = null; if (R) try { R.stop(); } catch (e) { console.warn('story', e); } SY.scene = SY.skip = SY.hold = SY.tune = SY.quiet = false; syTune(); SY.cam = SY.goal = SY.view = null; SY.btns = []; syPick(null); syFx(null); SY.tags = []; SY.said = ''; syTagStep(); syHush(); twMark(null); syMeUp(); syDisarm(); SY.ui?.snap.classList.remove('show');
   syCarsHome(over && !home); for (const k of [...SY.ppl.keys()]) syFree(k); for (const o of SY.props) { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.keep) m.geometry.dispose(); }); } SY.props = []; SY.has = null; if (SY.crew) { SY.crew = false; TW.crew = false; if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } }
@@ -30942,6 +30946,13 @@ function syTrip(e) {
 }
 const sySafe = (f, back) => { let n = 0; return (a, b, c, d, e, g) => { if (n < 5) try { return f(a, b, c, d, e, g); } catch (x) { n++; console.error('story', x); SY.oops ||= x; } return back?.(a); }; }, syStep1 = sySafe(syStep);      // (more than a few times, and that bit's left out)
 syView = sySafe(syView, () => false); syPoseHook = sySafe(syPoseHook); syRocket = sySafe(syRocket, () => null); syLock = sySafe(syLock); syAimUi = sySafe(syAimUi); syWhirl = sySafe(syWhirl); syHurt = sySafe(syHurt, () => true); syDazPose = sySafe(syDazPose, p => p); syOnMap = sySafe(syOnMap); golfOnMap = sySafe(golfOnMap); golfStep = sySafe(golfStep); syStep = dt => { syStep1(dt); if (SY.oops) syTrip(SY.oops); };
+// A crop for the story to cut, burn or trample: grid is where it all is (crop-grid.mjs), look how one bit of it looks. It's only how it looks, and syFieldBack puts it back
+function syCrop(k) { return { grid: k === 'wheat' ? wheat : cotton, look(i, v) { ((SY.burnt ||= {})[k] ||= new Set()).add(i); (k === 'wheat' ? HV : CF).view?.look(i, v); } }; }
+// on the back of the ute: where that is now, turning as it turns. moved: it's gone somewhere since the camera was put where it is, so that comes too
+function syTray(moved) {
+  const T = SY.tray, v = VEH.ute, b = v.model.body; b.updateWorldMatrix(true, false); b.localToWorld(_syA.set(T.x, UTE_RIG.deck, T.z)); const turn = faAng(v.state.yaw - T.yaw); T.yaw = v.state.yaw; camYawF += turn; F.yaw += turn;
+  if (moved) { _syB.copy(_syA).sub(F.pos); camera.position.add(_syB); camPos.add(_syB); lookAt.add(_syB); camera.updateMatrixWorld(); } F.pos.copy(_syA); F.vel.set(0, 0, 0); F.speedH = 0; F.onGround = true; F.mode = 'walk'; F.fallY = F.pos.y; if (moved) placeFarmerRoot();
+}
 // Madman's dogs: along for the ride, or stopping home
 function syDogs(on) { SY.nodogs = !on; for (const d of MM.dogs) { mhDogRelease(d); if (d.mode !== 'tray') mmDogTray(d); d.M.root.visible = on; } }
 // Anybody who isn't in the scene keeps out of the shot. That's worked out as each shot starts, so nobody goes out like a light in the middle of one
@@ -30952,7 +30963,7 @@ function syExtras() {
 function syPhone(on, P = DAZZA) { let p = P.tel; if (!p) { if (!on) return; p = P.tel = new THREE.Mesh(new THREE.BoxGeometry(.011, .152, .076), new THREE.MeshLambertMaterial({ color: 0xe06a2c })); p.position.copy(P.can.position); p.position.x -= .004; p.position.y -= .012; P.haR.add(p); } p.visible = on; }
 // a sound that keeps going (a fire, a plane), wherever it's put, till it's told to stop
 function syHum(kind, ref = 14) {
-  const h = { at() {}, stop() {} }, own = AU.real?.['sy_' + kind], b = AU.ctx && (kind === 'fire' ? AU.buf.fire : own || AU.rl?.[kind]?.[0]); if (!b) return h; const s = src(b, true), g = gn(0), sp = spatial(); s.connect(g); g.connect(sp.in); if (own) { s.loopStart = .05; s.loopEnd = b.duration - .05; } s.start(0, .06 + Math.random() * Math.max(.1, b.duration - .3)); let on = true;
+  const h = { at() {}, stop() {} }, own = AU.real?.['sy_' + kind], b = AU.ctx && (kind === 'fire' ? AU.buf.fire : own || AU.rl?.[kind]?.[0] || kind.startsWith('e_') && AU.real?.[kind]); if (!b) return h; const s = src(b, true), g = gn(0), sp = spatial(); s.connect(g); g.connect(sp.in); if (own) { s.loopStart = .05; s.loopEnd = b.duration - .05; } s.start(0, .06 + Math.random() * Math.max(.1, b.duration - .3)); let on = true;
   h.at = (p, vol = 1, rate = 1) => { if (!on) return; ramp(g.gain, AU.on ? vol : 0, .06); s.playbackRate.value = rate; sp.place(p, ref, 1); }; h.stop = () => { if (!on) return; on = false; ramp(g.gain, 0, .12); setTimeout(() => { try { s.stop(); } catch (_) {} }, 400); }; (SY.hums ||= []).push(h); return h;
 }
 const sySfx = (k, pos, vol = .9, rate = 1, ref = 20) => sfx('sy_' + k, pos || camera.position, vol, rate, ref);
@@ -31041,10 +31052,14 @@ function syHost() {
     // people with guns: gunOn gives them one (or takes it off them), shoot is what it looks and sounds like when it goes off. ammo: what you've got in your pockets, and more of it. rolling: you can't be hit
     tread: (n, a, sp, dt, turn) => npcWalk(n, a, sp, dt, turn), still(n, dt) { n.sp *= Math.exp(-9 * dt); if (n.sp < .1) n.sp = 0; n.pos.y += (n.gy - n.pos.y) * Math.min(1, dt * 12); }, gunOn(w, id) { const n = syWho(w); wpnHold(n.P, id || null, n.sy.gunC ||= {}); return n.P.gun; }, gunPose, tracer: wpnTracer, shoot(a, b, snd = 'g_pistol', vol = 1, rate = 1) { wpnTracer(a, b); wpnFlashAt(a); sfx(snd, a, vol, rate * (.94 + Math.random() * .12), 30); }, blood: (p, d, n) => wpnBloodSpray(p, d, n), splat: (x, z, s) => wpnSplat(x, funH(x, z), z, s),
     get ammo() { const id = WPN.cur; return (WPN.ammo[id] || 0) + (WPN.mag[id] || 0); }, take(n) { const id = SY.arm?.gun; if (id) { WPN.ammo[id] = (WPN.ammo[id] || 0) + n; wpnHud(true); } }, short: syShort, reload: () => wpnReload(), get reloading() { return WPN.reloadT > 0; }, get dodging() { return F.rollT > 0; }, heal(k) { F.hp = Math.min(100, F.hp + k); }, singe(k) { wpnHurt(k, null, 'fire'); },
-    // the paddock: how one bit of the cotton looks (see look in crop-view.mjs), a bale to hide behind, and something burning (i: 0 or 1, two of them at most) that lights up everything round it
+    // the paddocks: how one bit of the cotton or the wheat looks (see look in crop-view.mjs), a bale to hide behind, and something burning (i: 0 or 1, two of them at most) that lights up everything round it
     // hum: a real sound that goes round and round, wherever at() puts it. fly: a plane, flown by whatever f(st, dt) does with it
     module: () => cpC()?.ready ? cpModuleMesh(cpC(), CP_CFG.wrap) : null, hum: syHum, fly(name, f) { const v = VEH[name]; v.sy = f; return v.st; },
-    cotton, crop(k, v) { (SY.burnt ||= new Set()).add(k); CF.view.look(k, v); }, bale(x, z, yaw) { const M = { pos: new THREE.Vector3(x, funH(x, z) + BALE.R - .04, z), axis: new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)) }; BALES.push(M); return M; }, bales: BALES, glow(i, x, y, z, k) { const L = WPN.lights[i]; (L.glow ||= new THREE.Vector4()).set(x, y, z, k); }, DN, bangs: BANG, burn: (x, y, z, life, size) => wpnBurn(new THREE.Vector3(x, y, z), life, size), spray: (x, y, z, k) => wpnSpray(new THREE.Vector3(x, y, z), k), soak: (w, on = true) => syWet(syWho(w), on), muck: syMuck, got(kind) { const x = $('xhair'); x.classList.remove('got', 'kill', 'head'); void x.offsetWidth; x.classList.add('got'); if (kind !== 'hit') x.classList.add('kill'); if (kind === 'head') x.classList.add('head'); }, beam(on) { workLight.userData.off = !on; }, smoulder: (p, size, life) => wpnSmoke(p, size, life), slow(s) { STRUCTS.slowT = Math.max(STRUCTS.slowT || 0, s); },
+    cotton: syCrop('cotton'), wheat: syCrop('wheat'), bale(x, z, yaw) { const M = { pos: new THREE.Vector3(x, funH(x, z) + BALE.R - .04, z), axis: new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)) }; BALES.push(M); return M; }, bales: BALES, glow(i, x, y, z, k) { const L = WPN.lights[i]; (L.glow ||= new THREE.Vector4()).set(x, y, z, k); }, DN, bangs: BANG, burn: (x, y, z, life, size) => wpnBurn(new THREE.Vector3(x, y, z), life, size), spray: (x, y, z, k) => wpnSpray(new THREE.Vector3(x, y, z), k), soak: (w, on = true) => syWet(syWho(w), on), muck: syMuck, got(kind) { const x = $('xhair'); x.classList.remove('got', 'kill', 'head'); void x.offsetWidth; x.classList.add('got'); if (kind !== 'hit') x.classList.add('kill'); if (kind === 'head') x.classList.add('head'); }, beam(on, far) { workLight.userData.off = !on; SY.spot = on && +far || 0; },
+    // stood on the back of Madman's ute, and going wherever it goes: x across it and z along it (see UTE_RIG). Nothing, and you're off it again. rode: it's just moved
+    tray(x, z) { const was = SY.tray; SY.tray = x === undefined ? null : { x, z, yaw: VEH.ute.state.yaw }; if (SY.tray) { syMeUp(); syTray(); camYawF = F.yaw = SY.tray.yaw; camPitchF = .12; camInit = false; placeFarmerRoot(); } else if (was) standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); syHud(); }, rode() { if (SY.tray) syTray(true); },
+    // bent double, so the wheat's over your head
+    low(k) { F.low = k; }, box(on) { const b = VEH.ute.model.box; if (b) b.visible = on; }, smoulder: (p, size, life) => wpnSmoke(p, size, life), slow(s) { STRUCTS.slowT = Math.max(STRUCTS.slowT || 0, s); },
     blow(name, toss, down) { const v = VEH[name], D = vd(name); if (down) { D.hp = 0; D.wrecked = v.wrecked = true; D.burn = 0; wpnWreck(v); return wpnToss(v, { up: 1, ...toss, down: true }); } const A = SY.arm; if (A) A.due = v; try { wpnVehDamage(v, 1e6, UPV, 'blast', true); } finally { if (A) A.due = null; } return toss ? wpnToss(v, toss) : null; },
     // somebody blown sky high, out of whatever they're in: over and over, trailing smoke, till they come down
     fling(w, to, up = 9, o = {}) {

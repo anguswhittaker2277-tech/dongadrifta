@@ -1,42 +1,42 @@
-// Cotton on fire. It burns the way a paddock does: it catches off whatever's next to it, quicker downwind, and leaves black stubs and a red
-// glow behind. None of it's real: only how the cotton looks changes, and the game puts it back the way it was when the mission's over
+// A crop on fire. It burns the way a paddock does: it catches off whatever's next to it, quicker downwind, and leaves black stubs and a red
+// glow behind. None of it's real: only how the crop looks changes, and the game puts it back the way it was when the mission's over
 // (see syFieldBack in index.html). The sums (CropFire) don't draw anything, so tools/check-story.mjs can run them; the rest is what you see.
 import * as THREE from 'three';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), TICK = .1, LEAN = .043;      // (LEAN: how far off straight up and down the map the rows run, see rowAngle in wingfield.mjs)
 
 /* ---------- what burns ---------- */
-/* cotton: the grid it's planted on (crop-grid.mjs). look(k, v): how bit k of it looks now (see look in crop-view.mjs).
+/* crop: the grid it's planted on (crop-grid.mjs: a bit of it's 2 m long, and 1 m across in the cotton or 2 m in the wheat). look(k, v): how bit k of it looks now (see look in crop-view.mjs).
    box: only what's inside this. wind: which way it's blowing and how hard, about 0 to 1 each way. cap: no more than this much alight at once */
 export class CropFire {
-  constructor(cotton, look, { x0, x1, z0, z1, wind = [0, 0], cap = 220, rand = Math.random }) {
-    const I = [], J = []; for (const x of [x0, x1]) for (const z of [z0, z1]) { I.push(cotton.row(x, z)); J.push(cotton.section(x, z)); }
+  constructor(crop, look, { x0, x1, z0, z1, wind = [0, 0], cap = 220, rand = Math.random, life = [15, 12] }) {
+    const I = [], J = []; for (const x of [x0, x1]) for (const z of [z0, z1]) { I.push(crop.row(x, z)); J.push(crop.section(x, z)); }
     const i0 = this.i0 = Math.min(...I), j0 = this.j0 = Math.min(...J), w = this.w = Math.max(...I) - i0 + 1, h = this.h = Math.max(...J) - j0 + 1, n = w * h;
-    Object.assign(this, { cotton, look, wind, cap, rand, rate: 1, t: 0, acc: 0, total: 0, burnt: 0, id: new Int32Array(n).fill(-1), s: new Uint8Array(n), left: new Float32Array(n), lit: new Float32Array(n), X: new Float32Array(n), Z: new Float32Array(n), alight: [], warm: [] });
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = cotton.index(i0 + i, j0 + j); if (k < 0) continue; const x = cotton.x(k), z = cotton.z(k); if (x < x0 || x > x1 || z < z0 || z > z1) continue; const a = j * w + i; this.id[a] = k; this.s[a] = 1; this.X[a] = x; this.Z[a] = z; this.total++; look(k, 255); }
-    this.near = []; for (let dj = -1; dj < 2; dj++) for (let di = -1; di < 2; di++) if (di || dj) { const d = Math.hypot(di, dj * 2); this.near.push([di, dj, d]); }
+    Object.assign(this, { crop, look, wind, cap, rand, life, rate: 1, t: 0, acc: 0, total: 0, burnt: 0, id: new Int32Array(n).fill(-1), s: new Uint8Array(n), left: new Float32Array(n), lit: new Float32Array(n), X: new Float32Array(n), Z: new Float32Array(n), alight: [], warm: [] });
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = crop.index(i0 + i, j0 + j); if (k < 0) continue; const x = crop.x(k), z = crop.z(k); if (x < x0 || x > x1 || z < z0 || z > z1) continue; const a = j * w + i; this.id[a] = k; this.s[a] = 1; this.X[a] = x; this.Z[a] = z; this.total++; look(k, 255); }
+    this.near = []; for (let dj = -1; dj < 2; dj++) for (let di = -1; di < 2; di++) if (di || dj) { const d = Math.hypot(di * crop.step, dj * 2); this.near.push([di, dj, d]); }
     this.blow(...wind);
   }
   // which way it's blowing, and so how likely it is to go each way
-  blow(x, z) { this.wind = [x, z]; const a = Math.cos(LEAN), b = Math.sin(LEAN); for (const n of this.near) { const dx = (n[0] * a + n[1] * 2 * b) / n[2], dz = (n[1] * 2 * a - n[0] * b) / n[2]; n[3] = clamp(1 + (dx * x + dz * z) * 1.5, .12, 2.6) / Math.sqrt(n[2]); } }
-  cell(x, z) { const i = this.cotton.row(x, z) - this.i0, j = this.cotton.section(x, z) - this.j0; if (i < 0 || j < 0 || i >= this.w || j >= this.h) return -1; const a = j * this.w + i; return this.id[a] < 0 ? -1 : a; }
+  blow(x, z) { this.wind = [x, z]; const a = Math.cos(LEAN), b = Math.sin(LEAN); for (const n of this.near) { const u = n[0] * this.crop.step, v = n[1] * 2, dx = (u * a + v * b) / n[2], dz = (v * a - u * b) / n[2]; n[3] = clamp(1 + (dx * x + dz * z) * 1.5, .12, 2.6) / Math.sqrt(n[2]); } }
+  cell(x, z) { const i = this.crop.row(x, z) - this.i0, j = this.crop.section(x, z) - this.j0; if (i < 0 || j < 0 || i >= this.w || j >= this.h) return -1; const a = j * this.w + i; return this.id[a] < 0 ? -1 : a; }
   // what's there: 0 nothing (or it's been picked), 1 standing, 2 alight, 3 burnt
   at(x, z) { const a = this.cell(x, z); return a < 0 ? 0 : this.s[a]; }
   // everything with its middle inside that circle
-  *round(x, z, r) { const c = this.cotton, i = c.row(x, z) - this.i0, j = c.section(x, z) - this.j0, R = Math.ceil(r), Rj = Math.ceil(r / 2); for (let b = Math.max(0, j - Rj); b <= Math.min(this.h - 1, j + Rj); b++) for (let a = Math.max(0, i - R); a <= Math.min(this.w - 1, i + R); a++) { const q = b * this.w + a; if (this.id[q] >= 0 && Math.hypot(this.X[q] - x, this.Z[q] - z) <= r) yield q; } }
+  *round(x, z, r) { const c = this.crop, i = c.row(x, z) - this.i0, j = c.section(x, z) - this.j0, R = Math.ceil(r / c.step), Rj = Math.ceil(r / 2); for (let b = Math.max(0, j - Rj); b <= Math.min(this.h - 1, j + Rj); b++) for (let a = Math.max(0, i - R); a <= Math.min(this.w - 1, i + R); a++) { const q = b * this.w + a; if (this.id[q] >= 0 && Math.hypot(this.X[q] - x, this.Z[q] - z) <= r) yield q; } }
   // picked before anybody got here: the stalks are all that's left. ok(x, z): which bits
   pick(ok) { for (let a = 0; a < this.s.length; a++) if (this.id[a] >= 0 && this.s[a] === 1 && ok(this.X[a], this.Z[a])) { this.s[a] = 0; this.total--; this.look(this.id[a], 1); } }
   // flattened, right down to the dirt
   flat(x, z, r) { for (const a of this.round(x, z, r)) { if (this.s[a] === 1) this.total--; this.s[a] = 0; this.look(this.id[a], 0); } }
   // been through here already: burnt, but nobody's counting it
   scar(x, z, r) { for (const a of this.round(x, z, r)) { if (this.s[a] !== 1) continue; this.total--; this.s[a] = 0; this.look(this.id[a], 2); } }
-  catch(a, k = 1) { if (this.s[a] !== 1) return false; this.s[a] = 2; this.left[a] = (15 + this.rand() * 12) * k; this.lit[a] = this.t; this.alight.push(a); return true; }
+  catch(a, k = 1) { if (this.s[a] !== 1) return false; this.s[a] = 2; this.left[a] = (this.life[0] + this.rand() * this.life[1]) * k; this.lit[a] = this.t; this.alight.push(a); return true; }
   // set light to it. Gives back how much of it caught
   light(x, z, r = 1.1) { let n = 0; for (const a of this.round(x, z, r)) if (this.catch(a)) n++; if (!n) { const a = this.cell(x, z); if (a >= 0 && this.catch(a)) n++; } return n; }
   // most of what's in there has gone already, and it's still going round the edge
   gone(x, z, r) { for (const a of this.round(x, z, r)) { if (this.s[a] !== 1 || this.rand() > .94) continue; const d = Math.hypot(this.X[a] - x, this.Z[a] - z); if (d > r - 1.3) { if (this.rand() < .3) this.catch(a, .3 + this.rand() * .6); } else { this.s[a] = 3; this.burnt++; this.look(this.id[a], this.rand() < .12 ? 6 : 2); if (this.rand() < .1) this.warm.push([a, this.t - 5, 6]); } } }
   // is there anything alight that close?
-  hot(x, z, r = .8) { for (const a of this.round(x, z, Math.max(r, 1.05))) if (this.s[a] === 2) return true; return false; }
+  hot(x, z, r = .8) { for (const a of this.round(x, z, Math.max(r, this.crop.step > 1 ? 1.42 : 1.05))) if (this.s[a] === 2) return true; return false; }
   // how much of what there was is still standing, 0 to 1
   get standing() { return this.total ? 1 - (this.burnt + this.alight.length) / this.total : 1; }
   // it's out: whatever ok says (all of it, if there's no ok)
@@ -118,11 +118,11 @@ export class Slop {
   }
 }
 
-/* The whole show: the paddock's flames, smoke, sparks and the light off it all. G: what a mission gets given (syHost in index.html). bits is for
+/* The whole show: the paddock's flames, smoke, sparks and the light off it all. G: what a mission gets given (syHost in index.html), crop: what's planted in it (G.cotton or G.wheat). bits is for
    flames that move about (torches, a bloke who's on fire): put them in it every step, before step() */
 export class Blaze {
-  constructor(G, box) {
-    const lite = G.lite; Object.assign(this, { G, lite, fire: new CropFire(G.cotton, G.crop, { cap: lite ? 150 : 230, ...box }), field: new Flames(lite ? 90 : 170), bits: new Flames(lite ? 60 : 84), puffs: [], halos: [], lamps: [], pools: [], glows: [], sm: 0, haze: 1 });      // (haze: how much smoke comes off it all)
+  constructor(G, crop, box) {
+    const lite = G.lite; Object.assign(this, { G, lite, wide: Math.sqrt(crop.grid.step), fire: new CropFire(crop.grid, crop.look, { cap: lite ? 150 : 230, ...box }), field: new Flames(lite ? 90 : 170), bits: new Flames(lite ? 60 : 84), puffs: [], halos: [], lamps: [], pools: [], glows: [], sm: 0, haze: 1 });      // (haze: how much smoke comes off it all)
     SMOKE ||= G.bangs.pool(dot([[0, '#fffc'], [.35, '#fff9'], [.7, '#fff3'], [1, '#fff0']]), { order: 15, max: 110 }); HALO ||= G.bangs.pool(dot([[0, '#ffffffb0'], [.18, '#ffffff66'], [.5, '#ffffff1c'], [1, '#ffffff00']]), { add: true, order: 16, max: 40 });
     G.prop(this.field.mesh); G.prop(this.bits.mesh);
     const n = this.N = lite ? 40 : 90, g = new THREE.BufferGeometry(); this.ep = new Float32Array(n * 3).fill(-1e4); this.ev = new Float32Array(n * 4); g.setAttribute('position', new THREE.BufferAttribute(this.ep, 3)); this.embers = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xff8a3a, size: .085, transparent: true, opacity: .95, depthWrite: false, blending: THREE.AdditiveBlending })); this.embers.frustumCulled = false; this.ei = 0; G.prop(this.embers);
@@ -148,7 +148,7 @@ export class Blaze {
       // the nearest ones get the most flames: past what there's room for, they're fewer and bigger
       const D = this.order = L.map(a => [a, (F.X[a] - cam.x) ** 2 + (F.Z[a] - cam.z) ** 2]).sort((a, b) => a[1] - b[1]), n = D.length, near = Math.floor(field.max * .62); field.begin();
       const far = Math.max(1, (n - near) / Math.max(1, field.max - near)), big = Math.min(2.1, Math.sqrt(far));
-      for (let i = 0, q = 0; q < n && i < field.max; i++, q = i < near ? i : Math.floor(near + (i - near) * far)) { const a = D[q][0], r = seed(a), l = F.left[a], k = Math.min(1, l / 3) * Math.min(1, .3 + (F.t - F.lit[a]) * .3), z = i < near ? 1 : big, x = F.X[a], y = F.Z[a]; field.put(x + (r - .5) * .7, this.floor(a, x, y), y + (seed(a + 9) - .5) * 1.3, (1.7 + r * 1.1) * z, (1.7 + seed(a + 5) * 2.3) * z * (.4 + .6 * k), .55 + .45 * k, r * 6); }
+      for (let i = 0, q = 0; q < n && i < field.max; i++, q = i < near ? i : Math.floor(near + (i - near) * far)) { const a = D[q][0], r = seed(a), l = F.left[a], k = Math.min(1, l / 3) * Math.min(1, .3 + (F.t - F.lit[a]) * .3), z = (i < near ? 1 : big) * this.wide, x = F.X[a], y = F.Z[a]; field.put(x + (r - .5) * .7, this.floor(a, x, y), y + (seed(a + 9) - .5) * 1.3, (1.7 + r * 1.1) * z, (1.7 + seed(a + 5) * 2.3) * z * (.4 + .6 * k), .55 + .45 * k, r * 6); }
       field.end();
     }
     // smoke and sparks off whatever's burning, more of it near you
