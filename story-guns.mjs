@@ -133,6 +133,8 @@ export class Crew {
     this.G.tread(n, h + (b.veer || 0), Math.min(sp, .8 + d * 2.6), dt, turn); this.out(b); return d;
   }
   out(b) { this.about.out(b.n.pos); }
+  // there, or as near as you can stand to it
+  free(x, z) { const q = this.about.out({ x, z }, .7); return [q.x, q.z]; }
   turn(b, a, rate, dt) { const n = b.n, d = wrap(a - n.yaw); n.yaw += clamp(d, -rate * dt, rate * dt); return Math.abs(d); }
 
   // Behind which one? Not too close to you, not too far, not somebody else's, and not on the other side of you
@@ -199,8 +201,8 @@ export class Crew {
     const { G } = this, K = b.K, n = b.n, p = n.pos, me = G.me, can = this.busy < this.most && this.t - this.last > .25; let up = 0;
     switch (b.st) {
       case 'go': {
-        if (K.sneak) { if (!b.to || (b.hm = (b.hm || 0) - dt) <= 0) { b.hm = .7; const a = Math.atan2(p.x - me.x, p.z - me.z), f = G.F.yaw, ahead = Math.abs(wrap(a - f)) < 1.1, w = a + b.side * (ahead ? .75 : .15), r = Math.max(7.5, d > 24 ? 17 : 8.5); b.to = [me.x + Math.sin(w) * r, me.z + Math.cos(w) * r]; } const l = this.toward(b, b.to[0], b.to[1], d < 26 ? K.run * .8 : K.run * 1.12, dt); b.duck = d < 26; if (d < 11.5 && this.sees(b) && can || l < .6) { b.st = 'aim'; b.t = 0; b.duck = false; this.on.say?.('found', b); } if (b.t > 22) b.t = 0; break; }
-        if (!b.spot && !this.cover(b)) { const l = this.toward(b, me.x - Math.sin(to + b.side * .5) * (K.near + 2), me.z - Math.cos(to + b.side * .5) * (K.near + 2), K.run, dt); if (d < K.near + 7 && can && this.sees(b) && b.cd <= 0) { b.st = 'aim'; b.t = 0; } else if (l < .6) G.still(n, dt); break; }
+        if (K.sneak) { if (!b.to || (b.hm = (b.hm || 0) - dt) <= 0) { b.hm = .7; const a = Math.atan2(p.x - me.x, p.z - me.z), f = G.F.yaw, ahead = Math.abs(wrap(a - f)) < 1.1, w = a + b.side * (ahead ? .75 : .15), r = Math.max(7.5, d > 24 ? 17 : 8.5); b.to = this.free(me.x + Math.sin(w) * r, me.z + Math.cos(w) * r); } const l = this.toward(b, b.to[0], b.to[1], d < 26 ? K.run * .8 : K.run * 1.12, dt); b.duck = d < 26; if (d < 11.5 && this.sees(b) && can || l < .6) { b.st = 'aim'; b.t = 0; b.duck = false; this.on.say?.('found', b); } if (b.t > 22) b.t = 0; break; }
+        if (!b.spot && !this.cover(b)) { const l = this.toward(b, ...this.free(me.x - Math.sin(to + b.side * .5) * (K.near + 2), me.z - Math.cos(to + b.side * .5) * (K.near + 2)), K.run, dt); if (d < K.near + 7 && can && this.sees(b) && b.cd <= 0) { b.st = 'aim'; b.t = 0; } else if (l < .6) G.still(n, dt); break; }
         const h = this.behind(b.spot, false, 0, D), l = this.toward(b, h.x, h.z, K.run * (d > 40 ? 1.2 : 1), dt); if (l < .7) { b.st = 'hide'; b.t = 0; b.cd = rnd(.3, 1.5); b.rounds = 1 + Math.floor(Math.random() * 3); }
         // caught out in the open: a few on the run
         else if (d < 26 && b.cd < -1.2 && can && this.sees(b)) { b.st = 'aim'; b.t = .25; } break; }
@@ -219,14 +221,14 @@ export class Crew {
   }
   bombs(b, dt, d, to) {
     const { G } = this, n = b.n, me = G.me, K = b.K; if (b.st === 'throw') { G.still(n, dt); this.turn(b, to, 6, dt); b.gun.u = clamp(b.t / 1.25, 0, 1); n.P.haR.getWorldPosition(A); this.blaze?.flame(A.x, A.y + .1, A.z, .3, .45, 1, b.ph, .32); if (b.t > .82 && !b.let) { b.let = true; if (n.P.gun) n.P.gun.visible = false; this.lob(b); } if (b.t > 1.3) { b.st = 'go'; b.t = 0; b.cd = rnd(3.2, 5.5); b.gun.u = 0; b.let = false; if (n.P.gun) n.P.gun.visible = true; b.side = -b.side; } return 1; }
-    const far = d > K.near + 5, close = d < K.near - 7; if (far || close || b.cd > 0) { const a = to + PI + b.side * .5, r = K.near; this.toward(b, me.x + Math.sin(a) * r, me.z + Math.cos(a) * r, far ? K.run : K.run * .7, dt); } else { G.still(n, dt); this.turn(b, to, 6, dt); }
-    if (b.st !== 'throw' && !far && b.cd <= 0 && this.sees(b) && !(this.lobbed > this.t)) { this.lobbed = this.t + 2.4; b.st = 'throw'; b.t = 0; b.let = false; this.on.say?.('bomb', b); } else b.st = 'go'; return 0;
+    const far = d > K.near + 5, close = d < K.near - 7, see = this.sees(b); if (far || close || b.cd > 0) { const a = to + PI + b.side * .5, r = K.near; this.toward(b, ...this.free(me.x + Math.sin(a) * r, me.z + Math.cos(a) * r), far ? K.run : K.run * .7, dt); } else if (!see) this.toward(b, me.x, me.z, K.run * .8, dt); else { G.still(n, dt); this.turn(b, to, 6, dt); }
+    if (b.st !== 'throw' && !far && b.cd <= 0 && see && !(this.lobbed > this.t)) { this.lobbed = this.t + 2.4; b.st = 'throw'; b.t = 0; b.let = false; this.on.say?.('bomb', b); } else b.st = 'go'; return 0;
   }
   signs(b, dt, d, to) {
-    const { G } = this, K = b.K, n = b.n; if (b.st === 'fire') { this.turn(b, to, 1.6, dt); G.still(n, dt); if (b.next > 0) b.next -= dt; else if (b.left-- > 0) { this.fire(b); b.next = K.gap; } else { b.st = 'go'; b.cd = rnd(1.6, 2.8); b.t = 0; } return 1; }
+    const { G } = this, K = b.K, n = b.n, me = G.me; if (b.st === 'fire') { this.turn(b, to, 1.6, dt); G.still(n, dt); if (b.next > 0) b.next -= dt; else if (b.left-- > 0) { this.fire(b); b.next = K.gap; } else { b.st = 'go'; b.cd = rnd(1.6, 2.8); b.t = 0; } return 1; }
     if (b.st === 'aim') { this.turn(b, to, 1.9, dt); G.still(n, dt); if (b.t > K.aim) { b.st = 'fire'; b.n1 = 0; b.left = 2 + (Math.random() < .5 ? 1 : 0); b.next = 0; } return 1; }
-    // he comes straight at you, but he's slow on the turn: go round him
-    if (d > K.near) { G.tread(n, n.yaw + clamp(wrap(to - n.yaw), -1, 1), K.run, dt, 1.5); this.out(b); } else { G.still(n, dt); this.turn(b, to, 1.5, dt); if (d < 2 && b.cd < 0) { b.cd = 1.2; b.rock = .3; G.cop(9, Math.sin(to), Math.cos(to)); G.sySfx('clang', n.pos, .9, 1); } } if (b.cd <= 0 && d < 24 && this.busy < this.most + 1 && this.sees(b)) { b.st = 'aim'; b.t = 0; } return 0;
+    // he comes straight at you, or as straight as he can, but he's slow on the turn: go round him
+    if (d > K.near || !this.sees(b)) { const [x, z] = this.about.next(b, n.pos.x, n.pos.z, me.x, me.z, this.t), w = wrap(Math.atan2(x - n.pos.x, z - n.pos.z) - n.yaw); G.tread(n, n.yaw + clamp(w, -1, 1), K.run * clamp(1.3 - Math.abs(w), .1, 1), dt, 1.5); this.out(b); } else { G.still(n, dt); this.turn(b, to, 1.5, dt); if (d < 2 && b.cd < 0) { b.cd = 1.2; b.rock = .3; G.cop(9, Math.sin(to), Math.cos(to)); G.sySfx('clang', n.pos, .9, 1); } } if (b.cd <= 0 && d < 24 && this.busy < this.most + 1 && this.sees(b)) { b.st = 'aim'; b.t = 0; } return 0;
   }
   // The one with the flamethrower. He can't turn as fast as you can run, and the gas is on his back
   grounds(b, dt, d, to) {

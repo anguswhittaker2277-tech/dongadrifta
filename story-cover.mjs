@@ -57,7 +57,7 @@ export class Cover {
   }
   // The way there: which corners to go round, and then the place itself
   path(ax, az, bx, bz) {
-    const end = [bx, bz]; if (this.clear(ax, az, bx, bz)) return [end]; const p = this.out({ x: ax, z: az }), q = this.out({ x: bx, z: bz }); ax = p.x; az = p.z; bx = q.x; bz = q.z; if (this.clear(ax, az, bx, bz)) return [end];
+    if (this.clear(ax, az, bx, bz)) return [[bx, bz]]; const p = this.out({ x: ax, z: az }), q = this.out({ x: bx, z: bz }), end = [q.x, q.z]; ax = p.x; az = p.z; bx = q.x; bz = q.z; if (this.clear(ax, az, bx, bz)) return [end];
     const N = this.nodes, n = N.length, D = new Float32Array(n).fill(1e9), from = new Int16Array(n).fill(-1), done = new Uint8Array(n); let best = 1e9, last = -1; for (let i = 0; i < n; i++) if (this.clear(ax, az, ...N[i])) D[i] = Math.hypot(N[i][0] - ax, N[i][1] - az);
     for (;;) { let u = -1, low = best; for (let i = 0; i < n; i++) if (!done[i] && D[i] < low) { low = D[i]; u = i; } if (u < 0) break; done[u] = 1; const [x, z] = N[u], d = low + Math.hypot(x - bx, z - bz); if (d < best && this.clear(x, z, bx, bz)) { best = d; last = u; } const F = this.far[u]; for (let i = 0; i < n; i++) if (F[i] && low + F[i] < D[i]) { D[i] = low + F[i]; from[i] = u; } }
     const L = [end]; for (let i = last; i >= 0; i = from[i]) L.unshift(N[i]); return L;
