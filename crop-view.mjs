@@ -33,7 +33,7 @@ export function cropView(scene,grid,padHeight,low,standing,stubble){
       `);
     };
   }
-  const active=new Map(),free=[],matrix=new T.Matrix4();
+  const active=new Map(),free=[],matrix=new T.Matrix4(),lean=new T.Matrix4();
   const key=(x,z)=>z*1024+x;
   function mesh([geometry,material]){
     const m=new T.InstancedMesh(geometry,material,capacity);
@@ -51,11 +51,15 @@ export function cropView(scene,grid,padHeight,low,standing,stubble){
         const k=grid.index(i,j);
         if(k<0)continue;
         const state=cover[(j-top)*width+i*grid.step-left];
-        const m=state===255?a:state?b:null;
+        const m=state>99?a:state?b:null;
         if(!m)continue;
         const x=grid.x(k),z=grid.z(k);
         matrix.makeRotationY(rowAngle+(k%2)*Math.PI);
         matrix.elements[5]=(.91+((k*137)%89)/500)*(m===b && state>1?.42:1);
+        if(state<255 && m===a){      // trampled: flat on the ground, the way whatever it was went
+          const h=(state-200)*Math.PI/4+((k*71)%13-6)*.04;
+          matrix.premultiply(lean.set(1,Math.sin(h)*.85,0,0, 0,.17+((k*53)%11)*.012,0,0, 0,Math.cos(h)*.85,1,0, 0,0,0,1));
+        }
         matrix.setPosition(x,padHeight(x,z)-.03,z);
         m.setMatrixAt(m.count++,matrix);
       }
@@ -66,7 +70,8 @@ export function cropView(scene,grid,padHeight,low,standing,stubble){
     }
     tile.dirty=false;
   }
-  // How one bit of it looks, whatever's really there: 255 standing, 1 stalks, 0 bare, 2 burnt (3 to 12: burnt, and the ground still glowing).
+  // How one bit of it looks, whatever's really there: 255 standing, 1 stalks, 0 bare, 2 burnt (3 to 12: burnt, and the ground still glowing),
+  // 200 to 207 trampled flat (and which way, an eighth of a turn at a time from straight down the map).
   function look(k,v){
     const p=grid.texel(k),was=cover[p];
     if(was===v)return;

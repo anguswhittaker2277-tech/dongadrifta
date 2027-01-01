@@ -1,43 +1,55 @@
-// Night Shift. White Suit's men come at night to burn the cotton, and Madman's nan's shotgun is all there is between them and it. The hunt
-// through the rows, the gunfight round the bales, Steve from Grounds, and what the plane had in its tank. The fire's in story-fire.mjs and the
-// men with guns are in story-guns.mjs. What G can do is in syHost in index.html, as it is for the rest of the story (see story-acts.mjs).
+// Night Shift. You're out after pigs in the wheat with Madman when White Suit's men turn up to burn it, and his nan's shotgun is all there is between
+// them and it. The ride on the back of the ute's in story-pigs.mjs; then it's the Steves with torches, the gunfight round the bales, Steve from
+// Grounds, and what the plane had in its tank. The fire's in story-fire.mjs and the men with guns are in story-guns.mjs. What G can do is in syHost
+// in index.html, as it is for the rest of the story (see story-acts.mjs).
 import * as THREE from 'three';
-import { voice, shot, must, pick, play, Quips } from './story.mjs?v=6';
+import { voice, shot, must, pick, play, Quips } from './story.mjs?v=7';
 import * as FP from './fun-props.mjs?v=5';
 import { PERCH, perch } from './seats.mjs?v=6';
-import { Blaze, Slop } from './story-fire.mjs?v=1';
+import { Blaze, Slop } from './story-fire.mjs?v=2';
 import { Crew, CAN } from './story-guns.mjs?v=1';
+import { Pigs, LANE, along, cut, where, hunt, stampede } from './story-pigs.mjs?v=1';
 
 const PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math.random() * (b - a), face = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]), any = L => L[Math.floor(Math.random() * L.length)];
 function* tick() { return yield dt => dt || false; }
 const madman = voice('madman'), dazza = voice('dazza'), steve = voice('steve'), big = voice('bigsteve'), crispin = voice('crispin'), simon = voice('simon'), angus = voice('angus'), dima = voice('dima'), grounds = voice('grounds');
 const V = new THREE.Vector3(), W = new THREE.Vector3();
 
-/* ---------- where it all is: the end of the cotton nearest the yard ---------- */
-const WEST = -HP, EDGE = z => 3 + (z - 146) * .207;      // (how far across the cotton starts, that far down)
-const YOU = [16.4, 171.1], HIM = [16.4, 173.1], ESKY = [16.95, 172.1], LAMP = [14.9, 172.15], UTE = [25.2, 176.5, .22], CALL = [-14, 296];
-// two strips of it have been picked already, and what came off them's still lying there
-const picked = (x, z) => { const a = EDGE(z) - x; return z > 177 && z < 252 && (a < 13.5 || a > 30 && a < 43); };
-const ROUND = [[6.5, 184.5, .1], [2.6, 194, 1.3], [11.5, 200.5, .4], [5, 210, .05], [14.5, 217.5, 1.5], [8.6, 228, .3], [18.5, 238, .1], [-23, 190.5, .2], [-19.5, 204.5, 1.4], [-23, 218, .1], [-13.5, 233.5, .5]];
-const FROM = [[-22, 290], [4, 292], [30, 296], [-56, 272], [-72, 238], [-74, 204], [40, 272], [-66, 170]];      // (out in the dark, where they come from)
+/* ---------- where it all is: the end of the wheat nearest Angus's ---------- */
+const WEST = -HP, EDGE = z => 32.8 + (z - 299) * .199;      // (how far across the wheat goes, that far down)
+const YOU = [51.4, 350.9], HIM = [51.4, 352.7], LAMP = [49.6, 351.8], UTE = [60.2, 356.5, .22], CALL = [21, 476];      // (HIM: sat on the esky)
+// two strips of it have been cut already, and the straw off them's still lying there. And so's the way the ute came
+const picked = (x, z) => { const a = EDGE(z) - x; return z > 357 && z < 432 && (a < 13.5 || a > 30 && a < 43) || cut(x, z); };
+const ROUND = [[41.5, 364.5, .1], [37.6, 374, 1.3], [46.5, 380.5, .4], [40, 390, .05], [49.5, 397.5, 1.5], [43.6, 408, .3], [53.5, 418, .1], [12, 370.5, .2], [15.5, 384.5, 1.4], [12, 398, .1], [21.5, 413.5, .5]];
+const FROM = [[13, 470], [39, 472], [65, 476], [-21, 452], [-37, 418], [-39, 384], [75, 452], [-31, 350]];      // (out in the dark, where they come from)
 
 /* ---------- how people hold themselves ---------- */
 const hold = (t, at, f, p, e, part = 'bar') => { t.at.set(...at); t.f.set(...f); t.p.set(...p); t.e.set(...e); t.part = part; return ['fist', 1]; };
-// a burning stick, held up out in front, and tipped down into the cotton (o: how far). And something heavy by its handle
+// a burning stick, held up out in front, and tipped down into the wheat (o: how far). And something heavy by its handle
 const TORCH = (P, s, t, o = 0) => hold(t, [.2 - o * .06, .34 - o * .42, .42 + o * .12], [-.1, -.1 - o * .5, 1], [-1, 0, -.1], [.7, -.7, -.2]), LUG = (P, s, t) => hold(t, [.17, -.42, .05], [0, -.35, .94], [-1, 0, 0], [.5, .1, -.85]);
 const sip = t => { const u = (t % 7.5) / 7.5; return u < .62 ? 0 : Math.sin((u - .62) / .38 * PI) ** .7; };
 export const POSES = {
   // down low with their hands over their heads
   duck: Q => { Object.assign(Q, { L: 'crown', R: 'crown', torsoX: .62, headX: .3, hipL: -1.15, hipR: -.75, kneeL: 1.6, kneeR: 1.5 }); Q.bodyY -= .24; },
-  // in a camp chair with a cold one
+  // on the esky with a cold one
   camp: (Q, t, k, m, n) => { perch(n.P, n.s || .9, PERCH.bench, Q); if (n.root) Q.bodyY += .78; Object.assign(Q, { L: 'thigh', R: ['tin', k ? 0 : sip(t)], headX: k ? -.05 : -.12 * sip(t) - .02 }); return [0, 0]; },
+  // having a look at where his watch was
+  watch: Q => { Object.assign(Q, { L: [(P, s, t) => hold(t, [0, .2, .33], [-.96, .05, .25], [0, -.5, -.85], [.75, -.6, .1]), 0], headX: .42, shRz: -.16, elR: -.24 }); },
+  // having a leak, with his back to you. Somebody puts a light on him, and he stops
+  leak: (Q, t, k, m) => { const o = m.froze ? .05 : 0; Q.L = Q.R = [(P, s, d) => hold(d, [.05, -.3 + o, .2], [-.35, -.55, .75], [-.95, 0, -.3], [.85, -.2, -.5]), 0]; Object.assign(Q, { torsoX: m.froze ? .02 : -.05, headX: m.froze ? 0 : .28 }); return [0, 0]; },
   // beating at it with a wet sack
   beat: (Q, t) => { const w = Math.sin(t * 6.5); Object.assign(Q, { shLx: -1.7 - w * .9, shRx: -1.7 - w * .9, shLz: -.12, shRz: .12, elL: -.35, elR: -.35, gL: 'fist', gR: 'fist', torsoX: .35 - w * .3, hipL: -.4, hipR: .15, kneeL: .5, kneeR: .3, headX: .1 }); return [0, 0]; },
 };
 
 /* ---------- things ---------- */
-const chair = col => { const k = new FP.Kit(), g = 0x33383c; k.box(.54, .03, .5, col, 0, .45, 0).box(.54, .58, .03, col, 0, .77, -.26, -.18); for (const s of [1, -1]) k.tube(.012, .84, g, s * .27, .34, .02, .78, 0, 0, 8).tube(.012, .84, g, s * .27, .34, .02, -.78, 0, 0, 8).tube(.012, .66, g, s * .27, .76, -.25, -.18, 0, 0, 8).box(.07, .025, .48, col, s * .3, .67, 0).tube(.012, .24, g, s * .3, .56, .2, 0, 0, 0, 8); return k; };
 const esky = () => new FP.Kit().box(.62, .34, .38, 0x2f6fb5, 0, .19, 0).box(.64, .07, .4, 0xf3f5f6, 0, .39, 0).box(.2, .025, .05, 0xd9dee0, 0, .435, 0).tube(.022, .5, 0xd9dee0, 0, .3, .205, 0, 0, HP, 8);
+// what came out the back of the header, rolled up. R round it, L along it: the outside's on the left of the picture and the end of it's on the right
+const straw = (R, L) => {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), col = () => `hsl(${37 + Math.random() * 9} ${40 + Math.random() * 20}% ${34 + Math.random() * 34}%)`; c.width = 256; c.height = 128; x.fillStyle = '#a5854a'; x.fillRect(0, 0, 256, 128); x.lineWidth = 1.3;
+  for (let i = 0; i < 1500; i++) { x.strokeStyle = col(); x.beginPath(); if (i % 2) { const a = Math.random() * 124 + 2, b = Math.random() * 150 - 12; x.moveTo(a, b); x.lineTo(clamp(a + rnd(-3, 3), 0, 126), b + rnd(6, 20)); } else { const r = Math.sqrt(Math.random()) * 62, a = rnd(0, 6.3); x.arc(192, 64, r, a, a + rnd(.12, .5)); } x.stroke(); }
+  x.fillStyle = '#5d4c2a'; for (let i = 0; i < 6; i++) x.fillRect(9 + i * 21.5, 0, 1.3, 128); const g = new THREE.CylinderGeometry(R, R, L, 24, 1), n = g.attributes.normal, u = g.attributes.uv; for (let i = 0; i < u.count; i++) { const a = u.getX(i), b = u.getY(i), w = a * 3 % 1; if (Math.abs(n.getY(i)) > .5) u.setXY(i, .5 + a * .5, b); else u.setXY(i, b * .495, w < .5 ? w * 2 : 2 - w * 2); } g.rotateZ(HP);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return [g, new THREE.MeshLambertMaterial({ map: t })];
+};
 const lantern = () => new FP.Kit().tube(.085, .05, 0x2f5a3c, 0, .03, 0, 0, 0, 0, 14).tube(.075, .04, 0x2f5a3c, 0, .27, 0, 0, 0, 0, 14, .05).tube(.006, .24, 0x9aa1a5, .07, .15, 0, 0, 0, 0, 6).tube(.006, .24, 0x9aa1a5, -.07, .15, 0, 0, 0, 0, 6);
 const torch = () => new FP.Kit().tube(.017, .62, 0x6b4a2c, 0, .1, 0, 0, 0, 0, 8).tube(.045, .17, 0x3a3128, 0, .42, 0, 0, 0, 0, 10, .05).ball(.05, 0x2a231d, 0, .5, 0, 1, .7, 1, 10);
 const sack = () => new FP.Kit().box(.34, .62, .05, 0x9a7f55, 0, -.3, 0).box(.36, .1, .07, 0x7f6843, 0, -.58, 0, .2);
@@ -52,26 +64,28 @@ export const mask = (T, P) => {
 /* ---------- the lot of it: the paddock, the fire, whoever's in it, and Madman with a wet sack ---------- */
 class Night {
   constructor(G) {
-    this.G = G; const lite = G.lite, B = this.blaze = new Blaze(G, { x0: -84, x1: 40, z0: 148, z1: 282, wind: [.35, .5] }); B.fire.rate = .125; B.fire.pick(picked); for (const [x, z] of ROUND) B.fire.flat(x, z, 2);
-    this.crew = new Crew(G, { keys: Array.from({ length: 13 }, (_, i) => 'steve' + (i + 1)), blaze: B, on: { dead: (b, head, how) => this.lost(b, head, how), say: (what, b) => this.chat(what, b), hurt: () => { this.crew.truce = false; }, chuck: () => CHUCK.say(G, G.t, true) }, wall: (x, z) => x > EDGE(z) + 15 || z < 143 });
-    for (const [x, z, yaw] of ROUND) { const M = G.bale(x, z, yaw); this.mods ||= []; this.mods.push(M); } const m = G.module(); if (m) { const I = new THREE.InstancedMesh(m.geometry, m.material, ROUND.length), o = new THREE.Object3D(); this.mods.forEach((M, i) => { o.position.copy(M.pos); o.rotation.set(0, ROUND[i][2], 0); o.updateMatrix(); I.setMatrixAt(i, o.matrix); }); I.castShadow = I.receiveShadow = G.high; G.prop(I); I.computeBoundingSphere(); }
+    this.G = G; const lite = G.lite, B = this.blaze = new Blaze(G, G.wheat, { x0: -49, x1: 75, z0: 328, z1: 462, wind: [.35, .5], life: BURN[1] }); B.fire.rate = BURN[0]; B.fire.pick(picked); for (const [x, z] of ROUND) B.fire.flat(x, z, 2);
+    this.crew = new Crew(G, { keys: Array.from({ length: 13 }, (_, i) => 'steve' + (i + 1)), blaze: B, on: { dead: (b, head, how) => this.lost(b, head, how), say: (what, b) => this.chat(what, b), hurt: () => { this.crew.truce = false; }, chuck: () => CHUCK.say(G, G.t, true) }, wall: (x, z) => x > EDGE(z) + 15 || z < 323 }); this.pigs = new Pigs(G, B.fire); this.park = UTE; G.box(false);
+    { const M = ROUND.map(([x, z, yaw]) => G.bale(x, z, yaw)), R = M[0].pos.y - G.h(ROUND[0][0], ROUND[0][1]) + .04, [g, m] = this.hay = straw(R, R * 2), I = new THREE.InstancedMesh(g, m, M.length), o = new THREE.Object3D(); M.forEach((b, i) => { o.position.copy(b.pos); o.rotation.set(0, ROUND[i][2], 0); o.updateMatrix(); I.setMatrixAt(i, o.matrix); }); I.castShadow = I.receiveShadow = G.high; G.prop(I); I.computeBoundingSphere(); }
     this.t = 0; this.heads = 0; this.torches = []; this.shot = G.ammo; this.mate = null; this.quiet = 0; this.lit = -9; this.star = 0; this.was = 1; this.gun = [6, 18];
     // the camp
-    const put = (o, x, z, yaw = 0, y = 0) => { G.prop(o); o.position.set(x, G.h(x, z) + y, z); o.rotation.y = yaw; return o; }; this.chairs = [put(chair(0x2f6d4a).mesh(), ...YOU, WEST), put(chair(0xb8322a).mesh(), ...HIM, WEST)]; put(esky().mesh(), ...ESKY, WEST + .1); this.lamp = put(lantern().mesh(false), ...LAMP); const glow = put(new THREE.Mesh(new THREE.SphereGeometry(.052, 12, 8).scale(1, 1.6, 1), new THREE.MeshBasicMaterial({ color: 0xffd58a, fog: false })), ...LAMP, 0, .15); glow.userData.own = true;
-    const e = new FP.Kit(); for (let i = 0; i < 11; i++) { const a = i * 2.4, r = .34 + (i % 5) * .13, up = i % 3; e.tube(.033, .118, i % 4 ? 0xc9ced2 : 0x2f6d4a, HIM[0] + Math.cos(a) * r - .1, up ? .035 : .06, HIM[1] + .55 + Math.sin(a) * r * .8, up ? HP : 0, 0, up ? a : 0, 10); } put(e.mesh(false), 0, 0);
+    const put = (o, x, z, yaw = 0, y = 0) => { G.prop(o); o.position.set(x, G.h(x, z) + y, z); o.rotation.y = yaw; return o; }; this.esky = put(esky().mesh(), ...HIM, WEST); this.esky.scale.setScalar(1.1); this.lamp = put(lantern().mesh(false), ...LAMP); const glow = put(new THREE.Mesh(new THREE.SphereGeometry(.052, 12, 8).scale(1, 1.6, 1), new THREE.MeshBasicMaterial({ color: 0xffd58a, fog: false })), ...LAMP, 0, .15); glow.userData.own = true;
+    const e = new FP.Kit(); for (let i = 0; i < 11; i++) { const a = i * 2.4, r = .34 + (i % 5) * .13, up = i % 3; e.tube(.033, .118, i % 4 ? 0xc9ced2 : 0x2f6d4a, HIM[0] + Math.cos(a) * r - .1, up ? .035 : .06, HIM[1] + .85 + Math.sin(a) * r * .8, up ? HP : 0, 0, up ? a : 0, 10); } put(e.mesh(false), 0, 0);
   }
+  // all of it stood up again along the way through, whatever you've had off it yourself. (What can burn's been done already)
+  stand() { const { grid: W, look } = this.G.wheat, F = this.blaze.fire; for (let k = 0; k < W.count; k++) { const x = W.x(k), z = W.z(k); if (F.cell(x, z) < 0 && where(x, z)[2] < 68) look(k, cut(x, z) ? 1 : 255); } }
   /* ---------- every step of it ---------- */
   step(dt) {
-    const { G, blaze: B, crew: C } = this; this.t += dt; C.step(dt);
+    const { G, blaze: B, crew: C } = this; this.t += dt; C.step(dt); this.pigs.step(dt);
     for (const T of [...this.torches]) this.burnTorch(T, dt); for (const b of C.list) if (b.up && b.gun.id && b.gun.id !== 'flamer') { b.n.P.head.getWorldPosition(V); const f = b.st === 'aim' ? 1 : 0; B.spot(V.x + Math.sin(b.n.yaw) * .13, V.y + .17, V.z + Math.cos(b.n.yaw) * .13, .5 + f * .6, .62 + f * .3, [.78, .9, 1]); }
-    if (this.lamp.visible) B.lamps.push([LAMP[0], G.h(...LAMP) + .5, LAMP[1], .32, 0]); this.madman(dt); G.beam(!G.S0.scene); if (G.S0.scene && this.key) this.light(); if (this.jet > 0) this.squirt(dt); B.step(dt);
+    if (this.lamp.visible) B.lamps.push([LAMP[0], G.h(...LAMP) + .5, LAMP[1], .32, 0]); this.madman(dt); G.beam(!G.S0.scene || this.sweep, this.sweep ? .4 : this.far); if (G.S0.scene && this.key) this.light(); if (this.jet > 0) this.squirt(dt); B.step(dt);
     // crickets, till the shooting starts
     (this.bugs ||= G.hum('crickets', 40)).at(G.camera.position, this.loud ? 0 : .3);
     // in the thick of it yourself
     if (!G.S0.scene && !G.S0.end && (this.lit -= dt) <= 0) { this.lit = .2; const p = G.me; if (B.near(p.x, p.z, .62)) { G.singe(G.dodging ? 1.4 : 3.6); if (!(this.ow > this.t)) { this.ow = this.t + 9; G.toast('You’re standing in it', 1.6); } } }
-    if (!G.S0.scene && !G.S0.end) { const p = G.me, off = Math.max(-84 - p.x, p.x - 62, 118 - p.z, p.z - 318); this.gone = off > 0 ? (this.gone || 0) + dt : 0; if (this.gone > 14) G.fail('You left them to it'); else if (this.gone > 0 && Math.floor(this.gone / 4) !== Math.floor((this.gone - dt) / 4)) G.toast('The cotton’s back that way', 2.4); }
+    if (!G.S0.scene && !G.S0.end && !this.far) { const p = G.me, off = Math.max(-49 - p.x, p.x - 97, 298 - p.z, p.z - 498); this.gone = off > 0 ? (this.gone || 0) + dt : 0; if (this.gone > 14) G.fail('You left them to it'); else if (this.gone > 0 && Math.floor(this.gone / 4) !== Math.floor((this.gone - dt) / 4)) G.toast('The wheat’s back that way', 2.4); }
     const n = G.ammo, bang = n < this.shot; this.shot = n; if (bang) this.onshot?.();
-    if (!this.over && B.fire.standing < KEEP) { this.over = true; G.fail('The cotton’s gone'); }
+    if (!this.over && B.fire.standing < KEEP) { this.over = true; G.fail('The wheat’s gone'); }
   }
   // showing off, in the scene he turns up in
   squirt(dt) { const n = this.G.S0.ppl.get('grounds'); if (!n || !n.P.gun) return; this.jet -= dt; (this.hiss ||= this.G.hum('jet', 20)).at(n.pos, this.jet > .15 ? 1.1 : 0); const t = this.t, u0 = Math.min(1, (1.6 - this.jet) * 3), b = this.crew?.list.find(q => q.K.boss), a = n.yaw + (b?.rel ?? .9), k = Math.min(1, dt * 12); if (b) { b.low -= b.low * k; b.rel += (1.15 - b.rel) * k; b.pit += (.12 - b.pit) * k; } n.P.gun.getWorldPosition(V); for (let i = 0; i < 9; i++) { const u = (t * 1.9 + i / 9) % 1, r = .8 + u * 6 * u0; this.blaze.flame(V.x + Math.sin(a) * r, V.y - .3 + u * u * .9, V.z + Math.cos(a) * r, .35 + u * 1.7, .5 + u * 2.1, 1 - u * .45, i * 1.7, i === 4 ? 1.1 : 0); } }
@@ -81,11 +95,11 @@ class Night {
   /* ---------- torches ---------- */
   // Somebody with a torch in one hand, and maybe a can of petrol in the other
   give(b, can) {
-    const { G } = this, T = { b, o: G.give(b.key, 'R', [TORCH, 0], G.prop(torch().mesh(false)), [0, 0, 0], [0, .02, 0]), tip: 0, up: true }; b.torch = T; this.torches.push(T); b.act = Q => { Q.R = [TORCH, T.tip]; if (T.swing > 0) { const u = 1 - T.swing / .5; Object.assign(Q, { R: null, shRx: u < .45 ? -2.9 : -2.9 + (u - .45) * 4.6, shRz: -.1, elR: -.3, torsoY: .5 - u, gR: 'fist' }); } if (b.can) Q.L = LUG; if (T.tip > .2 && b.n.sp < .3) Q.torsoX = .32 * T.tip; return true; };
+    const { G } = this, T = { b, o: G.give(b.key, 'R', [TORCH, 0], G.prop(torch().mesh(false)), [0, 0, 0], [0, .02, 0]), tip: 0, up: true }; b.torch = T; this.torches.push(T); b.act = Q => { if (T.off) return false; Q.R = [TORCH, T.tip]; if (T.swing > 0) { const u = 1 - T.swing / .5; Object.assign(Q, { R: null, shRx: u < .45 ? -2.9 : -2.9 + (u - .45) * 4.6, shRz: -.1, elR: -.3, torsoY: .5 - u, gR: 'fist' }); } if (b.can) Q.L = LUG; if (T.tip > .2 && b.n.sp < .3) Q.torsoX = .32 * T.tip; return true; };
     if (can) { b.can = true; b.gas = 16; b.tank = G.give(b.key, 'L', LUG, G.prop(CAN().mesh(false)), [0, 0, 0], [0, -.2, 0]); b.TT = { on: () => b.up && b.gas > 0, at: v => b.tank.getWorldPosition(v), r: .24, tall: .06, hot: () => false, shot: (p, d) => this.crew.tanked(b, p, d), b }; this.crew.targets.push(b.TT); } return b;
   }
   burnTorch(T, dt) {
-    const { G, blaze: B } = this, b = T.b; if (T.up) { T.o.updateWorldMatrix(true, false); V.set(0, .47, 0).applyMatrix4(T.o.matrixWorld); T.swing = Math.max(0, (T.swing || 0) - dt); if (b.n.root.visible) B.flame(V.x, V.y - .06, V.z, .34, .62, 1, b.ph, .5); if (!b.up) this.dropTorch(T); return; }
+    if (T.off) return; const { G, blaze: B } = this, b = T.b; if (T.up) { T.o.updateWorldMatrix(true, false); V.set(0, .47, 0).applyMatrix4(T.o.matrixWorld); T.swing = Math.max(0, (T.swing || 0) - dt); if (b.n.root.visible) B.flame(V.x, V.y - .06, V.z, .34, .62, 1, b.ph, .5); if (!b.up) this.dropTorch(T); return; }
     // on the ground, till it's burnt out
     if ((T.left -= dt) <= 0) { this.torches.splice(this.torches.indexOf(T), 1); T.o.visible = false; return; } B.flame(T.x, T.y, T.z, .4, .5, Math.min(1, T.left), 3, .28 * Math.min(1, T.left));
   }
@@ -103,17 +117,17 @@ class Night {
   /* ---------- what gets said ---------- */
   chat(what, b) { const q = SAID[what]; if (!q || this.G.talking() && what !== 'found') return; const l = q.lines[q.i++ % q.lines.length], t = this.t; if (t - (q.at ?? -99) < (q.gap || 7) || t - (this.spoke ?? -99) < 2.2) { q.i--; return; } q.at = this.spoke = t; const who = b && l.who === 'steve' ? b.key : null; this.G.line(l.who, l.text, { ...l, ...(who ? { as: who } : {}), vol: b ? clamp(1.1 - b.n.pos.distanceTo(this.G.me) / 60, .35, .95) : .95 }); }
   lost(b, head, how) { if (b.torch) b.hush ||= how === 'hit'; if (head) this.heads++; if (how !== 'ran') this.G.bill('Steves, second hand', 0); this.on?.(b, head, how); const left = this.crew.up; if (left.length && how !== 'ran') { const q = left.filter(o => o.n.pos.distanceTo(b.n.pos) < 34); if (q.length && Math.random() < .6) this.chat(head ? 'head' : 'down', any(q)); } }
-  clear() { this.crew.clear(); this.blaze.dispose(); for (const h of this.hums || []) h.stop(); }
+  clear() { this.crew.clear(); this.pigs.clear(); this.blaze.dispose(); this.hay[1].map.dispose(); this.hay[1].dispose(); for (const h of this.hums || []) h.stop(); }
 }
-const KEEP = .34;      // (this much of it left, and it wasn't worth getting out of the chair for)
+const KEEP = .34, BURN = [.14, [11, 9]];      // (this much of it left, and it wasn't worth getting out of bed for. And how quick it goes: see CropFire)
 let N = null;
-function night(G, fresh) {
+function night(G) {
   G.locked = true; if (!N || N.G !== G) { N = G.night = new Night(G); G.after = () => { if (N) { const n = N; N = null; n.clear(); } G.lamp(null); G.WPN.clod.m.material.color.setHex(0x6b5136); }; }
   G.also((function* () { for (;;) { const dt = yield* tick(); N?.step(dt); } })()); return N;
 }
 const quips = (L, gap) => ({ lines: L, i: 0, gap });
 const SAID = {
-  who: quips([steve('Who’s there? Steve?'), steve('Steve? Is that you, Steve?'), steve('Hello?')], 4), found: quips([steve('That’s not Steve!'), steve('Found him!'), steve('He’s over here!'), steve('Oi! Private cotton!'), steve('There’s the bloke!')], 6),
+  who: quips([steve('Who’s there? Steve?'), steve('Steve? Is that you, Steve?'), steve('Hello?')], 4), found: quips([steve('That’s not Steve!'), steve('Found him!'), steve('He’s over here!'), steve('Oi! Private wheat!'), steve('There’s the bloke!')], 6),
   down: quips([steve('They’ve shot Steve!'), steve('Which one?'), steve('Steve’s down!'), steve('Steve’s down as well!'), steve('That was my lift home!'), steve('I liked Steve!')], 5), head: quips([steve('Oh, that’s gone everywhere!'), steve('He had a good head on him, Steve.'), steve('Where’s the rest of Steve?')], 9),
   reload: quips([steve('Reloading!'), steve('Cover me, Steve!'), steve('How do you open this?'), steve('Has anyone got any bullets?')], 8), bomb: quips([steve('Room service!'), steve('Catch!'), steve('This one’s a bit warm!'), steve('Mind your eyebrows!')], 6), burning: quips([steve('I’m on fire! I’m on fire!'), steve('Is this covered? Is this covered?'), steve('Stop, drop and… what’s the third one?')], 5),
   crawl: quips([steve('Not the face! It’s for modelling!'), steve('I’m only casual!'), steve('Tell the agency… I quit.'), steve('I want my mum. And a lawyer.'), steve('Is there a form for this?')], 5), leak: quips([grounds('That’s not supposed to hiss.')], 30), armour: quips([grounds('That tickles.'), grounds('Is that all you’ve got?')], 9), burst: quips([grounds('Hold still! I’m edging!'), grounds('Burn, ya little dandelion!'), grounds('That’s what you get for walking on it!'), grounds('You’re a weed! You’re all weeds!'), grounds('Keep off the grass!')], 8),
@@ -121,69 +135,102 @@ const SAID = {
 // you, with the shotgun. What's in it stays what it was between one bit and the next
 function arm(G) { G.arm({ gun: 'shotgun', count: true, ammo: N.gun[1], blood: true, roll: true, empty: 'Out of shells. Check their pockets', targets: () => N.crew.targets }); G.WPN.mag.shotgun = N.gun[0]; N.shot = G.ammo; }
 function disarm(G) { if (G.armed) N.gun = [G.WPN.mag.shotgun, G.WPN.ammo.shotgun]; G.disarm(); }
-const cotton = G => ['Cotton burnt', () => N ? N.burnt : 0];
+const wheat = G => ['Wheat burnt', () => N ? N.burnt : 0];
 // your gun's empty, or near enough, and nothing's happening: Reload's a button on a phone
 function* loader(G) { for (;;) { yield () => G.armed && G.short() && !G.reloading && !G.S0.scene && G.WPN.mag.shotgun < 4; const got = G.btn('Reload', () => !!G.armed && G.short() && !G.reloading, 'good'); try { yield () => got() ? (G.reload(), true) : !G.armed || !G.short() || G.reloading; } finally { got.off(); } yield .2; } }
 // put back the way it'd be if you'd just done the last bit
+const SINGED = [[24, 355, 5], [0, 362, 7], [-11, 376, 9], [4, 394, 9], [29, 394, 6], [21, 404, 5]];
 function singed(G, spots) { for (const [x, z, r] of spots) N.blaze.fire.gone(x, z, r); }
 // who the light's on in a scene: from over the camera's shoulder, so whoever's talking has got a face (how much, and what colour)
 const KEY = (who, k = .5, c = 0xffe2b0) => () => { N.key = who && { who, k, c }; if (!who) N.G.lamp(null); };
 
 /* ================================================================
-   1. Best job on the farm. Then the hunt: six of them, in the rows, with torches
+   1. Most pigs wins. Off the back of the ute, from one end of the wheat to the other
    ================================================================ */
-const SIT = [
-  shot('at', [22.6, 3.1, 170.6], [6, 1.15, 172.4], { to: [[20.2, 2.05, 171.4], [6, 1.25, 172.2]], secs: 7, fov: 44 }), .9,
-  madman('Night shift. Best job on the farm.'), madman('You sit down, and you do fuck all in the dark.', { gap: .3 }), dazza('Yeah.', { gap: .4 }),
-  shot('at', [13.2, 1.35, 172.1], [16.8, .98, 172.1], { fov: 44 }), madman('White Suit reckons something else might go missing.'), madman('Not on my watch.', { gap: 1 }), G => { G.face('madman', WEST); }, madman('…Someone’s pinched me watch.', { gap: .5 }),
-  shot('close', 'madman', { turn: .7 }), G => { G.tin([HIM[0], G.h(...HIM) + .9, HIM[1]]); }, .5, madman('That’s eleven. After ten they don’t count.', { gap: .3 }),
-  shot('at', [18.6, 1.8, 174.6], [-6, 1.6, 171], { to: [[18.3, 1.78, 174.4], [-6, 1.62, 171]], secs: 6, fov: 25 }), 1.1, madman('Look at that. Fireflies.'), madman('Beautiful.', { gap: .4 }), shot('close', 'dazza', { side: -1 }), dazza('…Mate.', { gap: .3 }), shot('close', 'madman', { turn: .4 }), madman('What do you mean, they’re walking?', { gap: .3 }),
-];
+const P0 = along(4), HEAD = face(P0, along(9)), by = (f, l) => [P0[0] + Math.sin(HEAD) * f + Math.cos(HEAD) * l, P0[1] + Math.cos(HEAD) * f - Math.sin(HEAD) * l], up = (f, l, y) => { const [x, z] = by(f, l); return [x, y, z]; };      // (where the ute's waiting. by: that far in front of it, and that far off to its left)
+const WATCH = [madman('Night shift. Best job on the farm.'), dazza('Yeah.', { gap: .4 }), madman('White Suit reckons something else might go missing.'), madman('Not on my watch.', { gap: .9 }), madman('…Someone’s pinched me watch.', { gap: .5 })];
+const HEAR = [madman('Hear that? Pigs.', { gap: .3 }), dazza('Yeah?', { gap: .3 }), madman('Three acres they’ve had this week. And they don’t even chew.', { gap: .3 })];
+const GIFT = [madman('Here. Me nan’s shotgun. She shot a postman with this.'), madman('You know how to use one?')], WILL = pick({
+  Yeah: [madman('Course you do. Loud end towards the pigs.')], Nah: [madman('It’s easy. If it’s loud, you’re doing it right.')], Mate: [madman('Don’t get soppy. It’s only a shotgun.')] });
+const RULES = [madman('You get on the back. I’ll drive.', { gap: .2 }), madman('Dogs have got the night off. They’re in a union now.', { gap: .3 }), madman('Most pigs wins. Loser guts ’em.', { gap: .5 })], TEN = madman('That’s eleven. After ten they don’t count.', { gap: .4 });
+
+const handed = G => { G.who('madman').sy.arms = null; G.gunOn('madman', null); };
+
+function* pigs(G) {
+  G.time(22.9); G.dogs(false); G.dead = 'You carked it. The pigs didn’t'; night(G); const H = N.pigs, both = (a, b) => { G.me0(...by(5.2, a), HEAD + b, ''); G.put('madman', ...by(5.2, -a), HEAD - b); }, aboard = () => { N.key = null; G.lamp(null); H.clear(); handed(G); G.seat('madman', 'ute', -1); G.tray(0, -.55); G.view(HEAD, .1); };
+  N.far = true; N.stand(); G.clear([LANE], 7); G.car('ute', ...P0, HEAD); both(.66, 0); G.music(null); yield .2;
+  yield* play(G, [KEY(['dazza', 'madman'], .62), shot('at', up(17, 4.8, 2.9), up(3, .2, 1.3), { to: [up(11.6, 3.3, 1.8), up(4.4, .1, 1.3)], secs: 8, fov: 44 }), .8, WATCH[0], WATCH[1], shot('close', 'madman', { turn: .5 }), WATCH[2], WATCH[3], G => { G.pose('madman', 'watch'); }, .5, WATCH[4],
+    // something in the wheat, going from one side of it to the other, and you can only see where it's been
+    KEY(null), G => { G.pose('madman', ''); H.send([by(22, 24), by(15.5, 13.5), by(24, 10.5), by(46, 11)], { sp: 4.6, wide: true }); G.squeal(V.set(...up(20, 15, 1)), 'fa_grunt0', 1.5, .9, 40); }, shot('at', up(.9, 3, 2.35), up(26, 0, .5), { to: [up(1.2, 2.9, 2.3), up(28, .6, .5)], secs: 4, fov: 42 }), 1.3, G => { G.squeal(V.set(...up(25, 11, 1)), 'fa_snort', 1.5, .9, 40); }, HEAR[0], HEAR[1],
+    KEY(['madman'], .5), shot('close', 'madman', { turn: .5 }), HEAR[2], G => { both(.72, -.95); G.gunOn('madman', 'shotgun'); const n = G.who('madman'), o = { id: 'shotgun', pit: -.5, rel: .5, low: .75, u: 0 }; n.sy.arms = Q => { G.gunPose(n.P, o, Q); return true; }; }, KEY(['dazza', 'madman'], .55), shot('two', 'dazza', 'madman'), ...GIFT, WILL, .2, G => { handed(G); }, shot('close', 'madman'), RULES[0], RULES[1],
+    must(G => G.black(aboard)), KEY(['madman'], .5), shot('car', 'ute', [1.75, 1.95, 4.5], [-.16, 1.7, .6], { fov: 36 }), .3, RULES[2], G => { G.tin(G.who('madman').P.head.getWorldPosition(new THREE.Vector3()).toArray()); }, .6, TEN, G => { G.sfx('crankDiesel', G.VEH.ute.state.pos, .9, 1, 18); }, .7]);
+  aboard(); G.arm({ gun: 'shotgun', count: true, ammo: 66, blood: true, empty: 'Out of shells', targets: () => H.targets }); G.WPN.mag.shotgun = 6; G.also(loader(G)); yield* hunt(G, N); G.disarm(); N.gun = [6, 18];
+}
+
+/* ================================================================
+   2. Skinny pig. Then the hunt: six of them, in the wheat, with torches
+   ================================================================ */
+const WIN = madman('You win. I was driving, so it doesn’t count.', { gap: .3 }), LOSE = madman('I win. You’re gutting ’em.', { gap: .3 }), MORE = madman('Swing the light round. There’s always one more.', { gap: .2 });
+const PIG = [madman('Pig.'), madman('Another pig.'), madman('Skinny pig.', { gap: .4 })], OINK = [steve('…Oink.', { as: 'steve1', gap: .5 }), madman('That’s not a pig.', { gap: .3 }), dazza('Nah.', { gap: .3 })], LEAK = [steve('Steve! Have you finished? We’ve got a field to burn!', { as: 'steve2', vol: .7 }), steve('Coming, Steve!', { as: 'steve1', gap: .4 })];
+const DARK = madman('Turn the light off!', { gap: .2 }), MANY = [madman('How many’s that?'), dazza('Yeah.', { gap: .3 }), madman('That many?', { gap: .4 })];
 const ROLL = [
   shot('at', [CALL[0] + 4.1, 1.75, CALL[1] - 2.6], [CALL[0] + .1, 1.25, CALL[1] + .9], { to: [[CALL[0] + 3.3, 1.6, CALL[1] - 2.3], [CALL[0] + .1, 1.3, CALL[1] + .9]], secs: 8, fov: 42 }), .5,
   big('Right, settle down. Roll call. Steve?'), steve('Here.', { as: 'steve1' }), big('Steve?'), steve('Here.', { as: 'steve2', rate: .92 }), big('Steve?'), steve('He’s parking the buggy.', { as: 'steve3', rate: 1.08, gap: .2 }),
-  shot('close', 'bigsteve'), crispin('Steven. Why can I not see a fire?', { tin: 1 }), big('Just doing the safety briefing, sir.'), crispin('Burn the cotton, Steven. A man with no crop sells cheap.', { tin: 1, gap: .3 }),
+  shot('close', 'bigsteve'), crispin('Steven. Why can I not see a fire?', { tin: 1 }), big('Just doing the safety briefing, sir.'), crispin('Burn the wheat, Steven. A man with no crop sells cheap.', { tin: 1, gap: .3 }),
   shot('at', [CALL[0] - 1.5, 1.6, CALL[1] - 1.7], [CALL[0] + .45, 1.35, CALL[1] + 1.4], { fov: 46 }), big('You heard him. This end’s hot. That end’s you. Questions?'), steve('Is this double time?', { as: 'steve2', rate: .92 }), big('It’s arson, Steve. It’s a flat rate.', { gap: .4 }),
 ];
-const GIFT = madman('Here. Me nan’s shotgun. She shot a postman with this.'), WILL = pick({
-  Yeah: [madman('Course you do. Loud end towards the Steves.')], Nah: [madman('It’s easy. If it’s loud, you’re doing it right.')], Mate: [madman('Don’t get soppy. It’s only a shotgun.')] });
-const RIGHT = [madman('I’m right! I meant that!'), madman('You do the Steves! I’ll do the fire!')], HUM = [steve('It smells like popcorn.', { as: 'steve2' }), steve('Ow. Ow. That’s the hot end.', { as: 'steve4' }), steve('I did a hospitality course for this.', { as: 'steve3' }), steve('Mine’s gone out. Has anyone got a light?', { as: 'steve5' }), steve('Do we do the whole lot, or just round the edges?', { as: 'steve6' }), steve('Are we lighting it, or watering it?', { as: 'steve1' }), steve('My nan’s got one of these.', { as: 'steve3' })];
+const NOW = [madman('They’re gonna burn the wheat!'), madman('That’s the whole bloody year, that is!', { gap: .2 }), madman('Pig season’s over, Dazza. It’s Steve season.', { gap: .3 }), madman('Go on. I’ll cover ya from h—', { over: true })];
+const RIGHT = [madman('I’m right! I meant that!'), madman('You do the Steves! I’ll do the fire!')], HUM = [steve('It smells like toast.', { as: 'steve2' }), steve('Ow. Ow. That’s the hot end.', { as: 'steve4' }), steve('I did a hospitality course for this.', { as: 'steve3' }), steve('Mine’s gone out. Has anyone got a light?', { as: 'steve5' }), steve('Do we do the whole lot, or just round the edges?', { as: 'steve6' }), steve('Are we lighting it, or watering it?', { as: 'steve1' }), steve('My nan’s got one of these.', { as: 'steve3' })];
 const CHUCK = new Quips([madman('Shells! Catch!'), madman('More shells! Try and hit something!')], 1);
-const MATE = new Quips([madman('That’s it! Get off me bloody cotton!'), madman('I’m using beer over here! Full ones!'), madman('One less! Keep going!'), madman('Mind the crop! That’s next year’s wages, that!'), madman('You’re a natural, Dazza!'), madman('Get that one! He looks like a Steve!')], 13), SNUCK = new Quips([madman('Ha! Never heard ya!'), steve('Steve? You’ve gone quiet.')], 8);
+const MATE = new Quips([madman('That’s it! Get off me bloody wheat!'), madman('I’m using beer over here! Full ones!'), madman('One less! Keep going!'), madman('Mind the crop! That’s this year’s wages, that!'), madman('You’re a natural, Dazza!'), madman('Get that one! He looks like a Steve!')], 13), SNUCK = new Quips([madman('Ha! Never heard ya!'), steve('Steve? You’ve gone quiet.')], 8);
 
 // where each of them starts, which way he's working, and whether he's got petrol with him
-const BEAT = [[-7, 168, -1, 0], [-10, 189, 1, 0], [-34, 174, -1, 1], [-41, 203, 1, 0], [-5, 224, -1, 1], [-50, 224, -1, 1]];
+const BEAT = [[28, 350, 1, 0], [25, 369, 1, 0], [1, 357, 1, 1], [-6, 383, 1, 0], [30, 404, -1, 1], [-15, 404, -1, 1]], PEE = [34.5, 360.2, -1.75];
+
+const EYE = [50.2, 1.95, 351.6], pan = (a, b, secs) => shot('at', EYE, a, { to: [EYE, b], secs, fov: 18 });      // (right in front of where you're stood with the light, and the camera goes where that goes)
 
 function* post(G, fresh) {
-  G.time(23.6); G.dogs(false); G.dead = 'You carked it. The Steves didn’t'; night(G, fresh); const C = N.crew, F = N.blaze.fire; G.home('ute', ...UTE); G.me0(...YOU, WEST, 'camp'); G.put('madman', ...HIM, WEST, 'camp'); G.music(null); C.hold = true;
-  const men = BEAT.map(([x, z], i) => N.give(C.add('torch', x, z, { key: 'steve' + (i + 1), yaw: -HP }), BEAT[i][3])); C.live = false;
-  // (they're a long way off to start with, so all you can see of them is what they're carrying)
-  const far = [[-27, 158], [-34, 164], [-25, 167], [-38, 173], [-29, 177], [-41, 184]], line = [[.2, 1.5], [1.3, 1.3], [-.9, 1.6]], put = (L, yaw) => men.forEach((b, i) => { if (L[i]) G.put(b.key, L[i][0], L[i][1], yaw ?? rnd(-1, 1)); });
-  const wander = G.also((function* () { for (;;) { const dt = yield* tick(); if (!N.stroll) continue; for (const b of men) { b.n.sy.think = null; if (!b.n.sy.path) G.walk(b.key, [b.n.pos.x + rnd(-2, 2), b.n.pos.z + rnd(-7, 7)], 1.1, { thru: true }); } } })());
-  const back = () => { N.stroll = false; men.forEach((b, i) => { const [x, z, way] = BEAT[i]; G.put(b.key, x, z, way > 0 ? 0 : PI); b.n.sy.think = dt => C.think(b, dt); b.n.root.visible = true; }); };
-  yield .1; put(far); N.stroll = true; yield .15;
-  yield* play(G, [...SIT, G => G.black(function* () { N.stroll = false; G.lamp(null); G.put('bigsteve', CALL[0], CALL[1], .35, 'clip'); men.forEach((b, i) => { b.n.sy.path = null; const [a, c] = line[i] || [2.6 + i * .3, 2.4 + i * .5], x = CALL[0] + a * 1.05, z = CALL[1] + c * 1.15; G.put(b.key, x, z, PI + .1); G.face(b.key, 'bigsteve'); }); }), ...ROLL,
-    must(G => G.black(function* () { N.stroll = false; G.free('bigsteve'); back(); N.blaze.fire.light(-47, 193, 1.4); N.blaze.fire.light(-31, 214, 1.4); G.put('madman', 15.8, 172.8, WEST - 1.2); G.face('madman', 'dazza'); G.me0(...YOU, WEST + .9, ''); })), shot('over', 'dazza', 'madman'), .3, madman('They’re gonna burn the cotton!'), madman('That’s the whole bloody year, that is!', { gap: .2 }),
-    KEY(['dazza', 'madman'], .34, 0xffc98a), G => { G.gunOn('madman', 'shotgun'); }, shot('two', 'dazza', 'madman'), GIFT, madman('You know how to use one?'), WILL, .2,
-    // back in the chair to cover you, and straight over the back of it
-    KEY(null), G => { G.gunOn('madman', null); G.put('madman', ...HIM, WEST, 'camp'); }, shot('at', [13.4, 1.3, 175.2], [16.9, .75, 172.9], { fov: 42 }), .2, madman('Go on. I’ll cover ya from h—', { over: true }), 1.35, G => tip(G, true), 1.5]);
-  G.gunOn('madman', null); G.lamp(null); if (men[0].n.sy.think == null || N.stroll) back(); G.meUp(); G.view(WEST - .15, .06); if (!N.tipped) tip(G, false); yield* hunt(G, men);
+  G.time(23.6); G.dogs(false); G.dead = 'You carked it. The Steves didn’t'; night(G); const C = N.crew, H = N.pigs, won = N.tally; N.far = false; N.tally = null; G.music(null); C.hold = true;
+  const men = BEAT.map(([x, z], i) => N.give(C.add('torch', x, z, { key: 'steve' + (i + 1), yaw: -HP }), BEAT[i][3])), one = men[0]; C.live = false;
+  const far = [[1, 350], [8, 353], [-5, 357], [12, 361], [3, 365], [-9, 352]], line = [[.2, 1.5], [1.3, 1.3], [-.9, 1.6]], put = L => men.forEach((b, i) => { if (L[i]) G.put(b.key, L[i][0], L[i][1], rnd(-1, 1)); });
+  G.also((function* () { for (;;) { const dt = yield* tick(); if (!N.stroll) continue; for (const b of men) { b.n.sy.think = null; if (!b.n.sy.path && b.n.sy.pose !== 'leak') G.walk(b.key, [b.n.pos.x + rnd(-2, 2), b.n.pos.z + rnd(-7, 7)], 1.1, { thru: true }); } } })());
+  const back = () => { N.stroll = N.sweep = one.torch.off = false; one.torch.o.visible = true; men.forEach((b, i) => { const [x, z, way] = BEAT[i]; G.put(b.key, x, z, way > 0 ? 0 : PI); b.n.sy.think = dt => C.think(b, dt); b.n.root.visible = true; }); };
+  // everybody where they were when the ute stopped: Madman on the esky, you with the light, a couple that got away, and one of them having a leak
+  const sit = () => { G.tray(); G.home('ute', ...UTE); N.gun = [6, 18]; H.clear(); G.me0(...YOU, WEST + .12, ''); G.put('madman', ...HIM, WEST, 'camp'); put(far); N.stroll = true; one.torch.off = true; one.torch.o.visible = one.n.root.visible = false; };
+  G.also((function* () { for (;;) { const dt = yield* tick(), n = one.n; if (N.sweep && n.sy?.pose === 'leak' && !n.sy.froze) for (let i = 70 * dt + Math.random(); i >= 1; i--) G.part('grain', n.pos.x + Math.sin(n.yaw) * .2, n.pos.y + .8, n.pos.z + Math.cos(n.yaw) * .2, .42, Math.sin(n.yaw) * 1.7 + rnd(-.06, .06), .7, Math.cos(n.yaw) * 1.7 + rnd(-.06, .06)); } })());
+  yield .1; if (fresh) { sit(); yield .15; }
+  yield* play(G, [...(fresh ? [] : [G => G.black(sit)]), shot('at', [57.6, 3.1, 350.4], [41, 1.15, 352.8], { to: [[55.4, 2.15, 351.2], [41, 1.25, 353.4]], secs: 7, fov: 44 }), .8, ...(won ? [won[0] > won[1] ? WIN : LOSE] : []), MORE,
+    // the light goes round: one pig, another pig…
+    G => { N.sweep = true; G.sfx('tin', G.me, .3, 1.5, 6); G.put('steve1', ...PEE, 'leak'); one.n.root.visible = true; H.pose(1, 45.9, 366.2, -2.4); H.pose(2, 42.8, 361.4, .9); }, shot('at', EYE, [45.9, .6, 366.2], { fov: 18 }), .6, PIG[0], .15, pan([45.9, .6, 366.2], [42.8, .55, 361.4], .9), 1, PIG[1], .15, pan([42.8, .55, 361.4], [34.7, .95, 360.2], 1.2), 1.5, PIG[2],
+    G => { one.n.sy.froze = 1; G.mind('steve1', 'dazza'); }, .5, shot('at', [37.5, 1.5, 357.9], [34.5, 1.25, 360.2], { fov: 34 }), .5, OINK[0], KEY(['dazza', 'madman'], .5), shot('at', [47.4, 1.45, 351.5], [51.4, 1.18, 351.8], { fov: 42 }), OINK[1], OINK[2], KEY(['steve1'], .5), shot('at', [31.6, 1.6, 358.1], [34.5, 1.25, 360.2], { fov: 38 }), LEAK[0], G => { one.n.sy.froze = 0; G.pose('steve1', ''); G.mind('steve1', null); G.walk('steve1', [[33, 365], [26, 380]], 2.3, { thru: true }); }, LEAK[1],
+    KEY(['dazza', 'madman'], .42), shot('at', [47.4, 1.45, 351.5], [51.4, 1.18, 351.8], { fov: 42 }), DARK, G => { N.sweep = false; H.clear(); G.sfx('tin', G.me, .3, 1.2, 6); KEY(null)(); }, .3, shot('at', [54, 1.95, 353.8], [1, 1.5, 357], { to: [[53.6, 1.9, 353.8], [1, 1.5, 357]], secs: 5, fov: 24 }), .9, MANY[0], KEY(['dazza'], .4), shot('close', 'dazza', { side: -1 }), MANY[1], KEY(['madman'], .4), shot('close', 'madman', { turn: .4 }), MANY[2],
+    G => G.black(function* () { N.stroll = false; KEY(null)(); one.torch.off = false; one.torch.o.visible = true; G.put('bigsteve', CALL[0], CALL[1], .35, 'clip'); men.forEach((b, i) => { b.n.sy.path = null; const [a, c] = line[i] || [2.6 + i * .3, 2.4 + i * .5], x = CALL[0] + a * 1.05, z = CALL[1] + c * 1.15; G.put(b.key, x, z, PI + .1); G.face(b.key, 'bigsteve'); }); }), ...ROLL,
+    must(G => G.black(function* () { KEY(null)(); G.free('bigsteve'); back(); N.blaze.fire.light(-12, 373, 1.4); N.blaze.fire.light(4, 394, 1.4); G.me0(...YOU, WEST + .9, ''); G.put('madman', HIM[0] - .9, HIM[1] + .1, WEST - 1.2); G.face('madman', 'dazza'); })), shot('over', 'dazza', 'madman'), .3, NOW[0], NOW[1],
+    KEY(['dazza', 'madman'], .34, 0xffc98a), shot('two', 'dazza', 'madman'), NOW[2], G => { G.sfx('g_reload', G.me, .9, 1, 8); }, .3,
+    // back on the esky to cover you, and straight off the back of it
+    KEY(null), G => { G.put('madman', ...HIM, WEST, 'camp'); }, shot('at', [48.4, 1.3, 355], [51.8, .75, 352.7], { fov: 42 }), .2, NOW[3], 1.35, G => tip(G, true), 1.5]);
+  N.key = null; G.lamp(null); if (men[0].n.sy.think == null || N.stroll) back(); H.clear(); G.meUp(); G.view(WEST + .15, .06); if (!N.tipped) tip(G, false); yield* creep(G, men);
 }
-// over he goes, chair and all
-function tip(G, slow) { N.tipped = true; const c = N.chairs[1], s = G.who('madman').sy; if (!slow) { c.rotation.x = 0; c.rotation.set(-HP, WEST, 0, 'YXZ'); c.position.y = G.h(...HIM) + .28; return; } G.also((function* () { let a = 0, v = .6; while (a < 1.45) { const dt = yield* tick(); v += 7 * dt; a = Math.min(1.45, a + v * dt); c.rotation.set(-a, WEST, 0, 'YXZ'); c.position.y = G.h(...HIM) + Math.sin(a) * .28; s.low = a / 1.5; } G.sfx('thud', G.who('madman').pos, .9, .9, 8); G.tin([HIM[0], .5, HIM[1]]); })()); }
+// over he goes, esky and all
+function tip(G, slow) {
+  N.tipped = true; const c = N.esky, s = G.who('madman').sy, y = G.h(...HIM), lay = a => { c.rotation.set(-a, WEST, 0, 'YXZ'); c.position.set(HIM[0] + .21 * (1 - Math.cos(a)), y + .21 * Math.sin(a), HIM[1]); }; if (!slow) { lay(HP); return; }
+  G.also((function* () { let a = 0, v = .6; while (a < HP) { const dt = yield* tick(); v += 7 * dt; a = Math.min(HP, a + v * dt); lay(a); s.low = a / 1.6; } G.sfx('thud', G.who('madman').pos, .9, .9, 8); G.tin([HIM[0], .5, HIM[1]]); })());
+}
 
-function* hunt(G, men) {
-  const C = N.crew, B = N.blaze; arm(G); C.hold = false; let alarm = 0; men.forEach((b, i) => { b.alert = false; b.mind = arson(b, BEAT[i], i); });
+function* creep(G, men) {
+  const C = N.crew, B = N.blaze, t0 = N.t; arm(G); C.hold = false; let alarm = 0; men.forEach((b, i) => { b.alert = false; b.mind = arson(b, BEAT[i], i); });
   const wake = (b, plan) => { if (b.alert || !b.up) return; b.alert = true; b.t = 0; b.plan = plan || (alarm % 3 === 1 ? 'spree' : 'charge'); alarm++; b.cd = .4; N.chat('found', b); for (const o of men) if (o !== b && o.up && !o.alert && o.n.pos.distanceTo(b.n.pos) < 26) o.wary = Math.min(.95, (o.wary || 0) + .5); }; N.wake = wake;
   N.onshot = () => { for (const b of men) if (b.up && !b.alert) { const d = b.n.pos.distanceTo(G.me); if (d < 34) wake(b); else b.wary = Math.min(.9, (b.wary || 0) + .4); } };
   N.on = (b, head, how) => { if (how === 'hit' && !b.alert) { N.quiet++; SNUCK.say(G, G.t); } else MATE.say(G, G.t); const left = men.filter(q => q.up).length; if (!left) G.slow(1.3); };
   // Madman gets himself up, and gets a sack
-  G.also((function* () { yield 2.2; G.put('madman', HIM[0] + 1.6, HIM[1] + .4, WEST, 'puffed'); N.tipped = true; tip(G, false); G.line(RIGHT[0].who, RIGHT[0].text); yield () => !G.talking(); yield .3; const s = G.give('madman', 'R', [(P, q, t) => hold(t, [.05, .2, .45], [-.9, 0, .4], [-.4, -.2, -.9], [.6, -.75, -.2]), 0], G.prop(sack().mesh(false)), [0, 0, 0], [0, -.04, 0], true); N.mate = { t: 0, look: 0, home: [9, 176], sack: s }; G.line(RIGHT[1].who, RIGHT[1].text); yield () => !G.talking(); yield 6; for (const l of HUM) { yield () => !G.talking() && men.some(b => b.up && !b.alert); const b = men.find(q => q.up && !q.alert && q.key === l.as) || men.find(q => q.up && !q.alert); if (b) G.line('steve', l.text, { as: b.key, vol: clamp(1.15 - b.n.pos.distanceTo(G.me) / 55, .3, .95) }); yield 9; } })());
+  G.also((function* () { yield 2.2; G.put('madman', HIM[0] + 1.6, HIM[1] + .4, WEST, 'puffed'); tip(G, false); G.line(RIGHT[0].who, RIGHT[0].text); yield () => !G.talking(); yield .3; const s = G.give('madman', 'R', [(P, q, t) => hold(t, [.05, .2, .45], [-.9, 0, .4], [-.4, -.2, -.9], [.6, -.75, -.2]), 0], G.prop(sack().mesh(false)), [0, 0, 0], [0, -.04, 0], true); N.mate = { t: 0, look: 0, home: [44, 356], sack: s }; G.line(RIGHT[1].who, RIGHT[1].text); yield () => !G.talking(); yield 6; for (const l of HUM) { yield () => !G.talking() && men.some(b => b.up && !b.alert); const b = men.find(q => q.up && !q.alert && q.key === l.as) || men.find(q => q.up && !q.alert); if (b) G.line('steve', l.text, { as: b.key, vol: clamp(1.15 - b.n.pos.distanceTo(G.me) / 55, .3, .95) }); yield 9; } })());
   G.also(loader(G));
+  // bent double in the wheat, they won't see you till you're nearly on top of them
+  G.also((function* () { let k = 0, told = 0; try { for (;;) { const dt = yield* tick(), p = G.me; N.hid = B.fire.at(p.x, p.z) === 1 && !men.some(b => b.up && b.alert); k += ((N.hid ? .34 : 0) - k) * Math.min(1, dt * 7); G.low(k < .004 ? 0 : k); if (N.hid && !told && N.t > t0 + 3.6) { told = 1; G.toast('Keep in the wheat and they won’t see you', 2.8); } } } finally { G.low(0); N.hid = false; } })());
   // from behind, and not a sound
   G.also((function* () { const near = () => men.find(b => b.up && !b.alert && b.n.pos.distanceTo(G.me) < 2.3 && Math.abs(wrap(Math.atan2(G.me.x - b.n.pos.x, G.me.z - b.n.pos.z) - b.n.yaw)) > 1.5); for (;;) { yield () => near(); const got = G.btn('Knock him out', () => !!near(), 'good'); let b = null; try { yield () => { const q = near(); if (!q) return true; b = q; return got(); }; } finally { got.off(); } if (near() === b && b) { b.hush = true; G.sfx('m_punch', b.n.pos, 1, .85, 9); G.shake(.3); C.die(b, Math.sin(b.n.yaw), Math.cos(b.n.yaw), { how: 'hit', k: .7 }); } yield .3; } })());
   G.tags(men.map(b => () => b.up && (men.filter(q => q.up).length < 3 || N.stale > 22) ? [b.n.pos.x, b.n.pos.y + 2.3, b.n.pos.z] : null)); let had = 6;
-  G.goal('Stop the Steves burning the cotton', { small: () => men.filter(b => b.up).length + ' left', bar: cotton(G), urgent: () => N.burnt > .7 }); G.toast(G.pc ? 'Walk up behind one, or let him have it. R reloads' : 'Walk up behind one, or let him have it', 3.4);
+  G.goal('Stop the Steves burning the wheat', { small: () => men.filter(b => b.up).length + ' left', bar: wheat(G), urgent: () => N.burnt > .7 }); G.toast(G.pc ? 'Walk up behind one, or let him have it. R reloads' : 'Walk up behind one, or let him have it', 3.4);
   for (;;) { const dt = yield* tick(), n = men.filter(b => b.up).length; N.stale = n === had ? (N.stale || 0) + dt : 0; had = n; if (!n) break; }
   N.onshot = null; N.on = null; G.goal(null); yield 2.1;
 }
@@ -192,20 +239,20 @@ function arson(b, [x, z, way], i) {
   const G = N.G, C = N.crew, B = N.blaze, leg = [[x, z + way * 13], [x - 7, z + way * 15], [x - 7, z - way * 2], [x, z]]; let q = 0, next = 2.5 + i * 1.3, tipT = 0, lit = 0, said = 0; b.wary = 0;
   return (b, dt, d, to) => {
     const n = b.n, p = n.pos, T = b.torch; T.tip += ((tipT > 0 ? 1 : 0) - T.tip) * Math.min(1, dt * 6); if (!b.alert) {
-      const a = Math.abs(wrap(to - n.yaw)), quick = (G.F.speedH || 0) > 3.4; let k = 0; if (d < 17 && a < .9 && C.sees(b)) k = d < 5 ? 3 : 1.5 * (1 - d / 22); if (quick && d < 10) k = Math.max(k, 1.1 - d / 14); b.wary = clamp(b.wary + (k || -.16) * dt, 0, 1);
+      const a = Math.abs(wrap(to - n.yaw)), quick = (G.F.speedH || 0) > 3.4; let k = 0; const eye = N.hid ? 6 : 17; if (d < eye && a < .9 && C.sees(b)) k = d < eye * .3 ? 3 : 1.5 * (1 - d / (eye * 1.3)); if (quick && d < 10) k = Math.max(k, 1.1 - d / 14); b.wary = clamp(b.wary + (k || -.16) * dt, 0, 1);
       if (b.wary > .45 && said <= 0 && k) { said = 9; N.chat('who', b); } said -= dt; if (b.wary >= 1) N.wake(b); if (b.wary > .45) { G.still(n, dt); C.turn(b, to, 1.6, dt); return; }
       if (tipT > 0) { G.still(n, dt); if ((tipT -= dt) < .55 && !lit) { lit = 1; B.fire.light(p.x + Math.sin(n.yaw) * 1.1, p.z + Math.cos(n.yaw) * 1.1, 1.1); } return; } if ((next -= dt) <= 0) { next = rnd(9, 13); tipT = 1.5; lit = 0; return; }
       const [lx, lz] = leg[q % 4], l = C.toward(b, lx, lz, 1.25, dt, 4); if (l < 1) q++; if (B.near(lx, lz, 2)) q++; return;
     }
     // he's seen you. He'll either come at you with it, or run about lighting whatever he can
-    tipT = 0; if (b.plan === 'spree') { if (!b.aim || Math.hypot(b.aim[0] - p.x, b.aim[1] - p.z) < 1.2) { const h = to + PI + rnd(-1.1, 1.1); b.aim = [p.x + Math.sin(h) * 9, p.z + Math.cos(h) * 9]; b.runs = (b.runs || 0) + 1; B.fire.light(p.x, p.z, 1); if (b.runs > 4 || C.wall(...b.aim) || b.aim[0] < -80) b.plan = 'charge'; } C.toward(b, b.aim[0], b.aim[1], 4.4, dt); return; }
+    tipT = 0; if (b.plan === 'spree') { if (!b.aim || Math.hypot(b.aim[0] - p.x, b.aim[1] - p.z) < 1.2) { const h = to + PI + rnd(-1.1, 1.1); b.aim = [p.x + Math.sin(h) * 9, p.z + Math.cos(h) * 9]; b.runs = (b.runs || 0) + 1; B.fire.light(p.x, p.z, 1); if (b.runs > 4 || C.wall(...b.aim) || b.aim[0] < -45) b.plan = 'charge'; } C.toward(b, b.aim[0], b.aim[1], 4.4, dt); return; }
     if (T.swing > 0) { G.still(n, dt); C.turn(b, to, 6, dt); if (T.swing < .24 && !b.done) { b.done = true; if (d < 2.2 && !G.dodging && !G.fell) { G.cop(12, Math.sin(to), Math.cos(to)); for (let j = 0; j < 9; j++) G.part('spark', G.me.x, G.me.y + 1.2, G.me.z, .5, rnd(-3, 3), rnd(1, 4), rnd(-3, 3)); } } return; }
     if (d < 1.75 && b.cd <= 0) { T.swing = .5; b.done = false; b.cd = 1.35; G.sfx('m_swish', p, .8, .8, 8); } else if (d > 1.4) C.toward(b, G.me.x, G.me.z, 4.7, dt); else { G.still(n, dt); C.turn(b, to, 6, dt); }
   };
 }
 
 /* ================================================================
-   2. So have we. Sixteen of them, eleven bales, and a delivery
+   3. So have we. Sixteen of them, eleven bales, a delivery, and whatever else was in the wheat
    ================================================================ */
 const SEND = [big('Steve, come in. Steve?', { gap: .5 }), big('…Steve?', { gap: .3 })], RUDE = [crispin('What is that banging?', { tin: 1 }), big('It’s the locals, sir. They’ve got a gun.'), crispin('How rude.', { tin: 1, gap: .3 }), crispin('So have we.', { tin: 1, gap: .2 })];
 const SHOUT = [big('Attention! You are trespassing on your own land!', { gap: .4 }), dazza('Nah.')], TOLD = [madman('They’ve got guns! Who gives a Steve a gun?'), madman('Get behind them bales!')];
@@ -215,48 +262,57 @@ const SI = { hi: simon('Good evening! Somebody has ordered ammunition?'), sorry:
 const WAVES = [['pistol', 'pistol', 'pump'], ['pistol', 'sign', 'bomb', 'pistol'], ['rifle', 'pump', 'pistol', 'bomb', 'rifle']];
 
 function* fight(G, fresh) {
-  if (fresh) { G.time(23.9); G.dogs(false); G.dead = 'Shot by a bloke called Steve'; night(G, true); singed(G, [[-9, 162, 5], [-34, 168, 6], [-46, 196, 8], [-31, 214, 7], [-6, 216, 4]]); tip(G, false); G.home('ute', ...UTE); G.stand(12.5, 190, PI + .5); G.put('madman', 9, 178, PI, 'puffed'); N.mate = { t: 0, look: 0, home: [9, 176], sack: null }; yield .1; } else { night(G); N.gun[1] = Math.max(N.gun[1], 10); }
+  if (fresh) { G.time(23.9); G.dogs(false); G.dead = 'Shot by a bloke called Steve'; night(G); singed(G, SINGED.slice(0, 5)); tip(G, false); G.home('ute', ...UTE); G.stand(47.5, 370, PI + .5); G.put('madman', 44, 358, PI, 'puffed'); N.mate = { t: 0, look: 0, home: [44, 356], sack: null }; yield .1; } else { night(G); N.gun[1] = Math.max(N.gun[1], 10); }
   const C = N.crew, B = N.blaze; N.loud = true; disarm(G); G.dead = 'Shot by a bloke called Steve'; G.me0(); C.hold = true; const [bx, bz] = CALL, bugs = G.bugs(2); bugs.forEach((w, i) => { w.root.position.set(bx + 3.4 + i * 3.1, G.h(bx, bz), bz + 3.2 + i * .8); w.st.yaw = w.root.rotation.y = PI - .3 - i * .25; });
   const crowd = ['steve7', 'steve8', 'steve9', 'steve10'], stage = () => { G.put('bigsteve', bx, bz, .2, 'hips'); G.face('bigsteve', .2); crowd.forEach((k, i) => { G.put(k, bx + 1.6 + i * .85, bz + 1.5 + (i % 2) * .7, PI + .2); G.face(k, PI + .2); }); }; 
   yield* play(G, [G => G.black(function* () { stage(); KEY([crowd[1]], .8)(); }), shot('at', [bx - 2.2, 1.6, bz - 3], [bx + 1.1, 1.2, bz + .9], { to: [[bx - 1.7, 1.5, bz - 2.6], [bx + 1.1, 1.2, bz + .9]], secs: 6, fov: 42 }), .4, ...SEND, KEY(['bigsteve'], .42), shot('close', 'bigsteve'), ...RUDE,
     // out of the golf bags they come
     G => { for (const [i, k] of crowd.entries()) { const n = G.who(k), o = { id: i % 2 ? 'shotgun' : 'pistol', pit: 0, rel: 0, low: 1, u: 0 }; G.gunOn(k, o.id); n.sy.arms = Q => { o.low = Math.max(0, o.low - .025); G.gunPose(n.P, o, Q); return true; }; } G.sfx('g_reload', G.who('steve8').pos, .9, .9, 10); G.sfx('g_reload', G.who('steve7').pos, .9, 1.15, 10); }, KEY(crowd, .8), shot('group', crowd, { from: PI + .2, turn: .12, up: -.15 }), 1.5,
     shot('at', [bx - 1.5, 1.35, bz - 2.1], [bx + .2, 1.35, bz + .2], { fov: 36 }), SHOUT[0], KEY(['dazza'], .3, 0xffb070), shot('close', 'dazza'), SHOUT[1], .3, must(G => G.black(function* () { KEY(null)(); for (const k of crowd) { const n = G.who(k); n.sy.arms = null; G.gunOn(k, null); G.free(k); } G.put('bigsteve', bx, bz, .2, 'hips'); }))]);
-  KEY(null)(); for (const k of crowd) if (G.S0.ppl.get(k)) { G.who(k).sy.arms = null; G.gunOn(k, null); G.free(k); } G.meUp(); G.view(Math.atan2(-4 - G.me.x, 262 - G.me.z), .05); arm(G); C.hold = false; G.music('convoy'); G.also(loader(G)); G.free('bigsteve');
-  let wave = 0, dead = 0; const all = WAVES.flat().length, heads0 = N.heads; N.on = (b, head, how) => { dead++; if (Math.random() < .5) MATE.say(G, G.t); if (dead === all) { G.slow(1.4); } }; N.mate ||= { t: 0, look: 0, home: [9, 176], sack: null };
+  KEY(null)(); for (const k of crowd) if (G.S0.ppl.get(k)) { G.who(k).sy.arms = null; G.gunOn(k, null); G.free(k); } G.meUp(); G.view(Math.atan2(31 - G.me.x, 442 - G.me.z), .05); arm(G); C.hold = false; G.music('convoy'); G.also(loader(G)); G.free('bigsteve');
+  let wave = 0, dead = 0; const all = WAVES.flat().length, heads0 = N.heads; N.on = (b, head, how) => { dead++; if (Math.random() < .5) MATE.say(G, G.t); if (dead === all) { G.slow(1.4); } }; N.mate ||= { t: 0, look: 0, home: [44, 356], sack: null };
   G.also((function* () { yield .8; for (const l of TOLD) { G.line(l.who, l.text); yield () => !G.talking(); yield .3; } G.toast(G.pc ? 'Space while you’re moving rolls you out of the way' : 'Roll gets you out of the way', 3.6); for (;;) { yield 9; BOSSY.say(G, G.t); } })());
   // one through the esky
-  G.also((function* () { yield () => wave > 0 && C.shots > 14 && !G.talking(); G.spray(ESKY[0], G.h(...ESKY) + .4, ESKY[1], .5); G.sfx('g_ric', V.set(ESKY[0], .5, ESKY[1]).clone(), .7, 1, 20); for (const l of ESK) { G.line(l.who, l.text); yield () => !G.talking(); yield .4; } })());
+  G.also((function* () { yield () => wave > 0 && C.shots > 14 && !G.talking(); G.spray(HIM[0], G.h(...HIM) + .4, HIM[1], .5); G.sfx('g_ric', V.set(HIM[0], .5, HIM[1]).clone(), .7, 1, 20); for (const l of ESK) { G.line(l.who, l.text); yield () => !G.talking(); yield .4; } })());
   G.tags([() => null]); const men = () => C.up.filter(b => b.st !== 'scoot'); G.tags(Array.from({ length: 6 }, (_, i) => () => { const L = men(), b = L[i]; return b && (L.length < 3 && wave >= WAVES.length || N.stale > 24) ? [b.n.pos.x, b.n.pos.y + 2.3, b.n.pos.z] : null; }));
-  const goal = () => G.goal('Hold them off', { small: () => `${all - dead} to go`, bar: cotton(G), urgent: () => G.F.hp < 30 }); goal();
+  const goal = () => G.goal('Hold them off', { small: () => `${all - dead} to go`, bar: wheat(G), urgent: () => G.F.hp < 30 }); goal();
   // out of the dark, a few at a time. Nobody's ever just there
   const come = function* (kinds) { const me = G.me, S = FROM.filter(([x, z]) => Math.hypot(x - me.x, z - me.z) > 46 && !B.near(x, z, 3)).sort(() => Math.random() - .5); for (const [i, k] of kinds.entries()) { let b = null; const [x, z] = S[i % Math.min(3, S.length)] || FROM[0]; while (!(b = C.add(k, x + rnd(-3, 3), z + rnd(-3, 3), { loot: undefined }))) yield .5; b.cd = rnd(0, 1); b.alert = true; yield rnd(.4, 1.2); } };
   for (; wave < WAVES.length;) {
-    yield* come(WAVES[wave++]); let had = -1; N.stale = 0; const at = wave === 2 ? 2 : 1, slow = G.t + 80; yield dt => { const n = men().length; N.stale = n === had ? (N.stale || 0) + dt : 0; had = n; return n <= (wave === WAVES.length ? 0 : at) || G.t > slow && n < 4 && wave < WAVES.length; };
+    yield* come(WAVES[wave++]); if (wave === WAVES.length) G.also(bolt(G)); let had = -1; N.stale = 0; const at = wave === 2 ? 2 : 1, slow = G.t + 80; yield dt => { const n = men().length; N.stale = n === had ? (N.stale || 0) + dt : 0; had = n; return n <= (wave === WAVES.length ? 0 : at) || G.t > slow && n < 4 && wave < WAVES.length; };
     if (wave === 1) G.also((function* () { yield () => !G.talking(); for (const l of OURS) { G.line(l.who, l.text, l); yield () => !G.talking(); yield .2; } })()); if (wave === 2) yield* parcelFor(G, goal); else if (wave < WAVES.length) yield 1.2;
   }
   yield () => !C.up.length; N.on = null; G.goal(null); G.music(null); yield 2.4;
 }
+// Whatever's been living in there has had enough of it, and it's all coming out at once, between you and them. It doesn't much care who's in the way
+const BOLT = madman('Here come the rest of ’em! Get out of the road!'), TROD = [steve('Pig! PIG! That’s a PIG!'), steve('It went straight through me!')];
+function* bolt(G) {
+  const C = N.crew, H = N.pigs; yield 6; yield () => !G.talking(); G.line(BOLT.who, BOLT.text); G.sfx('fa_squeal', V.set(0, 1, 391).clone(), 1, .9, 60); yield .6; let n = 0; H.on = {}; const me = G.me, L = C.up, off = L.length ? clamp(L.reduce((t, b) => t + b.n.pos.z, 0) / L.length - me.z, -15, 15) : 11, z = clamp(me.z + (Math.abs(off) < 8 ? off < 0 ? -8 : 8 : off), 346, 436), gone = (a, p, r) => Math.hypot(p.x - a.pos.x, p.z - a.pos.z) < r;
+  yield* stampede(G, H, [Math.max(-46, me.x - 50), z - 1], [Math.min(72, me.x + 24), z + 1], G.lite ? 5 : 6, a => {
+    const s = Math.sin(a.yaw), c = Math.cos(a.yaw); for (const b of C.list) if (b.up && !b.K.boss && gone(a, b.n.pos, 1.5)) { C.die(b, s, c, { how: 'pig', k: 1.7 }); G.sfx('thud', a.pos, 1, .8, 22); const l = TROD[n++ % 2], q = C.up[0]; if (q && !G.talking()) G.line('steve', l.text, { as: q.key }); }
+    if (!a.o.got && !G.dodging && !G.fell && gone(a, me, 1)) { a.o.got = true; G.cop(9, s, c); G.shake(.5); G.sfx('thud', me, 1, .8, 12); }
+  });
+}
 // Somebody has ordered ammunition. They all stop for him. He's only doing his job
 function* parcelFor(G, goal) {
-  const C = N.crew, at = () => G.me, back = [29, 150]; let x = 30, z = 168; if (!G.hidden(x, z, 60)) [x, z] = [29, 146]; const n = G.put('simon', x, z, PI), box = parcel().mesh(false); n.P.torso.add(box); box.position.set(0, .06, .4); n.sy.arms = Q => { Q.L = Q.R = ['box', [.21, .05, .4]]; return n.sp > .3 || !!box.parent; }; N.simon = box;
+  const C = N.crew, at = () => G.me, back = [64, 330]; let x = 65, z = 348; if (!G.hidden(x, z, 60)) [x, z] = [64, 326]; const n = G.put('simon', x, z, PI), box = parcel().mesh(false); n.P.torso.add(box); box.position.set(0, .06, .4); n.sy.arms = Q => { Q.L = Q.R = ['box', [.21, .05, .4]]; return n.sp > .3 || !!box.parent; }; N.simon = box;
   const near = () => Math.hypot(n.pos.x - at().x, n.pos.z - at().z), go = dt => { if (!n.sy.path || Math.hypot(n.sy.path[0][0] - at().x, n.sy.path[0][1] - at().z) > 3) { const d = near() || 1; G.walk('simon', [at().x + (n.pos.x - at().x) / d * 1.5, at().z + (n.pos.z - at().z) / d * 1.5], 4.6, { thru: true }); } return near() < 2.4; };
   G.also((function* () { yield () => near() < 26; yield () => !G.talking(); G.line(SI.hi.who, SI.hi.text); C.truce = true; const b = C.up[0]; yield () => !G.talking(); if (b) G.line('steve', SI.hold.text, { as: b.key }); yield () => !G.talking(); G.line(SI.sorry.who, SI.sorry.text); yield () => !G.talking(); if (C.up[0]) G.line('steve', SI.mate.text, { as: C.up[0].key }); })());
-  C.easy *= .5; let t = 0; yield dt => (t += dt) > 30 || go(dt); n.sy.path = null; G.face('simon', 'dazza'); yield () => !G.talking(); C.truce = true; G.line(SI.sign.who, SI.sign.text); G.goal('Sign for it', { to: [n.pos.x, n.pos.z], r: 1.6, bar: cotton(G) });
+  C.easy *= .5; let t = 0; yield dt => (t += dt) > 30 || go(dt); n.sy.path = null; G.face('simon', 'dazza'); yield () => !G.talking(); C.truce = true; G.line(SI.sign.who, SI.sign.text); G.goal('Sign for it', { to: [n.pos.x, n.pos.z], r: 1.6, bar: wheat(G) });
   const got = G.btn('Sign for it', () => near() < 3.6, 'good'); let left = 16, told = false, ok = false; try { yield dt => { left -= dt; if (left < 8 && !told) { told = true; G.line(SI.slow.who, SI.slow.text); } if (near() > 2.9) go(dt); else if (n.sy.path) { n.sy.path = null; G.face('simon', 'dazza'); } return (ok = got()) || left <= 0; }; } finally { got.off(); } n.sy.path = null;
   if (ok) { G.take(24); G.toast('+24 shells', 1.8); G.sfx('g_reload', at(), .9, 1.1, 8); G.bill('Shells, delivered after hours', 85); G.line(SI.ta.who, SI.ta.text); } else { G.line(SI.left.who, SI.left.text); } box.removeFromParent(); box.geometry.dispose(); n.sy.arms = null; G.walk('simon', back, 3.2, { thru: true }); goal(); C.easy *= 2;
   yield () => !G.talking(); yield .5; if (!ok && C.up[0]) G.line('steve', SI.cheers.text, { as: C.up[0].key }); else if (C.up[0] && C.truce) { G.line('steve', SI.on.text, { as: C.up[0].key }); yield () => !G.talking(); } C.truce = false; G.also((function* () { yield () => !n.sy?.path; G.free('simon'); })());
 }
 
 /* ================================================================
-   3. Steve from Grounds
+   4. Steve from Grounds
    ================================================================ */
-const SENT = [big('Right. Send in Grounds!'), steve('Which one’s Grounds?', { as: 'steve11' }), big('Steve from Grounds!', { gap: .3 })], LAWN = [grounds('Who’s been walking on my grass?', { gap: .3 }), madman('It’s COTTON, ya dickhead!', { gap: .2 })];
+const SENT = [big('Right. Send in Grounds!'), steve('Which one’s Grounds?', { as: 'steve11' }), big('Steve from Grounds!', { gap: .3 })], LAWN = [grounds('Who’s been walking on my grass?', { gap: .3 }), madman('It’s WHEAT, ya dickhead!', { gap: .2 })];
 const TANKS = madman('His tank! Shoot him in the bloody tank!'), OI = new Quips([madman('Oi! Dandelion! Over here!'), madman('Your edging’s shit!'), madman('I’ve seen better lawns on a boat!'), madman('Oi! Lawnmower Man!')], 1), GO = madman('Now! Get round the back of him!');
 
 function* burner(G, fresh) {
-  if (fresh) { G.time(24.2 - 24); G.dogs(false); night(G, true); singed(G, [[-9, 162, 5], [-34, 168, 7], [-46, 196, 9], [-31, 214, 9], [-6, 212, 6], [-14, 224, 5]]); tip(G, false); G.home('ute', ...UTE); G.stand(8, 197, PI + .5); G.put('madman', 9, 180, PI, 'puffed'); N.mate = { t: 0, look: 0, home: [9, 178], sack: null }; N.gun = [6, 20]; yield .1; } else { night(G); N.gun[1] = Math.max(12, N.gun[1]); }
-  const C = N.crew, B = N.blaze; N.loud = true; disarm(G); G.dead = 'Edged by Steve from Grounds'; G.me0(); C.hold = true; if (G.F.hp < 100) G.heal(100); const me = G.me.clone(), a = Math.atan2(-12 - me.x, 236 - me.z), at = [me.x + Math.sin(a) * 25, me.z + Math.cos(a) * 25], b = C.add('grounds', ...at, { key: 'grounds', yaw: a + PI }), n = b.n;
+  if (fresh) { G.time(24.2 - 24); G.dogs(false); night(G); singed(G, SINGED); tip(G, false); G.home('ute', ...UTE); G.stand(43, 377, PI + .5); G.put('madman', 44, 360, PI, 'puffed'); N.mate = { t: 0, look: 0, home: [44, 358], sack: null }; N.gun = [6, 20]; yield .1; } else { night(G); N.gun[1] = Math.max(12, N.gun[1]); }
+  const C = N.crew, B = N.blaze; N.loud = true; disarm(G); G.dead = 'Edged by Steve from Grounds'; G.me0(); C.hold = true; if (G.F.hp < 100) G.heal(100); const me = G.me.clone(), a = Math.atan2(23 - me.x, 416 - me.z), at = [me.x + Math.sin(a) * 25, me.z + Math.cos(a) * 25], b = C.add('grounds', ...at, { key: 'grounds', yaw: a + PI }), n = b.n;
   // he comes out of it with the paddock burning behind him, over what it's been through already
   for (let i = -6; i < 10; i += 2) B.fire.scar(at[0] - Math.sin(a) * i, at[1] - Math.cos(a) * i, 2.7);
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) B.fire.light(at[0] + Math.sin(a) * 4 + Math.cos(a) * s * (1 + i * 2), at[1] + Math.cos(a) * 4 - Math.sin(a) * s * (1 + i * 2), 1.4); n.sy.think = null; const [bx, bz] = CALL;
@@ -266,51 +322,51 @@ function* burner(G, fresh) {
   const pals = []; N.on = (q, head) => { if (q === b) { G.slow(2.2); G.bill('One flamethrower', 0); } else MATE.say(G, G.t); };
   G.tags([() => b.up && b.n.pos.distanceTo(G.me) > 14 ? [n.pos.x, n.pos.y + 2.5, n.pos.z] : null]); G.goal('Get round behind him. The gas is on his back', { bar: ['His gas', () => clamp(b.gas / 95, 0, 1)], urgent: () => G.F.hp < 30 });
   // Madman gets him to turn round, every now and then, and there's a couple of others about
-  G.also((function* () { yield 2.5; yield () => !G.talking(); G.line(TANKS.who, TANKS.text); yield 9; for (let i = 0; b.up; i++) { yield () => !G.talking(); OI.say(G, G.t, true); N.mate = null; const m = G.who('madman'); m.sy.path = null; m.sy.pose = 'wild'; const w = n.yaw + PI + rnd(-.6, .6); G.put('madman', clamp(n.pos.x + Math.sin(w) * 13, -30, 24), clamp(n.pos.z + Math.cos(w) * 13, 168, 262), w + PI, 'wild'); let t = 5.2; b.after = () => t > 0 ? N.toMadman(b) : 0; yield 1; G.line(GO.who, GO.text); yield dt => (t -= dt) <= 0; b.after = null; m.sy.pose = ''; N.mate = { t: 0, look: 0, home: [9, 178], sack: null }; if (i > 1) b.mad = false; yield Math.max(6, 11 - i * 2); } })());
+  G.also((function* () { yield 2.5; yield () => !G.talking(); G.line(TANKS.who, TANKS.text); yield 9; for (let i = 0; b.up; i++) { yield () => !G.talking(); OI.say(G, G.t, true); N.mate = null; const m = G.who('madman'); m.sy.path = null; m.sy.pose = 'wild'; const w = n.yaw + PI + rnd(-.6, .6); G.put('madman', clamp(n.pos.x + Math.sin(w) * 13, 5, 59), clamp(n.pos.z + Math.cos(w) * 13, 348, 442), w + PI, 'wild'); let t = 5.2; b.after = () => t > 0 ? N.toMadman(b) : 0; yield 1; G.line(GO.who, GO.text); yield dt => (t -= dt) <= 0; b.after = null; m.sy.pose = ''; N.mate = { t: 0, look: 0, home: [44, 358], sack: null }; if (i > 1) b.mad = false; yield Math.max(6, 11 - i * 2); } })());
   G.also((function* () { for (;;) { yield 7; if (!b.up) return; if (C.up.length < 2) { const S = FROM.filter(([x, z]) => Math.hypot(x - G.me.x, z - G.me.z) > 46); const [x, z] = any(S); const q = C.add(Math.random() < .6 ? 'pistol' : 'pump', x, z, {}); if (q) { q.alert = true; pals.push(q); } yield 12; } } })());
   yield () => !b.up; yield .1; for (const q of C.up) { q.st = 'flee'; const [x, z] = FROM[1]; q.to = [x, z]; q.t = 0; } G.goal(null); G.music(null); yield 3.4;
 }
 
 /* ================================================================
-   4. Heads down, boys
+   5. Heads down, boys
    ================================================================ */
-const YARD = [madman('Dazza! It’s heading for the yard!', { gap: .3 }), madman('Angus! Cotton’s on fire! Get the plane over here and dump the lot on it!', { gap: .2 }), angus('Heads down, boys.', { tin: 1 })];
+const YARD = [madman('Dazza! It’s heading for Angus’s place!', { gap: .3 }), madman('Angus! Wheat’s on fire, and it’s coming your way! Get the plane up and dump the lot on it!', { gap: .2 }), angus('Heads down, boys.', { tin: 1 })];
 const SOAKED = [madman('It’s out! You bloody beauty, Angus!', { gap: .5 }), madman('Is that water?', { gap: .4 }), angus('Pig shit. It’s all that was mixed.', { tin: 1, gap: .3 }), dazza('…Mate.', { gap: .3 }), madman('Well. It’s out.', { gap: .5 })];
 const LOTS = [madman('That’s a lot of Steves.', { gap: .4 }), dima('Pigs will be so happy.', { gap: .3 }), madman('Where’d ya get a barrow that big?')], CARD = [crispin('How many have we lost?'), big('All of them, sir. The agency wants to know if we’d like the same again.'), crispin('Are they cheaper by the dozen?'), big('They do a loyalty card.', { gap: .3 }), crispin('Get two dozen.', { gap: .4 }), crispin('And fetch me the surveyor.', { gap: .5 })];
 
 function* dawn(G, fresh) {
-  if (fresh) { G.time(.3); G.dogs(false); night(G, true); singed(G, [[-9, 162, 5], [-34, 168, 7], [-46, 196, 9], [-31, 214, 9], [-6, 212, 6], [-14, 224, 5]]); tip(G, false); G.stand(6, 184, WEST - .6); } else night(G);
-  disarm(G); const C = N.crew, B = N.blaze, F = B.fire, saved = F.standing; G.star(0, saved >= .75); G.star(1, N.heads >= 8); G.bill('Cotton, toasted', (1 - saved) * 26000); N.over = true; C.hold = true;
+  if (fresh) { G.time(.3); G.dogs(false); night(G); singed(G, SINGED); tip(G, false); G.home('ute', ...UTE); G.stand(41, 362, WEST - .6); } else night(G);
+  disarm(G); const C = N.crew, B = N.blaze, F = B.fire, saved = F.standing; G.star(0, saved >= .75); G.star(1, N.heads >= 8); G.bill('Wheat, toasted', (1 - saved) * 26000); N.over = true; C.hold = true;
   // wet: they were stood a bit close. out: that's the lot of it, not a flame left
-  const P0 = [12.2, 179.4], P1 = [12.2, 181.2]; let dark = false, drip = 0; const wet = () => { if (dark) return; dark = true; G.muck('madman'); G.muck('dazza'); drip = 9; G.WPN.clod.m.material.color.setHex(0x2b1b0a); G.sySfx('splat', G.me, .9, .8, 16); }, out = () => { F.douse(); B.pools.length = 0; B.haze = 1; };
-  G.also((function* () { for (;;) { const dt = yield* tick(); if (drip <= 0) continue; drip -= dt; for (const [x, z] of [P0, P1]) if (Math.random() < dt * (3 + drip * 5)) G.part('clod', x + rnd(-.25, .25), G.h(x, z) + rnd(.7, 1.8), z + rnd(-.25, .25), .6, 0, -.4, 0); } })());
+  const A0 = [47.2, 359.4], A1 = [47.2, 361.2]; let dark = false, drip = 0; const wet = () => { if (dark) return; dark = true; G.muck('madman'); G.muck('dazza'); drip = 9; G.WPN.clod.m.material.color.setHex(0x2b1b0a); G.sySfx('splat', G.me, .9, .8, 16); }, out = () => { F.douse(); B.pools.length = 0; B.haze = 1; };
+  G.also((function* () { for (;;) { const dt = yield* tick(); if (drip <= 0) continue; drip -= dt; for (const [x, z] of [A0, A1]) if (Math.random() < dt * (3 + drip * 5)) G.part('clod', x + rnd(-.25, .25), G.h(x, z) + rnd(.7, 1.8), z + rnd(-.25, .25), .6, 0, -.4, 0); } })());
   // the front of it, coming for them right across the paddock: whatever's still standing there, and what's under it
-  const FRONT = Array.from({ length: 10 }, (_, i) => [1 + Math.sin(i * 2.1) * 1.7, 160 + i * 4.6]), both = p => { for (const w of ['dazza', 'madman']) G.pose(w, p); }; let slop, fl;
+  const FRONT = Array.from({ length: 10 }, (_, i) => [36 + Math.sin(i * 2.1) * 1.7, 347 + i * 4.1]), both = p => { for (const w of ['dazza', 'madman']) G.pose(w, p); }; let slop, fl;
   yield* play(G, [G => G.black(function* () {
-      G.me0(...P0, WEST + .3, ''); G.put('madman', ...P1, WEST - .1); G.free('simon'); B.pools.length = 0; B.haze = .22; F.rate = .06; slop = new Slop(G, G.lite ? 300 : 640);
-      FRONT.forEach(([x, z], i) => { B.pools.push({ x, z, r: 2.7, life: 99, t: 1, y: G.h(x, z), s: i * 7.3, n: 6 }); F.scar(x - 5.5, z, 4.4); F.scar(x - 11, z, 4); for (const d of [-3, 0, 3]) F.light(x - d, z, 1.7); }); G.plane('duster', 60, 330, PI); yield .5;
-    }), shot('at', [18.9, 1.95, 175.6], [1, 1.5, 187.6], { to: [[17.8, 1.85, 176.2], [1, 1.6, 188]], secs: 5, fov: 46 }), .9, G => { G.pose('madman', 'wild'); }, YARD[0], KEY(['madman'], .4, 0xff9a4a), G => { G.pose('madman', 'phone'); }, shot('close', 'madman'), YARD[1],
+      G.me0(...A0, WEST + .3, ''); G.put('madman', ...A1, WEST - .1); G.free('simon'); B.pools.length = 0; B.haze = .22; F.rate = .06; slop = new Slop(G, G.lite ? 300 : 640);
+      FRONT.forEach(([x, z], i) => { B.pools.push({ x, z, r: 2.7, life: 99, t: 1, y: G.h(x, z), s: i * 7.3, n: 6 }); F.scar(x - 5.5, z, 4.4); F.scar(x - 11, z, 4); for (const d of [-3, 0, 3]) F.light(x - d, z, 1.7); }); G.plane('duster', 95, 510, PI); yield .5;
+    }), shot('at', [53.9, 1.95, 355.6], [36, 1.5, 367.6], { to: [[52.8, 1.85, 356.2], [36, 1.6, 368]], secs: 5, fov: 46 }), .9, G => { G.pose('madman', 'wild'); }, YARD[0], KEY(['madman'], .4, 0xff9a4a), G => { G.pose('madman', 'phone'); }, shot('close', 'madman'), YARD[1],
     // here he comes: right along it, with the tank open
-    G => { KEY(null)(); both(''); fl = fly(G, slop, wet, out); }, shot('at', [20.6, 2.2, 174.6], [6.5, 4.6, 196], { to: [[21, 2.3, 175.6], [1.5, 2.3, 184.5]], secs: 4.2, fov: 50 }), .5, YARD[2], G => { both('duck'); }, function* () { yield () => fl.t > 5.7 || G.skipped(); },
-    G => { out(); G.pose('dazza', ''); G.pose('madman', 'cheer'); }, KEY(['dazza', 'madman'], .7, 0xe6ddc8), shot('at', [17.7, 1.8, 175.9], [1, 1.1, 188.4], { to: [[17.2, 1.75, 176.4], [1, 1.1, 188.8]], secs: 5, fov: 44 }), .7, SOAKED[0], G => { G.pose('madman', ''); }, KEY(['dazza', 'madman'], 1.25, 0xf0e4c8), shot('at', [8.9, 1.35, 180], [12.4, 1.15, 180.4], { fov: 40 }), .8, ...SOAKED.slice(1),
-    must(G => G.black(function* () { wet(); out(); both(''); N.plane = null; G.fly('duster', null); KEY(null)(); G.time(6.15); G.muck(null, false); drip = 0; G.WPN.clod.m.material.color.setHex(0x6b5136); C.clear(); laid(G); G.me0(17.6, 184.3, .1, 'hips'); G.put('madman', 19.2, 184.1, 0, 'hips'); G.put('dima', 21.2, 185, -.5, ''); G.free('simon'); }))]);
-  if (!dark) wet(); out(); yield* play(G, [shot('at', [18.7, 2.9, 178.2], [19.6, .5, 196], { to: [[18.9, 2.1, 179.6], [19.6, .7, 196]], secs: 7, fov: 46 }), 1.3, LOTS[0], shot('group', ['dazza', 'madman', 'dima'], { from: 0 }), LOTS[1], LOTS[2], .3,
+    G => { KEY(null)(); both(''); fl = fly(G, slop, wet, out); }, shot('at', [55.6, 2.2, 354.6], [41.5, 4.6, 376], { to: [[56, 2.3, 355.6], [36.5, 2.3, 364.5]], secs: 4.2, fov: 50 }), .5, YARD[2], G => { both('duck'); }, function* () { yield () => fl.t > 5.7 || G.skipped(); },
+    G => { out(); G.pose('dazza', ''); G.pose('madman', 'cheer'); }, KEY(['dazza', 'madman'], .7, 0xe6ddc8), shot('at', [52.7, 1.8, 355.9], [36, 1.1, 368.4], { to: [[52.2, 1.75, 356.4], [36, 1.1, 368.8]], secs: 5, fov: 44 }), .7, SOAKED[0], G => { G.pose('madman', ''); }, KEY(['dazza', 'madman'], 1.25, 0xf0e4c8), shot('at', [43.9, 1.35, 360], [47.4, 1.15, 360.4], { fov: 40 }), .8, ...SOAKED.slice(1),
+    must(G => G.black(function* () { wet(); out(); both(''); N.plane = null; G.fly('duster', null); KEY(null)(); G.time(6.15); G.muck(null, false); drip = 0; G.WPN.clod.m.material.color.setHex(0x6b5136); C.clear(); laid(G); G.me0(52.6, 364.3, .1, 'hips'); G.put('madman', 54.2, 364.1, 0, 'hips'); G.put('dima', 56.2, 365, -.5, ''); G.free('simon'); }))]);
+  if (!dark) wet(); out(); yield* play(G, [shot('at', [53.7, 2.9, 358.2], [54.6, .5, 376], { to: [[53.9, 2.1, 359.6], [54.6, .7, 376]], secs: 7, fov: 46 }), 1.3, LOTS[0], shot('group', ['dazza', 'madman', 'dima'], { from: 0 }), LOTS[1], LOTS[2], .3,
     G => G.black(function* () { G.time(6.6); const [x, z] = G.spot(50, -12), y = G.PL.facing(PI); G.put('crispin', x, z, y, 'hips'); G.put('bigsteve', ...G.spot(50.4, -13.7), G.PL.facing(0), 'clip'); G.face('crispin', 'bigsteve'); G.face('bigsteve', 'crispin'); }), shot('two', 'crispin', 'bigsteve'), .3, CARD[0], CARD[1], shot('close', 'crispin'), CARD[2], shot('close', 'bigsteve'), CARD[3], shot('over', 'bigsteve', 'crispin'), CARD[4], CARD[5], .4]);
 }
 // Down the paddock at about head height, right along the front of it with the tank open. It goes out where that lands, and there's steam coming off it. Gives back how long he's been at it
 function fly(G, slop, wet, out) {
   const B = N.blaze, F = B.fire, h = G.hum('duster', 60), S = { t: 0 }; let mist = 0, heard = 0; const hot = [];      // (hot: what's been put out, and is still steaming)
   G.fly('duster', (st, dt) => {
-    const t = S.t += dt, v = 38, z = 304 - t * v, x = .6 + Math.sin(t * .5) * 1.2, y = G.h(x, clamp(z, 120, 300)) + 9 + Math.max(0, 172 - z) * .28 + Math.max(0, z - 262) * .22; st.pos.set(x, y, z); st.yaw = PI; st.pitch = z < 172 ? -.16 : z > 262 ? .12 : 0; st.roll = Math.sin(t * 1.3) * .05; st.landed = false; st.spd = v; st.vel.set(0, 0, -v); h.at(st.pos, 1.5, 1.05 - clamp((st.pos.z - G.camera.position.z) / -400, -.1, .1));
-    if (z < 236 && z > 150) { B.haze = 0; for (let i = (G.lite ? 330 : 700) * dt + Math.random(); i >= 1; i--) slop.drop(x + (Math.random() < .8 ? rnd(-6, 6) : rnd(4, 14)), y - rnd(.7, 1.3), z + rnd(-2.5, 1), rnd(-1.4, 2.2), -rnd(4, 8), -rnd(10, 18)); if ((mist += dt) > (G.lite ? .034 : .015)) { mist = 0; B.smoke(x + rnd(-5.5, 5.5), y - rnd(1, 2), z + rnd(-1, 1), rnd(1.7, 3), rnd(1.1, 1.7), { glow: 0, muck: 1, vx: rnd(-1, 2), vy: -6.5 - rnd(0, 3), vz: -14, thick: 1 }); } }
+    const t = S.t += dt, v = 38, z = 484 - t * v, x = 35.6 + Math.sin(t * .5) * 1.2, y = G.h(x, clamp(z, 300, 480)) + 9 + Math.max(0, 352 - z) * .28 + Math.max(0, z - 442) * .22; st.pos.set(x, y, z); st.yaw = PI; st.pitch = z < 352 ? -.16 : z > 442 ? .12 : 0; st.roll = Math.sin(t * 1.3) * .05; st.landed = false; st.spd = v; st.vel.set(0, 0, -v); h.at(st.pos, 1.5, 1.05 - clamp((st.pos.z - G.camera.position.z) / -400, -.1, .1));
+    if (z < 416 && z > 330) { B.haze = 0; for (let i = (G.lite ? 330 : 700) * dt + Math.random(); i >= 1; i--) slop.drop(x + (Math.random() < .8 ? rnd(-6, 6) : rnd(4, 14)), y - rnd(.7, 1.3), z + rnd(-2.5, 1), rnd(-1.4, 2.2), -rnd(4, 8), -rnd(10, 18)); if ((mist += dt) > (G.lite ? .034 : .015)) { mist = 0; B.smoke(x + rnd(-5.5, 5.5), y - rnd(1, 2), z + rnd(-1, 1), rnd(1.7, 3), rnd(1.1, 1.7), { glow: 0, muck: 1, vx: rnd(-1, 2), vy: -6.5 - rnd(0, 3), vz: -14, thick: 1 }); } }
     // (it's a good half a second behind him by the time it's down)
-    const land = z + 20; if (z < 212) { F.douse((a, b) => b > land); for (const p of [...B.pools]) if (p.z > land) { B.pools.splice(B.pools.indexOf(p), 1); hot.push([p.x, p.z, 0]); if (heard < 3 && p.z < 204 - heard * 15) { heard++; G.sySfx('douse', V.set(p.x, G.h(p.x, p.z) + 1, p.z).clone(), 1, 1.02 - heard * .09, 26); } } } if (z < 158) wet(); if (z < 118) out(); if (z < 60) G.fly('duster', null);
+    const land = z + 20; if (z < 392) { F.douse((a, b) => b > land); for (const p of [...B.pools]) if (p.z > land) { B.pools.splice(B.pools.indexOf(p), 1); hot.push([p.x, p.z, 0]); if (heard < 3 && p.z < 384 - heard * 15) { heard++; G.sySfx('douse', V.set(p.x, G.h(p.x, p.z) + 1, p.z).clone(), 1, 1.02 - heard * .09, 26); } } } if (z < 338) wet(); if (z < 298) out(); if (z < 240) G.fly('duster', null);
   }); G.also((function* () { for (;;) { const dt = yield* tick(); slop.step(dt); for (const q of hot) { q[2] += dt; if (Math.random() < dt * (G.lite ? 1.8 : 4) * Math.exp(-q[2] / 3.4)) B.smoke(q[0] + rnd(-3, 3), G.h(q[0], q[1]) + rnd(.2, .9), q[1] + rnd(-2.6, 2.6), rnd(1.5, 2.8), rnd(2.4, 4), { glow: 0, grey: rnd(.5, .72), vy: rnd(1.3, 3), vx: rnd(.1, 1.2), thick: .4 }); } } })()); return S;
 }
 // everybody who's left, in two rows, with a sheet over them, and the first two in the barrow
 function laid(G) {
-  const k = new FP.Kit(), sheet = 0xd8d3c4, boot = 0x17181b, y0 = G.h(19, 190); for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1, x = 19.5 + s * 1.7, z = 188.4 + Math.floor(i / 2) * 1.5, y = G.h(x, z) - y0; k.ball(.5, sheet, x, y + .1, z, 1.72, .36, .52, 14).ball(.16, sheet, x + s * .78, y + .16, z, 1, .8, 1, 10); for (const q of [1, -1]) k.box(.09, .24, .1, boot, x - s * .95, y + .12, z + q * .11, 0, 0, s * .25); } const m = G.prop(k.mesh()); m.position.y = y0;
-  const b = new FP.Kit(), g = 0x2f5a3c, h = 0x8a6a42; b.box(.62, .05, .9, g, 0, .5, 0).box(.05, .26, .96, g, .33, .62, 0, 0, 0, -.25).box(.05, .26, .96, g, -.33, .62, 0, 0, 0, .25).box(.7, .28, .05, g, 0, .62, .48, .3).tube(.2, .09, 0x17181b, 0, .2, .66, 0, 0, HP, 16).ball(.3, sheet, 0, .74, .05, .9, .6, 1.5, 12).ball(.27, sheet, .06, .9, .1, .9, .6, 1.5, 12); for (const s of [1, -1]) { b.tube(.022, 1.7, h, s * .26, .47, -.32, HP - .08, 0, 0, 8).box(.04, .46, .04, g, s * .26, .24, -.32); for (const q of [0, 1]) b.box(.1, .11, .25, boot, s * .12 + q * .05, .8 + q * .17, -.72 - q * .05, -.3); } const w = G.prop(b.mesh()); w.position.set(22.4, G.h(22.4, 186.1), 186.1); w.rotation.y = -2.5;
+  const k = new FP.Kit(), sheet = 0xd8d3c4, boot = 0x17181b, y0 = G.h(54, 370); for (let i = 0; i < 16; i++) { const s = i % 2 ? 1 : -1, x = 54.5 + s * 1.7, z = 368.4 + Math.floor(i / 2) * 1.5, y = G.h(x, z) - y0; k.ball(.5, sheet, x, y + .1, z, 1.72, .36, .52, 14).ball(.16, sheet, x + s * .78, y + .16, z, 1, .8, 1, 10); for (const q of [1, -1]) k.box(.09, .24, .1, boot, x - s * .95, y + .12, z + q * .11, 0, 0, s * .25); } const m = G.prop(k.mesh()); m.position.y = y0;
+  const b = new FP.Kit(), g = 0x2f5a3c, h = 0x8a6a42; b.box(.62, .05, .9, g, 0, .5, 0).box(.05, .26, .96, g, .33, .62, 0, 0, 0, -.25).box(.05, .26, .96, g, -.33, .62, 0, 0, 0, .25).box(.7, .28, .05, g, 0, .62, .48, .3).tube(.2, .09, 0x17181b, 0, .2, .66, 0, 0, HP, 16).ball(.3, sheet, 0, .74, .05, .9, .6, 1.5, 12).ball(.27, sheet, .06, .9, .1, .9, .6, 1.5, 12); for (const s of [1, -1]) { b.tube(.022, 1.7, h, s * .26, .47, -.32, HP - .08, 0, 0, 8).box(.04, .46, .04, g, s * .26, .24, -.32); for (const q of [0, 1]) b.box(.1, .11, .25, boot, s * .12 + q * .05, .8 + q * .17, -.72 - q * .05, -.3); } const w = G.prop(b.mesh()); w.position.set(57.4, G.h(57.4, 366.1), 366.1); w.rotation.y = -2.5;
 }
 
-export const NIGHT = [post, fight, burner, dawn];
+export const NIGHT = [pigs, post, fight, burner, dawn];
