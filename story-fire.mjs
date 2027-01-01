@@ -27,6 +27,8 @@ export class CropFire {
   // picked before anybody got here: the stalks are all that's left. ok(x, z): which bits
   pick(ok) { for (let a = 0; a < this.s.length; a++) if (this.id[a] >= 0 && this.s[a] === 1 && ok(this.X[a], this.Z[a])) { this.s[a] = 0; this.total--; this.look(this.id[a], 1); } }
   // flattened, right down to the dirt
+  // trod: it's only been knocked flat (and if it's burnt already, it stays burnt)
+  trod(x, z, r) { for (const a of this.round(x, z, r)) if (this.s[a] === 1) { this.total--; this.s[a] = 0; this.look(this.id[a], 200 + Math.floor(Math.random() * 8)); } }
   flat(x, z, r) { for (const a of this.round(x, z, r)) { if (this.s[a] === 1) this.total--; this.s[a] = 0; this.look(this.id[a], 0); } }
   // been through here already: burnt, but nobody's counting it
   scar(x, z, r) { for (const a of this.round(x, z, r)) { if (this.s[a] !== 1) continue; this.total--; this.s[a] = 0; this.look(this.id[a], 2); } }

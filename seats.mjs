@@ -8,7 +8,7 @@
 //   sticks: the tops of the levers or joysticks, left and right (null: that hand's on a knee)
 // A bigger or smaller machine only needs its numbers changed here: hands and feet work themselves out.
 import * as THREE from 'three';
-import { toChest, HOLDS, ARM, armTo } from './hands.mjs?v=2';
+import { toChest, HOLDS, ARM, armTo } from './hands.mjs?v=3';
 
 const rad = Math.PI / 180, V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp;
 export const SEATS = {

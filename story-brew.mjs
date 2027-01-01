@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { voice, shot, must, pick, play, chat, Quips } from './story.mjs?v=7';
 import * as FP from './fun-props.mjs?v=5';
-import { HOLDS } from './hands.mjs?v=2';
+import { HOLDS } from './hands.mjs?v=3';
 import { Trip, Road, Lots, Party, Pixels, mushroom, pie, golfball, hat, stubby, gnome, mark, markPaint } from './trip.mjs?v=4';
 
 const T3 = THREE.Vector3, PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };

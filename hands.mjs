@@ -308,6 +308,10 @@ export function giveTo(P, K, how, o, r = [0, 0, 0], at = [0, 0, 0]) {
 // butt: how far back it goes to the shoulder   way: how it's carried (arms: out in front of the face; over: across the shoulder)
 export const GUNS = {
   pistol: { way: 'arms', grip: [-.045, -.01, 'fist'], fore: [-.05, .005, 'round'] },
+  revolver: { way: 'arms', grip: [-.05, -.038, 'fist'], fore: [-.055, -.022, 'round'] },
+  nailer: { way: 'arms', grip: [-.062, -.02, 'fist'], fore: [-.065, -.004, 'round'] },
+  sawn: { way: 'hip', grip: [-.045, -.085, 'hold'], fore: [-.004, .15, 'under'] },
+  smg: { way: 'shoulder', grip: [-.055, -.045, 'fist'], fore: [-.012, .18, 'under'], butt: -.26 },
   shotgun: { way: 'shoulder', grip: [-.02, -.03, 'hold'], fore: [0, .2, 'under'], butt: -.26 },
   rifle: { way: 'shoulder', grip: [-.06, -.05, 'fist'], fore: [.02, .2, 'under'], butt: -.28 },
   sniper: { way: 'shoulder', grip: [-.055, -.13, 'fist'], fore: [.01, .16, 'under'], butt: -.39 },

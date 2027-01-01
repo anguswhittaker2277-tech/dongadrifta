@@ -528,7 +528,7 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 <link rel="stylesheet" href="./menus.css?v=3">
 <link rel="stylesheet" href="./darts.css">
 <link rel="stylesheet" href="./fun.css?v=5">
-<link rel="stylesheet" href="./story.css?v=8">
+<link rel="stylesheet" href="./story.css?v=9">
 <div id="view"></div>
 
 <div id="adult" hidden role="dialog" aria-modal="true" aria-labelledby="adH" aria-describedby="adP">
@@ -785,8 +785,8 @@ import { LapBook, joinServer } from './server-link.mjs?v=2';
 import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=3';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { createMachineLod } from './machine-lod.mjs?v=2';
-import { GRIPS, HAND_VS, armsTo, bakeHands, fromWorld, giveTo, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=2';
-import { PERCH, RIDERS, SEATS, brakeAt, eyeOf, hangIn, hipsUp, kneel, offSeat, perch, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=6';
+import { GRIPS, HAND_VS, armsTo, bakeHands, fromWorld, giveTo, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=3';
+import { PERCH, RIDERS, SEATS, brakeAt, eyeOf, hangIn, hipsUp, kneel, offSeat, perch, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=7';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
 import { TOWN, SEAL, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
 import { buildWarren } from './warren.mjs?v=5';
@@ -3694,28 +3694,48 @@ function groundAt(x, z, fromY, fallback) {
   if (PILES.length && !PILE_OFF) { const ph = pileHeightAt(x, z); if (ph > y && ph <= fromY + 0.05) y = ph; }   // dirt piles are solid ground
   if (LAD_ON) { const ry = siloRoofY(x, z, fromY); if (ry > y && ry <= fromY + 0.05) y = ry; }
   if (FMX_ON) { const fh = fmxHeight(x, z); if (fh > y && fh <= fromY + 0.05) y = fh; }   // FMX ramps   // silo roofs are walkable from above
+  if (SOLIDS.length) { const t = solidTop(x, z, fromY + .05); if (t !== null && t > y) y = t; }
   return y;
 }
 function castHit(origin, dir, far) {
   ray.set(origin, dir); ray.far = far;
   const h = ray.intersectObject(collider, false)[0] || null;
   if (!STRUCTS.ready) return h;
-  let g = THF.gate.root ? thfGateRay(origin, dir, h ? h.distance : far) : null; if (BALES.length) g = baleRay(origin, dir, g ? g.distance : h ? h.distance : far) || g;
+  let g = THF.gate.root ? thfGateRay(origin, dir, h ? h.distance : far) : null; if (SOLIDS.length) g = solidRay(origin, dir, g ? g.distance : h ? h.distance : far) || g;
   return structRay(origin, dir, g ? g.distance : h ? h.distance : far) || g || h;
 }
-// Round modules the story's left lying about for people to hide behind: { pos: the middle of it, axis: which way it lies }. They stop bullets, and you (see cpModPush)
-const BALES = [], BALE = { R: 1.19, H: 1.19 };
-function baleRay(o, d, far) {
-  let best = null, t1 = far; const { R, H } = BALE;
-  for (const M of BALES) {
-    const X = o.x - M.pos.x, Y = o.y - M.pos.y, Z = o.z - M.pos.z, k = X * d.x + Y * d.y + Z * d.z; if (k > 1.7 || -k - 1.7 > t1 || X * X + Y * Y + Z * Z - k * k > 2.9) continue;
-    const a = M.axis.x, b = M.axis.z, u = X * a + Z * b, w = X * b - Z * a, du = d.x * a + d.z * b, dw = d.x * b - d.z * a, A = dw * dw + d.y * d.y, B = w * dw + Y * d.y, D = B * B - A * (w * w + Y * Y - R * R); let t = -1, nu = 0, nw = 0, ny = 0;
-    if (A > 1e-9 && D >= 0) { const s = (-B - Math.sqrt(D)) / A; if (s > 0 && Math.abs(u + du * s) <= H) { t = s; nw = (w + dw * s) / R; ny = (Y + d.y * s) / R; } }
-    if (Math.abs(du) > 1e-9) { const s = (-Math.sign(du) * H - u) / du; if (s > 0 && (t < 0 || s < t) && (w + dw * s) ** 2 + (Y + d.y * s) ** 2 <= R * R) { t = s; nu = -Math.sign(du); nw = ny = 0; } }
-    if (t > 0 && t < t1) { t1 = t; best = { distance: t, point: null, face: { normal: new THREE.Vector3(nu * a + nw * b, ny, nu * b - nw * a) }, object: null, bale: M }; }
+/* What the story's left standing about for people to get behind: { pos: the middle of the bottom of it, tall, and either r (how far round it is) or yaw, hl and hw (half of it along the way
+   it's pointing, and half of it across) }. They stop bullets, and you (see solidOut). ray or push: false, and there's something in there already that does that. top: you can stand on it.
+   steel: sparks. skin: a bullet leaves a hole in it. hit(p, n): it's just copped one */
+const SOLIDS = [];
+function solidRay(o, d, far) {
+  let best = null, t1 = far;
+  for (const M of SOLIDS) {
+    if (M.ray === false) continue; const X = o.x - M.pos.x, Y = o.y - M.pos.y, Z = o.z - M.pos.z; let t = -1, nx = 0, ny = 0, nz = 0;
+    if (M.r) {
+      const a = d.x * d.x + d.z * d.z, b = X * d.x + Z * d.z, c = X * X + Z * Z - M.r * M.r, D = b * b - a * c; if (c <= 0 ? Y < M.tall : D < 0) continue;
+      if (c > 0 && a > 1e-9) { const k = (-b - Math.sqrt(D)) / a, y = Y + d.y * k; if (k > 0 && y > -.6 && y < M.tall) { t = k; nx = (X + d.x * k) / M.r; nz = (Z + d.z * k) / M.r; } }
+      if (t < 0 && d.y < 0 && Y > M.tall) { const k = (M.tall - Y) / d.y; if ((X + d.x * k) ** 2 + (Z + d.z * k) ** 2 < M.r * M.r) { t = k; ny = 1; } }
+    } else {
+      const u = X * M.s + Z * M.c, w = X * M.c - Z * M.s, du = d.x * M.s + d.z * M.c, dw = d.x * M.c - d.z * M.s; let a = 0, b = t1, side = -1;
+      const slab = (p, v, lo, hi, i) => { if (Math.abs(v) < 1e-9) return p > lo && p < hi; let m = (lo - p) / v, n = (hi - p) / v; if (m > n) [m, n] = [n, m]; if (m > a) { a = m; side = i; } b = Math.min(b, n); return a < b; };
+      if (!slab(u, du, -M.hl, M.hl, 0) || !slab(w, dw, -M.hw, M.hw, 1) || !slab(Y, d.y, -.6, M.tall, 2) || side < 0) continue;
+      t = a; if (side === 0) { const k = -Math.sign(du); nx = k * M.s; nz = k * M.c; } else if (side === 1) { const k = -Math.sign(dw); nx = k * M.c; nz = -k * M.s; } else ny = -Math.sign(d.y);
+    }
+    if (t > 0 && t < t1) { t1 = t; best = { distance: t, point: null, face: { normal: new THREE.Vector3(nx, ny, nz) }, object: null, solid: M }; }
   }
   if (best) best.point = o.clone().addScaledVector(d, best.distance); return best;
 }
+// Out of the way of them you go. (Near enough to the top of one, and you're up on it)
+function solidOut(p, r) {
+  for (const M of SOLIDS) {
+    if (M.push === false || p.y > M.pos.y + M.tall - .3) continue; const X = p.x - M.pos.x, Z = p.z - M.pos.z;
+    if (M.r) { const d = Math.hypot(X, Z) || .01, k = M.r + r - d; if (k > 0) { p.x += X / d * k; p.z += Z / d * k; } continue; }
+    const u = X * M.s + Z * M.c, w = X * M.c - Z * M.s, a = M.hl + r - Math.abs(u), b = M.hw + r - Math.abs(w); if (a <= 0 || b <= 0) continue; const du = a < b ? Math.sign(u) * a : 0, dw = a < b ? 0 : Math.sign(w) * b; p.x += du * M.s + dw * M.c; p.z += du * M.c - dw * M.s;
+  }
+}
+// the top of whatever's there that you can stand on
+function solidTop(x, z, y) { for (const M of SOLIDS) { const h = M.pos.y + M.tall; if (!M.top || h > y) continue; const X = x - M.pos.x, Z = z - M.pos.z; if (M.r ? X * X + Z * Z < M.r * M.r : Math.abs(X * M.s + Z * M.c) < M.hl && Math.abs(X * M.c - Z * M.s) < M.hw) return h; } return null; }
 // out past the yard, in the fields and on the MX lane, the scan's ragged fringe isn't ground or walls: the paddock surface is
 function scanFringe(x, z) { return ((MX.ready && mxIn(x, z)) || onFarm(x, z) || roadAccess(x, z) || PL.drivable(x, z)) && !insideYard(x, z); }
 function insidePoly(x, z) { return insideYard(x, z) || (MX.ready && mxIn(x, z)) || onFarm(x, z) || roadAccess(x, z) || PL.drivable(x, z); }
@@ -15316,6 +15336,11 @@ const WEAPONS = {
   pistol:  { label: 'Pistol', kind: 'gun', dmg: 16, rate: 4.5, mag: 12, reload: 1.1, spread: 0.006, range: 140, give: 120, snd: 'g_pistol', kick: 0.012, auto: false },
   shotgun: { label: 'Pump shotgun', kind: 'gun', dmg: 10, pellets: 9, rate: 1.15, mag: 6, reload: 2.2, spread: 0.055, range: 45, give: 48, snd: 'g_shotgun', kick: 0.05, auto: false },
   rifle:   { label: 'Assault rifle', kind: 'gun', dmg: 12, rate: 10, mag: 30, reload: 1.8, spread: 0.012, range: 220, give: 330, snd: 'g_rifle', kick: 0.008, auto: true },
+  // these four aren't in the gun locker. They come off whoever's carrying them (see syGrab). neat: nothing comes out of the side of it. nails: no bang and no flash
+  revolver: { label: 'Revolver', kind: 'gun', dmg: 42, rate: 2.4, mag: 6, reload: 1.9, spread: 0.004, range: 160, give: 36, snd: 'sy_revolver', kick: 0.034, auto: false, neat: true },
+  sawn:     { label: 'Sawn-off', kind: 'gun', dmg: 10, pellets: 16, rate: 3.2, mag: 2, reload: 1.4, spread: 0.1, range: 28, give: 24, snd: 'sy_sawn', kick: 0.07, auto: false, neat: true },
+  smg:      { label: 'Submachine gun', kind: 'gun', dmg: 9, rate: 12, mag: 32, reload: 1.6, spread: 0.02, range: 140, give: 320, snd: 'sy_smg', kick: 0.006, auto: true },
+  nailer:   { label: 'Nail gun', kind: 'gun', dmg: 9, rate: 7, mag: 60, reload: 1.9, spread: 0.014, range: 80, give: 240, snd: 'sy_nailer', kick: 0.004, auto: true, neat: true, nails: true },
   sniper:  { label: 'Sniper rifle', kind: 'gun', dmg: 110, rate: 0.75, mag: 5, reload: 2.4, spread: 0.0008, range: 700, give: 35, snd: 'g_sniper', kick: 0.06, auto: false, scope: true },
   minigun: { label: 'Minigun', kind: 'gun', dmg: 9, rate: 28, mag: 600, reload: 0, spread: 0.03, range: 220, give: 1200, snd: 'g_mini', kick: 0.004, auto: true, spin: true, slow: 0.55 },
   grenade: { label: 'Grenades', kind: 'throw', give: 10, fuse: 2.4, R: 8.5, pw: 1, speed: 17 },
@@ -15339,6 +15364,7 @@ function wpnMats() {
   WMAT.gun = new THREE.MeshLambertMaterial({ color: 0x1d1f22 }); WMAT.gunL = new THREE.MeshLambertMaterial({ color: 0x3b3f44 }); WMAT.wood = new THREE.MeshLambertMaterial({ color: 0x6b4426 });
   WMAT.olive = new THREE.MeshLambertMaterial({ color: 0x3f4a2c }); WMAT.red = new THREE.MeshLambertMaterial({ color: 0xa3261c }); WMAT.glass = new THREE.MeshLambertMaterial({ color: 0x5e8a3a, transparent: true, opacity: 0.85 });
   WMAT.locker = new THREE.MeshLambertMaterial({ color: 0x33452f }); WMAT.lockerD = new THREE.MeshLambertMaterial({ color: 0x263423 }); WMAT.crate = new THREE.MeshLambertMaterial({ color: 0x55602f });
+  WMAT.steel = new THREE.MeshLambertMaterial({ color: 0xa9aeb2 }); WMAT.yellow = new THREE.MeshLambertMaterial({ color: 0xe0a818 });
   WMAT.wreck = new THREE.MeshLambertMaterial({ color: 0x241f1c }); WMAT.wreck2 = new THREE.MeshLambertMaterial({ color: 0x3a2e26 });
   const disc = (inner, outer, rim) => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 2, 32, 32, 30);
     g.addColorStop(0, inner); g.addColorStop(0.45, inner); g.addColorStop(0.55, rim); g.addColorStop(1, outer); x.fillStyle = g; x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
@@ -15406,6 +15432,11 @@ function wpnGunModel(id) {
   if (id === 'pistol') { B(0.035, 0.05, 0.2, WMAT.gun, 0, 0.02, 0.06); B(0.032, 0.1, 0.045, WMAT.gunL, 0, -0.04, -0.01); }
   else if (id === 'shotgun') { C(0.018, 0.7, WMAT.gun, 0, 0.03, 0.3); C(0.024, 0.2, WMAT.wood, 0, 0, 0.22); B(0.04, 0.07, 0.28, WMAT.wood, 0, -0.02, -0.12); }
   else if (id === 'rifle') { B(0.04, 0.07, 0.45, WMAT.gun, 0, 0.02, 0.12); C(0.012, 0.25, WMAT.gun, 0, 0.03, 0.46); B(0.03, 0.14, 0.05, WMAT.gunL, 0, -0.07, 0.12); B(0.035, 0.06, 0.2, WMAT.gunL, 0, 0, -0.18); B(0.028, 0.1, 0.04, WMAT.gunL, 0, -0.055, -0.055).rotation.x = -0.25; }
+  else if (id === 'revolver') { B(0.026, 0.04, 0.085, WMAT.steel, 0, 0.022, 0.005); C(0.0115, 0.17, WMAT.steel, 0, 0.036, 0.135); B(0.012, 0.014, 0.15, WMAT.steel, 0, 0.018, 0.125); C(0.026, 0.055, WMAT.gunL, 0, 0.022, 0.02, 9); B(0.006, 0.014, 0.008, WMAT.gun, 0, 0.053, 0.21); B(0.008, 0.026, 0.014, WMAT.gunL, 0, 0.052, -0.04).rotation.x = -0.5; B(0.03, 0.1, 0.044, WMAT.wood, 0, -0.045, -0.038).rotation.x = -0.35; }
+  else if (id === 'sawn') { for (const s of [1, -1]) C(0.0155, 0.36, WMAT.gun, s * 0.0155, 0.032, 0.2, 9); B(0.05, 0.034, 0.17, WMAT.wood, 0, 0.004, 0.15); B(0.046, 0.06, 0.1, WMAT.steel, 0, 0.016, -0.015); B(0.034, 0.11, 0.05, WMAT.wood, 0, -0.045, -0.085).rotation.x = -0.6; }
+  else if (id === 'smg') { B(0.04, 0.062, 0.32, WMAT.gun, 0, 0.022, 0.07); C(0.012, 0.12, WMAT.gunL, 0, 0.03, 0.28); B(0.046, 0.05, 0.12, WMAT.gunL, 0, 0.004, 0.18); B(0.024, 0.19, 0.042, WMAT.gunL, 0, -0.1, 0.085).rotation.x = 0.14; B(0.028, 0.095, 0.04, WMAT.gunL, 0, -0.052, -0.045).rotation.x = -0.25; B(0.02, 0.016, 0.18, WMAT.gunL, 0, 0.034, -0.17); B(0.026, 0.1, 0.02, WMAT.gun, 0, 0.008, -0.26); B(0.01, 0.02, 0.012, WMAT.gun, 0, 0.062, 0.21); }
+  // (the nose of it's what you point at the wood, and that's the nails, along the bottom)
+  else if (id === 'nailer') { C(0.043, 0.17, WMAT.yellow, 0, 0.032, 0.05, 12); C(0.047, 0.035, WMAT.gun, 0, 0.032, -0.05, 12); C(0.03, 0.04, WMAT.gun, 0, 0.032, 0.155, 10); B(0.024, 0.034, 0.08, WMAT.steel, 0, 0.026, 0.21); B(0.033, 0.13, 0.046, WMAT.gun, 0, -0.06, -0.02).rotation.x = -0.12; B(0.02, 0.042, 0.25, WMAT.gunL, 0, -0.05, 0.11).rotation.x = -0.42; C(0.012, 0.05, WMAT.red, 0, -0.125, -0.05); }
   else if (id === 'sniper') { B(0.04, 0.06, 0.55, WMAT.olive, 0, 0.01, 0.08); C(0.011, 0.5, WMAT.gun, 0, 0.03, 0.55); C(0.024, 0.26, WMAT.gun, 0, 0.08, 0.1, 10); B(0.035, 0.07, 0.22, WMAT.olive, 0, -0.01, -0.28); B(0.028, 0.095, 0.04, WMAT.olive, 0, -0.05, -0.135).rotation.x = -0.25; }
   else if (id === 'minigun') { const sp = g.userData.spin = new THREE.Group(); sp.position.y = 0.02; for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283; sp.add(C(0.011, 0.6, WMAT.gun, Math.cos(a) * 0.04, Math.sin(a) * 0.04, 0.34)); } g.add(sp); C(0.07, 0.24, WMAT.gunL, 0, 0.02, -0.02, 10); B(0.03, 0.12, 0.05, WMAT.gun, 0, -0.08, -0.02); C(0.013, 0.2, WMAT.gun, 0, 0.135, 0.06); for (const z of [-0.02, 0.05]) B(0.014, 0.06, 0.014, WMAT.gun, 0, 0.105, z); }
   else if (id === 'rpg') { C(0.05, 0.95, WMAT.olive, 0, 0.06, 0.08, 10); const w = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 8), WMAT.olive); w.rotation.x = Math.PI / 2; w.position.set(0, 0.06, 0.62); g.add(w); B(0.03, 0.1, 0.045, WMAT.gun, 0, -0.04, 0); }
@@ -16037,7 +16068,7 @@ function raySphere(o, d, c, r, far) { const ox = c.x - o.x, oy = c.y - o.y, oz =
 function wpnTrace(o, d, far) {
   let best = { t: far, kind: 'none' };
   const h = castHit(o, d, far);
-  if (h && h.distance < best.t) { best = { t: h.distance, kind: h.struct ? 'struct' : 'world', part: h.struct || null, n: h.face ? (h.struct ? _w1.copy(h.face.normal) : _w1.copy(h.face.normal).transformDirection(collider.matrixWorld)).clone() : new THREE.Vector3(0, 1, 0) }; }
+  if (h && h.distance < best.t) { best = { t: h.distance, kind: h.struct ? 'struct' : 'world', part: h.struct || null, solid: h.solid || null, n: h.face ? (h.struct ? _w1.copy(h.face.normal) : _w1.copy(h.face.normal).transformDirection(collider.matrixWorld)).clone() : new THREE.Vector3(0, 1, 0) }; }
   for (const v of Object.values(VEH)) { if ((v === activeVeh() && (v.kind === 'ground' || v.name === 'para')) || ((MH.pax || SY.tray) && v.name === 'ute') || v === RIDE.v) continue; if (v.kind === 'air' && v.st.crashed) continue;      // (and not the car you're shooting out of)
     let b = solidOBB(v); if (!b && v.kind === 'air' && v.P.r < .6 && !v.st.crashed && !v.gone) { const p = v.st.pos; b = { cx: p.x, cz: p.z, fx: 1, fz: 0, lx: 0, lz: 1, hl: 0.25, hw: 0.25, bottom: p.y, top: p.y + 0.15 }; } if (!b) continue;
     const t = rayOBB(o, d, b, best.t); if (t !== null && t < best.t && t > 0.3) best = { t, kind: 'veh', v }; }
@@ -16052,7 +16083,8 @@ function wpnTrace(o, d, far) {
 }
 function wpnApplyHit(hit, d, dmg, W) {
   const P = hit.point;
-  if (hit.kind === 'world') { wpnDecal(WMAT.hole, P, hit.n, 0.09, scene); for (let k = 0; k < 4; k++) wpnPart(WPN.chip, P, 0.6, _w2.copy(hit.n).multiplyScalar(1 + Math.random() * 2).add(_w3.set((Math.random() - 0.5), Math.random(), (Math.random() - 0.5)))); if (Math.random() < 0.25) sfx('g_ric', P, 0.4, 0.9 + Math.random() * 0.3, 10); return; }
+  if (hit.kind === 'world') { const M = hit.solid; M?.hit?.(P, hit.n); if (M?.steel) { for (let k = 0; k < 4; k++) wpnPart(WPN.spark, P, 0.25, _w2.copy(hit.n).multiplyScalar(2 + Math.random() * 3).add(_w3.set((Math.random() - 0.5) * 2, Math.random() * 2, (Math.random() - 0.5) * 2))); if (Math.random() < (W?.pellets ? 0.2 : 0.8)) metalSound(P, 0.25, 1.3 + Math.random() * 0.4); if (M.skin) wpnDecal(WMAT.hole, P, hit.n, 0.08, scene); return; }
+    wpnDecal(WMAT.hole, P, hit.n, 0.09, scene); for (let k = 0; k < 4; k++) wpnPart(WPN.chip, P, 0.6, _w2.copy(hit.n).multiplyScalar(1 + Math.random() * 2).add(_w3.set((Math.random() - 0.5), Math.random(), (Math.random() - 0.5)))); if (Math.random() < 0.25) sfx('g_ric', P, 0.4, 0.9 + Math.random() * 0.3, 10); return; }
   if (hit.kind === 'struct') {
     const part = hit.part, G = part.group; if (!part || !part.alive) return;
     for (let k = 0; k < 5; k++) wpnPart(WPN.spark, P, 0.25, _w2.copy(hit.n).multiplyScalar(2 + Math.random() * 3).add(_w3.set((Math.random() - 0.5) * 2, Math.random() * 2, (Math.random() - 0.5) * 2)));
@@ -16129,8 +16161,8 @@ function wpnShoot(W) {
     if (!ours && hit.kind !== 'none' && (!A || hit.kind === 'world' || hit.kind === 'struct')) wpnApplyHit(hit, d, W.dmg * (W.pellets ? 1 : 1), W);
     if (k < 3) wpnTracer(muzzle, hit.point);
   }
-  wpnFlashAt(muzzle); sfx(W.snd, muzzle, 1, 0.95 + Math.random() * 0.1, 30);
-  if (W.kind === 'gun' && WPN.cur !== 'minigun' && Math.random() < 0.8) setTimeout(() => sfx('g_tink', F.pos, 0.25, 0.9 + Math.random() * 0.3, 4), 250 + Math.random() * 200);
+  if (!W.nails) wpnFlashAt(muzzle); sfx(W.snd, muzzle, 1, 0.95 + Math.random() * 0.1, 30);
+  if (W.kind === 'gun' && WPN.cur !== 'minigun' && !W.neat && Math.random() < 0.8) setTimeout(() => sfx('g_tink', F.pos, 0.25, 0.9 + Math.random() * 0.3, 4), 250 + Math.random() * 200);
   wpnKick(W.kick); faunaScare(muzzle, 50);
   if (MP.on && (WPN.cur !== 'minigun' || (WPN.shots++ % 3) === 0)) mpSend({ k: 'sh', f: MP.me, w: WPN.cur, o: [muzzle.x, muzzle.y, muzzle.z].map(mpR), e: ends.slice(0, 3).map(e => [e.x, e.y, e.z].map(mpR)) });
 }
@@ -16478,7 +16510,7 @@ function wpnStep(dt) {
   if (W.spin) { WPN.spin += ((fire ? 1 : 0) - WPN.spin) * Math.min(1, dt * (fire ? SY.arm ? 6 : 1.8 : 1.2)); if (AU.ctx) wpnMiniVoice(WPN.spin); }
   if (W.kind === 'gun') {
     if (fire && WPN.cd <= 0 && WPN.reloadT <= 0 && (!W.spin || WPN.spin > 0.9)) {
-      if ((WPN.mag[id] || 0) > 0) { if (W.auto || !WPN.firePrev || true) { wpnShoot(W); if (!SY.arm || SY.arm.count) WPN.mag[id]--; WPN.cd = 1 / W.rate; } }
+      if ((WPN.mag[id] || 0) > 0) { if (W.auto || !WPN.firePrev || true) { wpnShoot(W); if (!SY.arm || SY.arm.count) WPN.mag[id]--; if (SY.arm) SY.arm.shots++; WPN.cd = 1 / W.rate; } }
       else if ((WPN.ammo[id] || 0) > 0) wpnReload(); else if (!WPN.firePrev) { sfx('g_reload', F.pos, 0.3, 1.6, 4); toast(SY.arm ? SY.arm.empty || 'Out of ammo' : 'Out of ammo: top up at the gun locker', 1.6); }
     }
     if (!fire && W.reload && (WPN.mag[id] || 0) === 0 && (WPN.ammo[id] || 0) > 0 && WPN.reloadT <= 0) wpnReload();
@@ -16552,6 +16584,7 @@ function wpnSynth() {
     lx=e.clientX; ly=e.clientY; lookIdleT=0; if (WPN.thumb) { WPN.thumb.x=lx; WPN.thumb.y=ly; }
   });
   $('wPill').addEventListener('click', () => {
+    if (SY.arm) { sySwap(); return; }
     const choices = ['', ...WPN_ORDER.filter(id => WPN.owned[id])];
     $('wChoices').innerHTML = choices.map(id => {
       const weapon = WEAPONS[id];
@@ -16573,6 +16606,7 @@ function wpnSynth() {
     const c = e.target.closest('.w-card'); if (c) { wpnTake(c.dataset.w); sfx('g_reload', F.pos, 0.5, 1, 5); wpnSheet(); if (!WPN.cur) wpnSelect(c.dataset.w); wpnHud(true); }
     if (e.target.id === 'wAll') { (WPN.lockerSet || WPN_ORDER).forEach(wpnTake); sfx('g_reload', F.pos, 0.6, 1, 5); wpnSheet(); if (!WPN.cur) wpnSelect('rifle'); wpnHud(true); $('wSheet').classList.remove('show'); toast('Loaded up. Tap the weapon name to switch', 2.2); } });
   addEventListener('keydown', e => { if (e.repeat || !e.key) return; const k = e.key.toLowerCase();
+    if (k === 'g' && SY.arm) { sySwap(); return; }
     if (k === 'r' && wpnArmed()) wpnReload(); if (k === 'g' && (activeName === 'foot' || wpnParaCan())) { const own = WPN_ORDER.filter(i => WPN.owned[i]); if (own.length) { const i = own.indexOf(WPN.cur); wpnSelect(i + 1 < own.length ? own[i + 1] : null); } }
     if (k === 'v' && wpnArmed()) { const W = WEAPONS[WPN.cur]; if (W.scope) WPN.scope = !WPN.scope; else if (WPN.cur === 'sticky') wpnDetonate(); } });
 })();
@@ -19366,7 +19400,7 @@ function cpModStep(dt) {
 }
 // modules are solid: push the farmer and light vehicles out; the picker (or anything over 10 t) shoves them
 function cpModPush() {
-  if (!CP.mods.length && !BALES.length) return;
+  if (!CP.mods.length && !SOLIDS.length) return;
   const v = activeVeh();
   const hitBox = (M, px, pz, r) => { const ax = M.axis.x, az = M.axis.z, dx = px - M.pos.x, dz = pz - M.pos.z, u = dx * ax + dz * az, w = -dx * az + dz * ax, eu = CP_HALF + r - Math.abs(u), ew = CP_R + r - Math.abs(w);
     if (eu <= 0 || ew <= 0) return null; return eu < ew ? { x: Math.sign(u) * eu * ax, z: Math.sign(u) * eu * az, d: eu } : { x: -Math.sign(w) * ew * az, z: Math.sign(w) * ew * ax, d: ew }; };
@@ -19378,7 +19412,7 @@ function cpModPush() {
       else { S.pos.x += h.x; S.pos.z += h.z; S.v *= -0.15; if (S.vx !== undefined) { S.vx *= -0.15; S.vz *= -0.15; } if (Math.abs(S.v) > 2) sfx('thud', S.pos, 0.6, 0.7, 20); }
       break;
     }
-  } else if (activeName === 'foot' && F && F.pos) for (const M of BALES.length ? [...CP.mods, ...BALES] : CP.mods) { const h = hitBox(M, F.pos.x, F.pos.z, 0.35); if (h && F.pos.y < M.pos.y + CP_R) { F.pos.x += h.x; F.pos.z += h.z; } }
+  } else if (activeName === 'foot' && F && F.pos) { for (const M of CP.mods) { const h = hitBox(M, F.pos.x, F.pos.z, 0.35); if (h && F.pos.y < M.pos.y + CP_R) { F.pos.x += h.x; F.pos.z += h.z; } } if (SOLIDS.length) solidOut(F.pos, 0.35); }
 }
 
 function cpAnimStep(C, dt) {
@@ -30452,7 +30486,7 @@ function syUi() {
   for (const e of [U.sheet, U.call]) e.addEventListener('click', ev => { const a = ev.target.closest('[data-sy]')?.dataset; if (a) syPress(a.sy, a.id); });
   return U;
 }
-function syHud() { const h = document.documentElement.classList, on = SY.scene || !!SY.end; if (h.contains('syscene') !== on) { h.toggle('syscene', on); actKey = ''; } if (h.contains('syhold') !== !!SY.hold) h.toggle('syhold', !!SY.hold); if (h.contains('sytray') !== !!SY.tray) h.toggle('sytray', !!SY.tray); if (h.contains('symission') !== !!SY.run) h.toggle('symission', !!SY.run); if (h.contains('syarm') !== !!SY.arm) h.toggle('syarm', !!SY.arm); if (h.contains('syroll') !== !!SY.arm?.roll) { const on = h.toggle('syroll', !!SY.arm?.roll); const n = $('jump').querySelector('span'); if (n) n.textContent = on ? 'Roll' : 'jump'; $('jump').setAttribute('aria-label', on ? 'Roll' : 'Jump'); } const cam = !!SY.view && !!SY.bare && !on; if (h.contains('sycam') !== cam) h.toggle('sycam', cam); }
+function syHud() { const h = document.documentElement.classList, on = SY.scene || !!SY.end; if (h.contains('syscene') !== on) { h.toggle('syscene', on); actKey = ''; } if (h.contains('syhold') !== !!SY.hold) h.toggle('syhold', !!SY.hold); if (h.contains('sytray') !== !!SY.tray) h.toggle('sytray', !!SY.tray); if (h.contains('symission') !== !!SY.run) h.toggle('symission', !!SY.run); if (h.contains('syarm') !== !!SY.arm) h.toggle('syarm', !!SY.arm); if (h.contains('syguns') !== SY.arm?.guns?.length > 1) h.toggle('syguns', SY.arm?.guns?.length > 1); if (h.contains('syroll') !== !!SY.arm?.roll) { const on = h.toggle('syroll', !!SY.arm?.roll); const n = $('jump').querySelector('span'); if (n) n.textContent = on ? 'Roll' : 'jump'; $('jump').setAttribute('aria-label', on ? 'Roll' : 'Jump'); } const cam = !!SY.view && !!SY.bare && !on; if (h.contains('sycam') !== cam) h.toggle('sycam', cam); }
 // a tap goes on to the next line, and so do Space and Enter
 // What Dazza could say: buttons along the bottom (or 1, 2 and 3), till he's picked one. Gives back what tells you which
 function syPick(L) {
@@ -30469,7 +30503,7 @@ addEventListener('keydown', e => {
 function sySay(text, cls = '') { const e = syUi().big; e.className = 'ui sy'; e.innerHTML = text; void e.offsetWidth; e.className = 'ui sy show ' + cls; }
 
 /* ---------- lines: the subtitle, the voice and who's talking ---------- */
-const SY_VOX = { url: 'voices-story-v1.bin?v=7', map: null, data: null, base: 0, p: null, bufs: new Map() };
+const SY_VOX = { url: 'voices-story-v1.bin?v=8', map: null, data: null, base: 0, p: null, bufs: new Map() };
 // Matt's and Angus's recordings are in with the rest of theirs; everybody else's lines for this are in the story's own pack
 function syClip(who, text) {
   if (!twVoxOk()) return null; const key = who === 'dazza' && LOOK.g === 'f' ? 'dazzaf' : who, C = twVoxClip(key, text, SY_VOX); if (C) return C;
@@ -30699,6 +30733,12 @@ function syCar(name, x, z, yaw) {
   for (const q of vehInWay(v, x, z, yaw)) syShoo(q); [x, z] = vehRoom(v, x, z, yaw); if (name === activeName) { funPut(x, z, yaw); return v; }      // (and if it's something that's meant to be there, as near as it goes)
   const st = v.state; st.car = null; st.pos.set(x, funH(x, z) + .2, z); st.yaw = yaw; st.v = st.vx = st.vz = st.vy = 0; st.r = st.steer = st.pitch = st.roll = 0; st.air = false; for (let k = 0; k < 30; k++) npcDrive(v, 1 / 60, 0, 0); st.v = st.vx = st.vz = 0; funTow(v); return v;
 }
+// One of the things that gets towed, left standing somewhere. And some more field bins, the same as the one at the pad
+function syTool(id, x, z, yaw) {
+  const I = IMPL.list.find(q => q.D.id === id), own = implOwner(I); if (own) setImpl(own, null); (SY.tools ||= new Set()).add(I); if (I.part) I.part.alive = false; Object.assign(I, { lowered: false, low: 0, fold: I.D.foldWidth ? 1 : 0, foldT: I.D.foldWidth ? 1 : 0, last: null, vOff: 0, yaw });
+  for (const q of vehInWay({ name: 'tool', tool: I, spec: { front: .2, rear: I.D.depth + .1, halfW: implWidth(I) / 2 } }, x, z, yaw)) syShoo(q); I.hitch.set(x, rawGround(x, z, 30), z); implPlace(I); return I;
+}
+function syBins(L) { const R = HV.store.root; return L.map(([x, z, yaw = 0]) => { const b = R.clone(); b.traverse(m => { m.userData = { keep: true }; if (HIGH && m.isMesh) m.castShadow = m.receiveShadow = true; }); b.position.set(x, funH(x, z), z); b.rotation.y = yaw; scene.add(b); SY.props.push(b); return b; }); }
 // Something that isn't in this, that's in the way of it: off home. (You left it there, or a backpacker did)
 function syShoo(q) { if (q.tool) { if (implOwner(q.tool) !== activeName) toolHome(q.tool); return; } if (SY.cars.has(q.name) || q.name === activeName || q.mp) return; if (q.kind === 'air') { if (q.st.landed && !q.st.crashed) rebuildAircraft(q); return; } syEmpty(q); if (q === VEH.bomb || q === VEH.patrol) twCarAway(q); else vehHome(q); }
 // a few at once ([name, x, z, yaw]): all picked up first, so none of them's in the way of where another one's going
@@ -30790,11 +30830,24 @@ function syArm(o = {}) {
   SY.guns ||= { mine: { owned: { ...WPN.owned }, ammo: { ...WPN.ammo }, mag: { ...WPN.mag }, last: WPN.last, stowed: WPN.stowed }, aim: WPN.told.aim, dirty: STRUCTS.dirty, well: Object.values(VEH).filter(v => (v.st || v.state) && !syHarmed(v)) };
   // (the mission's side of it's called from in the middle of the guns: if it goes wrong there, that's the mission's problem and not the game's)
   const ok = (f, back) => (a, b, c) => { try { return f(a, b, c); } catch (x) { console.error('story', x); SY.oops ||= x; return back; } };
-  SY.arm = { load: .9, soft: .3, lock: null, shots: SY.arm?.shots || 0, ...o, targets: o.targets ? ok(o.targets, []) : () => [], boom: o.boom && ok(o.boom), mine: o.mine && ok(o.mine, false) }; WPN.stowed = null; const id = o.gun || 'rpg'; WPN.owned[id] = true; if (o.gun) WPN.mag[id] = WEAPONS[id].mag; if (o.count) WPN.ammo[id] = o.ammo ?? 12; WPN.told.aim = 1; WPN.cd = .25; WPN.firePrev = false; wpnSelect(id); syHud(); return SY.arm;
+  SY.arm = { load: .9, soft: .3, lock: null, shots: SY.arm?.shots || 0, ...o, targets: o.targets ? ok(o.targets, []) : () => [], boom: o.boom && ok(o.boom), mine: o.mine && ok(o.mine, false) }; WPN.stowed = null; const id = o.gun || 'rpg'; WPN.owned[id] = true; if (o.gun) WPN.mag[id] = WEAPONS[id].mag; if (o.count) WPN.ammo[id] = o.ammo ?? 12; if (o.kit) { SY.arm.guns = []; for (const k in o.kit) syGrab(k, 0, o.kit[k]); } WPN.told.aim = 1; WPN.cd = .25; WPN.firePrev = false; wpnSelect(id); syHud(); return SY.arm;
 }
 /* gun: any gun there is, instead of the launcher. (Only the launcher finds its own way to anybody: with a gun it goes where you point it.) Then a target has shot(where, which way) as well, which is told about every bullet that gets it,
    and tall: how far up and down from the middle of it it goes, on top of r. Nobody else gets hurt by them. count: it's what's in the magazine and your
-   pockets (ammo) and no more, blood: yours, when you cop one, and roll: Jump's a dodge roll while you're moving */
+   pockets (ammo) and no more, blood: yours, when you cop one, and roll: Jump's a dodge roll while you're moving.
+   kit: { which gun: [how many in it, how many in your pockets] }, for when you can have more than one of them, and pick more up. SY.arm.guns is what you've got on you */
+const GUN_ROW = ['pistol', 'nailer', 'revolver', 'sawn', 'shotgun', 'smg', 'rifle'], syLoaded = id => (WPN.mag[id] || 0) + (WPN.ammo[id] || 0);
+// Here's another gun, with n in it. Or just what was in it, if you've got one of those. Gives back if it's a new one
+function syGrab(id, n, [mag, more] = []) {
+  const A = SY.arm, W = WEAPONS[id]; if (!A?.guns || !W) return false; const fresh = !A.guns.includes(id); if (!fresh) { WPN.ammo[id] = (WPN.ammo[id] || 0) + n; wpnHud(true); return false; }
+  A.guns.push(id); A.guns.sort((a, b) => GUN_ROW.indexOf(a) - GUN_ROW.indexOf(b)); WPN.owned[id] = true; WPN.mag[id] = mag ?? Math.min(W.mag, n); WPN.ammo[id] = more ?? n - WPN.mag[id]; syHud(); return true;
+}
+// that one, in your hands
+function syDraw(id) { const A = SY.arm; if (!A?.guns?.includes(id) || WPN.cur === id) return; A.gun = id; wpnSelect(id); WPN.cd = Math.max(WPN.cd, .3); toast(WEAPONS[id].label, 1.1); sfx('g_reload', F.pos, .5, 1.4, 5); }
+// the next one along that's got something in it
+function sySwap() { const A = SY.arm; if (!A?.guns || SY.scene || SY.hold) return; const L = A.guns.filter(k => k === A.gun || syLoaded(k)); if (L.length > 1) syDraw(L[(L.indexOf(A.gun) + 1) % L.length]); else toast('That’s the only one you’ve got', 1.3); }
+// Nothing left in it, or in your pockets? Then it's whatever else you've got that has
+function syDryStep(dt) { const A = SY.arm; if (!A?.guns || SY.scene || SY.hold || WPN.reloadT > 0 || F.rollT > 0 || syLoaded(A.gun)) { if (A) A.dry = 0; return; } if ((A.dry = (A.dry || 0) + dt) < .25) return; A.dry = 0; const k = [...GUN_ROW].reverse().find(q => A.guns.includes(q) && syLoaded(q)); if (k) syDraw(k); }
 // is there room in the magazine, and something to put in it?
 const syShort = () => { const id = WPN.cur, W = WEAPONS[id]; return !!W && (WPN.mag[id] || 0) < W.mag && (WPN.ammo[id] || 0) > 0; };
 function syBullet(A, o, d, hit) {
@@ -30850,7 +30903,7 @@ async function syStart(id, from = 0, had = null) {      // (had: what you'd got 
   const M = ST.MISSION[id]; if (!M) return; const no = syNo(); if (no) { toast(no, 2.4); return; } if (!SY.book.open(id)) { toast('That one comes later. Do the ones before it first', 2.4); return; }
   SY.busy = true; SY.hold = true; SY.M = M; if (RAD.st) radioOff(); SY.end = null; $('chalSheet').classList.remove('show'); if (CHAT.open) chatOpen(false); FUN.ui.hi?.classList.remove('show'); if (!BOOK.m.met) { BOOK.m.met = true; BOOK.keep(); } syShut(); audioInit(); releaseControls();
   const U = syUi(), [a, b, c] = U.black.firstChild.children; a.textContent = `Chapter ${ST.CHAPTER.n} · ${ST.CHAPTER.name}`; b.textContent = M.name; c.textContent = ''; U.black.classList.add('title'); SY.want = 1; const slow = setTimeout(() => { if (SY.busy) c.textContent = 'Getting everybody in place…'; }, 2500), nap = ms => new Promise(ok => setTimeout(ok, ms));
-  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=13'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
+  try { const [acts] = await Promise.all([import('./story-acts.mjs?v=14'), Promise.race([twVoxLoad(SY_VOX), nap(7000)]), nap(1700), Promise.race([sySounds(), nap(5000)])]); SY.acts = acts; } catch (e) { console.warn('story', e); SY.busy = SY.hold = false; SY.want = 0; toast('Couldn’t load the story. Check your internet and try again', 4); return; } finally { clearTimeout(slow); }
   SY.busy = false; const late = syAway() || F.dead > 0 || THF.meOn; if (late) { SY.hold = false; SY.want = 0; return; } SY.x = [...had?.x || [false, false]]; SY.bill = new Map(had?.bill); if (had?.was) SY.was = had.was; syBegin(from);
 }
 // Somewhere near a clean slate, and off it goes. from: the stage to pick it up at, if you're having another crack
@@ -30860,8 +30913,8 @@ function syBegin(from) {
   SY.x0 = [...SY.x]; SY.bill0 = new Map(SY.bill); Object.assign(SY, { t: 0, scene: false, skip: false, hold: true, end: null, goal: null, btns: [], tags: [], view: null, quitT: 0, quitR: 0 }); SY.G = syHost(); SY.run = new ST.Run(SY.G, SY.acts.ACTS[SY.M.id], from); golfBall(); syHud(); actKey = '';
 }
 // Everybody and everything let go of. over: that's it, not just a retry. home: and you're off home, so nothing's left out there for you
-// The cotton's only pretending, for as long as a mission's on: how it looks is all that changes, and this puts it back how it really is. The same for the bales and the firelight
-function syFieldBack() { for (const k of SY.burnt?.cotton || []) cfShow(k, CF.cut[k]); for (const k of SY.burnt?.wheat || []) harvCell(k, HARV.cut(k)); SY.burnt = SY.tray = null; SY.spot = 0; F.low = 0; BALES.length = 0; for (const h of SY.hums || []) h.stop(); SY.hums = null; for (const n of AIRS) VEH[n].sy = null; for (const L of WPN.lights || []) L.glow = null; F.rollT = 0; }
+// The cotton's only pretending, for as long as a mission's on: how it looks is all that changes, and this puts it back how it really is. The same for what there was to hide behind, and the firelight
+function syFieldBack() { for (const k of SY.burnt?.cotton || []) cfShow(k, CF.cut[k]); for (const k of SY.burnt?.wheat || []) harvCell(k, HARV.cut(k)); SY.burnt = SY.tray = null; SY.spot = 0; F.low = 0; SOLIDS.length = 0; for (const h of SY.hums || []) h.stop(); SY.hums = null; for (const n of AIRS) VEH[n].sy = null; for (const L of WPN.lights || []) L.glow = null; F.rollT = 0; }
 function syLet(over, home) {
   const R = SY.run, G = SY.G; SY.run = null; if (R) try { R.stop(); } catch (e) { console.warn('story', e); } SY.scene = SY.skip = SY.hold = SY.tune = SY.quiet = false; syTune(); SY.cam = SY.goal = SY.view = null; SY.btns = []; syPick(null); syFx(null); SY.tags = []; SY.said = ''; syTagStep(); syHush(); twMark(null); syMeUp(); syDisarm(); SY.ui?.snap.classList.remove('show');
   syCarsHome(over && !home); for (const k of [...SY.ppl.keys()]) syFree(k); for (const o of SY.props) { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.keep) m.geometry.dispose(); }); } SY.props = []; SY.has = null; if (SY.crew) { SY.crew = false; TW.crew = false; if (!THF.on) { thfPeopleOut(); twCarAway(VEH.bomb); twCarAway(VEH.patrol); } }
@@ -30872,9 +30925,9 @@ function syCarsHome(over) {
   const me = plRealPos(); for (const name of SY.cars) {
     const v = VEH[name]; if (v.kind === 'air') { if (activeName === name) setActive('foot'); const h = SY.homes.get(name); if (h) { v.st.home.pos.copy(h.pos); v.st.home.yaw = h.yaw; SY.homes.delete(name); } rebuildAircraft(v); v.st.sport = false; continue; } if (name === 'bomb' || name === 'patrol' || name === 'ute') { if (activeName === name) funLeave(); }
     if (name === 'bomb' || name === 'patrol') { twCarFix(v); twCarAway(v); } else if (name === 'ute') { v.npc = null; twCarFix(v); mmParkHome(); Object.assign(MM, { inUteT: 0, stolen: false, rest: null, uteHp: undefined, wreckT: 0 }); for (const d of MM.dogs) mmDogTray(d); }
-    else if (over && (activeName === name || Math.hypot(v.state.pos.x - me.x, v.state.pos.z - me.z) < 50)) twCarFix(v);      // (left where you can get back in it)
+    else if (over && !SY.gear?.has(name) && (activeName === name || Math.hypot(v.state.pos.x - me.x, v.state.pos.z - me.z) < 50)) twCarFix(v);      // (left where you can get back in it)
     else { if (activeName === name) funLeave(); vehHome(v); }
-  } SY.cars.clear();
+  } SY.cars.clear(); SY.gear = null; for (const I of SY.tools || []) toolHome(I); SY.tools = null;
 }
 
 /* ---------- how it went ---------- */
@@ -30935,7 +30988,7 @@ function syStep(dt) {
   VIEW.cut = false;
   SY.black = SY.want > SY.black ? Math.min(SY.want, SY.black + dt / .28) : Math.max(SY.want, SY.black - dt / .5); const U = SY.ui; if (U && U.dark !== SY.black) { U.dark = SY.black; U.black.style.opacity = SY.black; U.black.style.display = SY.black ? 'grid' : 'none'; if (!SY.black) U.black.classList.remove('title'); }
   syMarkStep(dt); syRingStep(dt); syBuzz(dt); syEndStep(dt); syTune(); const L = SY.line; if (L && (L.t += dt) >= L.secs) syHush(); if (!SY.run) return;
-  SY.t += dt; const lit = SY.scene ? 1.3 : 1; if (FILL.k !== lit) { FILL.k = lit; WX.dirty = true; } if (SY.scene) { F.hp = 100; MM.sayT = Math.max(MM.sayT, .5); syExtras(); }
+  SY.t += dt; if (SY.arm) syDryStep(dt); const lit = SY.scene ? 1.3 : 1; if (FILL.k !== lit) { FILL.k = lit; WX.dirty = true; } if (SY.scene) { F.hp = 100; MM.sayT = Math.max(MM.sayT, .5); syExtras(); }
   if (SY.me) { SY.me.talk = Math.max(0, SY.me.talk - dt); syPhone(SY.me.pose === 'phone'); }
   if (SY.end) return; if (F.dead > 0 && !SY.scene) SY.run.fail(SY.G.dead || 'You carked it'); const at = SY.run.i, s = SY.run.step(dt); if (SY.run.i !== at) { SY.x0 = [...SY.x]; SY.bill0 = new Map(SY.bill); }      // (what you've got so far's yours to keep, if you have to do the next bit again)
   if (SY.quiet) { SPK.q.length = 0; for (const n of NPC.list) if (!n.sy) { n.root.visible = n.bub.sp.visible = false; n.bub.time = 0; } } syGoalStep(); syTagStep(); if (s === 'passed') syPassed(); else if (s === 'failed') syFailed(SY.run.why);
@@ -30969,7 +31022,7 @@ function syHum(kind, ref = 14) {
 const sySfx = (k, pos, vol = .9, rate = 1, ref = 20) => sfx('sy_' + k, pos || camera.position, vol, rate, ref);
 // (real recordings, CC0 from Freesound: see README. They're fetched the first time you start a mission)
 function sySounds() {
-  if (!AU.ctx) return Promise.resolve(); return SY.sndP ||= Promise.all([fetchLater('story-sfx-v1.bin?v=6').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
+  if (!AU.ctx) return Promise.resolve(); return SY.sndP ||= Promise.all([fetchLater('story-sfx-v1.bin?v=7').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
     const n = new DataView(ab).getUint32(0, true), L = {}; await Promise.all(JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))).map(async ([k, o, l]) => { const b = await new Promise((ok, bad) => { const r = AU.ctx.decodeAudioData(ab.slice(4 + n + o, 4 + n + o + l), ok, bad); if (r && r.catch) r.catch(bad); }); L['sy_' + k] = realTrim(b); }));
     // (name_1, name_2 … are takes of the one sound)
     AU.realVar ||= {}; for (const k in L) { const m = /^(.+)_\d$/.exec(k); if (!m) continue; (AU.realVar[m[1]] ||= []).push(L[k]); L[m[1]] ||= L[k]; delete L[k]; }
@@ -31051,11 +31104,12 @@ function syHost() {
     arm: syArm, disarm: syDisarm, get armed() { return SY.arm; },
     // people with guns: gunOn gives them one (or takes it off them), shoot is what it looks and sounds like when it goes off. ammo: what you've got in your pockets, and more of it. rolling: you can't be hit
     tread: (n, a, sp, dt, turn) => npcWalk(n, a, sp, dt, turn), still(n, dt) { n.sp *= Math.exp(-9 * dt); if (n.sp < .1) n.sp = 0; n.pos.y += (n.gy - n.pos.y) * Math.min(1, dt * 12); }, gunOn(w, id) { const n = syWho(w); wpnHold(n.P, id || null, n.sy.gunC ||= {}); return n.P.gun; }, gunPose, tracer: wpnTracer, shoot(a, b, snd = 'g_pistol', vol = 1, rate = 1) { wpnTracer(a, b); wpnFlashAt(a); sfx(snd, a, vol, rate * (.94 + Math.random() * .12), 30); }, blood: (p, d, n) => wpnBloodSpray(p, d, n), splat: (x, z, s) => wpnSplat(x, funH(x, z), z, s),
-    get ammo() { const id = WPN.cur; return (WPN.ammo[id] || 0) + (WPN.mag[id] || 0); }, take(n) { const id = SY.arm?.gun; if (id) { WPN.ammo[id] = (WPN.ammo[id] || 0) + n; wpnHud(true); } }, short: syShort, reload: () => wpnReload(), get reloading() { return WPN.reloadT > 0; }, get dodging() { return F.rollT > 0; }, heal(k) { F.hp = Math.min(100, F.hp + k); }, singe(k) { wpnHurt(k, null, 'fire'); },
-    // the paddocks: how one bit of the cotton or the wheat looks (see look in crop-view.mjs), a bale to hide behind, and something burning (i: 0 or 1, two of them at most) that lights up everything round it
+    get ammo() { const id = WPN.cur; return (WPN.ammo[id] || 0) + (WPN.mag[id] || 0); }, grab: (id, n) => syGrab(id, n), draw: syDraw, get rounds() { return SY.arm?.guns ? SY.arm.guns.reduce((n, k) => n + syLoaded(k), 0) : syLoaded(WPN.cur); }, get kit() { const K = {}; for (const k of SY.arm?.guns || []) K[k] = [WPN.mag[k] || 0, WPN.ammo[k] || 0]; return K; }, guns: WEAPONS, take(n) { const id = SY.arm?.gun; if (id) { WPN.ammo[id] = (WPN.ammo[id] || 0) + n; wpnHud(true); } }, short: syShort, reload: () => wpnReload(), get reloading() { return WPN.reloadT > 0; }, get dodging() { return F.rollT > 0; }, heal(k) { F.hp = Math.min(100, F.hp + k); }, singe(k) { wpnHurt(k, null, 'fire'); },
+    // solid: something to get behind (see SOLIDS). gear: a machine, left standing there, and tool: one that gets towed (x, z: where its drawbar is). They go home afterwards, wherever you are. bins: field bins, as many as you like
+    // the paddocks: how one bit of the cotton or the wheat looks (see look in crop-view.mjs), and something burning (i: 0 or 1, two of them at most) that lights up everything round it
     // hum: a real sound that goes round and round, wherever at() puts it. fly: a plane, flown by whatever f(st, dt) does with it
     hum: syHum, fly(name, f) { const v = VEH[name]; v.sy = f; return v.st; },
-    cotton: syCrop('cotton'), wheat: syCrop('wheat'), bale(x, z, yaw) { const M = { pos: new THREE.Vector3(x, funH(x, z) + BALE.R - .04, z), axis: new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)) }; BALES.push(M); return M; }, bales: BALES, glow(i, x, y, z, k) { const L = WPN.lights[i]; (L.glow ||= new THREE.Vector4()).set(x, y, z, k); }, DN, bangs: BANG, burn: (x, y, z, life, size) => wpnBurn(new THREE.Vector3(x, y, z), life, size), spray: (x, y, z, k) => wpnSpray(new THREE.Vector3(x, y, z), k), soak: (w, on = true) => syWet(syWho(w), on), muck: syMuck, got(kind) { const x = $('xhair'); x.classList.remove('got', 'kill', 'head'); void x.offsetWidth; x.classList.add('got'); if (kind !== 'hit') x.classList.add('kill'); if (kind === 'head') x.classList.add('head'); }, beam(on, far) { workLight.userData.off = !on; SY.spot = on && +far || 0; },
+    cotton: syCrop('cotton'), wheat: syCrop('wheat'), solid(o) { const M = { yaw: 0, ...o, pos: new THREE.Vector3(o.x, funH(o.x, o.z), o.z), s: Math.sin(o.yaw || 0), c: Math.cos(o.yaw || 0) }; SOLIDS.push(M); return M; }, solids: SOLIDS, gear(name, x, z, yaw) { const v = syCar(name, x, z, yaw); (SY.gear ||= new Set()).add(name); return v; }, tool: syTool, bins: syBins, glow(i, x, y, z, k) { const L = WPN.lights[i]; (L.glow ||= new THREE.Vector4()).set(x, y, z, k); }, DN, bangs: BANG, burn: (x, y, z, life, size) => wpnBurn(new THREE.Vector3(x, y, z), life, size), spray: (x, y, z, k) => wpnSpray(new THREE.Vector3(x, y, z), k), soak: (w, on = true) => syWet(syWho(w), on), muck: syMuck, got(kind) { const x = $('xhair'); x.classList.remove('got', 'kill', 'head'); void x.offsetWidth; x.classList.add('got'); if (kind !== 'hit') x.classList.add('kill'); if (kind === 'head') x.classList.add('head'); }, beam(on, far) { workLight.userData.off = !on; SY.spot = on && +far || 0; },
     // stood on the back of Madman's ute, and going wherever it goes: x across it and z along it (see UTE_RIG). Nothing, and you're off it again. rode: it's just moved
     tray(x, z) { const was = SY.tray; SY.tray = x === undefined ? null : { x, z, yaw: VEH.ute.state.yaw }; if (SY.tray) { syMeUp(); syTray(); camYawF = F.yaw = SY.tray.yaw; camPitchF = .12; camInit = false; placeFarmerRoot(); } else if (was) standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); syHud(); }, rode() { if (SY.tray) syTray(true); },
     // bent double, so the wheat's over your head
