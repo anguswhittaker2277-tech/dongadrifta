@@ -13,7 +13,7 @@ Object.assign(WHO, { Jaxon: WHO.th1, Brayden: WHO.th2, 'Sgt Reid': WHO.c1, 'Cons
 // the story's: Madman and Dima as in render.mjs, and everybody who's only in it. Crispin's other blokes take turns at three voices
 Object.assign(WHO, {
   madman: ['bm_lewis', 'bm_george', 0.6, 0.86], dima: ['am_onyx', 'am_fenrir', 0.7, 0.9], boss: ['bm_lewis', 'am_santa', 0.55, 0.96], dazza: ['am_liam', 'bm_daniel', 0.5, 0.94], dazzaf: ['af_river', 'bf_lily', 0.5, 0.96],
-  crispin: ['bm_fable', 'bm_george', 0.65, 0.98], mummy: ['bf_isabella', 'bf_alice', 0.5, 0.86], bigsteve: ['am_echo', 'am_puck', 0.5, 1.1], lilsteve: ['am_onyx', 'am_michael', 0.6, 0.86],
+  crispin: ['bm_fable', 'bm_george', 0.65, 0.98], mummy: ['bf_isabella', 'bf_alice', 0.5, 0.86], prudence: ['bf_emma', 'bf_isabella', 0.7, 0.98], barnaby: ['bm_lewis', 'bm_george', 0.6, 0.94], bigsteve: ['am_echo', 'am_puck', 0.5, 1.1], lilsteve: ['am_onyx', 'am_michael', 0.6, 0.86],
   steve0: ['am_eric', 'bm_daniel', 0.5, 1], steve1: ['am_adam', 'am_liam', 0.5, 1.05], steve2: ['bm_lewis', 'am_puck', 0.45, 1.02],
 });
 // (whoever's in the soup: a pig who's Madman, the one who's in charge of the pigs, a moon who's Crispin, and a very big Steve)
@@ -21,12 +21,13 @@ Object.assign(WHO, { pig: WHO.madman, boar: WHO.bigsteve, moon: WHO.crispin, gia
 WHO.grounds = ['am_fenrir', 'bm_george', 0.55, 0.92];      // (Steve from Grounds: big, and in a welding mask, which pack_thf.py puts on him)
 WHO.simon = ['am_liam', 'bm_fable', 0.55, 0.95];      // (Simon, who brings you whatever you've rung up for, and he's from Germany: see delivery.mjs)
 const sess = await ort.InferenceSession.create('model_q8.onnx', { intraOpNumThreads: +process.env.THREADS || 4 });
-const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'grounds', 'boar', 'giant'], POSH = ['crispin', 'mummy', 'moon'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
+const MILD = ['shaz', 'merv', 'robbo', 'deb', 'col', 'thommo', 'jodie', 'wayne', 'ness', 'boss', 'dazzaf', 'bigsteve', 'lilsteve', 'steve', 'grounds', 'boar', 'giant'], POSH = ['crispin', 'mummy', 'moon', 'prudence', 'barnaby'], soft = new Set(process.argv[5] ? JSON.parse(fs.readFileSync(process.argv[5])) : []);
 
 // one word on its own is over before anybody's caught it: how it's said, and how slowly
-const SAID = { 'Nah.': ['nˈæə.', .85], '…Nah.': ['nˈæə.', .85], '…Yeah, nah.': ['jˈɛː, nˈæə.', .85], '…Golf.': ['ɡˈɒlf.', .8], 'My clipboard!': ['mˈɑɪ klˈɪpbˌoːd!', .85], 'Par.': ['pˈɑː.', .72], 'Fore!': ['fˈɔː!', .75] };
+const SAID = { 'Nah.': ['nˈæə.', .85], '…Nah.': ['nˈæə.', .85], '…Yeah, nah.': ['jˈɛː, nˈæə.', .85], '…Golf.': ['ɡˈɒlf.', .8], 'My clipboard!': ['mˈɑɪ klˈɪpbˌoːd!', .85], 'Par.': ['pˈɑː.', .72], 'Fore!': ['fˈɔː!', .75], 'Dirt.': ['dˈɜːt.', .74] };
 // and a few that go past too quickly
-const SLOW = { 'Go left! Your other left!': .93, 'Who parked there?': .92, 'Right. Send in Grounds!': .93, 'Cheers, mate!': .84, 'Reloading!': .9, 'They’ve shot Steve!': .92, 'Not the face! It’s for modelling!': .92, 'It’s arson, Steve. It’s a flat rate.': .98 };
+const SLOW = { 'Go left! Your other left!': .93, 'Who parked there?': .92, 'Right. Send in Grounds!': .93, 'Cheers, mate!': .84, 'Reloading!': .9, 'They’ve shot Steve!': .92, 'Not the face! It’s for modelling!': .92, 'It’s arson, Steve. It’s a flat rate.': .98,
+  '…Angus.': .72, 'A swan?': .74, 'Your mother.': .84, 'Drive, you imbecile!': .84, 'And the farmers?': .88, 'Crispin. The roof.': .9, 'Close! Bring it round!': .78, 'Who needs a shed with no windows?': .79, 'They’re for the CHEESE, Steve!': .9 };
 const L = JSON.parse(fs.readFileSync(process.argv[2])), dir = process.argv[3]; fs.mkdirSync(dir, { recursive: true });
 const idx = {}, only = process.argv[4] && process.argv[4] !== 'all' ? process.argv[4].split(',') : null; let i = 0;
 for (const who of Object.keys(L)) { if (only && !only.includes(who)) continue; idx[who] = {}; let j = 0;

@@ -44,7 +44,7 @@ SEATS.patrol = SEATS.bomb;
 const beside = (n, door, o) => { const { wheel, bars, sticks, ...s } = SEATS[n]; return { ...s, x: -s.x, door, ...o }; };
 export const RIDERS = {
   bmw: [beside('bmw', 'FL', { x: .42 }), { x: .38, hip: .76, z: .36, k: .8, floor: [.46, .95], eye: [1.448, .42], door: 'RL' }, { x: -.38, hip: .76, z: .36, k: .8, floor: [.46, .95], eye: [1.448, .42], door: 'RR' }],
-  ute: [beside('ute', 'FL')], suv: [beside('suv', 'FL')], buggy: [beside('buggy', 'FR')], trophy: [beside('trophy', 'FL')], truck: [beside('truck', 'FL')], mack: [beside('mack', 'FL')], bomb: [beside('bomb')], patrol: [beside('bomb')],
+  ute: [beside('ute', 'FL')], suv: [beside('suv', 'FL')], buggy: [beside('buggy', 'FR')], trophy: [beside('trophy', 'FL')], truck: [beside('truck', 'FL')], mack: [beside('mack', 'FL')], bomb: [beside('bomb')], patrol: [beside('bomb')], cart: [beside('cart')],
   monster: [{ x: .62, hip: 1.93, z: 1.72, k: .8, floor: [1.62, 2.2], eye: [2.618, 1.76] }],
 };
 export const eyeOf = s => s.eye || [s.hip + .72 * s.k, s.z + .06];

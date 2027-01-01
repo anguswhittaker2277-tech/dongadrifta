@@ -3,10 +3,11 @@
 // waits by yielding (see Run in story.mjs). fresh: you're starting here, after a fail, so it has to put everything in place itself.
 //
 // Forward is (sin yaw, cos yaw) and somebody's left is (cos yaw, -sin yaw), like everywhere else in the yard.
-import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=7';
-import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=8';
-import { NIGHT, POSES as SHIFT, mask } from './story-night.mjs?v=3';
-import * as PL from './story-place.mjs?v=4';
+import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=8';
+import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=9';
+import { NIGHT, POSES as SHIFT, mask } from './story-night.mjs?v=4';
+import { EYE, GUESTS, POSES as LUNCH } from './story-eye.mjs?v=1';
+import * as PL from './story-place.mjs?v=5';
 import * as FP from './fun-props.mjs?v=5';
 import { SIMON } from './delivery.mjs?v=2';
 
@@ -17,7 +18,7 @@ const over = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /* ---------- who's only in the story ---------- */
 // An earpiece and a curly wire for the Steves. A white suit's lapels, a cravat and a panama for him. (P: their joints, see buildFarmer)
-const bits = (T, par, list) => { const k = new FP.Kit(); list(k); const m = k.mesh(false); par.add(m); return m; };
+const bits = (T, par, list) => { const k = new FP.Kit(); list(k); const m = k.mesh(false); m.userData.trim = true; par.add(m); return m; };
 // (the earpiece is in their right ear and the wire goes down behind it into the collar: their ear's 8 cm out from the middle of their head and 13 cm up it. One of them does for all the Steves)
 let WIRE = null;
 const wire = (T, P) => {
@@ -44,6 +45,7 @@ const suit = (T, P) => {
 };
 const BLACK = { top: 0x1b1d21, legs: 0x202327, shoe: 0x121315 }, steveOf = (look, size = 1) => ({ name: 'Steve', size, paint: BLACK, extra: wire, look: { m: .5, w: .5, skin: 1, hair: 'crop', hc: 1, hat: 'cap', hatc: 1, shirt: 'tee', sc: 4, legs: 'long', lc: 2, shoes: 'boots', shc: 1, gl: 'sunnies', fh: 0, ...look } });
 export const PEOPLE = {
+  ...GUESTS,
   simon: { ...SIMON },      // (brings anything to anyone who rings, and never asks what for: see delivery.mjs)
   crispin: { name: 'Crispin', paint: { top: 0xf4f1e7, legs: 0xf1ede1, shoe: 0xb07a43, sleeve: .97 }, extra: suit, look: { h: .72, w: .3, m: .05, skin: 0, hair: 'crop', hc: 4, hat: 'akubra', shirt: 'drill', sc: 5, legs: 'long', lc: 4, shoes: 'boots', shc: 2, gl: 'none', fh: 2 } },
   grounds: { ...steveOf({ h: .8, w: .95, m: .7, skin: 1, hat: 'none', gl: 'none', hair: 'bald' }, 1.16), name: 'Steve from Grounds', paint: { top: 0x3f5a34, legs: 0x3a4a30, shoe: 0x17181b, sleeve: .97 }, extra: mask },
@@ -52,14 +54,12 @@ export const PEOPLE = {
   steve8: steveOf({ h: .45, w: .4, skin: 2, hc: 1, fh: 2 }), steve9: steveOf({ h: .75, w: .7, m: .6, skin: 0, hair: 'buzz', hc: 3, hat: 'none' }), steve10: steveOf({ h: .35, w: .5, skin: 4, hc: 0 }), steve11: steveOf({ h: .6, w: .9, m: .3, skin: 1, hair: 'bald', hat: 'none', fh: 3, hc: 2 }), steve12: steveOf({ h: .85, w: .35, skin: 3, hc: 0, hat: 'none' }), steve13: steveOf({ h: .5, w: .6, m: .8, skin: 0, hair: 'mullet', hc: 4 }),
 };
 export const POSES = {
-  ...TRIPPING, ...SHIFT,
+  ...TRIPPING, ...SHIFT, ...LUNCH,
   welcome: Q => { Object.assign(Q, { shLx: -.5, shRx: -.5, shLz: 1.05, shRz: -1.05, elL: -.5, elR: -.5, haL: [0, 1.1, .15], haR: [0, 1.1, .15], gL: ['flat', .5], gR: ['flat', .5], headX: -.08, torsoX: -.06 }); return [.5, -.5]; },
   // a pen, held out for you to take
   pen: Q => { Object.assign(Q, { L: 'behind', R: here }); return [0, 0]; },
   // squaring up to somebody. m.jab: since they threw one, m.rec: since they copped one
   brawl: (Q, t, k, m) => { const j = m.jab ?? 9, r = m.rec ?? 9; Object.assign(Q, { shLx: -1.15, shRx: -1, shLz: .25, shRz: -.25, elL: -1.8, elR: -1.7, torsoX: .12, torsoY: Math.sin(t * 3) * .1, hipL: -.15, hipR: .15, kneeL: .2, kneeR: .25, gL: 'fist', gR: 'fist' }); Q.bodyY += Math.sin(t * 6) * .03; if (j < .2) { Q.shRx = -.6 + j * 4.5; Q.elR = -1.9; Q.torsoY = j * 2.5; } else if (j < .48) { Q.shRx = -1.75; Q.elR = -.15; Q.torsoY = -.6; } if (r < .4) Object.assign(Q, { torsoX: -.35, headX: -.3, shLx: -.8, elL: -1.2 }); return [0, 0]; },
-  // a golf swing. m.sw: how long till they hit it (less than nothing) and since they did
-  golf: (Q, t, k, m) => { const s = m.sw ?? 9, e = u => u * u * (3 - 2 * u), u = s < -.8 || s > 1.5 ? 0 : s < -.2 ? -e((s + .8) / .6) : s < 0 ? -e(-s / .2) : s < .28 ? e(s / .28) : s < .8 ? 1 : e((1.5 - s) / .7), a = Math.abs(u); Object.assign(Q, { torsoX: .32 * (1 - a * .55), torsoY: u * 1.1, hipL: -.16, hipR: -.16, kneeL: .24, kneeR: .24, headX: .28 * (1 - a) }); if (m.club) { swing(m.club, u, a); Q.L = Q.R = ['stick', m.club.hold]; Q.lock = 1; } return [0, 0]; },
   // something enormous, held up over your head
   haul: (Q, t, k) => { Object.assign(Q, { L: 'haul', R: 'haul', headX: k ? .1 : .16 }); return [0, 0]; },
   // behind somebody's car, with your back into it
@@ -68,10 +68,6 @@ export const POSES = {
 // how a couple of things get held (as in HOLDS in hands.mjs): a pen, held out to you by the end; and a golf club, shaken at everybody out the side of a buggy
 function here(P, s, t) { t.at.set(.07, .27, .52); t.f.set(-.3, .05, .95); t.p.set(-.92, -.25, -.28); t.e.set(.55, -.8, -.2); t.part = 'grip'; return ['hold', .95]; }
 function shake(P, s, t, m) { const w = Math.sin(m.t * 11); t.at.set(.58, .55 + w * .04, .22 + w * .05); t.f.set(.86, -.25, .45); t.p.set(.42, .9, .28 * w).cross(t.f).negate(); t.e.set(.6, -.75, -.2); t.part = 'bar'; return ['fist', 1]; }
-// both hands on a golf club, u: how far round they've got it (-1 right back, 0 at the ball, 1 all the way through), a: the size of that
-function swing(c, u, a) {
-  const T = c.hold.at.constructor, q = u * 2.6, d = new T(Math.sin(q), -.88 * Math.cos(q), .47 * Math.cos(q)); c.hold.at.set(u * .12, -.02 + .5 * a, .33 - .1 * a); c.hold.q.setFromUnitVectors(new T(0, -1, 0), d.normalize()); c.quaternion.copy(c.hold.q); c.position.copy(c.hold.at);
-}
 // Big Steve's list: a clipboard in the crook of his arm, and something to write on it with
 function list(G) {
   const m = G.who('bigsteve').sy; if (m.list?.parent) return; m.list = G.give('bigsteve', 'L', 'clip', G.prop(new FP.Kit().box(.22, .3, .014, 0xb98a55, 0, 0, 0).box(.19, .26, .006, 0xffffff, 0, -.01, .01).box(.09, .03, .02, 0x9aa1a5, 0, .135, .012).mesh()), [HP - .5, PI, 0], [-.02, .02, .06]);
@@ -297,82 +293,7 @@ function* cakeEnd(G, fresh) {
   const lost = 4 - cake.n; if (lost) G.bill(lost === 1 ? 'A storey of cake' : lost + ' storeys of cake', lost * 180);
 }
 
-/* ================================================================
-   3. BIRD'S EYE. Over his fence with Angus's camera drone, to see where everybody's things have been going.
-   ================================================================ */
-const angus = voice('angus'), radio = phone('madman');
-const E_PAD = [196.2, 341.8], E_OUT = [10.5, -229], E_TIME = 120, E_HITS = 3;      // (where Angus is, at the spray pad; where you fly it from: metres off the road, and along it from the gate; how long for the star; how many golf balls it can take)
-const E_CHECK = angus('Does that make sense?', { gap: .2 });
-const E_ASK = [angus('Hey! Perfect timing. I need someone to fly something, and I need someone to remind me what I was doing.', { gap: .2 }), madman('The drone, Angus.', { gap: .2 }), angus('The drone! Yes. It’s got a camera. It’s also got half my lunch in it, so fly it level.'), madman('Fly it over White Suit’s place. Get photos of anything that’s ours.'), madman('And watch out for the driving range. They’re not good, but there’s a lot of them.'), dazza('Yeah.', { gap: .15 }), angus('Loaded and ready. Go get it.')];
-const E_BEE = [bigsteve('What’s that buzzing?', { gap: .2 }), lilsteve('It’s a big bee.', { gap: .3 }), bigsteve('That’s not a bee, Steve.', { gap: .2 }), lilsteve('…It’s a really big bee.')];
-const E_SHOT = [
-  { what: 'the blue drums', at: [92, -1.2, .7], also: [[92, -1.2, 2]], r: 30, fov: 34, cap: 'Whose drums?', go: radio('Round the back of the big tent. What’s he got stacked up there?'), got: radio('That’s our diesel. That’s our bloody drums.'), then: [crispin('That is not a bee. Steve! My seven iron!'), radio('They’ve seen you. Don’t sit still!')] },
-  { what: 'the pond', at: [85, -41.5, .2], also: [[90, -45, .7]], r: 34, fov: 46, cap: 'Whose creek?', go: radio('Now the water. Follow that pipe. Where’s it come from?'), got: radio('He’s pinched the creek! Who pinches a creek?'), then: [crispin('It’s a drone, Steve, not your mother! Hit it!')] },
-  { what: 'the plans in the tent', at: [78.4, 0, 1.75], also: [[78.4, 0, 2.6]], r: 19, fov: 30, cap: 'Whose FARM?', go: radio('There’s a board in the tent. Get down low and look in the front.'), got: radio('What’s that say on the ninth? …Get it out of there!'), then: [crispin('Not the plans! Close the tent! Somebody close the tent!')] },
-];
-const E_FORE = new Quips([steve('Fore!', { as: 'steve1' }), steve('Fore! Sorry! Fore!', { as: 'steve2' }), crispin('Keep your head down, Steve!'), steve('It’s the wind!', { as: 'steve3' }), crispin('That’s a forty-dollar ball!'), steve('I used to be good at this!', { as: 'steve1' }), lilsteve('Can we keep it?'), crispin('You’re fired! Not you, Steve. The other Steve.')], 6.5), E_OUCH = [radio('It’s all right! It only got the lunch!'), radio('That was the rest of the lunch! One more and it’s gone!')], E_HOME = radio('That’s the lot. Bring it home, and don’t bring any of them with it.');
-const E_TELL = [madman('Drums. Ours. And a big fella waving at us.', { gap: .3 }), madman('Creek. Also ours.', { gap: .3 }), madman('And that’s the yard. That’s our whole yard, with golf all over it.'), madman('First hole, the sheds. Fourth hole, the silos. And the ninth…', { gap: .7 }), madman('The ninth hole’s the dunny.', { gap: .6 }), dazza('Nah.', { gap: .5 }), madman('I’ve never seen him this angry.')], E_BOOK = angus('That’s textbook. I’m writing that down. On paper this time, not my hand.', { gap: .2 });
-const E_BOSS = [boss('Dazza! Quick one. How’s me dunny?', { gap: .3 }), dazza('…Yeah.', { gap: .3 }), boss('Built that meself, you know. Best seat on the farm.', { gap: .6 }), madman('You gonna tell him?', { gap: .3 }), dazza('Nah.')];
-
-// where they all are, on the side of the road
-function* eyeSpot(G) {
-  const at = (a, b) => PL.spot(E_OUT[0] + a, E_OUT[1] + b); G.time(15.4); G.car('suv', ...at(-1.2, -6.5), UP); G.stand(...at(1.6, -1), UP); G.put('madman', ...at(3.1, -1.3), UP - .1, 'hips'); G.put('angus', ...at(.1, -1.6), UP + .1, 'clip').sy.tab = true; G.plane('drone', ...at(1.6, 2.4), UP); yield .2;
-}
-// and where they all are, over the fence. Every one of them's got a club
-function eyeCrew(G) {
-  const clubs = [['steve1', 41], ['steve2', 46], ['steve3', 51], ['crispin', 56]].map(([k, a]) => { const n = G.put(k, ...PL.spot(a, -61.5), UP - HP, 'golf'); if (!n.sy.club) { const c = new FP.Kit().tube(.009, .93, 0xb9c0c4, 0, -.465, 0, 0, 0, 0, 8).tube(.014, .26, 0x1c1d21, 0, -.13, 0, 0, 0, 0, 8).box(.12, .05, .03, 0x9aa1a5, -.04, -.93, .01).mesh(); G.own(k).torso.add(G.prop(c)); c.hold = { at: new G.T.Vector3(), q: new G.T.Quaternion(), way: -1, L: .06, R: .19, e: [.5, -.85, -.1] }; swing(c, 0, 0); n.sy.club = c; } n.sy.sw = 9; return { n, a, sw: 9 }; });
-  G.put('lilsteve', ...PL.spot(90.6, -3.3), DOWN); G.put('bigsteve', ...PL.spot(88.4, -4.4), DOWN); return clubs;
-}
-/* The driving range, once they've noticed. They hit it at where you're going to be, so be somewhere else: hang about and they've got you.
-   Each one's a real ball on a real arc, and anything in the way of it stops it. go: how long between them */
-function* eyeRange(G, v, clubs, go, ouch) {
-  const T = G.T, A = v.st, white = new T.MeshBasicMaterial({ color: 0xffffff }), pale = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false }), geo = new T.SphereGeometry(.12, 12, 8), tail = new T.CylinderGeometry(.075, .01, 3.4, 7, 1, true).rotateX(HP).translate(0, 0, -1.7), balls = [], p = new T.Vector3(), q = new T.Vector3(), from = new T.Vector3(); let next = 2.2, turn = 0, shots = 0;      // (the first few go wide: that's your warning)
-  const strike = g => {
-    from.set(...G3(g.a, -60.6, .25)); let t = 1; for (let i = 0; i < 3; i++) { p.copy(A.pos).addScaledVector(A.vel, t); t = clamp(p.distanceTo(from) / 40, .75, 3.4); } const off = Math.max(1.9 - shots++ * .4, .3 + Math.random() * (1.25 + A.vel.length() * .06)), a = Math.random() * 2 * PI; p.x += Math.cos(a) * off; p.z += Math.sin(a) * off; p.y += (Math.random() - .5) * off;
-    let b = balls.find(b => !b.on); if (!b) { if (balls.length > 11) return; b = { m: G.prop(new T.Mesh(geo, white)), v: new T.Vector3() }; b.m.add(b.tail = new T.Mesh(tail, pale)); b.tail.frustumCulled = false; balls.push(b); } b.on = true; b.t = 0; b.far = 1e9; b.m.visible = b.tail.visible = true; b.m.position.copy(from); b.v.copy(p).sub(from).divideScalar(t); b.v.y += 4.9 * t; G.sySfx('drive', from, 1, .94 + Math.random() * .12, 45); if (!E_FORE.say(G, G.t) && balls.length < 3) G.pop('Fore!', 'up');
-  };
-  for (;;) {
-    const dt = yield* tick(); next -= dt; for (const g of clubs) { const s = g.n.sy; s.face = Math.atan2(A.pos.x - g.n.pos.x, A.pos.z - g.n.pos.z) - HP; const was = g.sw; g.sw = s.sw = was + dt; if (was < 0 && g.sw >= 0) strike(g); }
-    if (next <= 0 && !A.landed) { const g = clubs[turn++ % clubs.length]; if (Math.hypot(A.pos.x - g.n.pos.x, A.pos.z - g.n.pos.z) < 125) { g.sw = -.8; next = go(); } else next = .4; }
-    for (const b of balls) {
-      if (!b.on) continue; b.t += dt; const m = b.m.position; q.copy(m); b.v.y -= 9.8 * dt; m.addScaledVector(b.v, dt); if (b.tail.visible) b.m.lookAt(p.copy(m).add(b.v)); if (b.t > 7) { b.on = b.m.visible = false; continue; }
-      // the closest it got to the drone on the way
-      const L = p.copy(m).sub(q).length() || 1e-6; p.divideScalar(L); const u = clamp((A.pos.x - q.x) * p.x + (A.pos.y - q.y) * p.y + (A.pos.z - q.z) * p.z, 0, L), near = Math.hypot(q.x + p.x * u - A.pos.x, q.y + p.y * u - A.pos.y - .06, q.z + p.z * u - A.pos.z);
-      if (b.tail.visible && near < .62 && !A.crashed && !A.landed) { b.v.multiplyScalar(-.18); b.tail.visible = false; ouch(b.v, m); continue; } if (b.tail.visible && near > b.far && b.far < 3.2) { G.sfx('m_swish', m, .8, 1.5, 6); b.far = -1; } else if (b.far >= 0) b.far = near;
-      const h = b.t > .12 && L > .02 ? G.cast(q, p, L + .1) : null; if (h) { m.copy(q).addScaledVector(p, Math.max(0, h.distance - .12)); b.v.multiplyScalar(-.28); b.v.y = Math.abs(b.v.y) * .5; b.tail.visible = false; if (L / dt > 9) G.sfx('thud', m, .4, 2.1, 12); } const y = G.h(m.x, m.z) + .12; if (m.y < y) { m.y = y; b.v.multiplyScalar(.45); b.v.y = Math.abs(b.v.y); if (b.v.y < .5) b.v.y = 0; b.tail.visible = false; }
-    }
-  }
-}
-function* eyeOpen(G) {
-  G.time(14.8); const [x, z] = E_PAD; G.me0(x, z, 2.45); G.plane('drone', x + 1.15, z - 1.25, .4); G.put('angus', x + 2.1, z - 1.9, 2.45 - PI, '').sy.tab = true; G.put('madman', x + 2.5, z + .5, -2.1, 'hips'); yield .3; const P = (dx, h, dz) => [x + dx, G.h(x + dx, z + dz) + h, z + dz];
-  yield* play(G, [shot('at', P(-8.5, 3.4, 7.5), P(1.4, 1.1, -1), { to: [P(-3.6, 1.9, 3.2), P(1.6, 1.25, -1)], secs: 5.5, fov: 42 }), .7, E_ASK[0], shot('close', 'madman'), E_ASK[1], G => { G.pose('angus', 'shrug'); }, shot('close', 'angus'), E_ASK[2], E_CHECK, G => { G.pose('angus', ''); }, shot('at', P(.35, .75, -.1), P(1.15, .12, -1.25), { to: [P(.75, .5, -.55), P(1.15, .1, -1.25)], secs: 3, fov: 40 }), .9, shot('over', 'dazza', 'madman'), E_ASK[3], shot('close', 'madman', { side: -1 }), G => { G.pose('madman', 'point'); }, E_ASK[4], G => { G.pose('madman', ''); }, shot('close', 'dazza'), E_ASK[5], shot('two', 'angus', 'dazza'), E_ASK[6]]);
-}
-function* eyeFly(G, fresh) {
-  const v = G.VEH.drone, A = v.st, at = q => G3(q[0], q[1], q[2]); let clubs, hits = 0, n = 0, t = 0, up = false, range = null; const pics = G.pics = [];
-  yield* G.black(function* () { yield* eyeSpot(G); clubs = eyeCrew(G); G.into('drone'); A.sport = true; yield .3; }); G.locked = true; const home = [A.home.pos.x, A.home.pos.z], far = q => Math.hypot(A.pos.x - q[0], A.pos.y - q[1], A.pos.z - q[2]);
-  const ouch = (d, p) => { hits++; A.vel.addScaledVector(d, -1.1); A.yawRate += hits % 2 ? 6 : -6; A.roll = hits % 2 ? .7 : -.7; G.sfx('crack', A.pos, .9, 1.5, 9); G.shake(.4); if (hits >= E_HITS) { G.ditch('drone'); return; } G.pop(hits === 1 ? 'Hit!' : 'Hit! One more and it’s gone', 'bad'); const l = E_OUCH[hits - 1]; G.line(l.who, l.text, l); };
-  const aim = (S, only) => { const p = at(S.at), d = far(p), a = Math.atan2(p[0] - A.pos.x, p[2] - A.pos.z) - A.yaw, eye = new G.T.Vector3(A.pos.x, A.pos.y + .08, A.pos.z); return { d, near: d < S.r, clear: d < S.r && [S.at, ...S.also].some(q => G.los(eye, new G.T.Vector3(...at(q)))), square: Math.cos(a) > .62 }; };
-  G.also((function* () { yield () => over([A.pos.x, A.pos.z], PL.spot(60, -10)) < 105; yield () => !G.talking(); if (!n) tell(E_BEE); })());
-  G.also((function* () { for (;;) { const dt = yield* tick(); if (!A.landed) up = true; if (up) t += dt; for (const k of ['lilsteve', 'bigsteve']) G.face(k, [A.pos.x, A.pos.z]); if (A.crashed) { yield 1.1; G.fail(hits >= E_HITS ? 'They got it. It’s in the rough' : 'You’ve pranged the drone'); return; } } })());
-  // one thing said after another; whatever's left of it goes when there's something newer to say
-  let words = null; const tell = L => { words?.stop(); G.hush(); words = G.also((function* () { for (const l of L) { yield () => !G.talking(); G.line(l.who, l.text, l); yield () => !G.talking(); yield l.gap ?? .25; } })()); }; tell([E_SHOT[0].go]);
-  G.goal('Take off, and fly over to Dustwater Springs', { to: () => PL.spot(...E_SHOT[0].at), r: 3, h: 9, line: false, right: () => up && t < E_TIME ? clock(E_TIME - t) : '' }); yield () => up;
-  for (const S of E_SHOT) {
-    let q = { d: 1e9 }, look = 0; const p = at(S.at); if (S === E_SHOT[0]) G.also((function* () { yield () => far(p) < 22; G.pose('lilsteve', 'wave'); })());
-    G.tags([() => [p[0], p[1] + 1.2, p[2]]]); G.goal(() => q.near && !q.clear ? `Get a clear view of ${S.what}` : q.near && !q.square ? `Turn to face ${S.what}` : `Get a photo of ${S.what}`, { to: () => q.d > 60 ? [p[0], p[2]] : null, r: 3, h: 9, line: false, small: () => `${n}/${E_SHOT.length}`, right: () => t < E_TIME ? clock(E_TIME - t) : '', urgent: () => hits === E_HITS - 1, bar: ['Damage', () => hits / E_HITS] });
-    const snap = G.btn('Take the photo', () => q.clear && q.square), look_ = G.also((function* () { for (;;) { q = aim(S); yield .1; } })()); yield snap; look_.stop(); const e = [A.pos.x, A.pos.y + .1, A.pos.z], pic = G.photo(e, p, S.fov); pics.push(pic); n++; G.flash(); G.sySfx('snap', null, 1); G.snap(pic, S.cap); G.also((function* () { yield 3.6; if (pics.at(-1) === pic) G.snap(null); })()); G.tags(); const next = E_SHOT[n]; tell([S.got, ...S.then, next ? next.go : E_HOME]); if (S === E_SHOT[0]) G.pose('lilsteve', '');
-    if (!range) range = G.also(eyeRange(G, v, clubs, () => 2.9 - n * .4 + Math.random() * .5, ouch)); yield .5;
-  }
-  G.goal('Bring it back and land it', { to: home, r: 5, h: 6, line: false, right: () => t < E_TIME ? clock(E_TIME - t) : '', urgent: () => hits === E_HITS - 1, bar: ['Damage', () => hits / E_HITS] }); yield () => A.landed && over([A.pos.x, A.pos.z], home) < 26;
-  G.star(0, !hits); G.star(1, t <= E_TIME); G.lunch = hits; G.goal(null); G.hold(true); G.pop('Down safe!', 'good'); yield .8;
-}
-function* eyeEnd(G, fresh) {
-  if (fresh) { yield* eyeSpot(G); eyeCrew(G); G.pose('lilsteve', 'wave'); yield .2; G.pics = E_SHOT.map((S, i) => G.photo(G3(...[[82, -13, 5], [66, -30, 7], [66, 0, 2.3]][i]), G3(...S.at), S.fov)); } const at = (a, b) => PL.spot(E_OUT[0] + a, E_OUT[1] + b), W = (a, b, h) => G3(E_OUT[0] + a, E_OUT[1] + b, h), pics = G.pics;
-  yield* G.black(function* () { G.out(); G.snap(null); G.time(16.4); G.plane('drone', ...at(2.6, -1.1), UP); G.me0(...at(1.5, -1.9), DOWN + .25); G.put('angus', ...at(1.3, -3.3), UP + .15, 'clip').sy.tab = true; G.put('madman', ...at(2.5, -2.9), UP + .7, 'hips'); yield .2; }); const [bx, by, bz] = G3(76.9, -.05, 1.8);
-  yield* play(G, [shot('at', W(6.4, -7.6, 1.9), W(1.7, -2.4, 1.2), { to: [W(5.2, -6.2, 1.75), W(1.7, -2.4, 1.3)], secs: 4, fov: 40 }), .6, E_BOOK, shot('close', 'angus'), G => { G.snap(pics[0], E_SHOT[0].cap, true); G.sfx('m_swish', null, .5, 1.6); }, E_TELL[0], G => { G.snap(pics[1], E_SHOT[1].cap, true); G.sfx('m_swish', null, .5, 1.7); }, E_TELL[1], must(G => { G.snap(null); }), shot('at', [bx, by, bz], G3(78.6, 0, 1.75), { to: [G3(77.2, .12, 1.72), G3(78.6, .12, 1.7)], secs: 7, fov: 48 }), .4, E_TELL[2], shot('close', 'madman'), E_TELL[3], shot('at', G3(77.6, .95, 1.4), G3(78.6, 1.02, 1.36), { to: [G3(77.95, 1.12, 1.33), G3(78.6, 1.14, 1.31)], secs: 3.5, fov: 40 }), E_TELL[4], shot('close', 'dazza'), E_TELL[5], shot('two', 'angus', 'madman'), E_TELL[6],
-    G => { G.twSfx('buzz', null, .8, 1, 20); }, .9, G => { G.pose('dazza', 'phone'); }, shot('close', 'dazza', { side: -1 }), E_BOSS[0], E_BOSS[1], E_BOSS[2], G => { G.pose('dazza', ''); G.face('madman', 'dazza'); }, shot('over', 'dazza', 'madman'), E_BOSS[3], shot('close', 'dazza'), E_BOSS[4]]);
-  if (G.lunch) G.bill('Angus’s lunch', G.lunch * 14);
-}
+/* (3. BIRD'S EYE is in story-eye.mjs) */
 
 /* ================================================================
    4. HAPPY HOUR. Six blokes called Steve have come to turn the Royal into a juice bar.
@@ -933,4 +854,4 @@ function* launchEnd(G, fresh) {
   const bugs = L_SUM.bugs || 30, shots = (L_SUM.shots || 50) + 1 + (G.go || 0); G.bill('Six machines (ours)', L_WAVE.reduce((n, w) => n + w.cost, 0)); G.bill(bugs + ' golf buggies', bugs * 4200); G.bill(shots + ' rockets', shots * 190); G.bill('Dunny paper, 48 pack', 24); G.bill('One genuine panama hat', 380); G.bill('Delivery, one bicycle (Simon)', 15);
 }
 
-export const ACTS = { piece: [pieceOpen, pieceChase, pieceEnd], cake: [cakeOpen, cakeDrive, cakeEnd], eye: [eyeOpen, eyeFly, eyeEnd], royal: [royalOpen, royalFight, royalPie, royalEnd], night: NIGHT, brew: BREW, valet: [valetOpen, valetDrive, valetCars, valetBugs, valetEnd], launch: [launchOpen, launchDunny, launchLast, launchPad, launchFly, launchChase, launchEnd] };
+export const ACTS = { piece: [pieceOpen, pieceChase, pieceEnd], cake: [cakeOpen, cakeDrive, cakeEnd], eye: EYE, royal: [royalOpen, royalFight, royalPie, royalEnd], night: NIGHT, brew: BREW, valet: [valetOpen, valetDrive, valetCars, valetBugs, valetEnd], launch: [launchOpen, launchDunny, launchLast, launchPad, launchFly, launchChase, launchEnd] };

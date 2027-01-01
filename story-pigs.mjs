@@ -1,7 +1,7 @@
 // Pigs in the wheat, for Night Shift: the hunt off the back of Madman's ute, Graham, and the mob that comes through when it's all on fire. They're
 // the same pigs that live round the yard (buildPig in index.html), only these go where they're told. What G can do is in syHost in index.html.
 import * as THREE from 'three';
-import { voice, Quips } from './story.mjs?v=7';
+import { voice, Quips } from './story.mjs?v=8';
 
 const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math.random() * (b - a), any = L => L[Math.floor(Math.random() * L.length)];
 function* tick() { return yield dt => dt || false; }

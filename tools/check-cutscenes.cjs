@@ -1,9 +1,9 @@
 // The cutscenes, watched from the first frame to the last on a controlled clock with nobody touching anything: how the picture moves, where
-// everybody is, and what you're supposed to be seeing in a few of them. The first scene of a part of the story, for sixteen parts of it.
+// everybody is, and what you're supposed to be seeing in a few of them. The first scene of a part of the story, for eighteen parts of it.
 // Serve the checkout on port 3000. Name missions to do only those. (The missions themselves: check-story.cjs)
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
-const only = process.argv.slice(2).filter(a=>!a.startsWith('-')), SCENES = [['piece',0],['cake',0],['night',0],['night',1],['night',4],['eye',0],['royal',0],['royal',3],['brew',0],['brew',4],['brew',4,'f'],['valet',0],['valet',4],['launch',0],['launch',3],['launch',5],['launch',6]];
+const only = process.argv.slice(2).filter(a=>!a.startsWith('-')), SCENES = [['piece',0],['cake',0],['night',0],['night',1],['night',4],['eye',0],['eye',2],['eye',5],['royal',0],['royal',3],['brew',0],['brew',4],['brew',4,'f'],['valet',0],['valet',4],['launch',0],['launch',3],['launch',5],['launch',6]];
 
 function install() {
   let seed=11; Math.random=()=>{ seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
@@ -24,7 +24,7 @@ function install() {
         updateWorld(dt,dt); const scene=SY.scene, G=SY.G; if (SY.pickN) document.querySelector('#syPick button')?.click(); if (SY.line!==L && (L=SY.line)) now.lines.push(L.text); if (!scene && now.shots) over++; else over=0;
         const held=syWaits(); if (held) { now.held++; fresh=true; continue; } camera.updateMatrixWorld();
         // (it doesn't matter where anything is while it's dark)
-        if (SY.black>.9) { fresh=true; C=SY.cam; continue; } if (scene && SY.cam && !SY.cam.set) odd('drawn with the last shot’s camera');
+        if (SY.black>.9) { fresh=true; C=SY.cam; hands.clear(); continue; } if (scene && SY.cam && !SY.cam.set) odd('drawn with the last shot’s camera');
         const cut=scene?SY.cam!==C:over===1, moved=eye.distanceTo(camera.position), turned=way.angleTo(camera.quaternion)*deg; if (cut) { now.shots+=scene?1:0; C=SY.cam; } else if (!fresh && scene && (moved>.6 || turned>7)) odd('the camera jumps '+moved.toFixed(1)+' m and '+turned.toFixed(0)+'° in the middle of a shot ('+(C?.kind||'none')+')');
         if (over) { const e=[camera.fov,camera.quaternion.clone(),camera.position.clone()]; if (!after) after=e; else if (over===20) now.after=[Math.abs(e[0]-after[0]),after[1].angleTo(e[1])*deg,after[2].distanceTo(e[2])]; } eye.copy(camera.position); way.copy(camera.quaternion); fresh=false;
         if (!scene) continue; if (++k%8===0) crowd(now);
