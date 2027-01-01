@@ -195,7 +195,7 @@ async function mission(p,id,start,out) {
   for (let i=0;i<parts;i++) {
     s=await now(); assert.equal(s.part,i,id+' is up to part '+(i+1)+' '+JSON.stringify(s)); const last=i===parts-1;
     if (i && !last) {      // a couple of seconds of it, the way you'd get there, then the same part again
-      s=await play(3,{idle:true}); assert.ok(s.part===i && !s.end && !s.oops,id+' part '+(i+1)+' gets going '+JSON.stringify(s)); if (i%2) { if (id==='night') await run('WPN.mag.shotgun=6; void 0'); assert.match(await p.evaluate(()=>yard.again('r')),/R again/); }      // (R's for reloading, unless it's full)
+      s=await play(3,{idle:true}); assert.ok(s.part===i && !s.end && !s.oops,id+' part '+(i+1)+' gets going '+JSON.stringify(s)); if (i%2) { if (id==='night') await run('WPN.mag[WPN.cur]=WEAPONS[WPN.cur].mag; for (const q of SY.G.night.crew.loot) q.x+=400; void 0'); assert.match(await p.evaluate(()=>yard.again('r')),/R again/); }      // (R's for reloading, unless it's full. And nothing to walk over just then)
        else { const card=await p.evaluate(()=>yard.again('fail')); assert.match(card,/Mission failed[\s\S]*Only a test/i); await tap('#sySheet [data-sy=again]'); }
       assert.ok(await settle('SY.run && !SY.end && SY.t<1'),id+' part '+(i+1)+' starts again'); assert.equal((await now()).part,i);
       if (id==='cake' && i===1) { await settle('!!GD.way',6); const a=await p.evaluate(()=>yard.holes()); assert.ok(a.holes>20 && a.off<6 && a.line>100,'the potholes are on the way there '+JSON.stringify(a)); assert.equal(await run('VEH.ute.model.box.visible'),false,'the toolbox stays home'); }
