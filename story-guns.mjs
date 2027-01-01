@@ -50,7 +50,7 @@ const PIE = () => new FP.Kit().tube(.16, .08, 0xd9d2c4, 0, .05, 0, 0, 0, 0, 16, 
 export class Crew {
   constructor(G, { keys, blaze, on = {}, wall = null, about = [] }) {
     Object.assign(this, { G, keys, blaze, on, wall, about: new Cover(about), list: [], targets: [], t: 0, last: -9, hold: false, shots: 0, dead: 0, heads: 0, flying: [], loot: [], easy: G.pc ? 1 : .72, most: G.lite ? 2 : 3 });
-    this.paint = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a3128 }); this.lots = {};      // (one lot of each thing there is to pick up, made the first time there's one of them lying about)
+    this.paint = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a3128 }); this.shine = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x9fc4d8 }); this.lots = {};      // (one lot of each thing there is to pick up, made the first time there's one of them lying about)
   }
   get up() { return this.list.filter(b => b.up); }
   // how many of them are pointing something at you
@@ -104,7 +104,7 @@ export class Crew {
   // on top of his gun, if he had one: a pie if you're in a bad way, and a box of whatever you're firing if you're getting through it
   leave(x, z, b) { const G = this.G, W = G.guns[G.armed?.gun], got = k => this.loot.some(q => q.i === k), low = W && G.ammo < W.mag * 2 && !got('ammo'), pie = b.loot === 'pie' || G.F.hp < 62 && !got('pie'); if (pie && (!low || Math.random() < .5)) this.lay('pie', x, z); else if (low || !LEFT[b.K.gun] || b.loot) this.lay('ammo', x, z); }
   lay(kind, x, z, up = 0, n = 0) {
-    const { G } = this, L = this.lots[kind] ||= new Lots(kind === 'ammo' ? AMMO().geometry() : kind === 'pie' ? PIE().geometry() : GUN(G, kind), 5, this.paint), used = this.loot.filter(q => q.i === kind); if (!L.mesh.parent) G.prop(L.mesh); L.mesh.visible = true; if (used.length >= L.n) { const o = used[0]; L.off(o.j); this.loot.splice(this.loot.indexOf(o), 1); }
+    const { G } = this, L = this.lots[kind] ||= new Lots(kind === 'ammo' ? AMMO().geometry() : kind === 'pie' ? PIE().geometry() : GUN(G, kind), 5, LEFT[kind] ? this.shine : this.paint), used = this.loot.filter(q => q.i === kind); if (!L.mesh.parent) G.prop(L.mesh); L.mesh.visible = true; if (used.length >= L.n) { const o = used[0]; L.off(o.j); this.loot.splice(this.loot.indexOf(o), 1); }
     const p = this.about.out({ x, z }, .6); let j = 0; while (this.loot.some(q => q.i === kind && q.j === j)) j++; this.blaze?.fire.trod(p.x, p.z, 1.6); this.loot.push({ i: kind, j, n, x: p.x, z: p.z, y: G.h(p.x, p.z), t: 0, up, v: 0, gun: !!LEFT[kind] });      // (it goes down flat in the wheat, so you can see it)
   }
   // you're as good as out, and there's none lying about: somebody chucks you a couple of boxes
@@ -113,7 +113,7 @@ export class Crew {
     for (const a of [.45, -.45, .9, -.9, 1.5, -1.5, 2.3, 3.1]) { const x = me.x + Math.sin(G.F.yaw + a) * 4.4, z = me.z + Math.cos(G.F.yaw + a) * 4.4; if (this.bad(x, z)) continue; this.lay('ammo', x, z, 6 + n * 2); if (++n > 1) break; } if (n) { G.sfx('g_throw', me, .7, .9, 12); this.on.chuck?.(); }
   }
   pick(dt) {
-    const G = this.G, me = G.me; for (const q of [...this.loot]) {
+    const G = this.G, me = G.me; this.shine.emissiveIntensity = .42 + .3 * Math.sin(this.t * 5); for (const q of [...this.loot]) {      // (they come and go a bit, so you can find them in the dark)
       const L = this.lots[q.i]; q.t += dt; if (q.up > 0) { q.v += 15 * dt; if ((q.up -= q.v * dt) <= 0) { q.up = 0; G.sfx(q.gun ? 'g_reload' : 'thud', A.set(q.x, q.y, q.z), q.gun ? .35 : .5, q.gun ? .75 : 1.7, 8); G.dust(q.x, q.y + .1, q.z, 5, .5); } }
       if (q.gun) L.put(q.j, q.x, q.y + Math.max(q.up, .5) + Math.sin(this.t * 3 + q.j) * .05, q.z, this.t * 1.4 + q.j, 1.75, 0, .5); else L.put(q.j, q.x, q.y + q.up + .12 + Math.sin(this.t * 3 + q.j) * .05, q.z, this.t * 1.4 + q.j); if (this.blaze && (q.x - me.x) ** 2 + (q.z - me.z) ** 2 < 1600) this.blaze.spot(q.x, q.y + (q.gun ? .5 : .3), q.z, q.gun ? 1.9 : 1.5, .36, q.gun ? [.4, .8, 1] : q.i === 'pie' ? [1, .75, .35] : [1, .45, .25]);
       if (Math.hypot(q.x - me.x, q.z - me.z) > 1.8 || G.fell || q.up > .9) continue; L.off(q.j); this.loot.splice(this.loot.indexOf(q), 1); if (!this.loot.some(o => o.i === q.i)) L.mesh.visible = false; let fresh = false;

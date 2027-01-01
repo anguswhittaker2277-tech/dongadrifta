@@ -88,8 +88,8 @@ class Night {
     const along = (x, z, yaw, f, o) => add({ x: x + Math.sin(yaw) * f, z: z + Math.cos(yaw) * f, yaw, steel: true, ...o }), pour = (p, n) => { if (this.leaks.length < 7) this.leaks.push({ p: p.clone().addScaledVector(n, .04), n: n.clone(), t: rnd(2.5, 4.5) }); };
     const bins = LEFT.bins.map(at); G.bins(bins); for (const [x, z] of bins) add({ x, z, r: 1.99, tall: 3.45, steel: true, skin: true });
     for (const q of LEFT.bags) { const [x, z] = at(q); put(bag(q[2]).mesh(), x, z, ROW); add({ x, z, yaw: ROW, hl: q[2] / 2 - .5, hw: 1.16, tall: 1.13, top: true, skin: true, hit: pour }); } for (const q of LEFT.seed) { const [x, z] = at(q); put(seed().mesh(), x, z, q[2]); add({ x, z, yaw: q[2], hl: 1.6, hw: .54, tall: 1.2, top: true, skin: true, hit: pour }); }
-    const H = LEFT.header, [hx, hz] = at(H), T = LEFT.tractor, [tx, tz] = at(T), M = LEFT.mother, [mx, mz] = at(M); G.gear('evion', hx, hz, H[2]); along(hx, hz, H[2], 1.25, { hl: 4.15, hw: 1.88, tall: 4.2 }); along(hx, hz, H[2], 6.55, { hl: 1.15, hw: 3.5, tall: 1.3 });
-    G.gear('tractor', tx, tz, T[2]); along(tx, tz, T[2], 1.8, { hl: 3.35, hw: 2.08, tall: 3 }); const s = Math.sin(T[2]), c = Math.cos(T[2]); G.tool('finch', tx - s * 1.45, tz - c * 1.45, T[2]); along(tx - s * 1.45, tz - c * 1.45, T[2], -6.08, { hl: 4.22, hw: 1.98, tall: 3.85, push: false }); G.tool('walkabout', mx, mz, M[2]); along(mx, mz, M[2], -13.63, { hl: 11.77, hw: 2.35, tall: 3.85, push: false });
+    const H = LEFT.header, [hx, hz] = at(H), T = LEFT.tractor, [tx, tz] = at(T), M = LEFT.mother, [mx, mz] = at(M); G.parkAt('evion', hx, hz, H[2]); along(hx, hz, H[2], 1.25, { hl: 4.15, hw: 1.88, tall: 4.2 }); along(hx, hz, H[2], 6.55, { hl: 1.15, hw: 3.5, tall: 1.3 });
+    G.parkAt('tractor', tx, tz, T[2]); along(tx, tz, T[2], 1.8, { hl: 3.35, hw: 2.08, tall: 3 }); const s = Math.sin(T[2]), c = Math.cos(T[2]); G.tool('finch', tx - s * 1.45, tz - c * 1.45, T[2]); along(tx - s * 1.45, tz - c * 1.45, T[2], -6.08, { hl: 4.22, hw: 1.98, tall: 3.85, push: false }); G.tool('walkabout', mx, mz, M[2]); along(mx, mz, M[2], -13.63, { hl: 11.77, hw: 2.35, tall: 3.85, push: false });
     return L;
   }
   // all of it stood up again along the way through, whatever you've had off it yourself. (What can burn's been done already)
@@ -137,7 +137,7 @@ class Night {
   /* ---------- what gets said ---------- */
   // you've got hold of one of theirs
   got(id, fresh) {
-    const { G } = this; if (!fresh) return; if (!this.two) { this.two = true; G.also((function* () { yield 1.9; G.toast(G.pc ? 'G swaps guns' : 'Tap your gun to swap it for another one', 2.8); })()); }
+    const { G } = this; if (!fresh) return; if (!this.two) { this.two = true; G.also((function* () { yield 1.9; G.toast(G.pc ? 'G swaps guns' : 'Tap the gun’s name to swap guns', 2.8); })()); }
     if (id === 'nailer' && !this.nails) { this.nails = true; G.also((function* () { yield () => !G.talking(); G.line(NAILS.who, NAILS.text); })()); } else if (this.crew.up.length) this.chat('took', any(this.crew.up));
   }
   chat(what, b) { const q = SAID[what]; if (!q || this.G.talking() && what !== 'found') return; const l = q.lines[q.i++ % q.lines.length], t = this.t; if (t - (q.at ?? -99) < (q.gap || 7) || t - (this.spoke ?? -99) < 2.2) { q.i--; return; } q.at = this.spoke = t; const who = b && l.who === 'steve' ? b.key : null; this.G.line(l.who, l.text, { ...l, ...(who ? { as: who } : {}), vol: b ? clamp(1.1 - b.n.pos.distanceTo(this.G.me) / 60, .35, .95) : .95 }); }
@@ -160,7 +160,7 @@ const SAID = {
 // You, with the shotgun, and whatever you've picked up since. What you've got stays what it was between one bit and the next. kit: what's in each of them, and what's in your pockets for it
 const FRESH = () => ({ shotgun: [6, 36] });
 function arm(G) { G.arm({ gun: N.kit[N.held] ? N.held : 'shotgun', count: true, kit: N.kit, blood: true, roll: true, empty: 'Empty. Grab one of theirs', targets: () => N.crew.targets }); N.shot = G.armed.shots; }
-function disarm(G) { if (G.armed?.guns) { N.kit = G.kit; N.held = G.armed.gun; } G.disarm(); }
+function disarm(G) { if (G.armed?.guns) { N.kit = G.carried; N.held = G.armed.gun; } G.disarm(); }
 // (never with less than that for the shotgun)
 const atLeast = n => { const q = N.kit.shotgun ||= [6, 0]; q[0] = Math.max(q[0], 6); q[1] = Math.max(q[1], n); };
 const wheat = G => ['Wheat burnt', () => N ? N.burnt : 0];
@@ -331,7 +331,7 @@ function* parcelFor(G, goal) {
   G.also((function* () { yield () => near() < 26; yield () => !G.talking(); G.line(SI.hi.who, SI.hi.text); C.truce = true; const b = C.up[0]; yield () => !G.talking(); if (b) G.line('steve', SI.hold.text, { as: b.key }); yield () => !G.talking(); G.line(SI.sorry.who, SI.sorry.text); yield () => !G.talking(); if (C.up[0]) G.line('steve', SI.mate.text, { as: C.up[0].key }); })());
   C.easy *= .5; let t = 0; yield dt => (t += dt) > 30 || go(dt); n.sy.path = null; G.face('simon', 'dazza'); yield () => !G.talking(); C.truce = true; G.line(SI.sign.who, SI.sign.text); G.goal('Sign for it', { to: [n.pos.x, n.pos.z], r: 1.6, bar: wheat(G) });
   const got = G.btn('Sign for it', () => near() < 3.6, 'good'); let left = 16, told = false, ok = false; try { yield dt => { left -= dt; if (left < 8 && !told) { told = true; G.line(SI.slow.who, SI.slow.text); } if (near() > 2.9) go(dt); else if (n.sy.path) { n.sy.path = null; G.face('simon', 'dazza'); } return (ok = got()) || left <= 0; }; } finally { got.off(); } n.sy.path = null;
-  if (ok) { for (const k in G.kit) G.grab(k, Math.ceil(BOX[k] * 1.6)); G.toast('Ammo for everything you’ve got', 2); G.sfx('g_reload', at(), .9, 1.1, 8); G.bill('Ammunition, delivered after hours', 85); G.line(SI.ta.who, SI.ta.text); } else { G.line(SI.left.who, SI.left.text); } box.removeFromParent(); box.geometry.dispose(); n.sy.arms = null; G.walk('simon', C.about.path(n.pos.x, n.pos.z, ...back), 3.2, { thru: true }); goal(); C.easy *= 2;
+  if (ok) { for (const k in G.carried) G.grab(k, Math.ceil(BOX[k] * 1.6)); G.toast('Ammo for everything you’ve got', 2); G.sfx('g_reload', at(), .9, 1.1, 8); G.bill('Ammunition, delivered after hours', 85); G.line(SI.ta.who, SI.ta.text); } else { G.line(SI.left.who, SI.left.text); } box.removeFromParent(); box.geometry.dispose(); n.sy.arms = null; G.walk('simon', C.about.path(n.pos.x, n.pos.z, ...back), 3.2, { thru: true }); goal(); C.easy *= 2;
   yield () => !G.talking(); yield .5; if (!ok && C.up[0]) G.line('steve', SI.cheers.text, { as: C.up[0].key }); else if (C.up[0] && C.truce) { G.line('steve', SI.on.text, { as: C.up[0].key }); yield () => !G.talking(); } C.truce = false; G.also((function* () { yield () => !n.sy?.path; G.free('simon'); })());
 }
 

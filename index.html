@@ -13750,6 +13750,7 @@ function wxLighting() {
       workLight.position.copy(F.pos); workLight.position.y += spot ? 2.9 : 1.45;
       if (spot) f.multiplyScalar(26).add(camera.position).sub(workLight.position);      // (up on a pole, out of everybody's way, and pointing where you're looking)
       f.normalize(); f.y = THREE.MathUtils.clamp(f.y,-.8,.45); f.normalize();
+      if (!spot && wpnArmed()) workLight.position.addScaledVector(f, .85);      // (held out past the end of the gun, or all it lights up is your own elbows)
     }
     workLight.target.position.copy(workLight.position).add(f);
   }
@@ -16584,8 +16585,9 @@ function wpnSynth() {
     lx=e.clientX; ly=e.clientY; lookIdleT=0; if (WPN.thumb) { WPN.thumb.x=lx; WPN.thumb.y=ly; }
   });
   $('wPill').addEventListener('click', () => {
-    if (SY.arm) { sySwap(); return; }
-    const choices = ['', ...WPN_ORDER.filter(id => WPN.owned[id])];
+    if (SY.arm && !(SY.arm.guns?.length > 2)) { sySwap(); return; }      // (in a mission: with just the two of them it's the other one. Any more, and you get to choose, and everything slows down while you do)
+    if (SY.arm) { if (SY.scene || SY.hold) return; SY.wheel = true; }
+    const choices = SY.arm ? SY.arm.guns : ['', ...WPN_ORDER.filter(id => WPN.owned[id])];
     $('wChoices').innerHTML = choices.map(id => {
       const weapon = WEAPONS[id];
       const amount = weapon?.kind === 'gun' ? (WPN.mag[id] || 0) + (WPN.ammo[id] || 0)
@@ -16597,7 +16599,7 @@ function wpnSynth() {
   $('wWheel').addEventListener('click', e => {
     if (e.target === $('wWheel') || e.target === $('wClose')) $('wWheel').classList.remove('show');
     const b = e.target.closest('[data-w]');
-    if (b) wpnSelect(b.dataset.w || null);
+    if (b && SY.arm) { $('wWheel').classList.remove('show'); syDraw(b.dataset.w); } else if (b) wpnSelect(b.dataset.w || null);
   });
   $('wAlt').addEventListener('click', () => { const W = WEAPONS[WPN.cur]; if (!W) return; if (W.scope) WPN.scope = !WPN.scope; else wpnDetonate(); });
   $('wHolster').addEventListener('click', () => wpnSelect(null));
@@ -30843,11 +30845,11 @@ function syGrab(id, n, [mag, more] = []) {
   A.guns.push(id); A.guns.sort((a, b) => GUN_ROW.indexOf(a) - GUN_ROW.indexOf(b)); WPN.owned[id] = true; WPN.mag[id] = mag ?? Math.min(W.mag, n); WPN.ammo[id] = more ?? n - WPN.mag[id]; syHud(); return true;
 }
 // that one, in your hands
-function syDraw(id) { const A = SY.arm; if (!A?.guns?.includes(id) || WPN.cur === id) return; A.gun = id; wpnSelect(id); WPN.cd = Math.max(WPN.cd, .3); toast(WEAPONS[id].label, 1.1); sfx('g_reload', F.pos, .5, 1.4, 5); }
+function syDraw(id, say) { const A = SY.arm; if (!A?.guns?.includes(id) || WPN.cur === id) return; A.gun = id; wpnSelect(id); WPN.cd = Math.max(WPN.cd, .3); if (say) toast(WEAPONS[id].label, 1.1); sfx('g_reload', F.pos, .5, 1.4, 5); }
 // the next one along that's got something in it
 function sySwap() { const A = SY.arm; if (!A?.guns || SY.scene || SY.hold) return; const L = A.guns.filter(k => k === A.gun || syLoaded(k)); if (L.length > 1) syDraw(L[(L.indexOf(A.gun) + 1) % L.length]); else toast('That’s the only one you’ve got', 1.3); }
 // Nothing left in it, or in your pockets? Then it's whatever else you've got that has
-function syDryStep(dt) { const A = SY.arm; if (!A?.guns || SY.scene || SY.hold || WPN.reloadT > 0 || F.rollT > 0 || syLoaded(A.gun)) { if (A) A.dry = 0; return; } if ((A.dry = (A.dry || 0) + dt) < .25) return; A.dry = 0; const k = [...GUN_ROW].reverse().find(q => A.guns.includes(q) && syLoaded(q)); if (k) syDraw(k); }
+function syDryStep(dt) { const A = SY.arm; if (!A?.guns || SY.scene || SY.hold || WPN.reloadT > 0 || F.rollT > 0 || syLoaded(A.gun)) { if (A) A.dry = 0; return; } if ((A.dry = (A.dry || 0) + dt) < .25) return; A.dry = 0; const k = [...GUN_ROW].reverse().find(q => A.guns.includes(q) && syLoaded(q)); if (k) syDraw(k, true); }
 // is there room in the magazine, and something to put in it?
 const syShort = () => { const id = WPN.cur, W = WEAPONS[id]; return !!W && (WPN.mag[id] || 0) < W.mag && (WPN.ammo[id] || 0) > 0; };
 function syBullet(A, o, d, hit) {
@@ -30987,6 +30989,7 @@ function syHold() { if (!SY.hold && !SY.scene) return; SY.raw.jump = !!input.jum
 function syStep(dt) {
   VIEW.cut = false;
   SY.black = SY.want > SY.black ? Math.min(SY.want, SY.black + dt / .28) : Math.max(SY.want, SY.black - dt / .5); const U = SY.ui; if (U && U.dark !== SY.black) { U.dark = SY.black; U.black.style.opacity = SY.black; U.black.style.display = SY.black ? 'grid' : 'none'; if (!SY.black) U.black.classList.remove('title'); }
+  if (SY.wheel) { const w = $('wWheel'); if (SY.run && SY.arm && !SY.scene && !SY.end && w.classList.contains('show')) STRUCTS.slowT = Math.max(STRUCTS.slowT || 0, .12); else { w.classList.remove('show'); SY.wheel = false; } }
   syMarkStep(dt); syRingStep(dt); syBuzz(dt); syEndStep(dt); syTune(); const L = SY.line; if (L && (L.t += dt) >= L.secs) syHush(); if (!SY.run) return;
   SY.t += dt; if (SY.arm) syDryStep(dt); const lit = SY.scene ? 1.3 : 1; if (FILL.k !== lit) { FILL.k = lit; WX.dirty = true; } if (SY.scene) { F.hp = 100; MM.sayT = Math.max(MM.sayT, .5); syExtras(); }
   if (SY.me) { SY.me.talk = Math.max(0, SY.me.talk - dt); syPhone(SY.me.pose === 'phone'); }
@@ -31104,12 +31107,12 @@ function syHost() {
     arm: syArm, disarm: syDisarm, get armed() { return SY.arm; },
     // people with guns: gunOn gives them one (or takes it off them), shoot is what it looks and sounds like when it goes off. ammo: what you've got in your pockets, and more of it. rolling: you can't be hit
     tread: (n, a, sp, dt, turn) => npcWalk(n, a, sp, dt, turn), still(n, dt) { n.sp *= Math.exp(-9 * dt); if (n.sp < .1) n.sp = 0; n.pos.y += (n.gy - n.pos.y) * Math.min(1, dt * 12); }, gunOn(w, id) { const n = syWho(w); wpnHold(n.P, id || null, n.sy.gunC ||= {}); return n.P.gun; }, gunPose, tracer: wpnTracer, shoot(a, b, snd = 'g_pistol', vol = 1, rate = 1) { wpnTracer(a, b); wpnFlashAt(a); sfx(snd, a, vol, rate * (.94 + Math.random() * .12), 30); }, blood: (p, d, n) => wpnBloodSpray(p, d, n), splat: (x, z, s) => wpnSplat(x, funH(x, z), z, s),
-    get ammo() { const id = WPN.cur; return (WPN.ammo[id] || 0) + (WPN.mag[id] || 0); }, grab: (id, n) => syGrab(id, n), draw: syDraw, get rounds() { return SY.arm?.guns ? SY.arm.guns.reduce((n, k) => n + syLoaded(k), 0) : syLoaded(WPN.cur); }, get kit() { const K = {}; for (const k of SY.arm?.guns || []) K[k] = [WPN.mag[k] || 0, WPN.ammo[k] || 0]; return K; }, guns: WEAPONS, take(n) { const id = SY.arm?.gun; if (id) { WPN.ammo[id] = (WPN.ammo[id] || 0) + n; wpnHud(true); } }, short: syShort, reload: () => wpnReload(), get reloading() { return WPN.reloadT > 0; }, get dodging() { return F.rollT > 0; }, heal(k) { F.hp = Math.min(100, F.hp + k); }, singe(k) { wpnHurt(k, null, 'fire'); },
-    // solid: something to get behind (see SOLIDS). gear: a machine, left standing there, and tool: one that gets towed (x, z: where its drawbar is). They go home afterwards, wherever you are. bins: field bins, as many as you like
+    get ammo() { const id = WPN.cur; return (WPN.ammo[id] || 0) + (WPN.mag[id] || 0); }, grab: (id, n) => syGrab(id, n), draw: syDraw, get rounds() { return SY.arm?.guns ? SY.arm.guns.reduce((n, k) => n + syLoaded(k), 0) : syLoaded(WPN.cur); }, get carried() { const K = {}; for (const k of SY.arm?.guns || []) K[k] = [WPN.mag[k] || 0, WPN.ammo[k] || 0]; return K; }, guns: WEAPONS, take(n) { const id = SY.arm?.gun; if (id) { WPN.ammo[id] = (WPN.ammo[id] || 0) + n; wpnHud(true); } }, short: syShort, reload: () => wpnReload(), get reloading() { return WPN.reloadT > 0; }, get dodging() { return F.rollT > 0; }, heal(k) { F.hp = Math.min(100, F.hp + k); }, singe(k) { wpnHurt(k, null, 'fire'); },
+    // solid: something to get behind (see SOLIDS). parkAt: a machine, left standing there, and tool: one that gets towed (x, z: where its drawbar is). They go home afterwards, wherever you are. bins: field bins, as many as you like
     // the paddocks: how one bit of the cotton or the wheat looks (see look in crop-view.mjs), and something burning (i: 0 or 1, two of them at most) that lights up everything round it
     // hum: a real sound that goes round and round, wherever at() puts it. fly: a plane, flown by whatever f(st, dt) does with it
     hum: syHum, fly(name, f) { const v = VEH[name]; v.sy = f; return v.st; },
-    cotton: syCrop('cotton'), wheat: syCrop('wheat'), solid(o) { const M = { yaw: 0, ...o, pos: new THREE.Vector3(o.x, funH(o.x, o.z), o.z), s: Math.sin(o.yaw || 0), c: Math.cos(o.yaw || 0) }; SOLIDS.push(M); return M; }, solids: SOLIDS, gear(name, x, z, yaw) { const v = syCar(name, x, z, yaw); (SY.gear ||= new Set()).add(name); return v; }, tool: syTool, bins: syBins, glow(i, x, y, z, k) { const L = WPN.lights[i]; (L.glow ||= new THREE.Vector4()).set(x, y, z, k); }, DN, bangs: BANG, burn: (x, y, z, life, size) => wpnBurn(new THREE.Vector3(x, y, z), life, size), spray: (x, y, z, k) => wpnSpray(new THREE.Vector3(x, y, z), k), soak: (w, on = true) => syWet(syWho(w), on), muck: syMuck, got(kind) { const x = $('xhair'); x.classList.remove('got', 'kill', 'head'); void x.offsetWidth; x.classList.add('got'); if (kind !== 'hit') x.classList.add('kill'); if (kind === 'head') x.classList.add('head'); }, beam(on, far) { workLight.userData.off = !on; SY.spot = on && +far || 0; },
+    cotton: syCrop('cotton'), wheat: syCrop('wheat'), solid(o) { const M = { yaw: 0, ...o, pos: new THREE.Vector3(o.x, funH(o.x, o.z), o.z), s: Math.sin(o.yaw || 0), c: Math.cos(o.yaw || 0) }; SOLIDS.push(M); return M; }, solids: SOLIDS, parkAt(name, x, z, yaw) { const v = syCar(name, x, z, yaw); (SY.gear ||= new Set()).add(name); return v; }, tool: syTool, bins: syBins, glow(i, x, y, z, k) { const L = WPN.lights[i]; (L.glow ||= new THREE.Vector4()).set(x, y, z, k); }, DN, bangs: BANG, burn: (x, y, z, life, size) => wpnBurn(new THREE.Vector3(x, y, z), life, size), spray: (x, y, z, k) => wpnSpray(new THREE.Vector3(x, y, z), k), soak: (w, on = true) => syWet(syWho(w), on), muck: syMuck, got(kind) { const x = $('xhair'); x.classList.remove('got', 'kill', 'head'); void x.offsetWidth; x.classList.add('got'); if (kind !== 'hit') x.classList.add('kill'); if (kind === 'head') x.classList.add('head'); }, beam(on, far) { workLight.userData.off = !on; SY.spot = on && +far || 0; },
     // stood on the back of Madman's ute, and going wherever it goes: x across it and z along it (see UTE_RIG). Nothing, and you're off it again. rode: it's just moved
     tray(x, z) { const was = SY.tray; SY.tray = x === undefined ? null : { x, z, yaw: VEH.ute.state.yaw }; if (SY.tray) { syMeUp(); syTray(); camYawF = F.yaw = SY.tray.yaw; camPitchF = .12; camInit = false; placeFarmerRoot(); } else if (was) standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); syHud(); }, rode() { if (SY.tray) syTray(true); },
     // bent double, so the wheat's over your head

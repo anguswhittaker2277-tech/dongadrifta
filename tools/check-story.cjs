@@ -59,17 +59,17 @@ function install() {
     if (!T) return;
     T.at(V); camYawF+=wrap(Math.atan2(V.x-p.x,V.z-p.z)-camYawF)*.16; camPitchF+=(Math.max(-1.1,Math.min(.8,.02-Math.atan2(V.y-p.y,Math.hypot(V.x-p.x,V.z-p.z))))-camPitchF)*.16; lookIdleT=0; WPN.fire=true;
   };
-  // The shotgun: whichever Steve's closest and can be seen, from not too close; out of the fire, not into a bale, shells and pies off the ground; and for the big one, round the back of him, or wait till somebody's got him looking the other way
+  // Whatever's in your hands: whichever Steve's closest and can be seen, from not too close, and round the gear if he can't; out of the fire, and guns, ammo and pies off the ground; and for the big one, round the back of him, or wait till somebody's got him looking the other way
   const hunt=()=>{
     const A=SY.arm, N=SY.G?.night, me=F.pos; if (!A || !N || SY.hold || SY.want) return; if (up(/Sign|Knock/)) press(); const V=new THREE.Vector3(), p=camera.position, L=A.targets().filter(q=>q.on() && q.b && q.b.st!=='scoot'), boss=L.find(q=>q.last), back=boss && Math.abs(wrap(Math.atan2(me.x-boss.b.n.pos.x,me.z-boss.b.n.pos.z)-boss.b.n.yaw))>1.75; let T=null, near=1e9, go=null, mx=0, my=0;
     for (const q of L) { if (q.b.K.boss && (q!==boss || !back && L.some(o=>!o.b.K.boss))) continue; q.at(V); const d=dist(V.x,V.z,me)+(q.b.alert===false && L.some(o=>o.b.alert!==false)?30:0)-(q===boss && back?99:0); if (d<near) { near=d; T=q; } }
-    const s=Math.sin(camYawF), c=Math.cos(camYawF), bad=(x,y)=>{ const X=me.x+(s*y-c*x)*2.2, Z=me.z+(c*y+s*x)*2.2; return N.blaze.near(X,Z,1.1) || SY.G.bales.some(M=>dist(X,Z,M.pos)<1.9); }, get=N.crew.loot.filter(q=>q.i?F.hp<70:WPN.ammo.shotgun<10).map(q=>[dist(q.x,q.z,me),q]).sort((a,b)=>a[0]-b[0])[0]; if (get && get[0]<26) go=get[1];
+    const s=Math.sin(camYawF), c=Math.cos(camYawF), bad=(x,y)=>{ const X=me.x+(s*y-c*x)*2.2, Z=me.z+(c*y+s*x)*2.2; return N.blaze.near(X,Z,1.1) || !!N.crew.about.in(X,Z,.4); }, gun=WPN.cur, W=WEAPONS[gun], get=N.crew.loot.filter(q=>q.i==='pie'?F.hp<70:SY.G.ammo<W.mag*2 || q.gun && !A.guns.includes(q.i)).map(q=>[dist(q.x,q.z,me),q]).sort((a,b)=>a[0]-b[0])[0]; if (get && get[0]<26) go=get[1];
     if (T) {
       T.at(V); near=dist(V.x,V.z,me); const e=wrap(Math.atan2(V.x-me.x,V.z-me.z)-camYawF), see=!castHit(p,V.clone().sub(p).normalize(),V.distanceTo(p)-.5), want=T===boss?back?6:12:11; camYawF+=e*.1+(Math.random()-.5)*.03; camPitchF+=(Math.atan2(p.y-V.y,Math.hypot(V.x-p.x,V.z-p.z))-camPitchF)*.1; lookIdleT=0;
-      my=near>want?1:near<want-(T===boss?1.5:5) || F.hp<45 && T!==boss?-1:0; if (!see && near<20 || T===boss && !back) mx=Math.sin(B.now*.4)>0?1:-1; input.run=near>40; if (near<want+8 && Math.abs(e)<.1 && see && (T!==boss || back) && WPN.mag.shotgun>0 && !(WPN.reloadT>0) && WPN.cd<=0) WPN.fire=B.now%.5<.2;
+      my=near>want?1:near<want-(T===boss?1.5:5) || F.hp<45 && T!==boss?-1:0; if (!see) { const w=N.crew.about.path(me.x,me.z,V.x,V.z)[0]; go ||= {x:w[0],z:w[1]}; } if (T===boss && !back) mx=Math.sin(B.now*.4)>0?1:-1; input.run=near>40; if (near<want+8 && Math.abs(e)<.1 && see && (T!==boss || back) && WPN.mag[gun]>0 && !(WPN.reloadT>0) && WPN.cd<=0) WPN.fire=B.now%.5<.2;
     }
     if (go) { const a=Math.atan2(go.x-me.x,go.z-me.z)-camYawF; my=Math.cos(a); mx=-Math.sin(a); } if ((mx || my) && bad(mx,my) || N.blaze.near(me.x,me.z,.9)) for (const [x,y] of [[mx+1,my],[mx-1,my],[1,0],[-1,0],[0,-1],[0,1],[.7,.7],[-.7,.7]]) if ((x || y) && !bad(x,y)) { mx=x; my=y; break; }
-    const l=Math.hypot(mx,my)||1; input.x=mx/l; input.y=my/l; input.jump=(mx || my) && F.hp<60 && B.now%1.6<.03; if ((!WPN.mag.shotgun || WPN.mag.shotgun<3 && near>20) && WPN.ammo.shotgun>0 && !(WPN.reloadT>0)) wpnReload();
+    const l=Math.hypot(mx,my)||1; input.x=mx/l; input.y=my/l; input.jump=(mx || my) && F.hp<60 && B.now%1.6<.03; if ((!WPN.mag[gun] || WPN.mag[gun]<W.mag*.5 && near>20) && WPN.ammo[gun]>0 && !(WPN.reloadT>0)) wpnReload();
   };
   // Off the back of the ute: whichever pig's closest and out of the wheat, pointed a bit in front of where he is
   const pigs=()=>{
@@ -109,6 +109,7 @@ function install() {
     }, ()=>shoot(true)],
   };
 
+  const gear=()=>JSON.stringify([...IMPL.list.map(I=>I.hitch),VEH.evion.state.pos].map(p=>[Math.round(p.x),Math.round(p.z)]));      // (where the things that get towed are, and the header)
   const crop=()=>{ let n=0; for (const v of cropTexture.image.data) n+=v; return n; };      // (how the cotton and the wheat look, all of it)
   const worn=()=>{ const u=DAZZA.ppl?.u; return JSON.stringify([DAZZA.hat.visible,Math.round(DAZZA.hipL.rotation.z*100)/100+0,u && [u.uSt.value.toArray(),...['uSh','uSh2','uPa','uShoe'].map(k=>u[k].value.getHex())]]); };      // (what Dazza's got on)
   window.yard={
@@ -126,13 +127,13 @@ function install() {
     // The same part again: R, twice, or failing it and the button on the card
     again(how) { if (how==='r') { tapKey('r'); updateWorld(dt,dt); const said=id('toast').textContent; tapKey('r'); return said; } SY.run.fail('Only a test'); this.settle('SY.ui.sheet.classList.contains("show")'); return id('sySheet').innerText; },
     // Where everything is: to hold up against how it was before
-    look() { used.clear(); return {hour:WX.hour,mode:WX.mode,on:worn(),crop:crop()}; },
+    look() { used.clear(); return {hour:WX.hour,mode:WX.mode,on:worn(),crop:crop(),gear:gear()}; },
     left(was) {
       const out=[], me=plRealPos(); if (/\bsy|twjob/.test(document.documentElement.className)) out.push('the screen’s still in it: '+document.documentElement.className); for (const k of ['run','end','scene','hold','goal','cam','view','G','line']) if (SY[k]) out.push('SY.'+k); if (SY.ppl.size+SY.props.length+SY.btns.length+SY.tags.length) out.push('people, props or buttons');
       if (TW.target || TW.ui.mark?.visible) out.push('its marker'); if (SY.arm || SY.guns || WPN.cur || WPN.owned.rpg || WPN.proj.length) out.push('the rocket launcher'); if (WPN.burns.length || new THREE.Vector3(0,1,0).applyQuaternion(DN.root.quaternion).y<.999) out.push('a fire, or the dunny on a lean'); if (FX || worn()!==was.on) out.push('the look of it, or what you’ve got on '+worn()+was.on); for (const n of NPC.list) if (!n.veh && Math.abs(n.root.scale.x-n.s)>1e-3 || n.s<.8 || n.s>1.3) out.push(n.name+' is '+n.root.scale.x+' of a person'); if (SY.crew || SY.nodogs || GOLF.bugs.some(w=>w.root.visible)) out.push('crew, dogs or buggies'); if (!VEH.ute.model.box.visible) out.push('no toolbox on the ute');
       for (const k of used) { const v=VEH[k], p=posOf(v), h=k==='bomb' || k==='patrol'?null:HOME[k]; if (v.wrecked || WPN.VD[k]?.wrecked || h && Math.hypot(p.x-h.x,p.z-h.z)>1.5 && Math.hypot(p.x-me.x,p.z-me.z)>50 && !(v.npc && !v.npc.sy)) out.push('the '+k+' at '+Math.round(p.x)+','+Math.round(p.z)); }      // (home, or left where you can get back in it)
       for (const n of NPC.list) if (n.sy) out.push(n.name+' is still in it'); else if (n.pos.y-groundAt(n.pos.x,n.pos.z,n.pos.y+1,n.pos.y)>1.2) out.push(n.name+' is up in the air'); for (const n of ['Madman','Dima','Matt','Angus']) { const q=NPC.list.find(m=>m.name===n); if (!q || q.ko || !insideYard(q.pos.x,q.pos.z)) out.push(n+' isn’t home'); }
-      if (crop()!==was.crop || BALES.length || workLight.userData.off || F.rollT>0) out.push('burnt or flattened crop, bales or the torch'); if (SY.tray || SY.spot || F.low) out.push('the back of the ute, or bent over');
+      if (crop()!==was.crop || SOLIDS.length || workLight.userData.off || F.rollT>0) out.push('burnt or flattened crop, something to hide behind or the torch'); if (gear()!==was.gear) out.push('the harvest gear: '+gear()+' not '+was.gear); if (SY.tray || SY.spot || F.low) out.push('the back of the ute, or bent over');
       if (Math.abs(WX.hour-was.hour)>.4 || WX.mode!==was.mode) out.push('it’s '+WX.hour+' '+WX.mode); if (F.hp<100 || F.dead || !DAZZA.root.visible && activeName==='foot' && !F.fp || !['walk','seated'].includes(F.mode)) out.push('you’re '+F.mode+' '+F.hp); return out;
     },
     // A gun shoots where it's pointed and nobody helps: three goes a good bit wide of a Steve who's standing still, then three right at him
