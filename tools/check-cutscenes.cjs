@@ -1,9 +1,9 @@
 // The cutscenes, watched from the first frame to the last on a controlled clock with nobody touching anything: how the picture moves, where
-// everybody is, and what you're supposed to be seeing in a few of them. The first scene of a part of the story, for sixteen parts of it.
+// everybody is, and what you're supposed to be seeing in a few of them. The first scene of a part of the story, for eighteen parts of it.
 // Serve the checkout on port 3000. Name missions to do only those. (The missions themselves: check-story.cjs)
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
-const only = process.argv.slice(2).filter(a=>!a.startsWith('-')), SCENES = [['piece',0],['cake',0],['night',0],['night',1],['night',4],['eye',0],['royal',0],['royal',3],['brew',0],['brew',4],['brew',4,'f'],['valet',0],['valet',4],['launch',0],['launch',3],['launch',5],['launch',6]];
+const only = process.argv.slice(2).filter(a=>!a.startsWith('-')), SCENES = [['piece',0],['cake',0],['night',0],['night',1],['night',4],['eye',0],['eye',2],['eye',5],['royal',0],['royal',3],['brew',0],['brew',4],['brew',4,'f'],['valet',0],['valet',4],['launch',0],['launch',3],['launch',5],['launch',6]];
 
 function install() {
   let seed=11; Math.random=()=>{ seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };

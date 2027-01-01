@@ -4743,7 +4743,7 @@ const PPL_FS_MAIN = `#include <color_fragment>
     // muck (uMud: what colour, and how much of it): it lands on them from above and runs down, so it's in patches, and there's hardly any on their face
     if (uMud.w > 0.0 && vA2.y < 0.5) {
       vec3 q = p * vec3(15.0, 6.5, 15.0); float n = pplN(q) * 0.62 + pplN(q * 2.7 + 7.1) * 0.27 + pplN(q * 6.1 + 3.7) * 0.11, face = 1.0 - smoothstep(0.075, 0.15, distance(p, vec3(0.0, uEye.y - 0.035, uEye.z + 0.01)));
-      float t = mix(0.9, 0.43, uMud.w) + 0.2 * face - 0.06 * smoothstep(1.1, 1.6, p.y), m = smoothstep(t - 0.02, t + 0.03, n); vec3 mud = uMud.rgb; if (mud.b > mud.r) mud = mix(mud, vec3(0.05, 0.026, 0.009), smoothstep(0.45, 0.55, pplN(q * 0.8 + 31.0)));
+      float t = mix(0.9, 0.43, uMud.w) + 0.2 * face - 0.06 * smoothstep(1.1, 1.6, p.y), m = max(smoothstep(t - 0.02, t + 0.03, n), smoothstep(0.02, 0.05, pplN(p * 34.0 + 11.0) * (1.0 - 0.35 * face) - mix(0.93, 0.74, uMud.w))); vec3 mud = uMud.rgb; if (mud.b > mud.r) mud = mix(mud, vec3(0.05, 0.026, 0.009), smoothstep(0.45, 0.55, pplN(q * 0.8 + 31.0)));
       c *= 1.0 - 0.45 * smoothstep(t - 0.09, t - 0.01, n); c = mix(c, mud * (0.6 + 1.1 * smoothstep(t, t + 0.28, n)), m); pplRo = mix(pplRo, 0.32, m);
     }
     c *= 0.55 + 0.45 * (0.3 + 0.7 * vA0.x);
@@ -30667,7 +30667,7 @@ function syMeUp() { if (EM.cur === SY_EM) { EM.cur = null; F.yaw = EM.yaw0; if (
 /* ---------- the camera, while a scene's on. Every shot fits itself to the screen, a phone held upright too ---------- */
 function syHead(who, out) {
   if (Array.isArray(who)) return out.set(...who); if (who === 'dazza' || who === 'me') { if (F.mode !== 'seated' && SY.me?.pose !== 'camp') return out.set(F.pos.x, F.pos.y + 1.58 * FSCALE / .9, F.pos.z); DAZZA.head.getWorldPosition(out); out.y += .1; return out; }
-  const n = syWho(who), k = n.s / .9; if (n.veh || n.tilt < -.4 || n.sy.pose === 'bench' || n.sy.pose === 'camp' || n.sy.low) { n.P.head.getWorldPosition(out); out.y += .1 * k; return out; } return out.set(n.pos.x, n.pos.y + 1.58 * k, n.pos.z);
+  const n = syWho(who), k = n.s / .9; if (n.veh || n.tilt < -.4 || n.sy.pose === 'bench' || n.sy.pose === 'camp' || (SY.acts?.POSES?.[n.sy.pose] || SY_POSE[n.sy.pose])?.sits || n.sy.low) { n.P.head.getWorldPosition(out); out.y += .1 * k; return out; } return out.set(n.pos.x, n.pos.y + 1.58 * k, n.pos.z);
 }
 const sySize = who => Array.isArray(who) ? 1 : who === 'dazza' || who === 'me' ? FSCALE / .9 : syWho(who).s / .9;
 function syTurn(who) { if (Array.isArray(who)) return 0; if (who === 'dazza' || who === 'me') return F.mode === 'seated' ? S.yaw : EM.cur === SY_EM ? EM.yaw0 : F.yaw; const n = syWho(who); return n.veh ? (n.veh === activeVeh() ? S.yaw : n.veh.state.yaw) : n.yaw; }
@@ -31041,7 +31041,7 @@ function syHum(kind, ref = 14) {
 const sySfx = (k, pos, vol = .9, rate = 1, ref = 20) => sfx('sy_' + k, pos || camera.position, vol, rate, ref);
 // (real recordings, CC0 from Freesound: see README. They're fetched the first time you start a mission)
 function sySounds() {
-  if (!AU.ctx) return Promise.resolve(); return SY.sndP ||= Promise.all([fetchLater('story-sfx-v1.bin?v=7').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
+  if (!AU.ctx) return Promise.resolve(); return SY.sndP ||= Promise.all([fetchLater('story-sfx-v1.bin?v=8').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), AU.realP]).then(async ([ab]) => {
     const n = new DataView(ab).getUint32(0, true), L = {}; await Promise.all(JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, n))).map(async ([k, o, l]) => { const b = await new Promise((ok, bad) => { const r = AU.ctx.decodeAudioData(ab.slice(4 + n + o, 4 + n + o + l), ok, bad); if (r && r.catch) r.catch(bad); }); L['sy_' + k] = realTrim(b); }));
     // (name_1, name_2 … are takes of the one sound)
     AU.realVar ||= {}; for (const k in L) { const m = /^(.+)_\d$/.exec(k); if (!m) continue; (AU.realVar[m[1]] ||= []).push(L[k]); L[m[1]] ||= L[k]; delete L[k]; }

@@ -40,7 +40,7 @@ Your phone rings when there's a mission on. Head for the yellow letter on the ma
 | **In One Piece** | The Boss | You're in charge, and somebody's in the diesel |
 | **Piece of Cake** | Shaz | Run a wedding cake out to the bloke in the white suit. Slowly |
 | **Night Shift** | Madman | Pig hunting in the wheat, off the back of his ute. Then the light lands on something that isn’t a pig |
-| **Bird’s Eye** | Madman and Angus | Three photos over the fence with the camera drone. Mind the driving range |
+| **Bird’s Eye** | Madman and Angus | Spy on Crispin’s lunch with the camera drone, then serve it from the crop duster, a course at a time. There’s nothing in the tank but pig shit |
 | **Happy Hour** | Merv | Six blokes called Steve want to turn the Royal into a juice bar |
 | **Home Brew** | Dima | His grandmother's mushroom soup. One bowl each, he said. Then the moon's got a hat on, a pig knows the way to town, and somebody's given the other pigs guns |
 | **Valet Parking** | Madman | They've taken his ute. Take the monster truck |
@@ -61,12 +61,17 @@ They didn't have enough guns to go round, so they've each got something differen
 - **Reload** (**R**) between lots. Shells and pies are on the ground where they dropped them. Walk over them to pick them up.
 - **Roll** (**Space** while you're moving) gets you out of the way of whatever's coming.
 - Walk up behind one who hasn't seen you to **knock him out**.
-- The bar's how much cotton is left. Drop the ones with torches first. If too much of it burns, that's it.
+- The bar's how much wheat is left. Drop the ones with torches first. If too much of it burns, that's it.
 - The last one's got a flamethrower and a suit that shot bounces off. The gas bottle on his back doesn't.
+
+In Bird’s Eye you fly two things:
+
+- **The drone**: the sticks fly it, like it does in the yard. Get a clear view for the photos, keep close enough to hear what Crispin’s telling them, and don’t hover about: they’re hitting golf balls out there, and it can only take four.
+- **The crop duster**: the throttle looks after itself. Steer, **DIVE** and **CLIMB** with the stick, and hold **DUMP** (**Space**) to let some go. The ring on the ground is where it’ll land, and it goes red when that’s where you want it. Too high and it blows away. The tank’s only so big: run out, and you’ll be waiting while Angus stirs up some more.
 
 In Home Brew you steer the pig with the stick (**A** and **D**) and **Jump** (**Space**) over what there's no way round. On the roundabout you get a minigun that never runs out: aim, hold **FIRE** and keep moving. A red ring on the ground is where something's about to land. The golf balls can be shot out of the air.
 
-Simon, the young German who brings you vehicles when you ring him, turns up in four of them. He'll bring anything to anyone, and he never asks what for. That's how Madman's ute got to the golf resort.
+Simon, the young German who brings you vehicles when you ring him, turns up in five of them. He'll bring anything to anyone, and he never asks what for. That's how Madman's ute got to the golf resort.
 
 Sometimes Dazza gets a choice of what to say. There are three.
 
@@ -562,6 +567,14 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - the flamethrower: Gas Torch Burn (244230) by **SyntaxSeed**;
   - the paddock going out: Sauna Sizzle - Water on hot rocks (522882) by **Nakhas**;
   - the paddock at night: crickets (210540) by **Sclolex**;
+  - what comes out of the crop duster: water pour dump from bucket onto street and into drain (451939) by **kyles**, and where it lands: Mud Splat (445109) and Muddy Boots (447928) by **Breviceps**, Wet Splat 2 (495117) by **nebulasnails** and splat2 (361030) by **gprosser**;
+  - the fireworks: whistlingrocket_2 (140723), whistlingrocket_4 (140721), tiny_rocket (140726) and tinymortar (140727) by **j1987**, fireworks (774236) by **loganzsound**, Sammy's Best - Single Shot 6 (325667) by **sloppyjoe24** and Firework Crackle (750682) by **LukaCafuka**;
+  - Little Steve's flute: Minuet in G on flute (735046) by **PanFlutist**;
+  - the flies: Flies swarm (528060) by **csaszi**;
+  - the golf buggies: Car passes old golf cart BAHAMAS (573166) by **TRP**;
+  - the guests: Crowd Gasping In Surprise (764102) by **ShangusBurger** and small crowd panic fear (173945) by **JohnsonBrandEditing**;
+  - the dunny going over: Trash can falling (498434) by **Nestra**;
+  - the swan: Breaking ice - small 1 and 2 (422618, 422619) by **Aurelon**;
   - a Steve being blown up: S38-01 Man eaten by alligator; screams [Wilhelm screams] (675810), the old Hollywood sound effect, digitised by **craigsmith**.
 - Dance music (in `music/`, fetched when it's first played), also CC0 from Freesound, trimmed into seamless loops and loudness-matched:
   - Windmill: A Hectic Backpacker Trip (441150) by **dekstromoramid**;

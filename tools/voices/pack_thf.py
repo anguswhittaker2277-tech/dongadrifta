@@ -42,6 +42,8 @@ FX.update({
 # Steve from Grounds: big and cross, and talking into the inside of a welding mask
 FX['grounds'] = TRIM + ",asetrate=24000*0.86,aresample=24000,atempo=1.1,equalizer=f=140:t=q:w=0.9:g=4,equalizer=f=750:t=q:w=1.4:g=7,equalizer=f=1500:t=q:w=1.6:g=4,lowpass=f=3400,aecho=0.9:0.6:7|13:0.45|0.3,acompressor=threshold=0.1:ratio=4:attack=4:release=70,volume=2.6,asoftclip=type=tanh"
 # Simon: nineteen, up in his nose
+FX['prudence'] = TRIM + ",asetrate=24000*0.97,aresample=24000,atempo=1.02,highpass=f=110,equalizer=f=3200:t=q:w=1.1:g=3,acompressor=threshold=0.14:ratio=3:attack=5:release=90,volume=2"
+FX['barnaby'] = TRIM + ",asetrate=24000*0.93,aresample=24000,atempo=1.05,equalizer=f=210:t=q:w=1:g=3,equalizer=f=2300:t=q:w=1.1:g=3,acompressor=threshold=0.14:ratio=3:attack=6:release=90,volume=2"
 FX['simon'] = TRIM + ",asetrate=24000*1.08,aresample=24000,atempo=0.95,highpass=f=120,equalizer=f=1700:t=q:w=1.1:g=3.5,acompressor=threshold=0.12:ratio=3:attack=4:release=70,volume=2.2"
 # what's in the soup: a pig who's Madman all over, the one in charge of the pigs, a moon a long way up, and a very big Steve (the game slows him down)
 FX.update({'pig': FX['madman'], 'boar': FX['bigsteve'], 'moon': FX['crispin'] + ',aecho=0.8:0.75:190|410:0.28|0.16', 'giant': FX['steve1']})

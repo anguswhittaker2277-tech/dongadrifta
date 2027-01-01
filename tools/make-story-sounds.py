@@ -34,6 +34,16 @@ CLIPS = {      # name: recording, from and to (seconds), fade in, fade out, kbit
     'revolver': ('683186', .022, .9, .0005, .35, 64), 'sawn': ('569309', .115, 1.5, .0005, .7, 64), 'smg': ('201671', 1.692, 2.2, .0005, .3, 64), 'nailer': ('131304', .215, .8, .001, .2, 64),
     'douse': ('522882', 0, 3.9, .008, 1.6, 64),          # water on the rocks in a sauna: a lot of fire going out at once
     'crickets': ('210540', 4, 12.5, 0, 0, 56, .6),        # a late summer night
+    # lunch, and what lands on it: a bucket emptied in the street for what's coming out of the plane, and for where it lands, mud, a wet face washer and somebody's gumboot
+    'gush': ('451939', 2.62, 5.3, 0, 0, 64, .5), 'slop_1': ('445109', 0, .3, .001, .1, 64), 'slop_2': ('495117', .008, .42, .001, .14, 64), 'slop_3': ('361030', 0, .42, .001, .1, 64), 'slop_4': ('447928', .092, .44, .002, .08, 64),
+    # little rockets going up, and what's left of them: four that whistled, a mortar, and a bag of crackle
+    'whizz_1': ('140723', .07, 1.02, .002, .3, 64), 'whizz_2': ('140726', 0, .9, .002, .3, 64), 'whizz_3': ('140721', .05, .56, .002, .2, 64),
+    'burst_1': ('140727', 1.882, 3.2, .0005, .6, 64), 'burst_2': ('774236', .02, 1.5, .0005, .6, 64), 'burst_3': ('325667', 1.45, 2.9, .0005, .6, 64), 'crackle': ('750682', .06, 1.5, .01, .4, 64),
+    'flute': ('735046', 2.66, 16.17, 0, 0, 56, .03),      # Minuet in G, the first half of it, over and over
+    'flies': ('528060', 4.6, 9.6, 0, 0, 56, .6), 'cart': ('573166', 35.2, 37.9, 0, 0, 64, .5),      # an old golf cart, going past
+    'gasp': ('764102', .9, 2.75, .02, .4, 64), 'panic': ('173945', 4.42, 7.72, .02, .5, 64),
+    'bins': ('498434', .12, 1.36, .002, .2, 64),          # a wheelie bin going over, playing the part of a dunny
+    'ice_1': ('422619', .11, .62, .001, .2, 64), 'ice_2': ('422618', 1.58, 2.05, .001, .15, 64),
 }
 
 
