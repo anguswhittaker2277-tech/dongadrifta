@@ -196,7 +196,7 @@ For a challenge, hook the Model A to the Walkabout and floor it. The front wheel
 
 ## Tractor implements
 
-Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller, the green Rhino deep ripper and the lime Roadking dragbucket in that order. Across the lot by the far road, look for the red lister, the white BIG N tank, the grey gas rig and the green John Deere planter with eight yellow seed boxes. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
+Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller, the green Rhino deep ripper and the lime Roadking dragbucket in that order. Across the lot by the far road, look for the pale blue lister, the white BIG N tank, the grey gas rig and the green John Deere planter with eight yellow seed boxes. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
 
 1. Reverse slowly towards the eye and choose **Hook up**. With the Speedtiller, stop and **Unfold** before lowering.
 2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
@@ -207,14 +207,14 @@ Take the **tractor** or **9RX** across the road from the machinery shed to the e
 | Green Speedtiller | 9 m | 14 km/h | Three rolling baskets press fine crosswise ribs into the seedbed |
 | Yellow offset disc plough | 4.2 m | 9 km/h | The rear gang leaves 17 rough furrows in dark turned soil |
 | Green Rhino deep ripper | 4.5 m | 7 km/h | Nine deep splits, each with a bank of broken soil on both sides |
-| Red eight-row lister | 8 m | 8 km/h | Pulls up eight flat-topped cotton hills 20 cm high on 1 m centres |
+| Pale blue eight-row lister | 8 m | 8 km/h | Pulls up eight flat-topped cotton hills 20 cm high on 1 m centres |
 | Gas rig with BIG N tank | 8 m | 10 km/h | Eight narrow fertiliser slots leave stubble and earlier work visible between rows |
 | John Deere 1705 cotton planter | 8 m | 8 km/h | Eight closed seed rows on the same 1 m spacing as the gas rig, with paired press marks |
 | Roadking 3600 dragbucket | 3.6 m | 10 km/h | Scrapes rain ruts flat and leaves a smoother gravel surface |
 
 After a good rain, hitch the **Roadking 3600** to either tractor. Line up with a pair of muddy wheel tracks and tap **Lower**. Drive one pass along the donga track, or one in each direction on opposite sides of the main dirt road past the gate towards Warren. The sealed road needs no grading. The ruts still shake your vehicle once the road dries. Grading removes that extra bounce, though wet gravel stays slippery. Your mates see the same repairs and graded area until the next soaking rain or yard reset.
 
-To **pull cotton hills**, reverse the wheeled **8R** up to the red lister beside the BIG N tank and choose **Hook up**. Get all eight rows inside a clear paddock, tap **Lower** and follow the GPS line. The **Hilled** counter tracks the area covered. The gas rig and planter follow the raised beds. Running the disc plough, ripper or Speedtiller over them flattens them again.
+To **pull cotton hills**, reverse the wheeled **8R** up to the pale blue lister beside the BIG N tank and choose **Hook up**. Get all eight rows inside a clear paddock, tap **Lower** and follow the GPS line. The **Hilled** counter tracks the area covered. The gas rig and planter follow the raised beds. Running the disc plough, ripper or Speedtiller over them flattens them again.
 
 For **fertilising**, take the little wheeled tractor to the white BIG N tank beside the gas rig. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
 

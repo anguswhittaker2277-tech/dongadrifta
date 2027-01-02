@@ -84,13 +84,37 @@ function install() {
       resetAll();
       return ok;
     },
-    listerShot(parked){
+    listerModel(){
+      const {M}=IMPL.list.find(i=>i.D.id==='lister');
+      // Each hill needs one wing on its left and one on its right, including
+      // the two half bodies at the ends. Check the actual instance positions.
+      const beds=[],matrix=new THREE.Matrix4();
+      M.root.traverse(o=>{
+        if(!o.isMesh)return;
+        for(const a of Object.values(o.geometry.attributes)){
+          if(!a.array.every(Number.isFinite))throw Error('Invalid lister geometry on '+o.name);
+        }
+        if(!/^Lister (left|right) wings$/.test(o.name))return;
+        const side=o.name.includes('left')?1:-1;
+        for(let j=0;j<o.count;j++){
+          o.getMatrixAt(j,matrix);
+          beds.push(matrix.elements[12]+side*.5);
+        }
+      });
+      return beds.sort((a,b)=>a-b);
+    },
+    listerShot(view){
       const I=IMPL.list.find(i=>i.D.id==='lister'),p=I.hitch;
       WX.hour=9;WX.fog=0;wxLighting();
       const local=(x,y,z)=>new THREE.Vector3(x,y,z).applyAxisAngle(new THREE.Vector3(0,1,0),I.yaw).add(p);
       camera.fov=47;
-      camera.position.copy(parked?local(-4.8,3.45,-6.7):local(-5,3.7,-12.3));
-      camera.lookAt(parked?local(-.58,.62,-1.1):local(0,.77,-3));
+      const [eye,target]={
+        parked:[[-4.8,3.1,-6.95],[-.58,.57,-1.1]],
+        furrowers:[[2.18,.64,.87],[1.08,.46,-1.15]],
+        working:[[-5,3.7,-12.3],[0,.77,-3]]
+      }[view];
+      camera.position.copy(local(...eye));
+      camera.lookAt(local(...target));
       camera.updateProjectionMatrix();camera.updateMatrixWorld();blobStep();drawFrame(1/30);
       return renderer.domElement.toDataURL('image/jpeg',.94).split(',')[1];
     },
@@ -229,12 +253,15 @@ function install() {
     for(let i=0;i<300 && !await page.evaluate(()=>farm.ready());i++) { await wait(.1); await page.waitForTimeout(60); }
     assert.ok(await page.evaluate(()=>farm.ready()));
     assert.equal(await page.evaluate(()=>farm.lot()),null,'equipment terrain and access lanes');
-    const shot=async parked=>{
+    const beds=await page.evaluate(()=>farm.listerModel());
+    assert.deepEqual(beds,Array.from({length:16},(_,i)=>Math.floor(i/2)-3.5),'paired furrowers on eight one-metre centres');
+    const shot=async view=>{
       if(!process.env.SHOTS || mobile)return;
-      const data=await page.evaluate(p=>farm.listerShot(p),parked);
-      require('fs').writeFileSync(process.env.SHOTS+(parked?'/Lister-parked.jpg':'/Lister-working.jpg'),Buffer.from(data,'base64'));
+      const data=await page.evaluate(p=>farm.listerShot(p),view);
+      require('fs').writeFileSync(process.env.SHOTS+'/Lister-'+view+'.jpg',Buffer.from(data,'base64'));
     };
-    await shot(true);
+    await shot('parked');
+    await shot('furrowers');
     assert.ok(await page.evaluate(()=>farm.olderSave()),'existing tools reload from pre-lister saves');
     const {roller,over,gas,plough,ripper,seed,list,heights,planted,wet,flattened,prior,kept}=await page.evaluate(()=>farm.soil());
     assert.ok(prior>0 && Math.abs(prior-kept)<1,'earlier work survives the first hilling pass');
@@ -389,7 +416,7 @@ function install() {
         assert.match(r.hud,/Hilled/i);
         assert.ok(Math.abs(r.swath-8)<.01 && r.area[5]>50);
         for(let j=0;j<24;j+=3)assert.ok(r.hillRow[j+1]-r.hillRow[j]>.18,'raised geometry');
-        await shot(false);
+        await shot('working');
       }
       assert.ok(r.wheel>5,'support wheels rotate');
       if (i===0) {
