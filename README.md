@@ -605,11 +605,11 @@ They were trimmed, layered, compressed and level-matched, and converted to MP3 h
 
 Madman's, the backpackers', Dima's and the urea truckie's voices were generated with [Kokoro-82M](https://github.com/hexgrad/kokoro)
 (Apache-2.0), using phonemes from espeak-ng. See `tools/voices/README.md` for how the voice pack is made.
-Matt's voice was made in Voicebox from his own voice profile (the recordings are in `tools/voices/rec_mt/`).
+Matt's voice was made in Voicebox from his own voice profile (the recordings are in `tools/voices/rec_mt/`), and so were Angus's (`rec_ag/`), Dazza's (`rec_dz/`) and Simon's (`rec_si/`).
 The diesel thieves and the cops were generated with Kokoro-82M too, into their own small pack (`voices-thf.bin`). The game loads it when the mission starts.
 Everybody in Warren was too (`voices-town.bin`, fetched when you get near town), along with what the thieves, the cops and the truckie say while they're there.
-So was everybody in the story (`voices-story-v1.bin`, fetched when you start a mission), except Matt and Angus, who use their own recordings there as well.
-And so was Simon, who brings you vehicles (`voices-simon.bin`, fetched the first time you ring him).
+So was everybody in the story (`voices-story-v1.bin`, fetched when you start a mission), except Matt, Angus, Dazza and Simon, who use their own recordings there as well.
+What Simon says when he brings you a vehicle is in a pack of its own (`voices-simon.bin`, fetched the first time you ring him).
 
 ## The BMW
 

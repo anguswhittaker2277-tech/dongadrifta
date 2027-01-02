@@ -44,7 +44,7 @@ and the line. They're recorded in Voicebox off Matt's voice profile: save each a
 `rec_mt/`, then `python3 add_rec.py ../../voices-v1.bin` (from this folder) puts them in the pack without touching anyone
 else's clips (a full `python3 pack.py voices-v1.bin` rebuild takes them too). The `game_key` column is the line exactly as the
 game looks it up; until a line has a recording, Matt just says it in his speech bubble.
-`matt-lines-to-record.csv` lists just the lines that don't have a recording yet, in the same columns.
+`matt-lines-to-record.csv` lists just the lines that don't have a recording yet, in the same columns without the mood.
 
 ## Angus
 
@@ -71,6 +71,32 @@ The yard keeps playing the original line if the extra take is missing.
 To replace a take, use the same filename and run `python3 add_rec.py ../../voices-v1.bin`
 from this folder. Set the `VOX.url` version in `index.html` to the first eight characters
 of the new pack’s MD5 checksum so returning players get the update.
+
+## Dazza and Simon
+
+Both are recorded, off Voicebox profiles like Matt's and Angus's: Dazza's ten lines (`dazza-lines.csv`, `rec_dz/`) and Simon's 65 (`simon-lines.csv`, `rec_si/`).
+Simon's first 35 are for when he brings you something (`voices-simon.bin`) and the rest are in the story. For both of them the `game_key` is the line exactly as it is in the game.
+
+Their recordings go over the top of the computer's in the packs that have them already. To add or replace one, put the file in its folder and its row in the CSV
+(`dazza-lines-to-record.csv` and `simon-lines-to-record.csv` are for lines nobody's recorded yet) and, from this folder, run `python3 add_rec.py ../../voices-story-v1.bin`
+and `python3 add_rec.py ../../voices-simon.bin`. Nobody else's clips change. It makes these as loud as everybody else, which the usual levelling gets wrong for a single word.
+Then change the `?v=` of both packs in `index.html`.
+
+Thirteen of Simon's start with a tenth of a second of "ee", left over from the clip his voice was made from. `CUTS` (see above) starts those where the word does.
+If Dazza looks like a woman, the computer's voice is still used (`dazzaf`).
+
+Dazza has three words and one speech, so his list is short and every recording gets used all over the place. The story also has `Yeah`, `Nah` and `Mate`
+without the full stop (they're on the buttons when you pick what he says): those get the same recordings.
+
+## Recording everybody else
+
+`cast/` has a file for everybody who still has a computer voice, except Madman: who they are, what they should sound like, and every line they've got anywhere in the game,
+numbered (`cr_001`, `cr_002` ... for Crispin). A recording is called after its number, so the numbers never change. After adding lines to the game, `node cast.mjs`
+puts the new ones on the end of the right files (`node cast.mjs check` only lists them, and `tools/check-story.mjs` fails if there are any).
+
+- The ordinary Steves have three voices between them (`steve-1`, `steve-2`, `steve-3`). A Steve with a number in the story always gets the same one.
+- The moon is in Crispin's file, the pig in charge in Big Steve's and the giant in `steve-2`'s. They're the same voices, and the talking pig is Madman.
+- The phone, the two-way, the welding mask and the echo on the moon get put on afterwards, so everybody's recorded clean.
 
 ## The diesel thieves and the cops
 
@@ -105,7 +131,7 @@ What people say in the story is written straight into the missions in `story-act
 
 1. `node story-lines.mjs > story-lines.json` (it leaves out Matt and Angus, and anything the other packs already have)
 2. `node render_thf.mjs story-lines.json out_story all story-soft.json`
-3. `python3 pack_thf.py out_story ../../voices-story-v1.bin`, then change the `?v=` on `SY_VOX.url` in `index.html`.
+3. `python3 pack_thf.py out_story ../../voices-story-v1.bin`, then `python3 add_rec.py ../../voices-story-v1.bin` to put Dazza's and Simon's recordings back in, and change the `?v=` on `SY_VOX.url` in `index.html`.
 
 Dazza has two voices, one for each look (`dazza` and `dazzaf`). `story-soft.json` lists the lines that were hard to follow in the broad accent. `SAID` in `render_thf.mjs`
 spells out a few one-word lines ("Nah.") by sound, because the model runs them together, and `keep` in `accents.mjs` gives "cake" and "kale" an ordinary vowel: in the broad accent
@@ -114,6 +140,8 @@ spells out a few one-word lines ("Nah.") by sound, because the model runs them t
 Matt's and Angus's lines in the story come out of the main pack, so a new one goes in their CSVs like any other.
 
 ## Simon
+
+He's been recorded (see "Dazza and Simon"). This is the computer voice he had before, which any new line gets until it's recorded too.
 
 What Simon says when you ring him for a vehicle is `LINES` in `delivery.mjs`. It goes in its own pack, `voices-simon.bin` (fetched the first time you ring him). What he says in the story
 is with everybody else's in `voices-story-v1.bin`. He's from Germany: `dePhon` in `accents.mjs` puts the accent on British phonemes ("vot", "zis", "nassing", "ze whole chop"), and
