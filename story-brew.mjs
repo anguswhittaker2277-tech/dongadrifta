@@ -312,7 +312,7 @@ function* brewWake(G, fresh) {
   const note = on => { const m = G.who('reid').sy; if (!m.list) { m.list = G.give('reid', 'L', 'clip', G.prop(new FP.Kit().box(.1, .15, .012, 0x22262b, 0, 0, 0).box(.088, .136, .006, 0xf6f1df, 0, 0, .009).mesh()), [HP - .5, PI, 0], [0, .02, .05]); } m.list.visible = on; };
   G.me0(...ME, FEET, 'star'); morning(); lie = true; G.pose('reid', 'hips'); note(false); yield .5; G.sySfx('crowd', G.scene.position.clone().set(P(10, 0)[0], 1.5, P(10, 0)[1]), .55, 1, 14); const y = G.h(...ME), low = S.at(5.7, 2.5, .3);
   const night = (h, u, v) => { G0.on = G0.boss = false; lie = false; nude(false); G.time(h); for (const k of KEYS) G.who(k).sy.out = false; G.who('dima').sy.out = false; };
-  let gust = null; const blowing = on => { blow.visible = on; if (on && !gust) gust = G.also((function* () { for (;;) { G.sySfx('blower', G.me, .8, 1, 12); yield 2.3; } })()); else if (!on && gust) { gust.stop(); gust = null; } };
+  let gust = 0; const roar = G.hum('blower', 12), blowing = on => { blow.visible = on; gust = on ? 1 : 0; }; G.also((function* () { for (let v = 0, t = 0; ;) { const dt = yield* tick(); t += dt; v += (gust - v) * Math.min(1, dt * (gust ? 7 : 4)); if (v > .03) roar.at(G.me, .75 * v, .55 + .45 * v + .04 * Math.sin(t * 3.1) * v); } })());
   const cut = f => () => { G.flash(); f(); };
   yield* play(G, [shot('at', low, S.at(7.5, .8, 1.5), { to: [low, S.at(7.5, .9, 1.42)], secs: 8, fov: 60 }), .9, W_UP[0], W_UP[1], W_UP[2], shot('at', S.at(6.6, 1.5, 1.45), S.at(4.9, .4, .25), { fov: 46 }), W_UP[3], W_UP[4], shot('close', 'reid'), W_UP[5],
     // up you get, and there's the rest of them

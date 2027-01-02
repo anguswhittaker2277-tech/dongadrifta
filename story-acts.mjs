@@ -4,9 +4,9 @@
 //
 // Forward is (sin yaw, cos yaw) and somebody's left is (cos yaw, -sin yaw), like everywhere else in the yard.
 import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=8';
-import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=9';
-import { NIGHT, POSES as SHIFT, mask } from './story-night.mjs?v=4';
-import { EYE, GUESTS, POSES as LUNCH } from './story-eye.mjs?v=1';
+import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=10';
+import { NIGHT, POSES as SHIFT, mask } from './story-night.mjs?v=5';
+import { EYE, GUESTS, POSES as LUNCH } from './story-eye.mjs?v=2';
 import * as PL from './story-place.mjs?v=5';
 import * as FP from './fun-props.mjs?v=5';
 import { SIMON } from './delivery.mjs?v=2';

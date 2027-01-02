@@ -23,7 +23,7 @@ CLIPS = {      # name: recording, from and to (seconds), fade in, fade out, kbit
     'scream_1': ('675810', 27.25, 28.36, .004, .14, 64), 'scream_2': ('675810', 16.66, 17.5, .004, .1, 64),
     'scream_3': ('675810', 34.52, 35.58, .004, .14, 64), 'scream_4': ('675810', 13.85, 14.8, .004, .12, 64),
     'slurp': ('872130', 0, 1.15, .02, .15, 64),           # hot coffee, playing the part of soup
-    'blower': ('594138', 3, 5.7, .15, .35, 64),           # a leaf blower, flat out
+    'blower': ('594138', 2, 7.3, 0, 0, 64, .6),           # a leaf blower, flat out
     'crowd': ('752711', 0, 3.2, .02, .4, 64),             # a small crowd having a laugh at somebody
     'dream': ('610703', 0, 2.4, .005, .6, 64),            # up a harp: nothing's what it was a second ago
     # blokes copping it: three of them, who each did it to themselves in front of a microphone

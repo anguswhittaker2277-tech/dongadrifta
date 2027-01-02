@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { voice, shot, must, pick, play, Quips } from './story.mjs?v=8';
 import * as FP from './fun-props.mjs?v=5';
 import { PERCH, perch } from './seats.mjs?v=8';
-import { Blaze, Slop } from './story-fire.mjs?v=4';
+import { Blaze, Slop } from './story-fire.mjs?v=5';
 import { Crew, CAN, BOX } from './story-guns.mjs?v=2';
 import { Pigs, LANE, along, cut, where, hunt, stampede } from './story-pigs.mjs?v=3';
 
@@ -98,7 +98,7 @@ class Night {
   step(dt) {
     const { G, blaze: B, crew: C } = this; this.t += dt; C.step(dt); this.pigs.step(dt);
     for (const T of [...this.torches]) this.burnTorch(T, dt); for (const b of C.list) if (b.up && b.gun.id && b.gun.id !== 'flamer') { b.n.P.head.getWorldPosition(V); const f = b.st === 'aim' ? 1 : 0; B.spot(V.x + Math.sin(b.n.yaw) * .13, V.y + .17, V.z + Math.cos(b.n.yaw) * .13, .5 + f * .6, .62 + f * .3, [.78, .9, 1]); }
-    if (this.lamp.visible) B.lamps.push([LAMP[0], G.h(...LAMP) + .5, LAMP[1], .32, 0]); this.madman(dt); G.beam(!G.S0.scene || this.sweep, this.sweep ? .4 : this.far); if (G.S0.scene && this.key) this.light(); if (this.jet > 0) this.squirt(dt); B.step(dt);
+    if (this.lamp.visible) B.lamps.push([LAMP[0], G.h(...LAMP) + .5, LAMP[1], .32, 0, true]); this.madman(dt); G.beam(!G.S0.scene || this.sweep, this.sweep ? .4 : this.far); if (G.S0.scene && this.key) this.light(); if (this.jet > 0) this.squirt(dt); B.step(dt);
     // crickets, till the shooting starts
     (this.bugs ||= G.hum('crickets', 40)).at(G.camera.position, this.loud ? 0 : .3);
     // in the thick of it yourself
@@ -391,7 +391,7 @@ function fly(G, slop, wet, out) {
     const t = S.t += dt, v = 38, z = 484 - t * v, x = 35.6 + Math.sin(t * .5) * 1.2, y = G.h(x, clamp(z, 300, 480)) + 9 + Math.max(0, 352 - z) * .28 + Math.max(0, z - 442) * .22; st.pos.set(x, y, z); st.yaw = PI; st.pitch = z < 352 ? -.16 : z > 442 ? .12 : 0; st.roll = Math.sin(t * 1.3) * .05; st.landed = false; st.spd = v; st.vel.set(0, 0, -v); h.at(st.pos, 1.5, 1.05 - clamp((st.pos.z - G.camera.position.z) / -400, -.1, .1));
     if (z < 416 && z > 330) { B.haze = 0; for (let i = (G.lite ? 330 : 700) * dt + Math.random(); i >= 1; i--) slop.drop(x + (Math.random() < .8 ? rnd(-6, 6) : rnd(4, 14)), y - rnd(.7, 1.3), z + rnd(-2.5, 1), rnd(-1.4, 2.2), -rnd(4, 8), -rnd(10, 18)); if ((mist += dt) > (G.lite ? .034 : .015)) { mist = 0; B.smoke(x + rnd(-5.5, 5.5), y - rnd(1, 2), z + rnd(-1, 1), rnd(1.7, 3), rnd(1.1, 1.7), { glow: 0, muck: 1, vx: rnd(-1, 2), vy: -6.5 - rnd(0, 3), vz: -14, thick: 1 }); } }
     // (it's a good half a second behind him by the time it's down)
-    const land = z + 20; if (z < 392) { F.douse((a, b) => b > land); for (const p of [...B.pools]) if (p.z > land) { B.pools.splice(B.pools.indexOf(p), 1); hot.push([p.x, p.z, 0]); if (heard < 3 && p.z < 384 - heard * 15) { heard++; G.sySfx('douse', V.set(p.x, G.h(p.x, p.z) + 1, p.z).clone(), 1, 1.02 - heard * .09, 26); } } } if (z < 338) wet(); if (z < 298) out(); if (z < 240) G.fly('duster', null);
+    const land = z + 20; if (z < 392) { F.douse((a, b) => b > land); for (const p of [...B.pools]) if (p.z > land) { B.pools.splice(B.pools.indexOf(p), 1); hot.push([p.x, p.z, 0]); if (heard < 3 && p.z < 384 - heard * 15) { heard++; G.sySfx('douse', V.set(p.x, G.h(p.x, p.z) + 1, p.z).clone(), 1, 1.02 - heard * .09, 26); } } } if (z < 338) wet(); if (z < 298) out(); if (z < 240) { G.fly('duster', null); h.stop(); }
   }); G.also((function* () { for (;;) { const dt = yield* tick(); slop.step(dt); for (const q of hot) { q[2] += dt; if (Math.random() < dt * (G.lite ? 1.8 : 4) * Math.exp(-q[2] / 3.4)) B.smoke(q[0] + rnd(-3, 3), G.h(q[0], q[1]) + rnd(.2, .9), q[1] + rnd(-2.6, 2.6), rnd(1.5, 2.8), rnd(2.4, 4), { glow: 0, grey: rnd(.5, .72), vy: rnd(1.3, 3), vx: rnd(.1, 1.2), thick: .4 }); } } })()); return S;
 }
 // everybody who's left, in two rows, with a sheet over them, and the first two in the barrow
