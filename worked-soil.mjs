@@ -1,7 +1,28 @@
-// One seamless relief map shared by the five tools. R holds broken clods,
+// One seamless relief map shared by the six tools. R holds broken clods,
 // GB their slopes and A the fine grit and pieces of stalk. Mipmaps filter all four together.
 import * as T from 'three';
-import {DISC, RIP, GAS, PLANT} from './cultivation.mjs?v=4';
+import {DISC, RIP, GAS, PLANT, LISTER} from './cultivation.mjs?v=6';
+import {rowAngle} from './wingfield.mjs';
+
+// The original beds and fresh hills share the same wet fronts. Use world
+// coordinates so a return pass cannot mirror the open siphons.
+export const furrowWater=`
+  uniform sampler2D furrows;
+  vec3 waterRows(vec3 col,float u,float z,float fw,float n) {
+    int row=int(floor(u+.5))+768;
+    if(row>=0 && row<1024){
+      for(int j=0;j<3;j++){
+        vec4 f=texelFetch(furrows,ivec2(row,j),0);
+        if(f.w>0. && z<=f.x && z>=f.y){
+          float ph=fract(u);
+          float trough=1.-smoothstep(.10,.32,min(ph,1.-ph));
+          float water=mix(trough,.31,smoothstep(.08,.45,fw))*f.z;
+          col=mix(col*vec3(.64,.68,.73),vec3(.30,.43,.42)+.05*n,water*.76);
+        }
+      }
+    }
+    return col;
+  }`;
 
 export function soilGrain(random) {
   const size=256, mask=size-1, n=size*size;
@@ -57,7 +78,7 @@ export function workedSoil(grain,widths,sun,light,lighting,shadows,shadowCode) {
     side:T.DoubleSide, fog:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2,
     uniforms:{
       ...T.UniformsUtils.clone(T.UniformsLib.fog), ...light, ...shadows,
-      widths:{value:widths}, grain:{value:grain}, soilSun:{value:sun}, wet:{value:0}
+      furrows:{value:null}, widths:{value:widths}, grain:{value:grain}, soilSun:{value:sun}, wet:{value:0}
     },
     vertexShader:`
       #include <fog_pars_vertex>
@@ -81,6 +102,7 @@ export function workedSoil(grain,widths,sun,light,lighting,shadows,shadowCode) {
       varying vec4 passUV;
       varying float acrossSun;
       uniform vec3 soilSun;
+      ${furrowWater}
       uniform sampler2D grain;
       uniform float wet;
       // A filtered groove with a soft shoulder, even at a grazing angle.
@@ -143,7 +165,7 @@ export function workedSoil(grain,widths,sun,light,lighting,shadows,shadowCode) {
           float slot=groove(d,.034,.013+dx);
           soil=mix(vec3(.425,.293,.182),vec3(.16,.11,.075),slot)
               *(1.+grit+grainy+.2*lightSide*sign(d));
-        } else {
+        } else if (op<${LISTER-.5}) {
           // A broad closed bed with a narrow crown and paired press marks,
           // distinct from the open cut of the ammonia knife on the same line.
           float d=fract(x)-.5;
@@ -154,9 +176,24 @@ export function workedSoil(grain,widths,sun,light,lighting,shadows,shadowCode) {
           residue=.45*(1.-bed);
           soil=mix(vec3(.47,.34,.239),vec3(.608,.436,.282),bed)
               *(1.+.22*slope-.29*press+.072*crown+grainy*.65+grit*(.72-.47*bed)+.12*knoll);
+        } else {
+          // One raised crown per metre. Moist clods collect at the foot
+          // of the ridge while the exposed top dries in the sun.
+          float d=fract(x)-.5;
+          float crown=groove(d,.172,.042+dx);
+          float cut=groove(.5-abs(d),.062,.052+dx);
+          float shoulder=(1.-crown)*(1.-cut);
+          float slope=lightSide*sign(d)*shoulder*(1.-smoothstep(.1,.38,dx));
+          vec3 bank=mix(vec3(.38,.238,.143),vec3(.56,.378,.221),crown);
+          soil=mix(bank,vec3(.232,.148,.101),cut)
+              *(1.+.33*slope+grit*(1.2-.67*crown)+.64*grainy+.19*knoll);
+          residue=.25*shoulder;
         }
         if (min(x,passUV.w-x)<edge) discard;
         soil=mix(soil,vec3(.83,.69,.44),straw*residue);
+        float u=dot(world.xz,vec2(${Math.cos(rowAngle)},${-Math.sin(rowAngle)}));
+        float fw=fwidth(u);
+        if(op>${PLANT-.5})soil=waterRows(soil,u,world.z,fw,dirt.r);
         soil*=1.-.28*wet;
         vec3 colour=sRGBTransferEOTF(vec4(soil,1.)).rgb*groundLight(world);
         ${shadowCode ? 'colour*=ddSun(world);' : ''}

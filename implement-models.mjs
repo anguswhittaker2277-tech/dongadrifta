@@ -604,7 +604,7 @@ export function buildFrontTank() {
   return {root,legs,rails};
 }
 
-// Field 6 has one-metre cotton rows. Keep the outer half-row on each
+// Cotton is grown on one-metre rows. Keep the outer half-row on each
 // side in the working width, including when checking for standing plants.
 const rowCount=8, rowPitch=1, rowWidth=rowCount*rowPitch;
 const rowCentres=Array.from({length:rowCount},(_,i)=>(i+.5)*rowPitch-rowWidth/2);
@@ -827,6 +827,136 @@ export function buildPlanter() {
       press.rotation.x+=distance/.164;
       tyres.rotation.x+=distance/.348;
     }
+  }};
+}
+
+// A three-point cotton lister. A shared middlebuster throws soil both ways
+// between beds. Half bodies on the ends throw only into the working width.
+export const listerSize={
+  label:'8-row lister',mounted:true,rows:rowCount,width:rowWidth,transport:rowWidth+.19
+};
+const enamel=0xba2b1c, primer=0x78261b, clay=0x805640;
+
+// The share enters point first. The mouldboard fans out and rolls the
+// cut towards the crown, with a scoured lower edge and earth at the heel.
+function mouldboard(side) {
+  const xyz=[],rgb=[],idx=[];
+  const steps=10, bands=6;
+  for(let i=0;i<=steps;i++)for(let j=0;j<=bands;j++){
+    const t=i/steps,h=j/bands;
+    xyz.push(side*(.018+.395*t-.087*h*h*(.25+.75*t)),
+      -.112+.11*t+.014*t*t+h*(.14+.244*t),
+      .23-.514*t+.057*Math.sin(t*Math.PI)-.113*h+.079*h*h*t);
+    const color=new T.Color(j===0?0xc9bca6:j===1?0x978978:j===bands?0x453c34:0x62544a);
+    color.multiplyScalar(.92+.14*Math.sin(13*t+4*h)).toArray(rgb,rgb.length);
+    if(i&&j){
+      const b=i*(bands+1)+j,a=b-bands-1;
+      idx.push(a-1,b-1,b,a-1,b,a);
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  g.setIndex(idx);g.computeVertexNormals();
+  return g;
+}
+
+export function buildLister(){
+  const root=new T.Group(), frame=new T.Group();
+  root.add(frame);
+  const b=assembly(frame),legs=assembly(frame),w=assembly(frame);
+  const front=-.84, rear=-1.71, h=.81, axle=.353;
+  for(const z of [front,rear]){
+    b.rail(enamel,8,.185,.189,0,h,z);
+    b.box(primer,7.99,.019,.19,0,h-.076,z);
+    for(const s of sides)b.box(steel,.014,.161,.168,s*4,h,z);
+  }
+  for(const s of sides){
+    for(const x of [.51,1.52,2.5,3.57]){
+      b.rail(enamel,.123,.143,.707,s*x,h,-1.275);
+      for(const z of [front,rear]){
+        b.box(primer,.188,.015,.25,s*x,h+.101,z);
+        for(const k of sides)b.bolt(s*x,h+.12,z+.082*k);
+      }
+    }
+    // Lower ears, central mast and the long braces taking draft into the back beam.
+    b.plate(enamel,.36*s,.077,[[.018,.55],[.049,.642],[-.67,1.321],[-.87,1.301],[-.93,.694],[-.29,.564]]);
+    b.plate(primer,.402*s,.015,[[-.157,.663],[-.733,1.215],[-.782,.778]]);
+    b.pin(silver,.036,.218,s*.36,.60,-.018,0,0,half);
+    b.pin(steel,.048,.12,s*.36,1.237,-.753,0,0,half);
+    b.plate(enamel,s*.36,.073,[[-.795,1.287],[-.812,1.175],[-1.67,.844],[-1.8,.907]]);
+    b.pin(silver,.025,.115,s*.36,.948,-1.58,0,0,half);
+    // Screw-adjusted gauge wheels ride ahead of the two staggered ranks.
+    const x=3.47*s;
+    b.rail(primer,.108,.51,.102,x,.79,-.66);
+    b.plate(enamel,x,.099,[[-.72,.72],[-.59,.682],[-.306,.406],[-.407,.307],[-.717,.462]]);
+    b.pin(silver,.024,.254,x,1.045,-.66);
+    b.pin(black,.017,.226,x,1.17,-.66,0,0,half);
+    b.pin(steel,.069,.345,x,axle,-.38,0,0,half);
+    planterTyre(w,x,.34,.235,.185,0xe4ddc1);
+    for(let i=0;i<24;i++){
+      const a=Math.PI*i/12;
+      w.box(0x393331,.207,.022,.042,x,.34*Math.cos(a),.34*Math.sin(a),a,0,0);
+    }
+    b.box(0x242226,.254,.107,.038,s*3.72,h,rear-.107);
+    b.box(0xffb026,.083,.076,.018,s*3.783,h,rear-.133);
+    b.box(0xe9391e,.104,.076,.018,s*3.672,h,rear-.133);
+    legs.rail(enamel,.074,.75,.081,s*2.55,.397,-1.31);
+    legs.box(steel,.219,.044,.273,s*2.55,.023,-1.31);
+    decal(frame,'8 ROW   •   1 m',s*2.48,h,rear-.097,.761,.109,Math.PI,'#ffebc7');
+  }
+  b.pin(steel,.052,.822,0,1.237,-.753,0,0,half);
+  b.box(enamel,.6,.117,.118,0,1.115,-.771);
+  b.rail(primer,.899,.19,.06,0,.978,-1.725);
+  decal(frame,'LISTER',0,.978,-1.758,.778,.131,Math.PI,'#ffedce');
+  b.build('Lister toolbar');
+  // Stagger the shanks so stalks can flow between them. Use one instanced
+  // mesh per rank and share the wing profiles between all eight beds.
+  const shanks=[[],[]],wings=[[],[]];
+  for(let i=0;i<=rowCount;i++){
+    const x=(i-rowCount/2)*rowPitch,rank=i%2;
+    shanks[rank].push(x);
+    for(const s of sides)if(Math.abs(x+s*rowPitch/2)<rowWidth/2)wings[rank].push([x,s]);
+  }
+  for(const rank of [0,1]){
+    const z=rank?front:rear, u=assembly(frame,shanks[rank]);
+    u.box(primer,.161,.22,.25,0,h,0);
+    for(const s of sides){
+      u.box(enamel,.022,.321,.241,s*.066,.75,-.126);
+      u.pin(steel,.013,.268,s*.056,.824,.119);
+      u.bolt(s*.056,.955,.119);
+    }
+    u.pin(silver,.029,.18,0,.701,-.149,0,0,half);
+    u.pin(black,.033,.18,0,.623,-.203,0,0,half);
+    u.plate(steel,0,.068,[[-.081,.744],[-.238,.732],[-.365,.417],[-.382,.176],
+      [-.318,.04],[-.19,-.03],[-.066,.035],[-.25,.188],[-.249,.431]]);
+    u.plate(clay,0,.092,[[-.361,.214],[-.289,.011],[-.083,-.073],[-.106,.027],[-.265,.18]]);
+    u.plate(0xaaa295,0,.076,[[-.032,-.112],[-.32,-.013],[-.273,.052],[-.104,-.015]]);
+    u.build('Lister standards',0,0,z,iron);
+    for(const s of sides){
+      const xs=wings[rank].filter(([,side])=>side===s).map(([x])=>x);
+      const body=assembly(frame,xs);
+      body.add(mouldboard(s));
+      body.pin(0x524338,.017,.13,s*.051,.023,.031,0,0,half);
+      body.build(s>0?'Lister left wings':'Lister right wings',0,0,z-.279,iron);
+    }
+  }
+  const tyres=w.build('Lister gauge wheels',0,axle,-.38,iron);
+  const stands=legs.build('Lister stands');
+  const linkage=new T.Group();
+  root.add(linkage);
+  const links=sides.map(s=>ram(linkage,s*.36,.19));
+  const topLink=ram(linkage,0,.54);
+  return {root,pose(low,tow,distance){
+    const lift=tow?1-low:0;
+    frame.position.y=.46*lift;
+    frame.rotation.x=.062*lift;
+    stands.visible=!tow;
+    linkage.visible=!!tow;
+    const c=Math.cos(frame.rotation.x),s=Math.sin(frame.rotation.x);
+    for(const move of links)move(.605,.145,.6*c+.018*s+frame.position.y,.6*s-.018*c);
+    topLink(1.12,.32,1.237*c+.753*s+frame.position.y,1.237*s-.753*c);
+    if(tow && lift<.08)tyres.rotation.x+=distance/axle;
   }};
 }
 
