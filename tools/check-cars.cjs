@@ -155,7 +155,7 @@ function install() {
     // Before the crashes, which can blow up the tank the thieves come for.
     const { escaped, stuck, t } = await run('getaway');
     assert.ok(escaped === 2 && stuck === 0 && t < 45,`getaway: ${escaped} got away in ${t.toFixed(0)} s, stuck ${stuck} times`);
-    const { hits, trapped, deepest, shakiest } = await run('wander',90);
+    const { hits, trapped, deepest, shakiest } = await run('wander',130);
     assert.ok(hits > 20 && trapped === 0 && deepest < .05 && shakiest < 30,`${hits} hits: ${trapped} trapped, ${deepest.toFixed(2)} m into something, ${shakiest} shakes`);
     assert.deepEqual(errors,[]);
     console.log(`Cars stayed parked on every slope, ended at the same spot at 30, 60 and 144 fps, kept out of ${hits} walls, and the thieves got away in ${t.toFixed(0)} s.`);
