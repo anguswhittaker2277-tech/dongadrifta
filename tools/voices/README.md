@@ -72,6 +72,16 @@ To replace a take, use the same filename and run `python3 add_rec.py ../../voice
 from this folder. Set the `VOX.url` version in `index.html` to the first eight characters
 of the new pack’s MD5 checksum so returning players get the update.
 
+## Dazza and Simon
+
+Both have a computer voice for now (see below). `dazza-lines-to-record.csv` (`dz_001` ... `dz_047`) and `simon-lines-to-record.csv`
+(`si_001` ... `si_065`) are everything either of them says, in the same columns as Matt's and Angus's, ready to be recorded.
+The first 35 of Simon's are for when he brings you something (`voices-simon.bin`) and the rest are in the story (`voices-story-v1.bin`).
+
+Dazza has three words and one speech, so each of his rows is a moment and not a line: the same word is in there over and over,
+said a different way each time, and his `game_key` is the words with the number of the file after them. The game looks a line up by its words,
+so when these go in, each `dazza(...)` in the story has to say which recording is its own.
+
 ## The diesel thieves and the cops
 
 Their lines are `THF_L` in `index.html` and go in their own pack, `voices-thf.bin` (about 1.4 MB, fetched when the mission starts).
