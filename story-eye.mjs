@@ -12,6 +12,7 @@ import { smokePool } from './story-fire.mjs?v=5';
 import { Kits, HELD, radioed, spying, waiting, tray, coffee, bubbly } from './story-kit.mjs?v=1';
 import { bossAboard } from './story-ship.mjs?v=1';
 import { STRIP, stripSpot } from './airstrip.mjs?v=1';
+import { paddock, scorched } from './story-paddock.mjs?v=1';
 import { Lunch, Muck, Stars, TABLE, SEATS, SPOT, COLOURS, grub, rocket, sight } from './story-lunch.mjs?v=2';
 
 const PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math.random() * (b - a), face = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]), over = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), any = L => L[Math.floor(Math.random() * L.length)], ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
@@ -112,7 +113,7 @@ function heights(G) {
     if (Math.abs(a - TABLE.a) < TABLE.w / 2 && Math.abs(b - TABLE.b) < TABLE.half) return y + TABLE.h; if (Math.hypot(a - 54, b) < 2.4) return y + .6; return PL.inside(...PL.spot(a, b)) ? y + .03 : null; };
 }
 class Do {
-  constructor(G) { this.G = G; G.resort(); this.lunch = new Lunch(G); this.muck = new Muck(G, smokePool(G), heights(G)); this.stars = new Stars(G); this.sight = sight(G); this.kits = new Kits(G); this.eating = new Set(); this.hums = {}; G.paints(smokePool(G).mesh, G.GOLF.place.root); }      // (the lot of it ready to draw while it's dark, so the first splash doesn't stop the game)
+  constructor(G) { this.G = G; G.resort(); this.lunch = new Lunch(G); this.muck = new Muck(G, smokePool(G), heights(G)); this.stars = new Stars(G); this.sight = sight(G); this.kits = new Kits(G); this.eating = new Set(); this.hums = {}; G.paints(smokePool(G).mesh, G.GOLF.place.root); paddock(G.wheat, scorched); }      // (the lot of it ready to draw while it's dark, so the first splash doesn't stop the game. And the wheat's how last night left it)
   step(dt) { this.kits.step(); this.lunch.chairs.step(dt); this.muck.step(dt); this.stars.step(dt); eat(this, dt); this.lumpsGo?.(dt); }
   clear() { this.lunch.clear(); this.muck.clear(); this.stars.clear(); this.sight.material.dispose(); if (this.bare) this.bare.visible = true; }
 }
