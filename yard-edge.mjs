@@ -115,7 +115,7 @@ export class YardEdge {
     const H = this.hem ||= { p: [], d: [], i: [], of: null, at: null }; if (H.of !== pos) { H.of = pos; H.at = new Map(); }
     [a, b, c].forEach((i, k) => { let n = H.at.get(i); if (n === undefined) { n = H.d.length; H.at.set(i, n); H.p.push(pos.getX(i), pos.getY(i), pos.getZ(i)); H.d.push(Math.min(d[k], 20)); } H.i.push(n); });
   }
-  hemmed() { const H = this.hem, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(H.p, 3)); g.setAttribute('hem', new THREE.Float32BufferAttribute(H.d, 1)); g.setIndex(H.i); g.computeBoundingSphere(); this.hem = null; return g; }
+  hemmed() { const H = this.hem, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(H.p, 3)); g.setAttribute('hem', new THREE.Float32BufferAttribute(H.d, 1)); g.setIndex(H.i); this.hem = null; return pieces(g); }
   // the torn bits out past the line: is this one of them?
   cut(x, z) { const c = this.code(x, z); return c === 0 || c >= 3 && this.out(x, z) > .35; }
 
@@ -129,8 +129,13 @@ export class YardEdge {
       const poly = []; for (let m = 0; m < 4; m++) { const n = (m + 1) % 4; if (f[m] > 0) poly.push(spot(q[m])); if (f[m] > 0 !== f[n] > 0) { const t = f[m] / (f[m] - f[n]), a = q[m], b = q[n], X = k => this.fx + (k % nx) * FINE, Z = k => this.fz + Math.floor(k / nx) * FINE; poly.push(P.length / 3); P.push(X(a) + (X(b) - X(a)) * t, H[a] + (H[b] - H[a]) * t, Z(a) + (Z(b) - Z(a)) * t); } }
       for (let m = 1; m + 1 < poly.length; m++) I.push(poly[0], poly[m], poly[m + 1]);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeBoundingSphere(); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return pieces(g);
   }
+}
+// The same triangles in a few lots, so the ones behind you needn't be drawn. They all use the one list of points
+function pieces(g) {
+  const P = g.attributes.position, I = g.index.array, by = new Map(), v = new THREE.Vector3(); for (let i = 0; i < I.length; i += 3) { const k = Math.floor(P.getX(I[i]) / 190) + ',' + Math.floor(P.getZ(I[i]) / 190); let L = by.get(k); if (!L) by.set(k, L = []); L.push(I[i], I[i + 1], I[i + 2]); }
+  return [...by.values()].map(L => { const q = new THREE.BufferGeometry(), B = q.boundingBox = new THREE.Box3(); for (const a in g.attributes) q.setAttribute(a, g.attributes[a]); q.setIndex(L); for (const i of L) B.expandByPoint(v.fromBufferAttribute(P, i)); q.boundingSphere = B.getBoundingSphere(new THREE.Sphere()); return q; });
 }
 
 /* The trees and bushes in the scan.
