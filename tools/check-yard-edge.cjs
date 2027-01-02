@@ -1,5 +1,6 @@
 // Serve the checkout on port 3000. Set CHROMIUM_PATH for system Chromium.
-// Where the drone scan stops and the paddocks start: nothing to stop you going from one to the other, no step to fall off, water you can't drive into, and a strip Angus's plane can use.
+// Where the drone scan stops and the paddocks start: nothing to stop you going from one to the other, no step to fall off, nothing torn left standing or hanging in the scan,
+// trees and bushes you can knock over and get back, water you can't drive into, and a strip Angus's plane can use.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 
@@ -14,7 +15,7 @@ function install() {
   // a spot on the line, s metres along it, and which way's out
   const spot = s => { const [x, z] = EDGE.point(s), [a, b] = EDGE.point(s - 2), [c, d] = EDGE.point(s + 2), L = Math.hypot(c - a, d - b) || 1; let n = [(d - b) / L, -(c - a) / L]; if (insideYard(x + n[0] * 3, z + n[1] * 3)) n = [-n[0], -n[1]]; return { x, z, n, y: EDGE.at(s), at: m => [x + n[0] * m, z + n[1] * m] }; };
   // is there something real in a car's way (a tree, a shed, a tank) between there and there?
-  const clear = (P, from, to) => { syncWalls(P.x, P.z); for (let m = from; m <= to; m += .5) { const [x, z] = P.at(m), y = groundAt(x, z, P.y + 2.4, -50); for (const k of [-1, 0, 1]) { const X = x + P.n[1] * k * 1.1, Z = z - P.n[0] * k * 1.1; if (y < -49 || WALLS.at(X, Z, y, .25, .5).gap < .2 || Math.abs(groundAt(X, Z, y + 2.4, y) - y) > .9) return false; } } return true; };
+  const clear = (P, from, to, wide = 1.1) => { syncWalls(P.x, P.z); for (let m = from; m <= to; m += .5) { const [x, z] = P.at(m), y = groundAt(x, z, P.y + 2.4, -50); for (let k = -wide; k <= wide + .01; k += wide > 2 ? .5 : wide) { const X = x + P.n[1] * k, Z = z - P.n[0] * k; if (y < -49 || WALLS.at(X, Z, y, .25, .5).gap < .2 || Math.abs(groundAt(X, Z, y + 2.4, y) - y) > .9) return false; } } return true; };
 
   window.edge = {
     ready() { for (let i = 0; i < 5; i++) advanceWorld(1 / 30); return NPC.ready && STRUCTS.ready && MX.ready && !!VEH.bomb?.state; },
@@ -31,15 +32,35 @@ function install() {
     over(name, every, v) {
       let tried = 0, hard = 0, worst = null; const stuck = [], slow = v < 7;
       for (let s = 11; s < EDGE.long; s += every) {
-        const P = spot(s); if (!clear(P, -14, 22)) continue; tried++;
+        const P = spot(s); if (!clear(P, -14, 22, slow ? 3 : 1.1)) continue; tried++;
         for (const way of [1, -1]) {
           sit(name); const [x, z] = P.at(-9 * way); put(x, z, Math.atan2(P.n[0] * way, P.n[1] * way), v); for (let i = 0; i < 20; i++) { press(.4); step(1 / 60); }
           let far = -99, last = []; for (let i = 0; i < (slow ? 900 : 480) && far < 10; i++) { press(slow ? 1 : .55); step(1 / 60); far = ((S.pos.x - P.x) * P.n[0] + (S.pos.z - P.z) * P.n[1]) * way; last.push(S.pos.y); if (last.length < 13) continue; last.shift();
             const [a, , , , , , b, , , , , c] = last, up = (c - b) * 10 - (b - a) * 10, out = far * way; if (out > 1.5 && out < 14 && up > hard) { hard = up; worst = [P.x | 0, P.z | 0, way, +far.toFixed(1)]; } }      // (how much faster it's going up than a tenth of a second ago)
-          if (far < 10) stuck.push([P.x | 0, P.z | 0, way, +far.toFixed(1)]);
+          if (far < 10) { const t = TREES.reduce((b, t) => Math.hypot(t.x - S.pos.x, t.z - S.pos.z) < Math.hypot(b.x - S.pos.x, b.z - S.pos.z) ? t : b); stuck.push([P.x | 0, P.z | 0, way, +far.toFixed(1), `nearest trunk ${Math.hypot(t.x - S.pos.x, t.z - S.pos.z).toFixed(1)} m off`]); }
         }
       }
       press(); return { tried, stuck, hard: +hard.toFixed(2), worst };
+    },
+    // the scan as it's drawn: how much of it stands up well over whatever's round it, all over and near the line (the old torn trees did, by up to ten metres). The wrecks and buildings it's meant to keep don't count
+    async scan() {
+      const { KEEP } = await import('/yard-trim.mjs?v=check'), X0 = -140, Z0 = -140, NX = 440, NZ = 600, lo = new Float32Array(NX * NZ).fill(1e9), hi = new Float32Array(NX * NZ).fill(-1e9); let triangles = 0;
+      const put = (x, y, z) => { const i = Math.floor(x - X0), j = Math.floor(z - Z0); if (i < 0 || j < 0 || i >= NX || j >= NZ) return; const k = j * NX + i; if (y < lo[k]) lo[k] = y; if (y > hi[k]) hi[k] = y; };
+      for (const t of SLOD.tiles) { const p = SLOD.src[t.s].pos, a = t.arr; for (let i = 0; i < a.length; i += 3) { triangles++; let x = 0, y = 0, z = 0; for (const k of [a[i], a[i + 1], a[i + 2]]) { const X = p.getX(k), Y = p.getY(k), Z = p.getZ(k); put(X, Y, Z); x += X / 3; y += Y / 3; z += Z / 3; } put(x, y, z); } }
+      const inside = (P, x, z) => { let c = false; for (let i = 1, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c; return c; };
+      const kept = (x, z) => KEEP.some(P => [-1.5, 0, 1.5].some(a => [-1.5, 0, 1.5].some(b => inside(P, x + a, z + b)))), ring = []; for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) if (a * a + b * b >= 9 && a * a + b * b <= 26) ring.push(b * NX + a);
+      const out = { triangles, up: 0, edge: 0, tall: [] };
+      for (let j = 5; j < NZ - 5; j++) for (let i = 5; i < NX - 5; i++) { const k = j * NX + i, x = X0 + i + .5, z = Z0 + j + .5; if (hi[k] < -1e8 || !insideYard(x, z)) continue; const r = ring.map(o => lo[k + o]).filter(v => v < 1e8).sort((a, b) => a - b), h = hi[k] - r[r.length >> 1]; if (!(h > 1) || kept(x, z)) continue;
+        if (h > 1.3) out.up++; if (-EDGE.out(x, z) < 12) out.edge++; if (h > 2.6) out.tall.push([Math.round(x), Math.round(z), +h.toFixed(1)]); }
+      return out;
+    },
+    // a tree goes over when something heavy hits it, a bush when anything with wheels goes over it, and putting the yard right brings them back
+    green() {
+      const out = {}, T0 = TREES.filter(t => t.copy && insideYard(t.x, t.z)); out.trees = T0.length; out.bushes = HS.shrubP.filter(s => s.yard).length; out.air = 0; for (const t of T0) out.air = Math.max(out.air, t.base.y - groundAt(t.x, t.z, t.base.y + 1, -99));
+      const same = (t, M) => { const A = new THREE.Matrix4(); t.copy.m.getMatrixAt(t.copy.n, A); return A.elements.every((v, i) => Math.abs(v - M[i]) < 1e-3); }, t = T0[0], was = new THREE.Matrix4(); t.copy.m.getMatrixAt(t.copy.n, was); out.stood = same(t, was.elements);
+      for (let i = 0; i < 60 && !t.falling; i++) treePush(t, new THREE.Vector3(1, 0, 0), 5, 18000); for (let i = 0; i < 240 && !t.down; i++) advanceWorld(1 / 30); out.fell = t.down && !same(t, was.elements);
+      const B = HS.shrubP.filter(s => s.yard && insideYard(s.x, s.z) && [-6, -3, 3].every(d => insideYard(s.x + d, s.z) && Math.abs(groundAt(s.x + d, s.z, s.M.elements[13] + 3, -9) - s.M.elements[13]) < .5)), s = B[B.length >> 1]; sit('suv'); put(s.x - 5, s.z, Math.PI / 2, 6); for (let i = 0; i < 70 && s.on; i++) { press(.6); advanceWorld(1 / 60); } out.squashed = !s.on; press();
+      setActive('foot'); resetTrees(); hsReset(); out.back = same(t, was.elements) && s.on && !t.down; return out;
     },
     // in the river and the lakes you can't; over a bridge you can
     water() {
@@ -73,7 +94,9 @@ function install() {
     await page.waitForFunction(() => window.__game?.ready && __game.VEH.bmw.doors && window.edge.ready(), null, { timeout: 180000 });
     const run = (what, ...args) => page.evaluate(([what, args]) => window.edge[what](...args), [what, args]), bad = [], is = (ok, what) => { if (!ok) bad.push(what); console.log(ok ? '  ok ' : '  NO ', what); };
     const r = await run('round', 4); is(!r.shut.length, `nowhere round the yard's edge is shut (${r.n} spots)${r.shut.length ? ': ' + JSON.stringify(r.shut.slice(0, 12)) : ''}`); is(r.steps.length < r.n * .02, `${r.steps.length} of them have a step to fall off: ${JSON.stringify(r.steps.slice(0, 12))}`);
+    const c = await run('scan'); is(c.triangles > 3e5 && c.up < 230 && c.edge < 110 && !c.tall.length, `nothing torn standing or hanging in the scan: ${c.up} m² well up over what's round it (1900 before it was cleaned), ${c.edge} of them near the edge (700 before), over 2.6 m: ${JSON.stringify(c.tall.slice(0, 12))}`);
     for (const [name, v] of [['suv', 9], ['bmw', 9], ['tractor', 5]]) { const o = await run('over', name, 26, v); is(o.tried > 25 && !o.stuck.length && o.hard < 3.2, `${name}: out and back in at ${o.tried} places, stuck at ${o.stuck.length}${o.stuck.length ? ' ' + JSON.stringify(o.stuck) : ''}, hardest landing ${o.hard} m/s at ${JSON.stringify(o.worst)}`); }
+    const g = await run('green'); is(g.trees > 50 && g.bushes > 300 && g.air < .05 && g.stood && g.fell && g.squashed && g.back, `whole trees and bushes in their places, on the ground, that go over and come back: ${JSON.stringify(g)}`);
     const w = await run('water'); is(!w.wet.length && !w.dry.length && w.n > 20, `the river and the lakes stop you, the bridges don't (${w.n} spots) ${JSON.stringify([...w.wet, ...w.dry].slice(0, 9))}`);
     const p = await run('plane'); is(!p.road && p.level < .3, `the plane's off the road, on level ground (${p.level.toFixed(2)} m)`); is(p.up && p.still && p.run < 260 && !p.crashed && p.high > 15, `it takes off down its own strip: ${p.run.toFixed(0)} m, then ${p.high.toFixed(0)} m up`); is(p.down, `and lands back on it, stopped ${p.left} m from the top`);
     assert.deepEqual(errors, []); assert.ok(!bad.length, 'failed:\n' + bad.join('\n')); console.log('You can go anywhere from the yard.');
