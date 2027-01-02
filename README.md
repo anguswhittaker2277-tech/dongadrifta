@@ -570,7 +570,7 @@ These are public domain ([CC0 1.0](https://creativecommons.org/publicdomain/zero
   - what comes out of the crop duster: water pour dump from bucket onto street and into drain (451939) by **kyles**, and where it lands: Mud Splat (445109) and Muddy Boots (447928) by **Breviceps**, Wet Splat 2 (495117) by **nebulasnails** and splat2 (361030) by **gprosser**;
   - the fireworks: whistlingrocket_2 (140723), whistlingrocket_4 (140721), tiny_rocket (140726) and tinymortar (140727) by **j1987**, fireworks (774236) by **loganzsound**, Sammy's Best - Single Shot 6 (325667) by **sloppyjoe24** and Firework Crackle (750682) by **LukaCafuka**;
   - Little Steve's flute: Minuet in G on flute (735046) by **PanFlutist**;
-  - the flies: Flies swarm (528060) by **csaszi**;
+  - the sea and the gulls, on the Boss’s cruise: Sea. Seagulls. Light surf. (843074) by **ReflektWave**;
   - the golf buggies: Car passes old golf cart BAHAMAS (573166) by **TRP**;
   - the guests: Crowd Gasping In Surprise (764102) by **ShangusBurger** and small crowd panic fear (173945) by **JohnsonBrandEditing**;
   - the dunny going over: Trash can falling (498434) by **Nestra**;

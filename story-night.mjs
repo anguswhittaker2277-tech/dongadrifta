@@ -3,12 +3,12 @@
 // the header and the bins, Steve from Grounds, and what the plane had in its tank. The fire's in story-fire.mjs and the men with guns are in story-guns.mjs. What G can do is in syHost
 // in index.html, as it is for the rest of the story (see story-acts.mjs).
 import * as THREE from 'three';
-import { voice, shot, must, pick, play, Quips } from './story.mjs?v=8';
+import { voice, shot, must, pick, play, Quips } from './story.mjs?v=9';
 import * as FP from './fun-props.mjs?v=5';
 import { PERCH, perch } from './seats.mjs?v=8';
 import { Blaze, Slop } from './story-fire.mjs?v=5';
 import { Crew, CAN, BOX } from './story-guns.mjs?v=2';
-import { Pigs, LANE, along, cut, where, hunt, stampede } from './story-pigs.mjs?v=3';
+import { Pigs, LANE, along, cut, where, hunt, stampede } from './story-pigs.mjs?v=4';
 
 const PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + Math.random() * (b - a), face = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]), any = L => L[Math.floor(Math.random() * L.length)];
 function* tick() { return yield dt => dt || false; }

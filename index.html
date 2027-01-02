@@ -528,7 +528,7 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 <link rel="stylesheet" href="./menus.css?v=3">
 <link rel="stylesheet" href="./darts.css">
 <link rel="stylesheet" href="./fun.css?v=5">
-<link rel="stylesheet" href="./story.css?v=10">
+<link rel="stylesheet" href="./story.css?v=11">
 <div id="view"></div>
 
 <div id="adult" hidden role="dialog" aria-modal="true" aria-labelledby="adH" aria-describedby="adP">
@@ -799,7 +799,7 @@ import { Angler, CAN, CAST, Cans, Cricket, FIELD, PITCH, RAILS } from './fun-gam
 import * as DL from './delivery.mjs?v=2';
 import { backpack } from './backpack.mjs?v=1';
 import { createBangs } from './bangs.mjs?v=1';
-import * as ST from './story.mjs?v=8';
+import * as ST from './story.mjs?v=9';
 import * as PL from './story-place.mjs?v=5';
 import { makeSteady, makePlace, stopLine } from './keep-going.mjs?v=1';
 import { createMonster, createGroundCache, GEO as MGEO } from './monster.mjs';
@@ -931,13 +931,13 @@ const SKY = {
   clouds: { value: skyClouds }, horizon: { value: new THREE.Color() }, landHaze: { value: scene.fog.color },
   solar: { value: SUN_DIR.clone() }, driftPhase: { value: 0 },
   daylight: { value: 1 }, twilight: { value: 0 }, warmth: { value: 0 },
-  cloudAmount: { value: 0.78 }, overcast: { value: 0 }, mist: { value: 0 },
+  cloudAmount: { value: 0.78 }, overcast: { value: 0 }, mist: { value: 0 }, sea: { value: 0 },      // (sea: 1 and there's no land all the way round. See story-ship.mjs)
   storm: { value: 0 }, flash: { value: 0 }, strike: { value: new THREE.Vector3() },
 };
 const SKY_GLSL = `
   uniform sampler2D clouds;
   uniform vec3 solar, horizon, landHaze, strike;
-  uniform float driftPhase, daylight, twilight, warmth, cloudAmount, overcast, mist, storm, flash;
+  uniform float driftPhase, daylight, twilight, warmth, cloudAmount, overcast, mist, sea, storm, flash;
   // Two distant silhouettes in the haze, fixed to bearings rather than the camera.
   // Periodic noise makes the treeline meet smoothly at the panorama seam.
   float ridge(float u, float n) {
@@ -946,7 +946,7 @@ const SKY_GLSL = `
     return mix(r.x,r.y,x*x*(3.-2.*x));
   }
   vec3 distantLand(vec3 col, vec3 d, float h) {
-    if (h > .06 || mist > .999) return col;
+    if (h > .06 || mist > .999 || sea > .5) return col;
     float u = atan(d.z,-d.x)*.15915494+.5;
     float hills = .006+.028*ridge(u,13.)+.009*ridge(u,42.)+.004*ridge(u,165.);
     float canopy = .004+.011*ridge(u,73.)+.007*ridge(u,350.)+.004*ridge(u,1218.);
@@ -30504,7 +30504,7 @@ const _syA = new THREE.Vector3(), _syB = new THREE.Vector3(), _syC = new THREE.V
 /* ---------- on the screen ---------- */
 function syUi() {
   if (SY.ui) return SY.ui; const mk = (id, tag, html, at = {}) => { const e = document.createElement(tag); e.id = id; e.className = 'ui sy'; e.innerHTML = html; for (const k in at) e.setAttribute(k, at[k]); document.body.appendChild(e); return e; };
-  const U = SY.ui = { bars: mk('syBars', 'div', '<i></i><i></i>', { 'aria-hidden': 'true' }), sub: mk('sySub', 'div', '<b></b> <span></span>', { role: 'status' }), black: mk('syBlack', 'div', '<div><small></small><b></b><span></span></div>'), skip: mk('sySkip', 'button', 'Skip', { type: 'button' }), big: mk('syBig', 'div', ''), sheet: mk('sySheet', 'div', '', { role: 'dialog', 'aria-modal': 'true' }), call: mk('syCall', 'div', '', { role: 'dialog' }), snap: mk('sySnap', 'div', ''), bar: mk('syBar', 'div', '<b></b><i><u></u></i>', { 'aria-hidden': 'true' }), flash: mk('syFlash', 'div', '', { 'aria-hidden': 'true' }), lock: mk('syLock', 'div', '<i></i><i></i><i></i><i></i>', { 'aria-hidden': 'true' }), edge: mk('syEdge', 'div', '<i></i>'.repeat(6), { 'aria-hidden': 'true' }), pick: mk('syPick', 'div', '', { role: 'group', 'aria-label': 'What Dazza says' }), nose: mk('syNose', 'div', '<svg viewBox="-60 -60 120 120"><circle r="30"/><path d="M-46 0h22M24 0h22M0-46v22M0 24v22"/><circle r="1.6"/></svg><i></i><b>Nose cam</b>', { 'aria-hidden': 'true' }) };
+  const U = SY.ui = { bars: mk('syBars', 'div', '<i></i><i></i>', { 'aria-hidden': 'true' }), sub: mk('sySub', 'div', '<b></b><i></i> <span></span>', { role: 'status' }), where: mk('syWhere', 'div', '<b></b><span></span>'), black: mk('syBlack', 'div', '<div><small></small><b></b><span></span></div>'), skip: mk('sySkip', 'button', 'Skip', { type: 'button' }), big: mk('syBig', 'div', ''), sheet: mk('sySheet', 'div', '', { role: 'dialog', 'aria-modal': 'true' }), call: mk('syCall', 'div', '', { role: 'dialog' }), snap: mk('sySnap', 'div', ''), bar: mk('syBar', 'div', '<b></b><i><u></u></i>', { 'aria-hidden': 'true' }), flash: mk('syFlash', 'div', '', { 'aria-hidden': 'true' }), lock: mk('syLock', 'div', '<i></i><i></i><i></i><i></i>', { 'aria-hidden': 'true' }), edge: mk('syEdge', 'div', '<i></i>'.repeat(6), { 'aria-hidden': 'true' }), pick: mk('syPick', 'div', '', { role: 'group', 'aria-label': 'What Dazza says' }), nose: mk('syNose', 'div', '<svg viewBox="-60 -60 120 120"><circle r="30"/><path d="M-46 0h22M24 0h22M0-46v22M0 24v22"/><circle r="1.6"/></svg><i></i><b>Nose cam</b>', { 'aria-hidden': 'true' }) };
   U.pick.addEventListener('click', e => { const b = e.target.closest('button'); if (b) SY.pickI = +b.dataset.i; }); U.sheet.className = 'ui sy yardOverlay'; U.skip.addEventListener('click', e => { e.stopPropagation(); syCut(); });
   for (const e of [U.sheet, U.call]) e.addEventListener('click', ev => { const a = ev.target.closest('[data-sy]')?.dataset; if (a) syPress(a.sy, a.id); });
   return U;
@@ -30534,7 +30534,7 @@ function syClip(who, text) {
 }
 function syLine(who, text, o = {}) {
   syHush(); const C = syClip(who, text), speed = o.rate || 1, L = SY.line = { who, text, o, t: 0, secs: C ? C.secs / speed + .18 : ST.readSecs(text), key: o.as || who }; SY.said = L.key;      // (rate: deeper and slower, or squeakier)
-  const U = syUi().sub, [name, col] = ST.CAST[who]; U.firstChild.textContent = name + ':'; U.firstChild.style.color = col; U.lastChild.textContent = text; U.classList.add('show');
+  const U = syUi().sub, [name, col] = ST.CAST[who], [b, i, s] = U.children, how = o.from || (o.radio ? 'on the radio' : o.phone ? 'on the phone' : ''); b.textContent = name; b.style.color = col; i.textContent = (how && ' (' + how + ')') + ':'; s.textContent = text; U.classList.add('show');      // (somebody you can't see: it says how you can hear them)
   const n = who === 'dazza' ? SY.me : SY.ppl.get(L.key)?.sy; if (n) { n.talk = L.secs; n.g = [...text].reduce((a, c) => a + c.charCodeAt(0), 0) % 4; }
   if (C) C.p.then(b => { if (!b || SY.line !== L || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; s.playbackRate.value = speed; g.gain.value = o.vol ?? .95; let q = s;
     if (o.phone || o.tin) for (const [type, f] of o.tin ? [['lowpass', 900], ['peaking', 340]] : [['highpass', 480], ['lowpass', 3100]]) { const k = AU.ctx.createBiquadFilter(); k.type = type; k.frequency.value = f; if (type === 'peaking') k.gain.value = 9; q.connect(k); q = k; }      // (down a phone, or over the two-way)
@@ -30662,7 +30662,7 @@ function syLook(m, x, z, yaw, key) {
 // How fast an arm goes from one thing to the next in a scene (radians a second). If the picture's just cutting to them or it's dark, straight there: they've been like that all along
 function syPace(dt) { const C = SY.cam; return !SY.scene ? 0 : SY.black >= 1 || C && (!C.set || C.t <= dt * 1.5) ? Infinity : 8; }
 function syPoseHook(n, Q, dt) {
-  const s = n.sy; if (!s.fight && !SY_DOWN.includes(n.st)) Q.pace = syPace(dt); syPhone(s.pose === 'phone', n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit || s.talk > 0) { Q.L = Q.R = null; Q.lock = 0; const { bodyY, hipL, hipR, kneeL, kneeR } = Q, y = sit ? sit(Q, s.t, s.talk > 0, s, n) : SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else Q.L = Q.R = 'thigh'; } syHolds(Q, s, n.P); Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
+  const s = n.sy; if (!s.fight && !SY_DOWN.includes(n.st)) Q.pace = syPace(dt); syPhone(s.pose === 'phone' || !!SY.acts?.POSES?.[s.pose]?.phone, n.P); if (n.veh) { if (n.st === 'thRide' || !s.drive) { Object.assign(Q, { shLx: -.45, shRx: -.45, shLz: .12, shRz: -.12, elL: -.75, elR: -.75 }); const sit = SY.acts?.POSES?.[s.pose] || SY_POSE[s.pose]; if (sit || s.talk > 0) { Q.L = Q.R = null; Q.lock = 0; const { bodyY, hipL, hipR, kneeL, kneeR } = Q, y = sit ? sit(Q, s.t, s.talk > 0, s, n) : SY_TALK[s.g](Q, Math.sin(s.t * 7), Math.sin(s.t * 3.1)); if (y) { Q.shLy = y[0]; Q.shRy = y[1]; } Object.assign(Q, { bodyY, hipL, hipR, kneeL, kneeR }); } else Q.L = Q.R = 'thigh'; } syHolds(Q, s, n.P); Q.headY = Math.sin(s.t * .7 + n.ph) * .25; return; }
   if (SY_DOWN.includes(n.st) || s.fight) { if (n.st === 'sy') SY_POSE.box(Q, s.t); return; } if (s.arms?.(Q, dt)) { syHolds(Q, s, n.P); return; } if (n.sp > .15) { if (s.talk > 0) Q.headX += Math.sin(s.t * 6) * .06; if (s.carry) { Object.assign(Q, s.carry); } if (s.pose === 'haul') Q.L = Q.R = 'haul'; syHolds(Q, s, n.P); return; }
   syPoseSet(Q, s, s.t + n.ph, n); syHolds(Q, s, n.P); if (!s.low && !Q.gun) Q.headY = syLook(s, n.pos.x, n.pos.z, n.yaw, s.key);
 }
@@ -30748,6 +30748,7 @@ function syView(dt) {
   if (C.on) { const w = syTalker(); if (w && w !== C.a[0] && C.on.includes(w)) { SY.cam = Object.assign(syShot('close', [w]), { on: C.on }); return syView(0); } }
   syStand(C);
   const w = C.fov / 1600, t = SY.t; cabGlass(activeVeh(), false); DAZZA.root.visible = true; camera.position.copy(C.eye); camera.lookAt(_syA.set(C.at.x + Math.sin(t * .9) * w, C.at.y + Math.sin(t * 1.3 + 1) * w * .7, C.at.z + Math.cos(t * .7) * w)); setFov(C.fov); setNear(.08); camera.updateMatrixWorld(); camPos.copy(C.eye); lookAt.copy(C.at); camInit = false;
+  if (C.cut && SY.here) { const H = SY.here; if (!H.p) H.p = C.eye.clone(); else if (H.p.distanceTo(C.eye) > 90) { SY.here = null; SY.ui?.where.classList.remove('show'); } }      // (the name of a place comes down when you've left it)
   if (C.cut) { C.cut = false; DTL.fov = 0; for (const n of SY.ppl.values()) if (n.far && !n.veh && n.sy.out !== false && faCamD(n.pos) < 180) { n.far = false; n.root.visible = true; } }      // (a cut to somewhere a long way off: whoever's there is there from the first of it)
   return true;
 }
@@ -31112,8 +31113,10 @@ function syHost() {
   const G = {
     T: THREE, ST, PL, FP, scene, camera, VEH, F, S, input, NPC, THF, TW, MT, MM, AG, DM, WPN, GOLF, DAZZA, HOME, farmRoad, THF_ROUTE, townPoint, townYaw: TWN.streetYaw, TWN, S0: SY, locked: false, rolling: false,
     get t() { return SY.t; }, get me() { return plRealPos(); }, get in() { return activeName; },
-    sceneOn(list) { SY.scene = true; SY.skip = false; SY.cam = null; SY.list = list; SY.stay = { p: camera.position.clone(), q: camera.quaternion.clone(), f: camera.fov }; SY.want = 0; twMark(null); releaseControls(); const s = syUi().skip; s.innerHTML = 'Skip' + (typeof PCL !== 'undefined' && PCL.on ? '<kbd>Esc</kbd>' : ''); syHud(); },
-    sceneOff() { SY.cutOff = true; if (SY.skip) SY.black = 1; SY.scene = SY.skip = false; SY.cam = SY.shy = SY.list = SY.peek = SY.stay = null; SY.said = ''; syHush(); viewCut(); syHud(); },
+    sceneOn(list) { if (SY.line?.t > .5) syHush(); SY.scene = true; SY.skip = false; SY.cam = null; SY.list = list; SY.stay = { p: camera.position.clone(), q: camera.quaternion.clone(), f: camera.fov }; SY.want = 0; twMark(null); releaseControls(); const s = syUi().skip; s.innerHTML = 'Skip' + (typeof PCL !== 'undefined' && PCL.on ? '<kbd>Esc</kbd>' : ''); syHud(); },
+    sceneOff() { SY.cutOff = true; if (SY.skip) SY.black = 1; SY.scene = SY.skip = false; SY.cam = SY.shy = SY.list = SY.peek = SY.stay = null; SY.said = ''; syHush(); SY.ui?.where.classList.remove('show'); viewCut(); syHud(); },
+    // where this is, in the corner for a few seconds: a scene that opens somewhere, or goes somewhere else
+    place(name, what = '') { const w = syUi().where; w.firstChild.textContent = name; w.lastChild.textContent = what; w.classList.remove('show'); void w.offsetWidth; w.classList.add('show'); SY.here = {}; }, sky: { u: SKY, glsl: SKY_GLSL },
     skipped: () => SY.skip, shot(kind, ...a) { SY.cam = syShot(kind, a); }, line: syLine, talking: () => !!SY.line, hush: syHush,
     // black: go dark, do that, and come back up. shut: just go dark. open: just come up
     *black(fn) { SY.want = 1; yield () => SY.black >= 1; const g = fn && fn(G); if (g && typeof g.next === 'function') yield* g; yield* syPeek(); yield .06; SY.want = 0; }, warm: syPeek, paints(...more) { for (const o of [...SY.props, ...more]) if (o?.isObject3D) syWarm(o); }, *shut() { SY.want = 1; yield () => SY.black >= 1; }, open() { SY.want = 0; },

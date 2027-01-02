@@ -3,16 +3,17 @@
 // waits by yielding (see Run in story.mjs). fresh: you're starting here, after a fail, so it has to put everything in place itself.
 //
 // Forward is (sin yaw, cos yaw) and somebody's left is (cos yaw, -sin yaw), like everywhere else in the yard.
-import { voice, shot, must, play, chat, Quips, money } from './story.mjs?v=8';
+import { voice, shot, must, play, place, chat, Quips, money } from './story.mjs?v=9';
 import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=10';
 import { NIGHT, POSES as SHIFT, mask } from './story-night.mjs?v=5';
 import { EYE, GUESTS, POSES as LUNCH } from './story-eye.mjs?v=2';
 import * as PL from './story-place.mjs?v=5';
 import * as FP from './fun-props.mjs?v=5';
 import { SIMON } from './delivery.mjs?v=2';
+import { ABOARD, DECK, bossAboard, mummyAboard } from './story-ship.mjs?v=1';
 
 const phone = who => (text, o) => voice(who)(text, { phone: true, ...o });
-const boss = phone('boss'), dazza = voice('dazza'), madman = voice('madman'), jaxon = voice('jaxon'), brayden = voice('brayden'), simon = voice('simon');
+const boss = phone('boss'), aboard = voice('boss'), dazza = voice('dazza'), madman = voice('madman'), jaxon = voice('jaxon'), brayden = voice('brayden'), simon = voice('simon');
 const PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ahead = (p, yaw, f, l = 0) => [p[0] + Math.sin(yaw) * f + Math.cos(yaw) * l, p[1] + Math.cos(yaw) * f - Math.sin(yaw) * l], face = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
 const over = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -45,7 +46,7 @@ const suit = (T, P) => {
 };
 const BLACK = { top: 0x1b1d21, legs: 0x202327, shoe: 0x121315 }, steveOf = (look, size = 1) => ({ name: 'Steve', size, paint: BLACK, extra: wire, look: { m: .5, w: .5, skin: 1, hair: 'crop', hc: 1, hat: 'cap', hatc: 1, shirt: 'tee', sc: 4, legs: 'long', lc: 2, shoes: 'boots', shc: 1, gl: 'sunnies', fh: 0, ...look } });
 export const PEOPLE = {
-  ...GUESTS,
+  ...GUESTS, ...ABOARD,
   simon: { ...SIMON },      // (brings anything to anyone who rings, and never asks what for: see delivery.mjs)
   crispin: { name: 'Crispin', paint: { top: 0xf4f1e7, legs: 0xf1ede1, shoe: 0xb07a43, sleeve: .97 }, extra: suit, look: { h: .72, w: .3, m: .05, skin: 0, hair: 'crop', hc: 4, hat: 'akubra', shirt: 'drill', sc: 5, legs: 'long', lc: 4, shoes: 'boots', shc: 2, gl: 'none', fh: 2 } },
   grounds: { ...steveOf({ h: .8, w: .95, m: .7, skin: 1, hat: 'none', gl: 'none', hair: 'bald' }, 1.16), name: 'Steve from Grounds', paint: { top: 0x3f5a34, legs: 0x3a4a30, shoe: 0x17181b, sleeve: .97 }, extra: mask },
@@ -54,7 +55,7 @@ export const PEOPLE = {
   steve8: steveOf({ h: .45, w: .4, skin: 2, hc: 1, fh: 2 }), steve9: steveOf({ h: .75, w: .7, m: .6, skin: 0, hair: 'buzz', hc: 3, hat: 'none' }), steve10: steveOf({ h: .35, w: .5, skin: 4, hc: 0 }), steve11: steveOf({ h: .6, w: .9, m: .3, skin: 1, hair: 'bald', hat: 'none', fh: 3, hc: 2 }), steve12: steveOf({ h: .85, w: .35, skin: 3, hc: 0, hat: 'none' }), steve13: steveOf({ h: .5, w: .6, m: .8, skin: 0, hair: 'mullet', hc: 4 }),
 };
 export const POSES = {
-  ...TRIPPING, ...SHIFT, ...LUNCH,
+  ...TRIPPING, ...SHIFT, ...LUNCH, ...DECK,
   welcome: Q => { Object.assign(Q, { shLx: -.5, shRx: -.5, shLz: 1.05, shRz: -1.05, elL: -.5, elR: -.5, haL: [0, 1.1, .15], haR: [0, 1.1, .15], gL: ['flat', .5], gR: ['flat', .5], headX: -.08, torsoX: -.06 }); return [.5, -.5]; },
   // a pen, held out for you to take
   pen: Q => { Object.assign(Q, { L: 'behind', R: here }); return [0, 0]; },
@@ -82,13 +83,8 @@ const clock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + 
    1. IN ONE PIECE. The Boss is on a boat, you're in charge, and somebody's in the diesel.
    ================================================================ */
 const P_YOU = [188.8, 44.6], P_TANK = [46.1, -1.6], P_CAR = [38.3, 1.2, -.93], P_SEAL = 1620;      // (where you are, the diesel tank, the thieves' car, and how far down the road the bitumen starts)
-const P_CALL = [
-  shot('at', [222, 7.5, 68], [186, 2, 40], { to: [[200, 2.9, 52], [188, 1.5, 44.4]], secs: 7.5, fov: 42 }), .6,
-  boss('Dazza! It’s the Boss.'), boss('I’m on the boat. Two weeks, all you can eat.'),
-  shot('close', 'dazza'), boss('You’re in charge. All I ask is you keep the place in one piece.'), dazza('Yeah.', { gap: .3 }),
-  shot('close', 'dazza', { side: -1, turn: .8 }), boss('One piece, Dazza. Last time it was about forty.'),
-];
-const P_CLANG = [boss('What was that?'), dazza('Nah.', { gap: .25 }), boss('Good lad.')];
+const P_CALL = [aboard('Dazza! It’s the Boss.', { gap: .1 }), aboard('I’m on the boat. Two weeks, all you can eat.', { gap: .2 }), boss('You’re in charge. All I ask is you keep the place in one piece.'), dazza('Yeah.', { gap: .3 }), aboard('One piece, Dazza. Last time it was about forty.', { gap: .3 })];
+const P_CLANG = [boss('What was that?'), dazza('Nah.', { gap: .25 }), aboard('Good lad.', { gap: .5 })];
 const P_SEEN = [brayden('Morning!'), jaxon('Don’t say morning to him! Get in the car!')], P_GO = madman('BMW. Now. You drive, I’ll yell.'), P_WHO = madman('Dazza! Some mongrel’s in the diesel!');
 
 const P_WASH = simon('I just washed it. Twice. Please do not scratch it.'), P_RING = simon('Ring me if you need anything else! I bring anything, to anyone!');
@@ -96,9 +92,12 @@ const P_WASH = simon('I just washed it. Twice. Please do not scratch it.'), P_RI
 function* pieceOpen(G) {
   G.time(6.45); G.me0(...P_YOU, -1.35, 'phone'); G.home('bmw', 161.2, 46.9, -HP); const car = G.car('bomb', ...P_CAR); car.model.boot.rotation.x = -1.15; car.model.cans.forEach(c => { c.visible = true; });
   const [tx, tz] = P_TANK; G.put('madman', 158, 47.6, HP); G.put('jaxon', 42.6, -.9, HP, 'arms'); G.put('brayden', ...ahead(P_CAR, P_CAR[2], -1.9, 1.2), .8, 'hips'); yield .2;
-  yield* play(G, [...P_CALL,
-    G => { G.sfx('thud', G.scene.position.clone().set(tx, 1, tz), .5, .62, 90); }, .5, ...P_CLANG,
-    G => { G.pose('dazza', ''); }, must(G => { G.put('madman', 175.5, 44.4, HP); G.walk('madman', [P_YOU[0] - 2.1, P_YOU[1] + .25], 4.6); G.face('madman', 'dazza'); }), shot('at', [191.8, 1.75, 46.7], [184, 1.15, 44.2], { fov: 40 }), .9, P_WHO,
+  const S = bossAboard(G, ...P_YOU, 0); G.pose('dazza', ''); yield .2;
+  yield* play(G, [place('The farm', 'Dazza’s first day in charge'), shot('at', [222, 7.5, 68], [186, 2, 40], { to: [[200, 2.9, 52], [188, 1.5, 44.4]], secs: 5, fov: 42 }), 2.6, G => { G.twSfx('buzz', null, .8, 1, 20); }, 1, G => { G.pose('dazza', 'phone'); }, .8,
+    place('The Gravy Boat', 'Somewhere in the Pacific'), shot('at', S.at(-1.9, 1.75, 3.1), S.at(.5, .98, .1), { to: [S.at(-1.5, 1.6, 2.5), S.at(.4, .98, .1)], secs: 6, fov: 40 }), .5, P_CALL[0], P_CALL[1],
+    shot('close', 'dazza'), P_CALL[2], P_CALL[3], shot('close', 'boss'), P_CALL[4],
+    shot('close', 'dazza', { turn: .2 }), G => { G.sfx('thud', G.scene.position.clone().set(tx, 1, tz), .5, .62, 90); }, .7, P_CLANG[0], P_CLANG[1], shot('close', 'boss', { side: -1 }), P_CLANG[2],
+    G => { G.pose('dazza', ''); }, must(G => { G.put('madman', 178.6, 44.4, HP); G.walk('madman', [P_YOU[0] - 2.1, P_YOU[1] + .25], 4.6); G.face('madman', 'dazza'); }), shot('at', [191.8, 1.75, 46.7], [184, 1.15, 44.2], { fov: 40 }), .9, P_WHO,
     shot('group', ['jaxon', 'brayden'], { from: 1.25, tall: 2.6, up: .5, down: .1 }), G => { G.face('jaxon', 1.25); G.pose('jaxon', ''); G.face('brayden', 1.25); G.pose('brayden', 'wave'); }, .3, P_SEEN[0], G => { G.pose('brayden', ''); }, P_SEEN[1],
     shot('over', 'dazza', 'madman'), P_GO]);
   // round to the car. They're off as soon as you're in
@@ -150,21 +149,21 @@ function* tick() { return yield dt => dt || false; }
 
 const P_ASK = [madman('Petrol car. Full of diesel. You pair are a national treasure.'), jaxon('It smelled the same!'), brayden('I said it smelled different.'), madman('Who’s it for? And don’t say your nan.'), jaxon('…It’s for me nan.'), brayden('It’s for Crispin. Bloke in the white suit. He pays us in vouchers.'), madman('What sort of vouchers?'), brayden('Massage.')];
 const P_WHY = [jaxon('He wants every farm on this road, and he wants them cheap.'), jaxon('So stuff goes missing. And the farmer goes broke. And Crispin turns up with a pen.'), madman('What’s he want with a farm?'), brayden('Golf.', { gap: .5 }), madman('…Golf.', { gap: .5 }), madman('I’ll give him eighteen holes.')];
-const P_END = [boss('Dazza! Everything all right?'), dazza('Yeah.', { gap: .5 })], P_BANG = [boss('What was that?', { gap: .4 }), dazza('…Nah.', { gap: .6 })];
+const P_END = [aboard('Dazza! Everything all right?', { gap: .15 }), dazza('Yeah.', { gap: .5 })], P_BANG = [aboard('What was that?', { gap: .4 }), dazza('…Nah.', { gap: .6 })];
 
 function* pieceEnd(G, fresh) {
-  if (fresh) { G.time(7); G.car('bomb', ...P_CAR); G.into('bmw'); G.S.pos.set(200, 0, 460); G.VEH.bomb.state.pos.set(210, 0, 480); } G.locked = true; const v = G.VEH.bomb; let wide;
+  if (fresh) { G.time(7); G.car('bomb', ...P_CAR); G.into('bmw'); G.S.pos.set(200, 0, 460); G.VEH.bomb.state.pos.set(210, 0, 480); } G.locked = true; const v = G.VEH.bomb; let wide, S;
   yield* G.black(function* () {
     // wherever they pulled up, or the nearest bit of road to it
     G.hurt = 1 - G.hp('bmw'); const st = v.state.pos, L = G.farmRoad.filter(p => p.distance > 20 && p.distance < 2250 && (p.distance < 780 || p.distance > 1040)); let best = L[0]; for (const p of L) if (Math.hypot(p.x - st.x, p.z - st.z) < Math.hypot(best.x - st.x, best.z - st.z)) best = p; const at = [best.x, best.z], y = best.yaw;
     G.car('bomb', ...ahead(at, y, 0), y); v.model.boot.rotation.x = -1.1; G.goal(null); G.hold(true); G.free('simon'); G.car('bmw', ...ahead(at, y, -12.4, -.4), y + .1); G.out();
     G.put('jaxon', ...ahead(at, y, -3, .62), y + PI, 'sulk'); G.put('brayden', ...ahead(at, y, -3, -.62), y + PI); G.put('madman', ...ahead(at, y, -5.3, .75), y, 'hips'); G.me0(...ahead(at, y, -5.3, -.75), y); yield .1;
-    const q = ahead(at, y, 13, 9), r = ahead(at, y, -4.5, 0); wide = shot('at', [q[0], G.h(...q) + 2.2, q[1]], [r[0], G.h(...r) + 1, r[1]], { fov: 34 });
+    S = bossAboard(G, ...at, 0, .3); const q = ahead(at, y, 13, 9), r = ahead(at, y, -4.5, 0); wide = shot('at', [q[0], G.h(...q) + 2.2, q[1]], [r[0], G.h(...r) + 1, r[1]], { fov: 34 });
   });
   const smoking = G.also((function* () { for (;;) { const dt = yield* tick(); G.smoke(v, dt * .5, 1.6); } })());
   yield* play(G, [wide, 1.6, shot('close', 'madman'), P_ASK[0], shot('two', 'jaxon', 'brayden'), P_ASK[1], P_ASK[2], shot('over', 'jaxon', 'madman'), P_ASK[3], shot('close', 'jaxon'), P_ASK[4], shot('close', 'brayden'), P_ASK[5], shot('close', 'madman'), P_ASK[6], shot('close', 'brayden', { side: -1 }), { ...P_ASK[7], gap: .5 },
     shot('two', 'jaxon', 'brayden', { side: -1 }), P_WHY[0], G => { G.pose('jaxon', 'shrug'); }, P_WHY[1], G => { G.pose('jaxon', ''); }, shot('close', 'madman', { side: -1 }), P_WHY[2], shot('close', 'brayden'), P_WHY[3], shot('close', 'madman'), G => { G.pose('madman', 'arms'); }, P_WHY[4], P_WHY[5],
-    G => { G.twSfx('buzz', null, .8, 1, 20); }, .9, G => { G.pose('dazza', 'phone'); }, shot('close', 'dazza'), ...P_END, G => { const p = ahead([v.state.pos.x, v.state.pos.z], v.state.yaw, 3.1); G.bang(p[0], G.h(...p) + 1, p[1]); v.model.boot.rotation.x = 0; }, shot('group', ['jaxon', 'brayden'], { tall: 2.5, fov: 40 }), .9, shot('close', 'dazza', { side: -1 }), ...P_BANG]);
+    G => { G.twSfx('buzz', null, .8, 1, 20); }, .9, G => { G.pose('dazza', 'phone'); }, .5, place('The Gravy Boat', 'Somewhere in the Pacific'), G => { G.shot('at', S.at(-1.6, 1.62, 2.7), S.at(.35, .98, .1), { to: [S.at(-1.4, 1.55, 2.4), S.at(.3, 1, .1)], secs: 4, fov: 38 }); }, .4, P_END[0], shot('close', 'dazza'), P_END[1], G => { const p = ahead([v.state.pos.x, v.state.pos.z], v.state.yaw, 3.1); G.bang(p[0], G.h(...p) + 1, p[1]); v.model.boot.rotation.x = 0; }, shot('group', ['jaxon', 'brayden'], { tall: 2.5, fov: 40 }), .9, shot('close', 'boss'), P_BANG[0], shot('close', 'dazza', { side: -1 }), P_BANG[1]]);
   const lost = G.lost ?? 6; if (lost) G.bill(lost === 1 ? 'A can of diesel' : lost + ' cans of diesel', lost * 45); if (G.hurt > .04) G.bill('Panel work on the BMW', Math.round(G.hurt * 34) * 100); G.bill('Washing the BMW (Simon)', 15);
 }
 
@@ -470,7 +469,7 @@ function* valetEnd(G, fresh) {
 /* ================================================================
    6. LAUNCH DAY. He's brought bulldozers. They're ours.
    ================================================================ */
-const mummy = phone('mummy'), dunny = (text, o) => ({ ...dima(text, o), tin: true });
+const mummy = voice('mummy'), dunny = (text, o) => ({ ...dima(text, o), tin: true });
 const L_DUN = [190.6, 39.3], L_PAD = [-3.5, -31.4], L_BOX = [-14.4, -38.5];
 const L_OPEN = [crispin('Good morning! I have here a contract, signed by the landowner.', { gap: .3 }), madman('That says ‘The Boss’. In crayon.', { gap: .3 }), crispin('He’s an eccentric man.', { gap: .5 }), crispin('By lunchtime, this will be a wellness precinct. Starting with the ninth hole.', { gap: .5 }), madman('You’ve put a flag on the dunny.', { gap: .4 }), crispin('Steve! Bring up the bulldozers!', { gap: .4 }),
   bigsteve('Couldn’t get bulldozers, sir. It’s Sunday. So we borrowed some.', { gap: .4 }), crispin('From whom?', { gap: .5 }), bigsteve('…Them.', { gap: .5 }), madman('That’s me dozer.', { gap: .4 }), crispin('The dunny, Steve. If you please.', { gap: .4 }), dunny('Is occupied!', { gap: .3 }), madman('Dima’s in there!', { gap: .3 }), dazza('…Nah.')];
@@ -519,7 +518,7 @@ const L_SLOW = crispin('Would you mind not walking next to me?'), L_CLUB = crisp
 const L_END = [crispin('You can’t prove a thing! He never says anything!', { gap: 1.5 }), dazza('Mate.', { gap: .8 }), dazza('You pinched our diesel. You washed his ute. And you put a golf hole on my dunny.', { gap: .5 }), dazza('So you can take your kale, and your pen, and your eleven grand, and putt right off.', { gap: 1.5 }), madman('…He talks.', { gap: .5 }), dima('Is beautiful.', { gap: .4 }), reid('I’ll take that as a statement.', { gap: .3 }), nguyen('Sarge? How do you spell ‘putt’?', { gap: .5 })];
 const L_LATE = [simon('Getaway car for Crispin?', { gap: .35 }), crispin('That is a bicycle.', { gap: .35 }), simon('You did not say what kind.', { gap: .7 })];
 const L_JOB = [lilsteve('Excuse me. Where do you want this?', { gap: .7 }), madman('…Who carries a tractor wheel?', { gap: .4 }), lilsteve('Can I work here?', { gap: .6 }), dima('…I like him.', { gap: .4 })];
-const L_BOSS = [boss('Dazza! Everything all right?', { gap: .3 }), dazza('Yeah.', { gap: .3 }), boss('Place still in one piece?', { gap: .5 }), dazza('…Yeah, nah.', { gap: .4 }), boss('Good lad. Oh, and if a bloke in a hat turns up, I might’ve signed something.', { gap: .3 }), boss('Couldn’t find a pen.', { gap: 1.4 })];
+const L_BOSS = [aboard('Dazza! Everything all right?', { gap: .3 }), dazza('Yeah.', { gap: .3 }), aboard('Place still in one piece?', { gap: .5 }), dazza('…Yeah, nah.', { gap: .4 }), aboard('Good lad. Oh, and if a bloke in a hat turns up, I might’ve signed something.', { gap: .3 }), aboard('Couldn’t find a pen.', { gap: 1.2 })];
 const L_MUM = [crispin('Mummy? They’ve let me have one call.', { gap: .4 }), mummy('Eleven thousand dollars, Crispin? For a whole farm?', { gap: .4 }), crispin('I thought it was rather good.', { gap: .4 }), mummy('I’d have stolen it.', { gap: .6 }), mummy('Have you still got the contract?', { gap: .3 }), crispin('It’s in crayon, Mummy.', { gap: .5 }), mummy('Crayon is binding, darling.', { gap: .7 }), mummy('Put the kettle on. Mummy’s coming to Warren.', { gap: .8 })];
 
 // what's new since they got hold of a rocket launcher
@@ -837,20 +836,23 @@ function swum(G) { const P = G.own('crispin'); G.soak('crispin'); if (P.hat) P.h
 // rings going out across the water
 function* rings(G, x, y, z) { const T = G.T, g = new T.RingGeometry(.86, 1, 36).rotateX(-HP); for (let i = 0; i < 4; i++) { const m = G.prop(new T.Mesh(g, new T.MeshBasicMaterial({ color: 0xf2f7f7, transparent: true, depthWrite: false }))); m.position.set(x, y + i * .01, z); m.renderOrder = 3; G.also((function* () { for (let t = 0; t < 2.4;) { const dt = yield* tick(); t += dt; m.scale.setScalar(.6 + t * 2.6); m.material.opacity = Math.max(0, .7 - t * .3); } m.visible = false; })()); yield .5; } }
 function* launchEnd(G, fresh) {
-  if (fresh) yield* launchSet(G, true); let car, wheel;
+  if (fresh) yield* launchSet(G, true); let car, wheel, S;
   yield* G.black(function* () {
     G.goal(null); G.time(12); G.pad(false); G.GOLF.place.pop(true); G.bugs(0); for (const k of ['bigsteve', ...L_GUARDS]) G.free(k); const y = G.h(188, 47); car = G.car('patrol', 194.4, 53.6, -2.5); G.home('dirtbike'); if (G.rag) G.rag.visible = false; const r = G.prop(PL.drape(7, 1.1)); r.position.set(186, G.h(186, 58), 58.6);
-    G.put('crispin', 188.6, 46.8, PI, 'head'); swum(G); G.put('reid', 187.3, 48.1, 2.9, 'hips'); G.put('nguyen', 190, 48, -2.8); G.me0(188.3, 43.6, .05); G.put('madman', 186.3, 43.3, .5); G.put('dima', 190.3, 43.1, -.4, 'arms'); G.put('matt', 191.8, 44.4, -.9); G.put('lilsteve', 214, 40, -HP); G.pose('crispin', ''); wheel = G.prop(new G.T.Mesh(new G.T.TorusGeometry(.62, .24, 12, 26), new G.T.MeshLambertMaterial({ color: 0x1d1d1f }))); const hub = new FP.Kit().tube(.4, .16, 0xe2b52a, 0, 0, 0, HP, 0, 0, 18).mesh(); wheel.add(hub); G.who('lilsteve').root.add(wheel); wheel.position.set(0, 2.92, .06); wheel.rotation.x = .3; yield .4;
+    G.put('crispin', 188.6, 46.8, PI, 'head'); swum(G); G.put('reid', 187.3, 48.1, 2.9, 'hips'); G.put('nguyen', 190, 48, -2.8); G.me0(188.3, 43.6, .05); G.put('madman', 186.3, 43.3, .5); G.put('dima', 190.3, 43.1, -.4, 'arms'); G.put('matt', 191.8, 44.4, -.9); G.put('lilsteve', 214, 40, -HP); G.pose('crispin', ''); wheel = G.prop(new G.T.Mesh(new G.T.TorusGeometry(.62, .24, 12, 26), new G.T.MeshLambertMaterial({ color: 0x1d1d1f }))); const hub = new FP.Kit().tube(.4, .16, 0xe2b52a, 0, 0, 0, HP, 0, 0, 18).mesh(); wheel.add(hub); G.who('lilsteve').root.add(wheel); wheel.position.set(0, 2.92, .06); wheel.rotation.x = .3; S = bossAboard(G, 188.3, 43.6, 0, 1); yield .4;
   });
   const h = G.h(188, 45), look = k => G => { for (const w of ['madman', 'dima', 'matt', 'reid', 'nguyen', 'crispin']) if (w !== k) G.mind(w, k); };
   yield* play(G, [shot('at', [183.2, h + 1.9, 40.6], [189, h + 1.15, 47.5], { to: [[184, h + 1.7, 41.4], [188.8, h + 1.15, 47]], secs: 4, fov: 46 }), .7, G => { G.pose('crispin', 'point'); look('crispin')(G); }, L_END[0], look('dazza'), shot('group', ['madman', 'dima', 'matt'], { from: 0, tall: 2.3 }), .9, shot('close', 'dazza'), L_END[1], L_END[2], shot('close', 'crispin', { side: -1 }), G => { G.pose('crispin', ''); }, .6, shot('close', 'dazza', { side: -1 }), L_END[3], shot('two', 'crispin', 'reid'), .8, shot('close', 'madman'), L_END[4], shot('close', 'dima'), G => { G.pose('dima', 'head'); }, L_END[5], shot('close', 'reid'), L_END[6], shot('close', 'nguyen'), L_END[7],
     // what he rang up for, an hour ago
     must(G => { G.car('bike', 203.4, 48.7, -HP - .06); G.seat('simon', 'bike', -1); const D = G.driver('bike', [[203.4, 48.7], [199, 48.5], [194.4, 48.1]], { cap: 4.4, near: .5 }); D.v.state.v = 4.2; G.also((function* () { for (;;) { const dt = yield* tick(); D.halt ||= D.left() < 3.1; D.step(dt); } })()); }), G => { G.sfx('bikeBell', G.VEH.bike.state.pos, 1); }, look('simon'), shot('at', [190.6, h + 1.7, 45.4], [201, h + .9, 48.6], { to: [[191.4, h + 1.55, 45.7], [195.4, h + 1.1, 48.2]], secs: 2.3, fov: 38 }), 1.6, G => { G.sfx('bikeBell', G.VEH.bike.state.pos, 1); }, .9, L_LATE[0], shot('close', 'crispin'), L_LATE[1], G => { const p = G.VEH.bike.state.pos; G.shot('at', [p.x - 2, p.y + 1.55, p.z - 1.5], [p.x - .1, p.y + 1.28, p.z], { fov: 38 }); }, L_LATE[2], G => { G.pose('crispin', 'head'); }, shot('close', 'crispin', { side: -1 }), .9, look('dazza'),
     must(G => { G.pose('dima', ''); G.put('lilsteve', 200, 44.5, -HP, 'haul'); G.walk('lilsteve', [193.6, 44.6], 1.5, { thru: true, pose: 'haul' }); G.face('lilsteve', 'madman'); for (const k of ['madman', 'dima', 'matt']) { G.mind(k, 'lilsteve'); G.face(k, 'lilsteve'); } }), shot('at', [190.9, h + 1.35, 47.4], [195.2, h + 1.75, 44.3], { to: [[190.9, h + 1.35, 47.2], [193.8, h + 1.75, 44.5]], secs: 2.4, fov: 50 }), 1.6, L_JOB[0], shot('close', 'madman', { side: -1 }), L_JOB[1], shot('at', [190.4, h + 1.5, 47], [193.6, h + 2.3, 44.6], { to: [[190.7, h + 1.5, 46.8], [193.6, h + 2.3, 44.6]], secs: 3, fov: 54 }), L_JOB[2], shot('close', 'dima'), L_JOB[3],
-    G => { G.twSfx('buzz', null, .8, 1, 20); for (const [x, z] of Object.values(L_LEFT)) G.burn(x, G.h(x, z) + 1.4, z, 11, 2.6); }, .9, G => { G.pose('dazza', 'phone'); }, shot('close', 'dazza'), L_BOSS[0], shot('at', [184.5, h + 5.6, 51.6], [180, h + 2.2, 80], { to: [[184.9, h + 6.8, 50.6], [178.6, h + 2, 80]], secs: 3.2, fov: 34 }), 2.2, shot('close', 'dazza'), L_BOSS[1], L_BOSS[2], G => { G.sySfx('clang', null, .9); G.sfx('tin2', null, .9, .7); if (G.flag) { G.flag.rotation.z = -1.35; } }, .7, L_BOSS[3], shot('close', 'dazza', { side: -1 }), L_BOSS[4], L_BOSS[5]]);
+    G => { G.twSfx('buzz', null, .8, 1, 20); for (const [x, z] of Object.values(L_LEFT)) G.burn(x, G.h(x, z) + 1.4, z, 11, 2.6); }, .9, G => { G.pose('dazza', 'phone'); }, shot('close', 'dazza'), .6, place('The Gravy Boat', 'Somewhere in the Pacific'), G => { G.shot('at', S.at(-1.6, 1.62, 2.7), S.at(.35, .98, .1), { to: [S.at(-1.4, 1.55, 2.4), S.at(.3, 1, .1)], secs: 4, fov: 38 }); }, .4, L_BOSS[0], shot('at', [184.5, h + 5.6, 51.6], [180, h + 2.2, 80], { to: [[184.9, h + 6.8, 50.6], [178.6, h + 2, 80]], secs: 3.2, fov: 34 }), 2.2, shot('close', 'dazza'), L_BOSS[1], shot('close', 'boss'), L_BOSS[2], shot('close', 'dazza', { side: -1 }), G => { G.sySfx('clang', null, .9); G.sfx('tin2', null, .9, .7); if (G.flag) { G.flag.rotation.z = -1.35; } }, .7, L_BOSS[3], shot('close', 'boss'), L_BOSS[4], shot('close', 'dazza'), .7, shot('close', 'boss', { side: -1 }), L_BOSS[5]]);
   // and in the cells
-  yield* G.black(function* () { G.meUp(); for (const k of ['madman', 'dima', 'matt', 'reid', 'nguyen', 'lilsteve', 'simon']) G.free(k); G.time(18.95); G.stand(...G.townPoint(258, -10), 0); yield G.town(); const [x, z, q] = G.tspot([277.7, -24.4, 0, 1]); G.put('crispin', x, z, q, 'phone'); G.mind('crispin', null); G.lamp(T3(G, 278.6, -22.4, 2.3), 5); yield .5; });
-  yield* play(G, [shot('at', T3(G, 277.7, -14.6, 2.1), T3(G, 277.7, -24.4, 1.75), { to: [T3(G, 277.7, -18, 1.8), T3(G, 277.7, -24.4, 1.5)], secs: 6.5, fov: 40 }), .8, L_MUM[0], L_MUM[1], shot('close', 'crispin'), L_MUM[2], L_MUM[3], L_MUM[4], shot('close', 'crispin', { side: -1 }), L_MUM[5], L_MUM[6], shot('close', 'crispin', { turn: .1 }), L_MUM[7]]);
+  const CELL = T3(G, 278.6, -22.4, 2.3), lit = at => G => { G.lamp(at, 5); };
+  yield* G.black(function* () { S.gone(); G.meUp(); for (const k of ['madman', 'dima', 'matt', 'reid', 'nguyen', 'lilsteve', 'simon', 'boss']) G.free(k); G.time(18.95); G.stand(...G.townPoint(258, -10), 0); yield G.town(); const [x, z, q] = G.tspot([277.7, -24.4, 0, 1]); G.put('crispin', x, z, q, 'phone'); G.mind('crispin', null); S = mummyAboard(G, ...G.townPoint(258, -10), 0); lit(CELL)(G); yield .5; });
+  const DUSK = S.at(1.1, 1.9, 1.5), sea = place('The Gravy Boat', 'Yes. The same boat');
+  yield* play(G, [place('Warren police station', 'The cells'), shot('at', T3(G, 277.7, -14.6, 2.1), T3(G, 277.7, -24.4, 1.75), { to: [T3(G, 277.7, -18, 1.8), T3(G, 277.7, -24.4, 1.5)], secs: 6.5, fov: 40 }), 1.4, L_MUM[0], sea, lit(DUSK), shot('close', 'mummy'), L_MUM[1], lit(CELL), shot('close', 'crispin'), L_MUM[2],
+    lit(DUSK), shot('at', S.at(1.35, 1.5, 2.55), S.at(-.05, .95, -.2), { to: [S.at(1.2, 1.42, 2.2), S.at(-.05, .98, -.2)], secs: 5, fov: 44 }), L_MUM[3], L_MUM[4], lit(CELL), shot('close', 'crispin', { side: -1 }), L_MUM[5], lit(DUSK), shot('at', S.at(.95, 1.02, 1.05), S.at(.5, .83, .5), { to: [S.at(1, 1.25, 1.3), S.at(.1, 1.05, .1)], secs: 3.4, fov: 34 }), L_MUM[6], shot('close', 'mummy', { side: -1 }), L_MUM[7]]);
   const bugs = L_SUM.bugs || 30, shots = (L_SUM.shots || 50) + 1 + (G.go || 0); G.bill('Six machines (ours)', L_WAVE.reduce((n, w) => n + w.cost, 0)); G.bill(bugs + ' golf buggies', bugs * 4200); G.bill(shots + ' rockets', shots * 190); G.bill('Dunny paper, 48 pack', 24); G.bill('One genuine panama hat', 380); G.bill('Delivery, one bicycle (Simon)', 15);
 }
 

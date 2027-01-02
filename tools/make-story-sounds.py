@@ -40,7 +40,8 @@ CLIPS = {      # name: recording, from and to (seconds), fade in, fade out, kbit
     'whizz_1': ('140723', .07, 1.02, .002, .3, 64), 'whizz_2': ('140726', 0, .9, .002, .3, 64), 'whizz_3': ('140721', .05, .56, .002, .2, 64),
     'burst_1': ('140727', 1.882, 3.2, .0005, .6, 64), 'burst_2': ('774236', .02, 1.5, .0005, .6, 64), 'burst_3': ('325667', 1.45, 2.9, .0005, .6, 64), 'crackle': ('750682', .06, 1.5, .01, .4, 64),
     'flute': ('735046', 2.66, 16.17, 0, 0, 56, .03),      # Minuet in G, the first half of it, over and over
-    'flies': ('528060', 4.6, 9.6, 0, 0, 56, .6), 'cart': ('573166', 35.2, 37.9, 0, 0, 64, .5),      # an old golf cart, going past
+    'sea': ('843074', 71, 82, 0, 0, 56, .8),              # gulls, and the sea going past a cruise ship
+    'cart': ('573166', 35.2, 37.9, 0, 0, 64, .5),      # an old golf cart, going past
     'gasp': ('764102', .9, 2.75, .02, .4, 64), 'panic': ('173945', 4.42, 7.72, .02, .5, 64),
     'bins': ('498434', .12, 1.36, .002, .2, 64),          # a wheelie bin going over, playing the part of a dunny
     'ice_1': ('422619', .11, .62, .001, .2, 64), 'ice_2': ('422618', 1.58, 2.05, .001, .15, 64),

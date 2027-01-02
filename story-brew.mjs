@@ -2,7 +2,7 @@
 // night isn't there. What was there comes out in the morning, with half of Warren standing round. The look of it's in trip.mjs, and
 // what G can do is in syHost in index.html, as it is for the rest of the story (see story-acts.mjs).
 import * as THREE from 'three';
-import { voice, shot, must, pick, play, chat, Quips } from './story.mjs?v=8';
+import { voice, shot, must, pick, play, chat, Quips } from './story.mjs?v=9';
 import * as FP from './fun-props.mjs?v=5';
 import { HOLDS } from './hands.mjs?v=3';
 import { Trip, Road, Lots, Party, Pixels, mushroom, pie, golfball, hat, stubby, gnome, mark, markPaint } from './trip.mjs?v=4';

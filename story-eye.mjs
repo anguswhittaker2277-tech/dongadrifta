@@ -3,7 +3,7 @@
 // say, the flying, and the four courses. The table itself and the muck are in story-lunch.mjs, the resort's in story-place.mjs, and what G can do
 // is in syHost in index.html, as it is for the rest of the story (see story-acts.mjs).
 import * as THREE from 'three';
-import { voice, shot, must, pick, play, Quips } from './story.mjs?v=8';
+import { voice, shot, must, pick, play, Quips } from './story.mjs?v=9';
 import * as PL from './story-place.mjs?v=5';
 import { Kit } from './fun-props.mjs?v=5';
 import { PERCH, perch } from './seats.mjs?v=8';
@@ -21,7 +21,7 @@ const G3 = (a, b, h) => { const [x, z] = PL.spot(a, b); return [x, PL.PLACE.y + 
 
 /* ---------- who's at the table ---------- */
 const bits = (par, list) => { const k = new Kit(); list(k); const m = k.mesh(false); m.userData.trim = true; par.add(m); return m; };
-const bow = c => k => { for (const s of [-1, 1]) k.tube(.012, .055, c, s * .034, .415, .148, 0, 0, s * HP, 7, .03); k.ball(.016, c, 0, .415, .152, 1, 1, .8, 7); }, pearls = y => k => { for (let i = 0; i < 17; i++) { const t = i / 17 * 2 * PI; k.ball(.0115, 0xfbf6ea, Math.sin(t) * .088, y - (1 + Math.cos(t)) * .022, .018 + Math.cos(t) * .108, 1, 1, 1, 6); } };
+const bow = c => k => { for (const s of [-1, 1]) k.tube(.012, .055, c, s * .034, .415, .148, 0, 0, s * HP, 7, .03); k.ball(.016, c, 0, .415, .152, 1, 1, .8, 7); }, pearls = y => k => { for (let i = 0; i < 17; i++) { const t = i / 17 * 2 * PI; k.ball(.0115, 0xfbf6ea, Math.sin(t) * .088, y - (1 + Math.cos(t)) * .022, .034 + Math.cos(t) * .126, 1, 1, 1, 6); } };
 const shade = (c, band) => k => k.tube(.25, .012, c, 0, .3, .012, -.06, 0, 0, 24).tube(.142, .09, c, 0, .35, .008, -.02, 0, 0, 18, .125).tube(.145, .026, band, 0, .322, .009, -.03, 0, 0, 18, .142), bib = k => k.box(.19, .2, .012, 0xffffff, 0, .29, .186, -.1).box(.1, .07, .012, 0xffffff, 0, .405, .158, -.35);
 const guest = (name, top, legs, shoe, look, extra, o = {}) => ({ name, size: o.size || 1, paint: { top, legs, shoe, sleeve: o.sleeve ?? .97 }, extra: (T, P) => extra?.(P), look: { m: .15, w: .5, skin: 0, hc: 0, hat: 'none', shirt: 'drill', sc: 5, legs: 'long', lc: 4, shoes: 'boots', shc: 2, gl: 'none', fh: 0, ...look } });
 const hatOn = (P, list) => { P.hat.clear(); bits(P.hat, list); };

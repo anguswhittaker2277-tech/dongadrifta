@@ -100,6 +100,8 @@ export const LINES = {};
 export function say(who, text, o = {}) { if (!CAST[who]) throw new Error('who’s ' + who + '?'); (LINES[who] ||= new Set()).add(text); return { who, text, ...o }; }
 export const voice = who => (text, o) => say(who, text, o);
 export const shot = (kind, ...args) => ({ shot: kind, args });
+// Where this is, written up in the corner for a few seconds. Every scene says so when it opens, and when it goes somewhere else
+export const place = (name, what) => ({ place: [name, what] });
 // Something that has to happen whether you watch the scene or skip it
 export const must = fn => Object.assign(G => fn(G), { must: true });
 // How long somebody takes to read it, or to say it if there's no recording
@@ -119,7 +121,7 @@ function* bits(G, list) {
     const off = G.skipped(); if (off && !b.must) continue;
     if (typeof b === 'function') { const g = b(G); if (g && typeof g.next === 'function') yield* g; }
     else if (typeof b === 'number') { let left = b; yield dt => G.skipped() || (left -= dt) <= 0; }
-    else if (b.shot) { b.seen = true; G.shot(b.shot, ...b.args); } else if (b.pick) yield* picked(G, b);
+    else if (b.shot) { b.seen = true; G.shot(b.shot, ...b.args); } else if (b.place) G.place(...b.place); else if (b.pick) yield* picked(G, b);
     else { G.line(b.who, b.text, b); if (!b.over) { yield () => G.skipped() || !G.talking(); if (b.gap) { let left = b.gap; yield dt => G.skipped() || (left -= dt) <= 0; } } }
   }
 }
