@@ -1,7 +1,7 @@
 // CLAAS EVION 450 with VARIO 620. The rear axle is at zero, +Z forward, +X left.
 import {GLTFLoader, MeshoptDecoder, mergeGeometries} from './vendor/loaders.mjs';
 import * as T from 'three';
-import {capacity,centre} from './wheat.mjs?v=2';
+import {capacity,centre} from './wheat.mjs?v=4';
 import {weathered,painted,dustUV} from './farm-paint.mjs?v=1';
 import {assembly} from './implement-models.mjs?v=6';
 

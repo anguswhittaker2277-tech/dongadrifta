@@ -1,7 +1,7 @@
 import {packBits} from '../field-state.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {harvestState,wheat,spout,combineHome,binHome,capacity,finchCapacity,centre,overBin,overStore,outlet,finchSpout,motherHome,motherCapacity,motherSpout,receival,overMother} from '../wheat.mjs';
+import {harvestState,wheat,spout,combineHome,binHome,capacity,finchCapacity,centre,overBin,overStore,outlet,finchSpout,motherHome,motherCapacity,motherSpout,receival,overMother} from '../wheat.mjs?v=4';
 
 function machine() {
   const cells=new Set(), piles=[];

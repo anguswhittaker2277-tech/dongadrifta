@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fields, fieldAt, storages, storageAt, lanes, onFarm, contains, farmMask, farmCoverage, jobs, rowAngle} from '../wingfield.mjs';
-import {cell} from '../cultivation.mjs';
+import {fields, fieldAt, storages, storageAt, lanes, onFarm, contains, farmMask, farmCoverage, jobs, rowAngle} from '../wingfield.mjs?v=1';
+import {cell} from '../cultivation.mjs?v=6';
 import {packBits, paintSwath} from '../field-state.mjs';
-import {channels,channelPoint,irrigationAt,cottonHeads,siphonRows} from '../irrigation.mjs';
-import {combineHome,motherHome,binHome,receival} from '../wheat.mjs';
-import {wheat,cotton,cropBits,readCrop,cropBounds} from '../crop-grid.mjs';
+import {channels,channelPoint,irrigationAt,cottonHeads,siphonRows} from '../irrigation.mjs?v=1';
+import {combineHome,motherHome,binHome,receival} from '../wheat.mjs?v=4';
+import {wheat,cotton,cropBits,readCrop,cropBounds} from '../crop-grid.mjs?v=1';
 
 const mask=farmMask();
 function sample(x,z){

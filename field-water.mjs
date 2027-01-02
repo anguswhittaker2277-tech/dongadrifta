@@ -1,7 +1,7 @@
 import * as T from 'three';
-import {takePipe} from './siphon.mjs';
-import {rowAngle} from './wingfield.mjs';
-import {channels,channelPoint,bankHeight,cottonHeads,siphonRows} from './irrigation.mjs';
+import {takePipe} from './siphon.mjs?v=1';
+import {rowAngle} from './wingfield.mjs?v=1';
+import {channels,channelPoint,bankHeight,cottonHeads,siphonRows} from './irrigation.mjs?v=1';
 
 // Strip meshes keep an entire bank or water surface in one draw. Cross
 // sections carry their own colour, and share a repeating gravel texture.

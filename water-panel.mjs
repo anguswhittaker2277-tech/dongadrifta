@@ -1,6 +1,6 @@
-import {fields,storages,rowAngle} from './wingfield.mjs';
-import {channels} from './irrigation.mjs';
-import {feedFor,feeds,across} from './water-control.mjs';
+import {fields,storages,rowAngle} from './wingfield.mjs?v=1';
+import {channels} from './irrigation.mjs?v=1';
+import {feedFor,feeds,across} from './water-control.mjs?v=1';
 
 const size=12;
 const btn=(id,label,aria=label)=>`<button type="button" data-water="${id}" aria-label="${aria}">${label}</button>`;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TOWN, route, bridges, bridgeRise, worldPoint, roadAccess, roadSurface,
-  sections, covered, LANE, ANGLED, PARALLEL, BAY_ANGLE, servoPoint, streetLabels } from '../warren-road.mjs';
+  sections, covered, LANE, ANGLED, PARALLEL, BAY_ANGLE, servoPoint, streetLabels } from '../warren-road.mjs?v=4';
 import { roads, buildings, streams } from '../warren/streets.mjs';
 import { footprints } from '../warren/footprints.mjs';
 

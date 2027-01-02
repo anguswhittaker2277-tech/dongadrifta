@@ -1,6 +1,6 @@
-import {waterPanel,drawFlow} from './water-panel.mjs';
-import {channels} from './irrigation.mjs';
-import {fields,wheatField,storages,lanes,fieldAt,storageAt,rowAngle} from './wingfield.mjs';
+import {waterPanel,drawFlow} from './water-panel.mjs?v=1';
+import {channels} from './irrigation.mjs?v=1';
+import {fields,wheatField,storages,lanes,fieldAt,storageAt,rowAngle} from './wingfield.mjs?v=1';
 
 const ink='#172b28', cream='#fff5d9', gold='#ffce5a';
 const names=['','Cotton','Prepared beds','Stubble','Wheat','Water & channels'];

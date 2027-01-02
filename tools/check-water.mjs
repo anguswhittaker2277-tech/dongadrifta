@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createWater,across} from '../water-control.mjs';
-import {irrigationAt,channels,channelPoint} from '../irrigation.mjs';
+import {createWater,across} from '../water-control.mjs?v=1';
+import {irrigationAt,channels,channelPoint} from '../irrigation.mjs?v=1';
 
 const advance=(w,n)=>{for(let t=0;t<n*10;t++)w.step(.1);};
 test('priming a siphon on a dry bank waits for the field gate and supply',()=>{

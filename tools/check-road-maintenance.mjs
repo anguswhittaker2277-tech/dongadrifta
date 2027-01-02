@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {farmTracks, roadState} from '../road-maintenance.mjs';
-import {route, SEAL} from '../warren-road.mjs';
+import {route, SEAL} from '../warren-road.mjs?v=4';
 
 const road=()=>roadState([{tracks:4,points:[[0,0],[0,30]]}]);
 

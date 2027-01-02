@@ -1,4 +1,4 @@
-import {wheat,cropBits,readCrop} from './crop-grid.mjs';
+import {wheat,cropBits,readCrop} from './crop-grid.mjs?v=1';
 export {wheat};
 
 // Three litres per four-square-metre cell at 760 kg/m³ gives 5.7 t/ha.

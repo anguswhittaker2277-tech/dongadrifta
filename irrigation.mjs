@@ -1,4 +1,4 @@
-import {fields,rowAngle} from './wingfield.mjs';
+import {fields,rowAngle} from './wingfield.mjs?v=1';
 
 // The arrows on the plan point up the page. Water runs north from each
 // head ditch, along the beds, to a shallower tail drain. Keep the centre

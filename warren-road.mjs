@@ -134,6 +134,15 @@ function sample(x,z,access) {
   return access && town && !wet;
 }
 export const roadAccess = (x,z) => !!sample(x,z,true);
+// Is that in the river, or a creek? (A bridge over it still counts: ask roadAccess as well.)
+export function riverAt(x,z) {
+  const near=buckets.get((z>>6)*256+(x>>6));
+  if (near) for (const s of near) if (s.kind==='water') {
+    const a=x-s.x, b=z-s.z, t=Math.max(0,Math.min(1,(a*s.dx+b*s.dz)*s.inv));
+    if ((a-t*s.dx)**2+(b-t*s.dz)**2<=(s.width+t*s.grow)**2) return true;
+  }
+  return false;
+}
 export const roadSurface = (x,z) => sample(x,z,false);
 
 // The sealed deck and its approaches use the same eased height as the wheels.

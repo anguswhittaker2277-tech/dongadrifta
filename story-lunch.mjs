@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { Kit } from './fun-props.mjs?v=5';
 import { unslim } from './slim.mjs?v=2';
-import * as PL from './story-place.mjs?v=5';
+import * as PL from './story-place.mjs?v=6';
 
 const PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a), ease = k => k * k * (3 - 2 * k), noise = a => { const s = Math.sin(a * 12.9898) * 43758.5453; return s - Math.floor(s); };
 export const MUD = 0x3a2410;

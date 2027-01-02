@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { voice, shot, must, pick, play, place, Quips } from './story.mjs?v=9';
 import * as FP from './fun-props.mjs?v=5';
-import * as PL from './story-place.mjs?v=5';
+import * as PL from './story-place.mjs?v=6';
 import { PERCH, perch } from './seats.mjs?v=8';
 import { Blaze, Slop } from './story-fire.mjs?v=5';
 import { Crew, CAN, BOX } from './story-guns.mjs?v=2';

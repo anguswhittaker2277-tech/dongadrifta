@@ -1,5 +1,5 @@
 // One bit per operation per square metre across the farm and original yard.
-import {farmBounds} from './wingfield.mjs';
+import {farmBounds} from './wingfield.mjs?v=1';
 const left=farmBounds.x0, top=farmBounds.z0, width=270-left, height=farmBounds.z1-top;
 export const DISC = 1, RIP = 2, GAS = 3, PLANT = 4;
 export function cell(x,z) {

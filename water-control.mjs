@@ -1,5 +1,5 @@
-import {channels,cottonHeads,channelPoint,siphonRows} from './irrigation.mjs';
-import {fields,rowAngle} from './wingfield.mjs';
+import {channels,cottonHeads,channelPoint,siphonRows} from './irrigation.mjs?v=1';
+import {fields,rowAngle} from './wingfield.mjs?v=1';
 import {packBits,readBits} from './field-state.mjs';
 
 const cos=Math.cos(rowAngle),sin=Math.sin(rowAngle);

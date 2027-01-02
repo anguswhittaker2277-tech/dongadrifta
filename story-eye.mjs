@@ -4,7 +4,7 @@
 // is in syHost in index.html, as it is for the rest of the story (see story-acts.mjs).
 import * as THREE from 'three';
 import { voice, shot, must, pick, play, place, Quips } from './story.mjs?v=9';
-import * as PL from './story-place.mjs?v=5';
+import * as PL from './story-place.mjs?v=6';
 import { Kit } from './fun-props.mjs?v=5';
 import { PERCH, perch } from './seats.mjs?v=8';
 import { toChest } from './hands.mjs?v=3';

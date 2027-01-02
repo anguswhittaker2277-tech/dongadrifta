@@ -1,6 +1,6 @@
-import { TOWN, bridges, approachRise } from '../warren-road.mjs?v=3';
+import { TOWN, bridges, approachRise } from '../warren-road.mjs?v=4';
 import { frame } from './kit.mjs?v=4';
-import { GIVEWAY, CROSSING, speed } from './scenery.mjs?v=4';
+import { GIVEWAY, CROSSING, speed } from './scenery.mjs?v=5';
 
 const PI=Math.PI, STEEL=0xa3a8a7, xy=(u,v)=>[.6*u-.8*v,.8*u+.6*v];
 const GUIDE={ink:'#ffffff',board:'#15593d',rim:'#e8eee9',size:.6}, PLATE={ink:'#f6f7f2',board:'#1c5138',size:.74};

@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {rowAngle} from './wingfield.mjs';
-import {cropBounds,across,along,cotton,wheat} from './crop-grid.mjs';
+import {rowAngle} from './wingfield.mjs?v=1';
+import {cropBounds,across,along,cotton,wheat} from './crop-grid.mjs?v=1';
 
 // Distant rows, including harvest progress, cost a single texture lookup.
 // Each texel covers one metre across the beds and two metres along them.

@@ -7,7 +7,7 @@ import { voice, shot, must, play, place, chat, Quips, money } from './story.mjs?
 import { BREW, POSES as TRIPPING } from './story-brew.mjs?v=10';
 import { NIGHT, POSES as SHIFT, mask } from './story-night.mjs?v=5';
 import { EYE, GUESTS, POSES as LUNCH } from './story-eye.mjs?v=2';
-import * as PL from './story-place.mjs?v=5';
+import * as PL from './story-place.mjs?v=6';
 import * as FP from './fun-props.mjs?v=5';
 import { SIMON } from './delivery.mjs?v=2';
 import { ABOARD, DECK, bossAboard, mummyAboard } from './story-ship.mjs?v=1';

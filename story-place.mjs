@@ -3,7 +3,7 @@
 // that get knocked over drawn as instances. What the story does there is in story-acts.mjs.
 import * as THREE from 'three';
 import { Kit } from './fun-props.mjs?v=5';
-import { route } from './warren-road.mjs?v=3';
+import { route } from './warren-road.mjs?v=4';
 
 /* ---------- where it is ----------
    Everything's laid out from the middle of the road at the gate: a is metres away from the road (the driver's left, heading for Warren),

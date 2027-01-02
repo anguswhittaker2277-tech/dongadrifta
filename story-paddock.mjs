@@ -1,7 +1,7 @@
 // The wheat paddock, the week the Boss went away: the harvest's nearly done. It's all been stripped but for one square in the corner nearest Angus's, and that's got sides
 // like a ruler, because that's what a header leaves: it goes up and down. The last run's half done, and everything's been left where it was when they knocked off. Nothing's
 // been driven through what's still standing, and nobody in their right mind would. Everything here's in the same rows the crop's drawn in: u across them, v along them.
-import { across, along as down, worldX, worldZ } from './crop-grid.mjs';
+import { across, along as down, worldX, worldZ } from './crop-grid.mjs?v=1';
 
 const xz = (u, v) => [worldX(u, v), worldZ(u, v)], PI = Math.PI;
 // what's left: from u0 to u1 and v0 to v1. And the run they were on: that wide, and that far down it
