@@ -30,6 +30,8 @@ export class CropFire {
   // trod: it's only been knocked flat (and if it's burnt already, it stays burnt)
   trod(x, z, r) { for (const a of this.round(x, z, r)) if (this.s[a] === 1) { this.total--; this.s[a] = 0; this.look(this.id[a], 200 + Math.floor(Math.random() * 8)); } }
   flat(x, z, r) { for (const a of this.round(x, z, r)) { if (this.s[a] === 1) this.total--; this.s[a] = 0; this.look(this.id[a], 0); } }
+  // and mown: whatever was standing there's been cut, and the rest of it's as it was
+  mow(x, z, r) { for (const a of this.round(x, z, r)) if (this.s[a] === 1) { this.total--; this.s[a] = 0; this.look(this.id[a], 1); } }
   // been through here already: burnt, but nobody's counting it
   scar(x, z, r) { for (const a of this.round(x, z, r)) { if (this.s[a] !== 1) continue; this.total--; this.s[a] = 0; this.look(this.id[a], 2); } }
   catch(a, k = 1) { if (this.s[a] !== 1) return false; this.s[a] = 2; this.left[a] = (this.life[0] + this.rand() * this.life[1]) * k; this.lit[a] = this.t; this.alight.push(a); return true; }

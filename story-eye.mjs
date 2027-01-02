@@ -9,7 +9,7 @@ import { Kit } from './fun-props.mjs?v=5';
 import { PERCH, perch } from './seats.mjs?v=8';
 import { toChest } from './hands.mjs?v=3';
 import { smokePool } from './story-fire.mjs?v=5';
-import { Kits, HELD, radioed, spying, waiting, tray, coffee } from './story-kit.mjs?v=1';
+import { Kits, HELD, radioed, spying, waiting, tray, coffee, bubbly } from './story-kit.mjs?v=1';
 import { bossAboard } from './story-ship.mjs?v=1';
 import { Lunch, Muck, Stars, TABLE, SEATS, SPOT, COLOURS, grub, rocket, sight } from './story-lunch.mjs?v=2';
 
@@ -118,7 +118,7 @@ class Do {
 // (there's only ever one of it. Another go at it starts with a clean table)
 function lunchOn(G) { if (E && E.G !== G) E = null; if (!E) { const e = E = G.feast = new Do(G); G.after = () => { if (E === e) E = null; e.clear(); G.muck(null, false); }; } G.also((function* () { const e = E; for (;;) { const dt = yield* tick(); e.step(dt); } })()); return E; }
 // everybody in their chairs, with an oyster in one hand and something cold in the other
-const oyster = () => new Kit().ball(.045, 0x7d7a72, 0, 0, 0, 1.3, .36, .9, 9).ball(.03, 0xded9cd, 0, .012, 0, 1.2, .4, .85, 8).mesh(false), bubbly = () => new Kit().tube(.03, .006, 0xe6eef0, 0, -.1, 0, 0, 0, 0, 9).tube(.005, .09, 0xe6eef0, 0, -.055, 0, 0, 0, 0, 6).tube(.012, .1, 0xe9cd7a, 0, .04, 0, 0, 0, 0, 9, .027).tube(.027, .03, 0xe6eef0, 0, .105, 0, 0, 0, 0, 9, .029).mesh(false);
+const oyster = () => new Kit().ball(.045, 0x7d7a72, 0, 0, 0, 1.3, .36, .9, 9).ball(.03, 0xded9cd, 0, .012, 0, 1.2, .4, .85, 8).mesh(false);
 function seated(G) {
   WHO.forEach((k, i) => { const [a, b, q] = SEATS[i], n = G.put(k, ...PL.spot(a, b), PL.facing(q), 'dine'); Object.assign(n.sy, { seat: i, due: 1 + i * .7, solid: true, nosh: false }); E.kits.hand(k, 'oyster', 'R', ['tin', 0], s => s.pose === 'dine', oyster, [0, 0, 0], [0, .01, 0]); E.kits.hand(k, 'glass', 'L', ['tin', 0], s => s.pose === 'dine' && !s.nosh, bubbly); E.eating.add(k); });
   const c = G.put('crispin', ...PL.spot(...SPOT.crispin), DOWN, ''); c.sy.solid = true; bossy(G, ...SPOT.clip, DOWN + .2); fluting(G, ...SPOT.flute, OUT - .2); return c;

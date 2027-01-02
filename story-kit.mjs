@@ -22,6 +22,14 @@ export const bell = () => new Kit().tube(.011, .075, 0x6b4526, 0, .005, 0, 0, 0,
 // what: something stood on the tray
 export const tray = what => { const k = new Kit().tube(.17, .01, 0xc6ccd0, 0, 0, 0, 0, 0, 0, 22).tube(.175, .016, 0xdfe4e6, 0, .004, 0, 0, 0, 0, 22, .178); what?.(k); return k.mesh(false); };
 export const coffee = k => k.tube(.055, .008, 0xffffff, 0, .012, 0, 0, 0, 0, 16).tube(.026, .055, 0xffffff, 0, .042, 0, 0, 0, 0, 14, .034).tube(.03, .004, 0x3a1f0e, 0, .068, 0, 0, 0, 0, 14).box(.008, .03, .026, 0xffffff, .042, .044, 0);
+// champagne. And a tartan rug for over somebody's knees when they're sat down: along their lap, round their knees and down the front. (0 is where they're sat, and they're facing z)
+export const bubbly = () => new Kit().tube(.03, .006, 0xe6eef0, 0, -.1, 0, 0, 0, 0, 9).tube(.005, .09, 0xe6eef0, 0, -.055, 0, 0, 0, 0, 6).tube(.012, .1, 0xe9cd7a, 0, .04, 0, 0, 0, 0, 9, .027).tube(.027, .03, 0xe6eef0, 0, .105, 0, 0, 0, 0, 9, .029).mesh(false);
+export function rug() {
+  const W = 16, L = 30, lap = .4, r = .075, bend = r * HP, far = .96, p = [], C = new THREE.Color(), at = (i, j) => { const u = (i / W - .5) * .62, s = j / L * far, side = Math.max(0, Math.abs(u) - .2), dip = .035 * Math.exp(-((u / .055) ** 2)); let y, z; if (s < lap) { y = .14 - dip - side * .8; z = .07 + s; } else if (s < lap + bend) { const q = (s - lap) / r; y = .14 - r * (1 - Math.cos(q)) - dip * Math.cos(q) - side * .8; z = .07 + lap + r * Math.sin(q) - dip * .7 * Math.sin(q); } else { const d = s - lap - bend; y = .14 - r - d - side * .8; z = .07 + lap + r - dip * .7 - d * .1 + .012 * Math.sin(u * 30) * d; } return [u, y, z]; };
+  for (let j = 0; j < L; j++) for (let i = 0; i < W; i++) { const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1); p.push(...a, ...c, ...b, ...a, ...d, ...c, ...a, ...b, ...c, ...a, ...c, ...d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); const band = v => { const q = ((v % .155) + .155) % .155; return q < .05 ? 0 : q > .088 && q < .1 ? 2 : 1; };
+  return new Kit().add(g, v => { const a = band(v.x + .6), b = band(v.y > .07 && v.z < .47 ? v.z : .6 - v.y); return C.setHex(a === 2 || b === 2 ? 0xd9bb58 : a && b ? 0x8f2a31 : a || b ? 0x553134 : 0x1f3d2b).getHex(); }).mesh(false);
+}
 // a white cloth over one forearm
 const napkin = () => new Kit().box(.13, .17, .01, 0xffffff, 0, -.15, .052).box(.01, .17, .2, 0xf3f1ea, -.064, -.15, -.045).box(.01, .165, .15, 0xe9e6dc, .064, -.15, -.02).mesh(false);
 // An umbrella: the handle's at the bottom and the rest of it goes up y. open(k): from shut (0) to all the way up (1). r: how big
@@ -53,5 +61,7 @@ export const HELD = {
   brolly: (Q, t, k, m) => { Object.assign(Q, { shLx: 0, shLz: .14, elL: -.2, headX: -.06 }); if (m.brolly) Q.R = ['stick', m.up]; return [0, 0]; },
   // both hands round his mouth, yelling at something up in the air; and something long held down by his side
   shout: Q => { Object.assign(Q, { L: SHOUT, R: SHOUT, headX: -.32, torsoX: -.1 }); return [0, 0]; },
+  // sat there with a drink in his hand
+  toast: Q => { Object.assign(Q, { L: 'thigh', R: ['tin', 0], headX: .02 }); return [0, 0]; },
   rest: (Q, t, k) => { Object.assign(Q, { shLx: k ? -.25 : .02, shLz: .15, elL: k ? -.9 : -.2, R: 'torch' }); return [0, 0]; },
 };

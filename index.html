@@ -760,7 +760,7 @@ import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.
 import { farmTracks, roadState } from './road-maintenance.mjs';
 import { roadSurfaceMesh } from './road-surface.mjs';
 import { buildDeereA } from './deere-a.mjs?v=1';
-import { buildWalkabout, buildEvion, buildFinch, finchSize, buildFieldBin, wheatStand, grainMaterial, grainStream } from './harvest-machines.mjs?v=3';
+import { buildWalkabout, buildEvion, buildFinch, finchSize, buildFieldBin, wheatStand, stubbleStand, grainMaterial, grainStream } from './harvest-machines.mjs?v=4';
 import { cotton, across as rowAcross, along as rowAlong, worldX as rowX, worldZ as rowZ, cropBits, readCrop } from './crop-grid.mjs';
 import { cropTexture, cropOrigin, cropView } from './crop-view.mjs?v=2';
 import { wheat, harvestState, spout, finchSpout, combineHome, binHome, outlet, overBin, overStore, receival, finchCapacity, motherCapacity, motherHome, motherSpout, overMother } from './wheat.mjs?v=3';
@@ -1036,12 +1036,15 @@ const GROUND_LIGHT = {
   lamp2Pos: { value: new THREE.Vector3() }, lamp2Dir: { value: new THREE.Vector3(0, -1, 0) }, lamp2Power: { value: 0 }, lamp2Cone: { value: 0.94 },
   lamp3Pos: { value: new THREE.Vector3() }, lamp3Dir: { value: new THREE.Vector3(0, -1, 0) }, lamp3Power: { value: 0 },
   // and two fires (where, and how bright: see WPN.lights)
-  glowA: { value: new THREE.Vector4() }, glowB: { value: new THREE.Vector4() }
+  glowA: { value: new THREE.Vector4() }, glowB: { value: new THREE.Vector4() },
+  // and whatever's lighting people up in a scene, or a gun going off (WPN.flash: where, how bright and what colour)
+  lampC: { value: new THREE.Vector4() }, lampTint: { value: new THREE.Color() }
 };
 const GROUND_GLSL = `
   uniform vec3 terrainLight, lampPos, lampDir, lamp2Pos, lamp2Dir, lamp3Pos, lamp3Dir;
   uniform float lampPower, lampOffset, lampFar, sunStrength, lamp2Power, lamp2Cone, lamp3Power;
-  uniform vec4 glowA, glowB;
+  uniform vec4 glowA, glowB, lampC;
+  uniform vec3 lampTint;
   vec3 fireLight(vec3 to, float k) { float d = dot(to,to); return k * vec3(1.,.44,.13) * (1.-smoothstep(26.,72.,sqrt(d))) / (1.+d*.011); }
   vec3 groundLight(vec3 w) {
     vec3 L = terrainLight;
@@ -1068,6 +1071,11 @@ const GROUND_GLSL = `
     }
     if (glowA.w > .001) L += fireLight(w-glowA.xyz, glowA.w);
     if (glowB.w > .001) L += fireLight(w-glowB.xyz, glowB.w);
+    if (lampC.w > .001) {
+      vec3 to = lampC.xyz-w;
+      float d = length(to), k = max(0., 1.-pow(d/9.,4.));
+      L += lampTint * lampC.w * k*k * max(0.,to.y) / (d*d*d) * .318;
+    }
     return L;
   }`;
 
@@ -1084,9 +1092,7 @@ const DDSH = { u: { ddShMap: { value: null }, ddShMat: { value: sun.shadow.matri
 const DDSH_GLSL = `
 uniform sampler2D ddShMap; uniform mat4 ddShMat; uniform float ddShOn, ddShTx; uniform vec3 ddSunDir;
 float ddTap(vec2 uv, float z) { return step(z, dot(textureLod(ddShMap, uv, 0.0), vec4(255.0 / 256.0, 255.0 / 65536.0, 255.0 / 16777216.0, 1.0 / 16777216.0))); }
-float ddSun(vec3 w) {
-  vec3 n = normalize(cross(dFdx(w), dFdy(w)));
-  if (dot(n, cameraPosition - w) < 0.0) n = -n;
+float ddSunOn(vec3 w, vec3 n) {
   float nl = dot(n, ddSunDir), lit = smoothstep(-0.25, 0.25, nl);
   if (ddShOn > 0.5 && nl > -0.25) {
     vec4 sc = ddShMat * vec4(w + n * 0.07, 1.0);
@@ -1101,13 +1107,17 @@ float ddSun(vec3 w) {
   }
   return mix(1., mix(0.68, 1.06, lit), sunStrength);
 }
+float ddSun(vec3 w) {
+  vec3 n = normalize(cross(dFdx(w), dFdy(w)));
+  return ddSunOn(w, dot(n, cameraPosition - w) < 0.0 ? -n : n);
+}
 `;
-// The scan is unlit, so it needs the same daylight and work lights as the paddocks.
-function ddShadowify(mat) {
+// The scan is unlit, so it needs the same daylight and work lights as the paddocks. flat: it's part of the ground (stubble), so it gets lit as if it was lying down
+function ddShadowify(mat, flat) {
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, GROUND_LIGHT, HIGH ? DDSH.u : {});
-    sh.vertexShader = 'varying vec3 ddW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  ddW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'varying vec3 ddW;\n' + GROUND_GLSL + (HIGH ? DDSH_GLSL : '') + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= groundLight(ddW);' + (HIGH ? ' diffuseColor.rgb *= ddSun(ddW);' : ''));
+    sh.vertexShader = 'varying vec3 ddW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vec4 ddP = vec4(transformed, 1.0);\n  #ifdef USE_INSTANCING\n  ddP = instanceMatrix * ddP;\n  #endif\n  ddW = (modelMatrix * ddP).xyz;');
+    sh.fragmentShader = 'varying vec3 ddW;\n' + GROUND_GLSL + (HIGH ? DDSH_GLSL : '') + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= groundLight(ddW);' + (HIGH ? flat ? ' diffuseColor.rgb *= ddSunOn(ddW, vec3(0.0, 1.0, 0.0));' : ' diffuseColor.rgb *= ddSun(ddW);' : ''));
   };
 }
 const earth = new THREE.Mesh(new THREE.CircleGeometry(900, 48), new THREE.MeshBasicMaterial({ color: 0x8b7a60 })); earth.material.userData.wet = 1;
@@ -10061,18 +10071,19 @@ function buildPaddocks() {
           soil *= 1.0 + near * (0.14 * sin((fract(u) - 0.5) * 6.2832) * dot(sunXZ, nrm) + 0.14 * (noise(vW.xz * 6.0) - 0.5) + 0.09 * (noise(vW.xz * 21.0) - 0.5));
           col = mix(mix(soil * 0.84, soil * 1.05, bed), soil * 0.95, smoothstep(0.07, 0.3, fw));
         } else if (t < 3.5) {                                                                   // cereal stubble
-          vec3 st = mix(vec3(0.66,0.58,0.44), vec3(0.75,0.67,0.52), n) * tint;
-          float lines = smoothstep(0.35, 0.5, abs(fract(u / 0.25) - 0.5));
-          float near = 1.0 - smoothstep(0.015, 0.1, fw);
-          // straws: short bright flecks lying along the rows, with darker soil showing between them
-          vec2 sq = vec2(u * 14.0, v * 3.0); float straw = step(0.62, noise(floor(sq) + 0.5)) * (1.0 - smoothstep(0.2, 0.5, abs(fract(sq.x) - 0.5)));
-          st = mix(st, st * vec3(1.12, 1.1, 1.02), near * straw * 0.7);
-          st *= 1.0 - near * 0.16 * smoothstep(0.55, 0.85, noise(vW.xz * 3.1));
-          col = mix(st * (1.0 - 0.1 * lines), st * 0.97, smoothstep(0.08, 0.3, fw));
-          vec3 grain=mix(vec3(.54,.36,.13),vec3(.84,.66,.32),n);
+          float near = 1.0 - smoothstep(0.03, 0.13, fw);
+          vec3 dirt = mix(vec3(0.50,0.40,0.30), vec3(0.60,0.495,0.375), n) * tint, chaff = mix(vec3(0.73,0.635,0.45), vec3(0.82,0.725,0.535), n) * tint;
+          // sown a foot apart and cut off short: a line of stalks that's thick in some places and missing in others, dirt in between, and loose straw lying about on top any old way
+          float stalks = smoothstep(0.1, 0.8, 0.5 - 0.5 * cos(u * 18.85)) * smoothstep(0.34, 0.66, 0.6 * noise(vec2(u * 21.0, v * 8.0)) + 0.4 * noise(vec2(floor(u * 3.0) * 5.3, v * 1.3)));
+          float loose = 0.55 * noise(vW.xz * 11.0) + 0.45 * noise(vW.xz * 29.0 + 5.0) - 0.5;
+          // the header's been up and down it six metres at a time, one way and then the other, and what came out the back of it lies down the middle of every run
+          float run = u / 6.0, wide = 1.0 - smoothstep(0.8, 2.6, fw), trail = (1.0 - smoothstep(0.05, 0.3, abs(fract(run) - 0.5) + 0.12 * (noise(vW.xz * 0.45) - 0.5))) * wide;
+          float cover = mix(0.5, 0.36 + 0.42 * stalks + 0.75 * loose, near) + 0.24 * trail + 0.5 * (n - 0.5);
+          col = mix(dirt, chaff, clamp(cover, 0.0, 1.0)) * (1.0 + 0.05 * wide * (mod(floor(run), 2.0) - 0.5));
+          vec3 grain=mix(vec3(.52,.36,.14),vec3(.78,.61,.31),n);
           grain+=.12*(hash(floor(vec2(4.*u,4.*v)))-.5);
           col=mix(col,grain,standing*distant);
-          if(burnt>0.) col=mix(vec3(.05,.045,.042),vec3(.17,.155,.145),n*.5+.5*n9)*(1.-.22*lines*near);
+          if(burnt>0.) col=mix(vec3(.05,.045,.042),vec3(.17,.155,.145),n*.5+.5*n9)*(1.-.25*(1.-stalks)*near);
         } else if (t < 4.5) {
           col=mix(vec3(.66,.60,.52),vec3(.74,.68,.58),n);
         }
@@ -12336,6 +12347,7 @@ function drawFrame(raw) {
   HV.view?.follow(camera.position);
   if (HIGH && collider) ddShadowStep(raw);
   camera.updateMatrixWorld(); BANG.draw(); fxDo('pre', raw);
+  if (WPN.flash) { const L = WPN.flash, p = L.position; GROUND_LIGHT.lampC.value.set(p.x, p.y, p.z, L.intensity); GROUND_LIGHT.lampTint.value.copy(L.color); }
   if (!MLOD) drawScene(raw); else { MLOD.step(slodF(), raw); MLOD.begin(); try { drawScene(raw); } finally { MLOD.end(); } }
   fxDo('draw', raw);
 }
@@ -18897,9 +18909,10 @@ function harvestTip(cart) {
 }
 function harvBuild() {
   if (HV.ready || !PAD.grid) return;
-  const {geometry,mat}=wheatStand(LOWMEM);
-  mat.userData.wet=1;
-  HV.view=cropView(scene,wheat,padHeight,LOWMEM,[geometry,mat]);
+  const {geometry,mat}=wheatStand(LOWMEM),cut=stubbleStand(LOWMEM);
+  mat.userData.wet=cut.mat.userData.wet=1;
+  ddShadowify(cut.mat,true); cut.mat.userData.scan=1;      // (so it's the same as the ground it's standing in, day or night. scan: that's the daylight seen to)
+  HV.view=cropView(scene,wheat,padHeight,LOWMEM,[geometry,mat],[cut.geometry,cut.mat]);
   HV.ready=true;
 }
 function harvCell(k,cut) {
@@ -30584,7 +30597,7 @@ function syFree(key) {
 }
 const SY_DOWN = ['tumble', 'down', 'ko', 'getup', 'stag'];
 function syThink(n, dt) {
-  const s = n.sy; s.t += dt; if (s.talk > 0) s.talk -= dt; if (n.veh) { n.t += dt; n.pos.copy(n.veh === activeVeh() ? S.pos : n.veh.state.pos); return; }
+  const s = n.sy; s.t += dt; if (s.talk > 0) s.talk -= dt; if (n.veh) { n.t += dt; n.pos.copy(syState(n.veh).pos); return; }
   if (s.fight || SY_DOWN.includes(n.st)) { syScrap(n, dt); return; } n.t += dt; n.st = 'sy'; n.tilt = s.low ? -1.5 * s.low : 0; if (s.think) { s.think(dt); return; }
   if (s.path) {
     const [x, z] = s.path[0], d = Math.hypot(x - n.pos.x, z - n.pos.z), last = s.path.length === 1, x0 = n.pos.x, z0 = n.pos.z; if (d < (last ? .16 : .7)) { s.path.shift(); if (!s.path.length) { s.path = null; n.route = null; n.sp = 0; } return; }
@@ -30603,7 +30616,9 @@ function syHid(x, z, far = 170) {
   for (const [s, h] of SY_WIDE) { const l = _syB.set(dx + dz / d * s, y + h - p.y, dz - dx / d * s).length(); if (!castHit(p, _syB.divideScalar(l), l - .6)) return false; } return true;
 }
 const SY_WIDE = [[0, 1.1], [-1.1, 1.5], [1.1, 1.5], [0, 1.95]];
-function syAt(f) { if (Array.isArray(f)) return _syD.set(f[0], 0, f[1]); if (f === 'me' || f === 'dazza') return plRealPos(); const n = syWho(f); return n.veh ? n.veh === activeVeh() ? S.pos : n.veh.state.pos : n.pos; }
+function syAt(f) { if (Array.isArray(f)) return _syD.set(f[0], 0, f[1]); if (f === 'me' || f === 'dazza') return plRealPos(); const n = syWho(f); return n.veh ? syState(n.veh).pos : n.pos; }
+// where that is and which way it's going: what you're in, somebody else's, or the plane
+function syState(v) { return !v.state ? v.st : v === activeVeh() ? S : v.state; }
 // a blue: the backpackers' fighting, except these don't lose interest, and they stay down when they're told to
 function syScrap(n, dt) {
   const s = n.sy; if (s.fight && (n.st === 'sy' || n.st === 'wander')) { n.st = 'chase'; n.t = 0; n.angry = true; n.farT = 0; } if (!s.fight && !SY_DOWN.includes(n.st)) { n.st = 'sy'; return; }
@@ -30621,7 +30636,7 @@ function syPunched(n, kind, M) {
 // into a seat: which 0, 1, 2 for the passengers', -1 for the driver's
 function sySeat(who, name, which = 0) {
   const n = syWho(who), v = typeof name === 'string' ? VEH[name] : name, s = which < 0 ? v.seat || SEATS.bomb : (RIDERS[v.name] || RIDERS[v.kind] || RIDERS.bomb)[which]; syPut(n, n.pos.x, n.pos.z, 0);
-  n.veh = v; n.st = which < 0 ? 'drive' : 'thRide'; if (which < 0) { v.npc = n; v.coast = false; } v.model.body.add(n.root); sitDown(n.P, s); n.root.visible = true; n.sy.drive = which < 0; return n;
+  n.veh = v; n.st = which < 0 ? 'drive' : 'thRide'; if (which < 0 && v.state) { v.npc = n; v.coast = false; } (v.model.body || v.model.root).add(n.root); sitDown(n.P, s); n.root.visible = true; n.sy.drive = which < 0; return n;
 }
 
 /* ---------- how they hold themselves. Q: where the joints go, and what the hands are doing (L, R: see HOLDS in hands.mjs). k: they're talking. Gives back how far the arms are turned at the shoulder, if they are ---------- */
@@ -30681,7 +30696,7 @@ function syHead(who, out) {
   const n = syWho(who), k = n.s / .9; if (n.veh || n.tilt < -.4 || n.sy.pose === 'bench' || n.sy.pose === 'camp' || (SY.acts?.POSES?.[n.sy.pose] || SY_POSE[n.sy.pose])?.sits || n.sy.low) { n.P.head.getWorldPosition(out); out.y += .1 * k; return out; } return out.set(n.pos.x, n.pos.y + 1.58 * k, n.pos.z);
 }
 const sySize = who => Array.isArray(who) ? 1 : who === 'dazza' || who === 'me' ? FSCALE / .9 : syWho(who).s / .9;
-function syTurn(who) { if (Array.isArray(who)) return 0; if (who === 'dazza' || who === 'me') return F.mode === 'seated' ? S.yaw : EM.cur === SY_EM ? EM.yaw0 : F.yaw; const n = syWho(who); return n.veh ? (n.veh === activeVeh() ? S.yaw : n.veh.state.yaw) : n.yaw; }
+function syTurn(who) { if (Array.isArray(who)) return 0; if (who === 'dazza' || who === 'me') return F.mode === 'seated' ? S.yaw : EM.cur === SY_EM ? EM.yaw0 : F.yaw; const n = syWho(who); return n.veh ? syState(n.veh).yaw : n.yaw; }
 // how far back to stand to get this much in
 function syFit(C, wide, tall, fov) { const a = camera.aspect; C.fov = a < 1 && wide > 1.2 ? Math.min(64, fov * 1.45) : fov; const t = Math.tan(C.fov * Math.PI / 360); return Math.max(tall / 2 / (t * .76), wide / 2 / (t * a * .92)); }
 // Which way somebody's facing, as far as a shot goes: if they've just been told to turn round, the way they'll be facing once they have
@@ -30706,7 +30721,7 @@ const SY_SHOT = {
   // from here at that, or going from one to another
   at(C, [eye, look, o = {}]) { const u = o.to ? THREE.MathUtils.smoothstep(C.t / (o.secs || 5), 0, 1) : 0; C.fov = camera.aspect < 1 ? Math.min(78, (o.fov || 46) * 1.65) : o.fov || 46; C.eye.set(...eye); C.at.set(...look); if (u) { C.eye.lerp(_syA.set(...o.to[0]), u); C.at.lerp(_syA.set(...o.to[1]), u); } },
   // bolted to a car: eye and look are [left, up, ahead] of it
-  car(C, [name, eye, look, o = {}]) { const v = VEH[name], st = v === activeVeh() ? S : v.state, fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), put = (p, out) => out.set(st.pos.x + fz * p[0] + fx * p[2], st.pos.y + p[1], st.pos.z - fx * p[0] + fz * p[2]); C.fov = camera.aspect < 1 ? Math.min(78, (o.fov || 46) * 1.55) : o.fov || 46; put(eye, C.eye); put(look, C.at); },
+  car(C, [name, eye, look, o = {}]) { const st = syState(VEH[name]), fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), put = (p, out) => out.set(st.pos.x + fz * p[0] + fx * p[2], st.pos.y + p[1], st.pos.z - fx * p[0] + fz * p[2]); C.fov = camera.aspect < 1 ? Math.min(78, (o.fov || 46) * 1.55) : o.fov || 46; put(eye, C.eye); put(look, C.at); },
 };
 // A cut, or the end of a scene. The story runs after the camera's been put for this frame, so everybody's already where the next shot wants them and you'd be looking at them from the
 // last one, standing any old how: a flash of the wrong thing on every cut. So the last picture stays up for that one frame, and the next one drawn has the lot of it right
