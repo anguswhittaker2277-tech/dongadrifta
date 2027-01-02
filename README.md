@@ -301,7 +301,7 @@ If it's happened to you, **Menu → Settings** says when, how long you'd been pl
 
 ### The optional yard server
 
-The game doesn't use a server, but there's a small one in [server](server) if you ever want bigger yards. With it:
+The game doesn't use a server yet, but there's a small one in [server](server), for bigger yards and less lag. With it:
 
 - One yard holds up to 24 players. Each has one WebSocket to the server, which passes messages on and keeps the clock everyone shares.
 - The server checks speeds, message sizes and rates, names, and that each lap passed every checkpoint in a possible time.
@@ -314,12 +314,15 @@ To try it on your own computer, run `node server/node.mjs` and open [localhost:8
 
 To put it on the internet with Cloudflare's free plan:
 
-1. In the Cloudflare dashboard, open **Workers & Pages**, choose **Create**, then **Import a repository**, and pick this one.
-2. Name the project `donga-yard`. Set the root directory to `server` and the deploy command to `npx wrangler deploy`. Leave the build command empty.
-3. Deploy it, then open the address it gives you. It should say "The yard server is up."
-4. Put that address in `SERVER` in index.html, with `wss://` in place of `https://`.
+1. The Cloudflare project `dongadrifta` is connected to this repository and builds whenever `main` changes. [wrangler.jsonc](wrangler.jsonc) tells it to put up the server. (To start from nothing: **Workers & Pages**, **Create**, **Import a repository**, name it `dongadrifta`, leave the build command empty and the deploy command as `npx wrangler deploy`.)
+2. Open its address on each phone you play on, with the Wi-Fi off as well. It times the trip there and back, and says where Cloudflare takes you in. Under 80 ms is quick. Free sites can be sent to Singapore or Los Angeles on some Australian networks, and then it's no better than what the phones do by themselves.
+3. If it's quick, put that address in `SERVER` in index.html, with `wss://` in place of `https://`.
 
-The project redeploys whenever `main` changes, which drops everyone for a second or so. To avoid that, set its build watch paths to `server/*` and `yard-rules.mjs`.
+If it isn't quick, run `node server/node.mjs` on a small rented computer near the players instead.
+
+Each new build drops everyone for a second or so. To avoid that, set the project's build watch paths to `server/*` and `yard-rules.mjs`.
+
+How much difference it makes: in two real games over a made-up line, a mate's car was drawn 150 ms late with 70 ms there and back, and 400 to 550 ms late with 570 ms, which is what it's like through a relay on the other side of the world.
 
 The free plan allows 100,000 requests a day, and 20 messages from players count as one. That's about 7 hours a day for two players driving the whole time, 4 hours for four players or an hour for twenty. If it runs out, the server stops until midnight UTC and new games connect the phones directly instead.
 
