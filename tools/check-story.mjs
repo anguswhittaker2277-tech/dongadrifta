@@ -6,10 +6,10 @@ import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 registerHooks({ resolve: (s, c, next) => next(s === 'three' ? new URL('../vendor/three.module.min.js', import.meta.url).href : s, c) });      // (it only wants to know what things look like)
 const { ACTS } = await import('../story-acts.mjs?v=16'), { CHAPTER, MISSIONS, MISSION, CAST, LINES, Book, Thread, Run, Quips, say, shot, must, play, chat, readSecs, money } = await import('../story.mjs?v=9');
-const { PLACE, AT, spot, local, facing, inside, drivable } = await import('../story-place.mjs?v=6'), { tally, FunBook } = await import('../fun.mjs');
+const { PLACE, AT, spot, local, facing, inside, drivable } = await import('../story-place.mjs?v=6'), { tally, FunBook } = await import('../fun.mjs'), { LINES: SIMON_SAYS } = await import('../delivery.mjs');
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url)), head = f => { const b = read(f); return JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))); };
 const norm = t => t.replace(/[’‘]/g, "'").toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/'/g, '');      // (voxNorm, in index.html)
-const csv = f => read(f).toString().trim().split(/\r?\n/).slice(1).map(l => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map(m => m[1].replace(/^"|"$/g, '').replace(/""/g, '"')));
+const csv = f => { const [top, ...rows] = read(f).toString().trim().split(/\r?\n/).map(l => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map(m => m[1].replace(/^"|"$/g, '').replace(/""/g, '"'))); return rows.map(r => Object.fromEntries(top.map((k, i) => [k, r[i]]))); };
 
 // a pretend game: enough to play a scene in
 const stage = () => { const G = { log: [], left: 0, skip: false, sceneOn() { G.log.push('on'); }, sceneOff() { G.log.push('off'); }, skipped: () => G.skip, talking: () => G.left > 0, shot: k => G.log.push('shot ' + k), line(who, text) { G.log.push(who + ': ' + text); G.left = readSecs(text); } }; return G; };
@@ -54,8 +54,10 @@ test('a scene, watched and skipped', () => {
 test('everything they say has a voice', () => {
   const S = head('voices-story-v1.bin'), V = head('voices-v1.bin'), rest = { matt: 'mt', angus: 'ag', madman: 'mm', dima: 'dm' }, has = (H, t) => H && Object.keys(H).some(k => norm(k) === norm(t)), left = []; let n = 0;
   for (const [who, L] of Object.entries(LINES)) for (const t of L) { n++; assert.ok(CAST[who]); assert.ok(t.trim() && t.length < 130 && !/undefined|—(?!$)|'/.test(t), who + ': ' + t); if (!has(S[who], t) && !has(V[rest[who]], t)) left.push(who + ': ' + t); if (who === 'dazza') assert.ok(has(S.dazzaf, t), 'and for a woman: ' + t); }
-  const todo = ['matt', 'angus'].flatMap(w => csv('tools/voices/' + w + '-lines-to-record.csv').map(r => w + ': ' + r[3])); assert.ok(n > 300); assert.deepEqual(left.filter(t => !todo.includes(t)), [], 'no voice, and not down to be recorded');
-  for (const w of ['matt', 'angus']) for (const r of [...csv('tools/voices/' + w + '-lines.csv'), ...csv('tools/voices/' + w + '-lines-to-record.csv')]) assert.equal(r[4], norm(r[3]), r[0] + ' is looked up by what it says');
+  const todo = ['matt', 'angus'].flatMap(w => csv('tools/voices/' + w + '-lines-to-record.csv').map(r => w + ': ' + r.line)); assert.ok(n > 300); assert.deepEqual(left.filter(t => !todo.includes(t)), [], 'no voice, and not down to be recorded');
+  for (const w of ['matt', 'angus']) for (const r of [...csv('tools/voices/' + w + '-lines.csv'), ...csv('tools/voices/' + w + '-lines-to-record.csv')]) assert.equal(r.game_key, norm(r.line), r.file + ' is looked up by what it says');
+  // and the lists for Dazza and Simon have got everything in them (a full stop more or less is the same word)
+  for (const [w, L] of [['dazza', LINES.dazza], ['simon', [...LINES.simon, ...Object.values(SIMON_SAYS).flat()]]]) { const got = new Set(csv('tools/voices/' + w + '-lines-to-record.csv').map(r => r.game_key.replace(/\.$/, ''))); assert.deepEqual([...L].filter(t => !got.has(t.replace(/\.$/, ''))), [], w + ' says something that’s not in the list'); }
   assert.ok(![...LINES.madman].some(t => /dingo|district/i.test(t))); assert.deepEqual([...LINES.dazza].filter(t => t.length < 9).length > 2, true);
 });
 

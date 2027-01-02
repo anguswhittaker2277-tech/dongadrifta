@@ -44,7 +44,7 @@ and the line. They're recorded in Voicebox off Matt's voice profile: save each a
 `rec_mt/`, then `python3 add_rec.py ../../voices-v1.bin` (from this folder) puts them in the pack without touching anyone
 else's clips (a full `python3 pack.py voices-v1.bin` rebuild takes them too). The `game_key` column is the line exactly as the
 game looks it up; until a line has a recording, Matt just says it in his speech bubble.
-`matt-lines-to-record.csv` lists just the lines that don't have a recording yet, in the same columns.
+`matt-lines-to-record.csv` lists just the lines that don't have a recording yet, in the same columns without the mood.
 
 ## Angus
 
@@ -74,13 +74,12 @@ of the new pack’s MD5 checksum so returning players get the update.
 
 ## Dazza and Simon
 
-Both have a computer voice for now (see below). `dazza-lines-to-record.csv` (`dz_001` ... `dz_047`) and `simon-lines-to-record.csv`
-(`si_001` ... `si_065`) are everything either of them says, in the same columns as Matt's and Angus's, ready to be recorded.
+Both have a computer voice for now (see below). `dazza-lines-to-record.csv` (`dz_001` ... `dz_010`) and `simon-lines-to-record.csv`
+(`si_001` ... `si_065`) are everything either of them says, ready to be recorded. Their `game_key` is the line exactly as it is in the game.
 The first 35 of Simon's are for when he brings you something (`voices-simon.bin`) and the rest are in the story (`voices-story-v1.bin`).
 
-Dazza has three words and one speech, so each of his rows is a moment and not a line: the same word is in there over and over,
-said a different way each time, and his `game_key` is the words with the number of the file after them. The game looks a line up by its words,
-so when these go in, each `dazza(...)` in the story has to say which recording is its own.
+Dazza has three words and one speech, so his list is short and every recording gets used all over the place. The story also has `Yeah`, `Nah` and `Mate`
+without the full stop (they're on the buttons when you pick what he says): those get the same recordings.
 
 ## The diesel thieves and the cops
 
