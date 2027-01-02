@@ -74,9 +74,14 @@ of the new pack’s MD5 checksum so returning players get the update.
 
 ## Dazza and Simon
 
-Both have a computer voice for now (see below). `dazza-lines-to-record.csv` (`dz_001` ... `dz_010`) and `simon-lines-to-record.csv`
-(`si_001` ... `si_065`) are everything either of them says, ready to be recorded. Their `game_key` is the line exactly as it is in the game.
-The first 35 of Simon's are for when he brings you something (`voices-simon.bin`) and the rest are in the story (`voices-story-v1.bin`).
+Dazza's ten lines are recorded (`dazza-lines.csv`, `rec_dz/dz_001.wav` ...), off a Voicebox profile like Matt's and Angus's. Simon still has a computer voice (see below):
+`simon-lines-to-record.csv` (`si_001` ... `si_065`) is everything he says. The first 35 are for when he brings you something (`voices-simon.bin`)
+and the rest are in the story. For both of them the `game_key` is the line exactly as it is in the game.
+
+Their recordings go over the top of the computer's in the packs that have them already: when Simon's turn up, move the rows to `simon-lines.csv`, put the files in `rec_si/`
+and, from this folder, run `python3 add_rec.py ../../voices-story-v1.bin` and `python3 add_rec.py ../../voices-simon.bin`. Nobody else's clips change.
+It makes these as loud as everybody else, which the usual levelling gets wrong for a single word. Then change the `?v=` of both packs in `index.html`.
+If Dazza looks like a woman, the computer's voice is still used (`dazzaf`).
 
 Dazza has three words and one speech, so his list is short and every recording gets used all over the place. The story also has `Yeah`, `Nah` and `Mate`
 without the full stop (they're on the buttons when you pick what he says): those get the same recordings.
@@ -114,7 +119,7 @@ What people say in the story is written straight into the missions in `story-act
 
 1. `node story-lines.mjs > story-lines.json` (it leaves out Matt and Angus, and anything the other packs already have)
 2. `node render_thf.mjs story-lines.json out_story all story-soft.json`
-3. `python3 pack_thf.py out_story ../../voices-story-v1.bin`, then change the `?v=` on `SY_VOX.url` in `index.html`.
+3. `python3 pack_thf.py out_story ../../voices-story-v1.bin`, then `python3 add_rec.py ../../voices-story-v1.bin` to put Dazza's recordings back in, and change the `?v=` on `SY_VOX.url` in `index.html`.
 
 Dazza has two voices, one for each look (`dazza` and `dazzaf`). `story-soft.json` lists the lines that were hard to follow in the broad accent. `SAID` in `render_thf.mjs`
 spells out a few one-word lines ("Nah.") by sound, because the model runs them together, and `keep` in `accents.mjs` gives "cake" and "kale" an ordinary vowel: in the broad accent

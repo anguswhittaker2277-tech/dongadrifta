@@ -56,8 +56,8 @@ test('everything they say has a voice', () => {
   for (const [who, L] of Object.entries(LINES)) for (const t of L) { n++; assert.ok(CAST[who]); assert.ok(t.trim() && t.length < 130 && !/undefined|—(?!$)|'/.test(t), who + ': ' + t); if (!has(S[who], t) && !has(V[rest[who]], t)) left.push(who + ': ' + t); if (who === 'dazza') assert.ok(has(S.dazzaf, t), 'and for a woman: ' + t); }
   const todo = ['matt', 'angus'].flatMap(w => csv('tools/voices/' + w + '-lines-to-record.csv').map(r => w + ': ' + r.line)); assert.ok(n > 300); assert.deepEqual(left.filter(t => !todo.includes(t)), [], 'no voice, and not down to be recorded');
   for (const w of ['matt', 'angus']) for (const r of [...csv('tools/voices/' + w + '-lines.csv'), ...csv('tools/voices/' + w + '-lines-to-record.csv')]) assert.equal(r.game_key, norm(r.line), r.file + ' is looked up by what it says');
-  // and the lists for Dazza and Simon have got everything in them (a full stop more or less is the same word)
-  for (const [w, L] of [['dazza', LINES.dazza], ['simon', [...LINES.simon, ...Object.values(SIMON_SAYS).flat()]]]) { const got = new Set(csv('tools/voices/' + w + '-lines-to-record.csv').map(r => r.game_key.replace(/\.$/, ''))); assert.deepEqual([...L].filter(t => !got.has(t.replace(/\.$/, ''))), [], w + ' says something that’s not in the list'); }
+  // and everything Dazza and Simon say is either recorded or down to be (a full stop more or less is the same word)
+  for (const [w, L] of [['dazza', LINES.dazza], ['simon', [...LINES.simon, ...Object.values(SIMON_SAYS).flat()]]]) { const done = 'tools/voices/' + w + '-lines.csv', got = new Set([...csv('tools/voices/' + w + '-lines-to-record.csv'), ...(fs.existsSync(new URL('../' + done, import.meta.url)) ? csv(done) : [])].map(r => r.game_key.replace(/\.$/, ''))); assert.deepEqual([...L].filter(t => !got.has(t.replace(/\.$/, ''))), [], w + ' says something that’s not in the list'); }
   assert.ok(![...LINES.madman].some(t => /dingo|district/i.test(t))); assert.deepEqual([...LINES.dazza].filter(t => t.length < 9).length > 2, true);
 });
 
