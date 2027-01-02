@@ -22,6 +22,7 @@ export const CAST = {
 const STEVES = st('steve', 'giant'), file = w => new URL('cast/' + w + '.txt', import.meta.url), key = t => t.replace(/\.$/, '');      // (a full stop more or less is the same word)
 // what's in somebody's file: [name of the recording, line]
 export const lines = w => fs.readFileSync(file(w), 'utf8').split('\n').map(l => l.match(/^([a-z0-9]{2}_\d{3}) \| (.+)$/)).filter(Boolean).map(m => [m[1], m[2]]);
+{ const mine = new Set(['dazza', 'simon', 'matt', 'angus', 'madman', 'pig', 'steve', 'giant', 'moon', 'boar', 'crispin', 'bigsteve', 'lilsteve', 'grounds', 'boss', 'mummy', 'prudence', 'barnaby', 'dima', 'jaxon', 'brayden', 'reid', 'nguyen', 'shaz', 'merv', 'robbo']); for (const w in STORY) if (STORY[w].size && !mine.has(w)) console.log('somebody new, with no file: ' + w); }      // (the first five have been recorded, or aren't going to be; the pig's Madman)
 const check = process.argv[2] === 'check', put = (w, t) => { console.log(w + ': ' + t); if (check) return; const k = CAST[w][0], n = Math.max(0, ...lines(w).map(r => +r[0].slice(3))) + 1; fs.appendFileSync(file(w), k + '_' + String(n).padStart(3, '0') + ' | ' + t + '\n'); };
 for (const [w, [, L]] of Object.entries(CAST)) { const got = new Set(lines(w).map(r => key(r[1]))); for (const t of L) if (!got.has(key(t))) { got.add(key(t)); put(w, t); } }
 // the other blokes called Steve have three voices between them: a new line goes to whoever has the fewest

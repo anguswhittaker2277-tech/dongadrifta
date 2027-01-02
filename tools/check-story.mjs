@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
+import { execFileSync } from 'node:child_process';
 registerHooks({ resolve: (s, c, next) => next(s === 'three' ? new URL('../vendor/three.module.min.js', import.meta.url).href : s, c) });      // (it only wants to know what things look like)
 const { ACTS } = await import('../story-acts.mjs?v=16'), { CHAPTER, MISSIONS, MISSION, CAST, LINES, Book, Thread, Run, Quips, say, shot, must, play, chat, readSecs, money } = await import('../story.mjs?v=9');
 const { PLACE, AT, spot, local, facing, inside, drivable } = await import('../story-place.mjs?v=6'), { tally, FunBook } = await import('../fun.mjs'), { LINES: SIMON_SAYS } = await import('../delivery.mjs');
@@ -58,6 +59,7 @@ test('everything they say has a voice', () => {
   for (const w of ['matt', 'angus']) for (const r of [...csv('tools/voices/' + w + '-lines.csv'), ...csv('tools/voices/' + w + '-lines-to-record.csv')]) assert.equal(r.game_key, norm(r.line), r.file + ' is looked up by what it says');
   // and everything Dazza and Simon say is either recorded or down to be (a full stop more or less is the same word)
   for (const [w, L] of [['dazza', LINES.dazza], ['simon', [...LINES.simon, ...Object.values(SIMON_SAYS).flat()]]]) { const done = 'tools/voices/' + w + '-lines.csv', got = new Set([...csv('tools/voices/' + w + '-lines-to-record.csv'), ...(fs.existsSync(new URL('../' + done, import.meta.url)) ? csv(done) : [])].map(r => r.game_key.replace(/\.$/, ''))); assert.deepEqual([...L].filter(t => !got.has(t.replace(/\.$/, ''))), [], w + ' says something that’s not in the list'); }
+  assert.equal(execFileSync('node', ['tools/voices/cast.mjs', 'check'], { cwd: new URL('..', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), '', 'not in the file of whoever says it (node tools/voices/cast.mjs puts it there)');
   assert.ok(![...LINES.madman].some(t => /dingo|district/i.test(t))); assert.deepEqual([...LINES.dazza].filter(t => t.length < 9).length > 2, true);
 });
 

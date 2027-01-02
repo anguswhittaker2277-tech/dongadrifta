@@ -10,6 +10,8 @@ SETS = [('mt', 'matt-lines.csv', 'rec_mt'), ('ag', 'angus-lines.csv', 'rec_ag')]
 # Bits taken out of a recording before it goes in (the take itself stays as it was recorded): [(from, to), ...] in seconds.
 # The plane used to stand on the road, and these say so. Cut on the quiet spot before and after the words.
 CUTS = {'ag_045': [(3.69, 4.5)], 'ag_046': [(3.62, 4.145)], 'ag_047': [(2.53, 3.122)], 'ag_051': [(1.122, 99)]}
+# And some of Simon's start with a tenth of a second of somebody going "ee", left over from the clip his voice was made from: they start where the word does.
+CUTS.update({k: [(0, t)] for k, t in {'si_002': .19, 'si_004': .2, 'si_009': .16, 'si_015': .165, 'si_016': .15, 'si_017': .165, 'si_019': .262, 'si_023': .19, 'si_032': .19, 'si_043': .19, 'si_047': .195, 'si_056': .175, 'si_064': .18}.items()})
 EVEN = {'ag_123'}      # (Matt's and Angus's that came out too quiet or too loud. Dazza's and Simon's all get it)
 def snip(src, cuts, tmp):
     w = wave.open(src); sr = w.getframerate(); assert w.getnchannels() == 1 and w.getsampwidth() == 2, src; x = array.array('h', w.readframes(w.getnframes())); w.close(); out, t, n = array.array('h'), 0, int(.008 * sr)
@@ -39,7 +41,7 @@ if TAKES:
         for row in csv.DictReader(open(lines, encoding='utf-8')) if os.path.exists(lines) else []:
             src = next(iter(sorted(glob.glob(os.path.join(d, row['file'] + '.*')))), None); mine = [t for t in clips.get(who, {}) if same(t) == same(row['line'])]
             if not src or not mine: continue
-            dst = os.path.join(tmp, row['file'] + '.mp3'); dur = enc(snip(src, CUTS[row['file']], tmp) if row['file'] in CUTS else src, dst); even(src, dst)
+            dst = os.path.join(tmp, row['file'] + '.mp3'); src = snip(src, CUTS[row['file']], tmp) if row['file'] in CUTS else src; dur = enc(src, dst); even(src, dst)
             for t in mine: clips[who][t] = (open(dst, 'rb').read(), round(dur, 3))
             print(row['file'], mine, round(dur, 2), 's')
     at = {}; head = {who: {} for who in clips}
@@ -65,7 +67,7 @@ for who, lines, d in SETS:
     for row in csv.DictReader(open(lines, encoding='utf-8')):
         src = next(iter(sorted(glob.glob(os.path.join(d, row['file'] + '.*')))), None)
         if not src: continue
-        dst = os.path.join(tmp, row['file'] + '.mp3'); dur = enc(snip(src, CUTS[row['file']], tmp) if row['file'] in CUTS else src, dst); row['file'] in EVEN and even(src, dst); b = open(dst, 'rb').read()
+        dst = os.path.join(tmp, row['file'] + '.mp3'); src = snip(src, CUTS[row['file']], tmp) if row['file'] in CUTS else src; dur = enc(src, dst); row['file'] in EVEN and even(src, dst); b = open(dst, 'rb').read()
         head[who][row['game_key']] = [len(blob), len(b), round(dur, 3), row['line'][-1:] in ',.!?']; blob.extend(b); got += 1
     report.append('%s clips %d' % (who, got))
 h = json.dumps(head, ensure_ascii=False, separators=(',', ':')).encode()

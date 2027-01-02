@@ -74,13 +74,15 @@ of the new pack’s MD5 checksum so returning players get the update.
 
 ## Dazza and Simon
 
-Dazza's ten lines are recorded (`dazza-lines.csv`, `rec_dz/dz_001.wav` ...), off a Voicebox profile like Matt's and Angus's. Simon still has a computer voice (see below):
-`simon-lines-to-record.csv` (`si_001` ... `si_065`) is everything he says. The first 35 are for when he brings you something (`voices-simon.bin`)
-and the rest are in the story. For both of them the `game_key` is the line exactly as it is in the game.
+Both are recorded, off Voicebox profiles like Matt's and Angus's: Dazza's ten lines (`dazza-lines.csv`, `rec_dz/`) and Simon's 65 (`simon-lines.csv`, `rec_si/`).
+Simon's first 35 are for when he brings you something (`voices-simon.bin`) and the rest are in the story. For both of them the `game_key` is the line exactly as it is in the game.
 
-Their recordings go over the top of the computer's in the packs that have them already: when Simon's turn up, move the rows to `simon-lines.csv`, put the files in `rec_si/`
-and, from this folder, run `python3 add_rec.py ../../voices-story-v1.bin` and `python3 add_rec.py ../../voices-simon.bin`. Nobody else's clips change.
-It makes these as loud as everybody else, which the usual levelling gets wrong for a single word. Then change the `?v=` of both packs in `index.html`.
+Their recordings go over the top of the computer's in the packs that have them already. To add or replace one, put the file in its folder and its row in the CSV
+(`dazza-lines-to-record.csv` and `simon-lines-to-record.csv` are for lines nobody's recorded yet) and, from this folder, run `python3 add_rec.py ../../voices-story-v1.bin`
+and `python3 add_rec.py ../../voices-simon.bin`. Nobody else's clips change. It makes these as loud as everybody else, which the usual levelling gets wrong for a single word.
+Then change the `?v=` of both packs in `index.html`.
+
+Thirteen of Simon's start with a tenth of a second of "ee", left over from the clip his voice was made from. `CUTS` (see above) starts those where the word does.
 If Dazza looks like a woman, the computer's voice is still used (`dazzaf`).
 
 Dazza has three words and one speech, so his list is short and every recording gets used all over the place. The story also has `Yeah`, `Nah` and `Mate`
@@ -129,7 +131,7 @@ What people say in the story is written straight into the missions in `story-act
 
 1. `node story-lines.mjs > story-lines.json` (it leaves out Matt and Angus, and anything the other packs already have)
 2. `node render_thf.mjs story-lines.json out_story all story-soft.json`
-3. `python3 pack_thf.py out_story ../../voices-story-v1.bin`, then `python3 add_rec.py ../../voices-story-v1.bin` to put Dazza's recordings back in, and change the `?v=` on `SY_VOX.url` in `index.html`.
+3. `python3 pack_thf.py out_story ../../voices-story-v1.bin`, then `python3 add_rec.py ../../voices-story-v1.bin` to put Dazza's and Simon's recordings back in, and change the `?v=` on `SY_VOX.url` in `index.html`.
 
 Dazza has two voices, one for each look (`dazza` and `dazzaf`). `story-soft.json` lists the lines that were hard to follow in the broad accent. `SAID` in `render_thf.mjs`
 spells out a few one-word lines ("Nah.") by sound, because the model runs them together, and `keep` in `accents.mjs` gives "cake" and "kale" an ordinary vowel: in the broad accent
@@ -138,6 +140,8 @@ spells out a few one-word lines ("Nah.") by sound, because the model runs them t
 Matt's and Angus's lines in the story come out of the main pack, so a new one goes in their CSVs like any other.
 
 ## Simon
+
+He's been recorded (see "Dazza and Simon"). This is the computer voice he had before, which any new line gets until it's recorded too.
 
 What Simon says when you ring him for a vehicle is `LINES` in `delivery.mjs`. It goes in its own pack, `voices-simon.bin` (fetched the first time you ring him). What he says in the story
 is with everybody else's in `voices-story-v1.bin`. He's from Germany: `dePhon` in `accents.mjs` puts the accent on British phonemes ("vot", "zis", "nassing", "ze whole chop"), and
