@@ -786,6 +786,7 @@ import { COURSES, FLAG, LIMITS, speedLimit } from './yard-rules.mjs?v=3';
 import { cacheParkedModel } from './scene-updates.mjs';
 import { createMachineLod } from './machine-lod.mjs?v=2';
 import { GRIPS, HAND_VS, armsTo, bakeHands, fromWorld, giveTo, gunIn, gunPose, handRefit, handRig, handShow, handUniforms } from './hands.mjs?v=3';
+import { Mouths, heard, read } from './talk.mjs?v=1';
 import { PERCH, RIDERS, SEATS, brakeAt, eyeOf, hangIn, hipsUp, kneel, offSeat, perch, sitDown, sitIn, standing, swingSeat, swingSeats } from './seats.mjs?v=8';
 import { vehicleContact, impactBody, solveImpact, applyImpact } from './vehicle-impact.mjs?v=2';
 import { TOWN, SEAL, townPoint, route as farmRoad, servoPoint, streamsWorld, roadAccess, roadSurface, bridgeRise, drawWarrenMap, streetLabels } from './warren-road.mjs?v=3';
@@ -4639,8 +4640,9 @@ function pplParse(ab, far) {
   const n = dv.getUint32(4, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 8, n))), T = { i16: Int16Array, i8: Int8Array, u8: Uint8Array, u16: Uint16Array }, A = {};
   let off = 8 + n;
   for (const [nm, ty, cnt] of meta.arrays) { const C = T[ty]; A[nm] = new C(ab, off, cnt); off += cnt * C.BYTES_PER_ELEMENT; off = (off + 3) & ~3; }
+  const four = (a, b) => { const n = a.length / 2, o = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { o[i * 4] = a[i * 2]; o[i * 4 + 1] = a[i * 2 + 1]; if (b) { o[i * 4 + 2] = b[i * 2]; o[i * 4 + 3] = b[i * 2 + 1]; } } return o; };      // (feet, eyes, what goes with the jaw, and the inside of the mouth: tools/make-mouths.mjs)
   const share = { skinIndex: new THREE.Uint8BufferAttribute(A.skinIndex, 4), skinWeight: new THREE.Uint8BufferAttribute(A.skinWeight, 4, true),
-                  a0: new THREE.Uint8BufferAttribute(A.a0, 4, true), a1: new THREE.Uint8BufferAttribute(A.a1, 4, true), a2: new THREE.Uint8BufferAttribute(A.a2, 2, true) };
+                  a0: new THREE.Uint8BufferAttribute(A.a0, 4, true), a1: new THREE.Uint8BufferAttribute(A.a1, 4, true), a2: new THREE.Uint8BufferAttribute(four(A.a2, A.jaw), 4, true) };
   const morph = ['wUp', 'wDn', 'mUp'].map(k => { const s = meta.ms[k], src = A['mrp_' + k], d = new Float32Array(src.length); for (let i = 0; i < d.length; i++) d[i] = src[i] * s; const a = new THREE.Float32BufferAttribute(d, 3); a.name = k; return a; });
   // the lighter triangles for people a fair way off go after the usual ones (see pplPart)
   const near = A.index.length, all = new Uint16Array(near + (far ? far.length : 0)); all.set(A.index); if (far) all.set(far, near);
@@ -4670,7 +4672,7 @@ function pplMovesParse(ab) {
   for (const k in meta.clips) { const c = meta.clips[k]; clips[k] = { n: c.n, d: new Int16Array(ab, base + c.off, c.n * 47) }; }
   PPL.mv = { fps: meta.fps || 30, clips };
 }
-Promise.all([fetchLater('people-v1.bin?v=2').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
+Promise.all([fetchLater('people-v1.bin?v=3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
   fetchLater('people-far-v1.bin?v=1').then(r => r.ok ? r.arrayBuffer() : null).then(ab => ab && new Uint16Array(ab)).catch(() => null)])
   .then(([ab, far]) => { pplParse(ab, far); for (const P of PPL.list) pplAttach(P); PPL.list.clear(); })
   .catch(e => console.warn('people: staying with the stand-in bodies', e));
@@ -4693,17 +4695,25 @@ vec4 pplReg(vec3 p, vec4 A1, vec2 A2, vec4 St, vec4 Fx) {
 `;
 const PPL_VS = `attribute vec4 a0;
 attribute vec4 a1;
-attribute vec2 a2;
+attribute vec4 a2;
 uniform vec4 uSt;
 uniform vec4 uFx;
+uniform vec2 uMou;
 varying vec3 vR;
 varying vec4 vA0;
 varying vec4 vA1;
-varying vec2 vA2;
+varying vec4 vA2;
 ` + HAND_VS + PPL_REG;
 const PPL_VS_MAIN = `#include <morphtarget_vertex>
   vR = position; vA0 = a0; vA1 = a1; vA2 = a2;
-  { vec4 rg = pplReg(position, a1, a2, uSt, uFx); transformed += normal * max(max(rg.x * 0.005, rg.y * 0.007), max(rg.z * (abs(uSt.w - 1.0) < 0.5 ? 0.0015 : 0.01), rg.w * uFx.z)); }
+  { vec4 rg = pplReg(position, a1, a2.xy, uSt, uFx); transformed += normal * max(max(rg.x * 0.005, rg.y * 0.007), max(rg.z * (abs(uSt.w - 1.0) < 0.5 ? 0.0015 : 0.01), rg.w * uFx.z)); }
+  if (uMou.x + abs(uMou.y) > 0.004 && position.y > 1.56 && a1.z + a1.w < 0.01) {
+    float op = uMou.x, near = (1.0 - smoothstep(0.016, 0.056, length(vec2(position.x * 0.8, position.y - 1.7205)))) * smoothstep(0.1, 0.14, position.z), th = op * 0.125 * a2.z, c = cos(th), s = sin(th); vec2 r = transformed.yz - vec2(1.752, 0.05);
+    transformed.yz = vec2(1.752, 0.05) + vec2(r.x * c - r.y * s, r.x * s + r.y * c);
+    transformed.y += 0.0022 * op * near * (1.0 - a2.z) * step(a2.w, 0.1) ;
+    if (a2.w > 0.75 && position.y > 1.7234) transformed.y = mix(transformed.y, 1.7166 + 7.0 * position.x * position.x, smoothstep(0.05, 0.28, op));
+    transformed.x *= 1.0 - (uMou.y > 0.0 ? 0.26 : 0.12) * uMou.y * near; transformed.z += 0.0042 * max(uMou.y, 0.0) * near;
+  }
   if (haOn) transformed = haM * (transformed + haD) + haT;`;
 const PPL_FS = `uniform vec3 uSkin;
 uniform vec3 uHair;
@@ -4721,20 +4731,20 @@ uniform vec4 uMud;
 varying vec3 vR;
 varying vec4 vA0;
 varying vec4 vA1;
-varying vec2 vA2;
+varying vec4 vA2;
 float pplH(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float pplN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); vec2 o = vec2(0.0, 1.0);
   return mix(mix(mix(pplH(i), pplH(i + o.yxx), f.x), mix(pplH(i + o.xyx), pplH(i + o.yyx), f.x), f.y), mix(mix(pplH(i + o.xxy), pplH(i + o.yxy), f.x), mix(pplH(i + o.xyy), pplH(i + o.yyy), f.x), f.y), f.z); }
 ` + PPL_REG;
 const PPL_FS_MAIN = `#include <color_fragment>
-  float pplRo = 0.55;
+  float pplRo = 0.55, pplIn = 0.0;
   {
     vec3 p = vR, c = uSkin;
     c = mix(c, uSkin * vec3(0.92, 0.55, 0.52), 0.4 * vA0.y); pplRo = mix(pplRo, 0.4, vA0.y);
     float bw = uFx.y > 0.5 ? smoothstep(0.5, 0.75, vA0.z) : smoothstep(0.25, 0.55, vA0.z); c = mix(c, uHair * 0.8, 0.85 * bw);
     if (uFx.x > 0.5 && uFx.x < 1.5) c = mix(c, uHair * 0.5, vA0.w * 0.45);
     else if (uFx.x > 1.5) { float s = smoothstep(0.3, 0.6, uFx.x < 2.5 ? vA1.x : vA0.w); c = mix(c, uHair, s); pplRo = mix(pplRo, 0.8, s); }
-    vec4 rg = pplReg(p, vA1, vA2, uSt, uFx);
+    vec4 rg = pplReg(p, vA1, vA2.xy, uSt, uFx);
     c = mix(c, uScalp, rg.w); pplRo = mix(pplRo, 0.75, rg.w);
     vec3 sh = uSh; float onArm = step(0.004, vA1.z);
     if (uPat.x > 0.5 && uPat.x < 1.5) { float u = (p.x + p.z) * 9.0, v = p.y * 9.0, b1 = step(fract(u), 0.4), b2 = step(fract(v), 0.4);
@@ -4753,23 +4763,25 @@ const PPL_FS_MAIN = `#include <color_fragment>
     // muck (uMud: what colour, and how much of it): it lands on them from above and runs down, so it's in splats, mostly on their clothes. Their face keeps clear of it, so you can still tell who they are, unless it's over 1: that's somebody who's been right under
     if (uMud.w > 0.0 && vA2.y < 0.5) {
       vec3 q = p * vec3(13.0, 6.0, 13.0); float w = min(uMud.w, 1.0), un = clamp((uMud.w - 1.0) / 0.7, 0.0, 1.0), n = pplN(q) * 0.64 + pplN(q * 2.7 + 7.1) * 0.25 + pplN(q * 6.1 + 3.7) * 0.11, face = 1.0 - smoothstep(0.1, 0.165, distance(p, vec3(0.0, uEye.y - 0.03, uEye.z + 0.02))), head = smoothstep(uEye.y - 0.23, uEye.y - 0.16, p.y);
-      float t = mix(0.9, 0.5, w) - 0.2 * un + (0.3 * face + 0.05 * head) * (1.0 - un) - 0.05 * smoothstep(1.0, 1.35, p.y) * (1.0 - head) + 0.06 * (1.0 - smoothstep(0.25, 0.7, p.y)) * (1.0 - un), m = max(smoothstep(t - 0.015, t + 0.02, n), smoothstep(0.02, 0.05, pplN(p * 34.0 + 11.0) * (1.0 - 0.2 * face) - mix(0.95, 0.79, w))); vec3 mud = uMud.rgb; if (mud.b > mud.r) mud = mix(mud, vec3(0.06, 0.032, 0.012), smoothstep(0.56, 0.64, pplN(q * 0.8 + 31.0)));
+      float t = mix(0.9, 0.5, w) - 0.2 * un + (0.3 * face + 0.05 * head) * (1.0 - un) - 0.05 * smoothstep(1.0, 1.35, p.y) * (1.0 - head) + 0.06 * (1.0 - smoothstep(0.25, 0.7, p.y)) * (1.0 - un) - 0.7 * (1.0 - smoothstep(0.11, 0.19, distance(p, vec3(0.0, 0.93, 0.08)))), m = max(smoothstep(t - 0.015, t + 0.02, n), smoothstep(0.02, 0.05, pplN(p * 34.0 + 11.0) * (1.0 - 0.2 * face) - mix(0.95, 0.79, w))); vec3 mud = uMud.rgb; if (mud.b > mud.r) mud = mix(mud, vec3(0.06, 0.032, 0.012), smoothstep(0.56, 0.64, pplN(q * 0.8 + 31.0)));
       c *= 1.0 - 0.3 * smoothstep(t - 0.07, t - 0.01, n); c = mix(c, mud * (0.62 + 0.9 * smoothstep(t, t + 0.25, n)), m); pplRo = mix(pplRo, 0.74, m);
     }
+    if (vA2.w > 0.02) { float in_ = smoothstep(0.08, 0.42, vA2.w), te = smoothstep(0.72, 0.9, vA2.w);      // in their mouth: dark, with a tongue, and teeth at the top
+      c = mix(c, mix(vec3(0.03, 0.007, 0.007), vec3(0.3, 0.065, 0.06), smoothstep(1.714, 1.7, p.y) * smoothstep(0.1, 0.15, p.z)), in_); c = mix(c, vec3(0.74, 0.7, 0.61), te); pplRo = mix(pplRo, 0.9, in_); pplIn = in_ * (1.0 - te) * step(0.5, gl_FrontFacing ? 1.0 : 0.0); }
     c *= 0.55 + 0.45 * (0.3 + 0.7 * vA0.x);
     diffuseColor.rgb = c;
   }`;
 function pplMat() {
   const C = () => ({ value: new THREE.Color() }), V = () => ({ value: new THREE.Vector4() });
-  const u = { uSkin: C(), uHair: C(), uScalp: C(), uSh: C(), uSh2: C(), uPa: C(), uShoe: C(), uSt: V(), uFx: V(), uPat: V(), uGlv: { value: new THREE.Vector4(0, 0, 0, 0) }, uMud: { value: new THREE.Vector4(0, 0, 0, 0) }, uEye: { value: new THREE.Vector3() }, ...handUniforms() };
+  const u = { uSkin: C(), uHair: C(), uScalp: C(), uSh: C(), uSh2: C(), uPa: C(), uShoe: C(), uSt: V(), uFx: V(), uPat: V(), uGlv: { value: new THREE.Vector4(0, 0, 0, 0) }, uMud: { value: new THREE.Vector4(0, 0, 0, 0) }, uMou: { value: new THREE.Vector2() }, uEye: { value: new THREE.Vector3() }, ...handUniforms() };
   const m = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PPL_VS).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  haStart(position, objectNormal);').replace('#include <morphtarget_vertex>', PPL_VS_MAIN);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + PPL_VS).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  haStart(position, objectNormal); if (a2.w > 0.75) objectNormal = normalize(vec3(position.x * 9.0, 0.1, 1.0));').replace('#include <morphtarget_vertex>', PPL_VS_MAIN);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PPL_FS).replace('#include <color_fragment>', PPL_FS_MAIN)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = pplRo;');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = pplRo;').replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 - 0.72 * pplIn;\n  #include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'ppl4'; m.userData.u = u; return m;
+  m.customProgramCacheKey = () => 'ppl5'; m.userData.u = u; return m;
 }
 const _pplC = new THREE.Color();
 function pplPaint(P, L) {
@@ -8928,7 +8940,7 @@ function updateWorld(dt, frameDt = dt) {
   updateCab(inside, seat, dt, WX, inside && WPN.VD[inside.name],
     inside && (!inside.mp && seat.car ? seat.car.rpm : AU.eng[inside.name]?.rpm), inside && DMG.v[inside.name]?.screen);
   paraHold();
-  trialUpdate(dt); huntUpdate(dt); funStep(dt); golfStep(dt); syStep(dt); updateFogForHeight();
+  trialUpdate(dt); huntUpdate(dt); funStep(dt); golfStep(dt); syStep(dt); MOUTHS.step(dt); updateFogForHeight();
   updateFX(dt); updateSay(dt);
   if (!frameDt) return;
   dvUi(frameDt); syAimUi(); guideStep(frameDt); updatePins(); updateActions(); updateHud(); audioUpdate(frameDt);
@@ -17692,6 +17704,12 @@ function voxSplit(text) {
     memo.set(i, r); return r; };
   return w.length ? go(0) : null;
 }
+/* ---------- mouths: they go with what's being said (talk.mjs) ---------- */
+const MOUTHS = new Mouths();
+// A recording's just started (parts: when each bit of it starts, and the bit). `on` says whether it's still going
+function mouthGo(P, parts, on, speed = 1) { const u = P?.ppl?.u; if (!u) return; const t0 = AU.ctx.currentTime; MOUTHS.say(u, parts.map(([t, b]) => [t, heard(b)]), { speed, clock: () => !on() ? false : AU.ctx.state === 'running' ? (AU.ctx.currentTime - t0) * speed : null }); }
+// Nothing to hear (yet, or at all): they still say the words
+function mouthRead(P, text, secs) { const u = P?.ppl?.u; if (u) MOUTHS.say(u, [[0, read(text, secs)]]); }
 function voxStop(who) { const c = VOX.cur[who]; if (c) { for (const s of c) try { s.stop(); } catch (_) {} VOX.cur[who] = null; } }
 // with Dima (his menu open, him talking, or you right beside him) nobody talks over him either
 const voxNearDima = () => { const n = typeof DM !== 'undefined' && DM.n; if (!n || !npcAlive(n)) return false; const me = activeName === 'foot' ? F.pos : S.pos; return Math.hypot(n.pos.x - me.x, n.pos.z - me.z) < 7 || (SA.sheet && SA.sheet.classList.contains('show')); };
@@ -17736,8 +17754,8 @@ function voxSay(n, text, radio) {      // (radio: Angus on the two-way, heard wh
   const tok = VOX.cur[who] = [];
   Promise.all(parts.map(voxBuf)).then(bufs => {
     if (VOX.cur[who] !== tok) return;                          // something newer started meanwhile
-    let t = Math.max(AU.ctx.currentTime, now) + 0.02;
-    bufs.forEach((b, i) => { if (!b) return; const s = AU.ctx.createBufferSource(); s.buffer = b; s.connect(g); s.start(t); tok.push(s); t += b.duration + (parts[i][3] ? 0.12 : 0.05); });
+    let t = Math.max(AU.ctx.currentTime, now) + 0.02; const t0 = t, said = [];
+    bufs.forEach((b, i) => { if (!b) return; const s = AU.ctx.createBufferSource(); s.buffer = b; s.connect(g); s.start(t); tok.push(s); said.push([t - t0, b]); t += b.duration + (parts[i][3] ? 0.12 : 0.05); }); mouthGo(n.P, said, () => VOX.cur[who] === tok);
     if (who === 'mm') VOX.mmUntil = t + 0.2; if (who === 'dm') VOX.dmUntil = t + 0.2;
   });
   return total;
@@ -26381,7 +26399,7 @@ function spkOffer(L) {
   SPK.q = SPK.q.filter(o => o.n !== L.n); SPK.q.push(L);                      // anything else waits its turn
 }
 function spkShow(L, voice) {
-  const n = L.n; if (!n.bub) return;
+  const n = L.n; if (!n.bub) return; { const t = L.kind === 'fr' ? L.line[0] : L.line; if (/\p{L}/u.test(t)) mouthRead(n.P, t); }
   if (L.kind === 'fr') bubDrawFr(n, L.line, L.dur); else bubDraw(n, L.line, L.dur);
   const v = voice ? voxSay(n, L.kind === 'fr' ? L.line[0] : L.line) || 0 : 0;
   if (v) n.bub.time = Math.max(n.bub.time, v + 0.5);
@@ -28363,7 +28381,7 @@ function thfVoxSay(n, text) {
   const request = n.voiceRequest = {};
   pr.then(buf => {
     if (!buf || n.voiceRequest !== request || !THF.meOn || !AU.ctx || !AU.on || !VOX.on || document.hidden) return;
-    const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = buf; g.gain.value = THREE.MathUtils.clamp(1.25 - d / 26, 0.12, 1) * 0.95; s.connect(g); g.connect(AU.master); s.start(); n.vox = s; s.onended = () => { if (n.vox === s) n.vox = null; }; });
+    const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = buf; g.gain.value = THREE.MathUtils.clamp(1.25 - d / 26, 0.12, 1) * 0.95; s.connect(g); g.connect(AU.master); s.start(); n.vox = s; mouthGo(n.P, [[0, buf]], () => n.vox === s); s.onended = () => { if (n.vox === s) n.vox = null; }; });
   return e[2];
 }
 
@@ -29039,7 +29057,7 @@ const twVoxOk = () => VOX.on && AU.ctx && AU.on && !document.hidden;
 function twVoxSay(n, text, who = n.tk ? 'nugget' : n.tw.key, V = TW_VOX) {
   if (!twVoxOk() || !text) return 0; if (!V.map) { twVoxLoad(V); return 0; } const p = n.tk ? n.pos : npcSpkPos(n), me = plRealPos(), d = Math.hypot(p.x - me.x, p.z - me.z); if (d > 34) return 0;
   const C = twVoxClip(who, text, V); if (!C) return 0; if (n.vox) { try { n.vox.stop(); } catch (_) {} n.vox = null; } const req = n.voiceRequest = {};
-  C.p.then(b => { if (!b || n.voiceRequest !== req || !n.root.visible || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; g.gain.value = THREE.MathUtils.clamp(1.25 - d / 26, 0.12, 1) * 0.95; s.connect(g); g.connect(AU.master); s.start(); n.vox = s; s.onended = () => { if (n.vox === s) n.vox = null; }; });
+  C.p.then(b => { if (!b || n.voiceRequest !== req || !n.root.visible || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; g.gain.value = THREE.MathUtils.clamp(1.25 - d / 26, 0.12, 1) * 0.95; s.connect(g); g.connect(AU.master); s.start(); n.vox = s; mouthGo(n.P, [[0, b]], () => n.vox === s); s.onended = () => { if (n.vox === s) n.vox = null; }; });
   return C.secs;
 }
 // somebody ringing you up, wherever they are
@@ -30549,11 +30567,12 @@ function syLine(who, text, o = {}) {
   syHush(); const C = syClip(who, text), speed = o.rate || 1, L = SY.line = { who, text, o, t: 0, secs: C ? C.secs / speed + .18 : ST.readSecs(text), key: o.as || who }; SY.said = L.key;      // (rate: deeper and slower, or squeakier)
   const U = syUi().sub, [name, col] = ST.CAST[who], [b, i, s] = U.children, how = o.from || (o.radio ? 'on the radio' : o.phone ? 'on the phone' : ''); b.textContent = name; b.style.color = col; i.textContent = (how && ' (' + how + ')') + ':'; s.textContent = text; U.classList.add('show');      // (somebody you can't see: it says how you can hear them)
   const n = who === 'dazza' ? SY.me : SY.ppl.get(L.key)?.sy; if (n) { n.talk = L.secs; n.g = [...text].reduce((a, c) => a + c.charCodeAt(0), 0) % 4; }
-  if (C) C.p.then(b => { if (!b || SY.line !== L || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; s.playbackRate.value = speed; g.gain.value = o.vol ?? .95; let q = s;
+  const P = L.P = who === 'dazza' ? DAZZA : SY.ppl.get(L.key)?.P; if (/\p{L}/u.test(text)) mouthRead(P, text, Math.max(.3, L.secs - .2));
+  if (C) C.p.then(b => { if (!b || SY.line !== L || !twVoxOk()) return; const s = AU.ctx.createBufferSource(), g = AU.ctx.createGain(); s.buffer = b; s.playbackRate.value = speed; g.gain.value = o.vol ?? .95; let q = s; const late = L.t > .25 ? L.t * speed : 0; mouthGo(P, [[-late, b]], () => SY.src === s, speed);
     if (o.phone || o.tin) for (const [type, f] of o.tin ? [['lowpass', 900], ['peaking', 340]] : [['highpass', 480], ['lowpass', 3100]]) { const k = AU.ctx.createBiquadFilter(); k.type = type; k.frequency.value = f; if (type === 'peaking') k.gain.value = 9; q.connect(k); q = k; }      // (down a phone, or over the two-way)
-    q.connect(g); g.connect(AU.master); s.start(0, L.t > .25 ? L.t * speed : 0); SY.src = s; s.onended = () => { if (SY.src === s) SY.src = null; }; });
+    q.connect(g); g.connect(AU.master); s.start(0, late); SY.src = s; s.onended = () => { if (SY.src === s) SY.src = null; }; });
 }
-function syHush() { const L = SY.line; if (SY.src) { try { SY.src.stop(); } catch (_) {} SY.src = null; } if (!L) return; SY.line = null; const n = L.who === 'dazza' ? SY.me : SY.ppl.get(L.key)?.sy; if (n) n.talk = 0; SY.ui?.sub.classList.remove('show'); }
+function syHush() { const L = SY.line; if (SY.src) { try { SY.src.stop(); } catch (_) {} SY.src = null; } if (!L) return; SY.line = null; const n = L.who === 'dazza' ? SY.me : SY.ppl.get(L.key)?.sy; if (n) n.talk = 0; MOUTHS.hush(L.P?.ppl?.u); SY.ui?.sub.classList.remove('show'); }
 
 /* ---------- people ---------- */
 // Somebody by name: yours to put wherever you like from now till they're let go of
@@ -30561,7 +30580,7 @@ function syWho(key) {
   if (typeof key !== 'string') return key; let n = SY.ppl.get(key); if (n) return n; const D = SY.acts?.PEOPLE[key], C = SY_CREW[key];
   if (C) { SY.crew = true; thfPeople(); n = THF[C[0]][C[1]]; if (n.tin) n.tin.visible = false; }
   else if (D) n = D.n ||= syNew(D); else n = SY_YARD[key]?.() || twBy(key[0].toUpperCase() + key.slice(1)); if (!n) throw new Error('nobody called ' + key);
-  if (n.veh) { if (n.veh.npc === n) n.veh.npc = null; n.veh = null; } if (!NPC.list.includes(n)) NPC.list.push(n); if (n.vox) { try { n.vox.stop(); } catch (_) {} n.vox = null; }
+  if (n.veh) { if (n.veh.npc === n) n.veh.npc = null; n.veh = null; } if (!NPC.list.includes(n)) NPC.list.push(n); if (n.vox) { try { n.vox.stop(); } catch (_) {} n.vox = null; } MOUTHS.hush(n.P?.ppl?.u);
   SPK.q = SPK.q.filter(L => L.n !== n); n.bub.time = 0; n.bub.sp.visible = false; n.sy = { key, pose: '', talk: 0, g: 0, t: 0 }; SY.ppl.set(key, n); syPut(n, n.pos.x, n.pos.z, n.yaw); return n;
 }
 // somebody who's only in the story. paint: colours for clothes that don't come in that; size: next to anybody else; extra(P, n): things they wear or carry
@@ -30570,7 +30589,7 @@ function syNew(D) {
   D.extra?.(THREE, n.P, n); return n;
 }
 function syPut(who, x, z, yaw, pose = '') {
-  const n = syWho(who), s = n.sy; if (n.veh?.npc === n) n.veh.npc = null; thfPlace(n, x, z, yaw, 'sy'); n.gy = n.pos.y = funH(x, z); Object.assign(s, { pose, path: null, face: null, fight: false, low: 0, sink: 0, whirl: null, out: true, t: 0, talk: 0 }); n.chaseMove = null; n.bub.time = 0; n.bub.sp.visible = false; return n;
+  const n = syWho(who), s = n.sy; if (n.veh?.npc === n) n.veh.npc = null; thfPlace(n, x, z, yaw, 'sy'); n.gy = n.pos.y = pose === 'bench' ? Math.min(funH(x, z), groundAt(x, z, padHeight(x, z) + .2, padHeight(x, z))) : funH(x, z); Object.assign(s, { pose, path: null, face: null, fight: false, low: 0, sink: 0, whirl: null, out: true, t: 0, talk: 0 }); n.chaseMove = null; n.bub.time = 0; n.bub.sp.visible = false; return n;
 }
 // Off on foot, through these places one after the other. What comes back says when they're there
 function syWalk(who, pts, sp = 1.7, o = {}) { const n = syWho(who), s = n.sy; s.path = (Array.isArray(pts[0]) ? pts : [pts]).map(p => [...p]); s.sp = sp; s.thru = !!o.thru; s.t = 0; if (o.pose !== undefined) s.pose = o.pose; return () => !s.path; }
@@ -30965,9 +30984,13 @@ function syLet(over, home) {
   if (FILL.k !== 1) { FILL.k = 1; WX.dirty = true; } if (SY.nodogs) syDogs(true); if (VEH.ute.model.box) VEH.ute.model.box.visible = true; SY.ui?.bar.classList.remove('show'); SY.barOn = false; syLow(false); if (GOLF.place) GOLF.place.hold = false; if (over) golfBall(); for (const w of GOLF.bugs) w.root.visible = false; for (const b of WPN.burns) wpnBurnEnd(b); WPN.burns = []; BANG.clear(); if (DN.root) DN.root.rotation.set(0, DN.yaw, 0); syGunsBack(); syFieldBack(); syMuck(null, false); workLight.userData.off = false; if (SY.shiny) G?.shine(false); G?.pad(false); G?.nose(false); G?.lamp(null); if (F.dead > 0) { F.dead = 0; $('wasted').classList.remove('show'); standFarmerAt({ x: F.pos.x, y: funH(F.pos.x, F.pos.z), z: F.pos.z }, F.yaw); } F.hp = 100; G?.after?.();
   if (over) { const w = SY.was; if (w) { WX.hour = w.hour; WX.cycle = w.cycle; WX.mode = w.mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); SY.was = null; } if (SY.pub) { SY.pub = false; PUB.wanted = true; if (PUB.booted) PUB.retryT = 1; } SY.G = null; } syHud(); actKey = '';
 }
+// the plane (or the drone): back where it lives when there's no story on
+function syFlyHome(name) {
+  const v = VEH[name], h = SY.homes.get(name); if (activeName === name) setActive('foot'); if (h) { v.st.home.pos.copy(h.pos); v.st.home.yaw = h.yaw; SY.homes.delete(name); } rebuildAircraft(v); return v;
+}
 function syCarsHome(over) {
   const me = plRealPos(); for (const name of SY.cars) {
-    const v = VEH[name]; if (v.kind === 'air') { if (activeName === name) setActive('foot'); const h = SY.homes.get(name); if (h) { v.st.home.pos.copy(h.pos); v.st.home.yaw = h.yaw; SY.homes.delete(name); } rebuildAircraft(v); v.st.sport = false; continue; } if (name === 'bomb' || name === 'patrol' || name === 'ute') { if (activeName === name) funLeave(); }
+    const v = VEH[name]; if (v.kind === 'air') { syFlyHome(name); v.st.sport = false; continue; } if (name === 'bomb' || name === 'patrol' || name === 'ute') { if (activeName === name) funLeave(); }
     if (name === 'bomb' || name === 'patrol') { twCarFix(v); twCarAway(v); } else if (name === 'ute') { v.npc = null; twCarFix(v); mmParkHome(); Object.assign(MM, { inUteT: 0, stolen: false, rest: null, uteHp: undefined, wreckT: 0 }); for (const d of MM.dogs) mmDogTray(d); }
     else if (over && !SY.gear?.has(name) && (activeName === name || Math.hypot(v.state.pos.x - me.x, v.state.pos.z - me.z) < 50)) twCarFix(v);      // (left where you can get back in it)
     else { if (activeName === name) funLeave(); vehHome(v); }
@@ -31180,7 +31203,7 @@ function syHost() {
     resort() { golfCarsHome(); GOLF.place.tidy(); GOLF.place.hold = true; golfBugs(0); }, bugs: golfBugs, mend(w) { golfSoft(w); w.body.material.color.setHex(0xffffff); w.root.rotation.set(0, 0, 0); w.root.visible = true; Object.assign(w.st, { v: 0, vx: 0, vz: 0 }); return w; }, fits: (v, x, z, yaw) => !vehInWay(v, x, z, yaw).length && vehFits(v, x, z, yaw), squash: golfSquash, crushed: name => MTK.crushed[name]?.sum || 0, hurt(name, dmg) { wpnVehDamage(VEH[name], dmg, _syA.set(0, 1, 0), 'crash'); },
     eject(w, vx, vy, vz) { const n = syWho(w), v = n.veh; if (!v) return n; n.root.getWorldPosition(_syA); if (v.npc === n) v.npc = null; n.veh = null; scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); n.pos.set(_syA.x, _syA.y + .3, _syA.z); n.gy = funH(n.pos.x, n.pos.z); n.yaw = Math.atan2(vx, vz); n.vel.set(vx, vy, vz); n.st = 'tumble'; n.spinT = 6; n.t = 0; n.ko = false; n.hp = 60; n.sy.drive = false; return n; },
     hold(on) { SY.hold = on; syHud(); if (!on) releaseControls(); }, time(h, mode = 'clear') { WX.hour = h; WX.cycle = false; WX.mode = mode; WX.manualUntil = WX.t + 5; WX.dirty = true; wxButton(); }, view(yaw, pitch = .25) { camYawF = yaw; camPitchF = pitch; camInit = false; }, stand(x, z, yaw) { syMeUp(); if (activeName !== 'foot') funLeave(); standFarmerAt({ x, y: funH(x, z), z }, yaw); camYawF = yaw; camPitchF = .25; camInit = false; },
-    town: () => { TW.wakeT = 0; return () => TW.on && !!twBy('Shaz'); }, can: () => { const c = bombCan(); c.traverse(m => { m.userData.keep = true; }); return c; }, pop: funSay, home: (name, x, z, yaw) => { const h = HOME[name]; return syCar(name, x ?? h.x, z ?? h.z, yaw ?? h.yaw); }, smoke: (v, dt, load = 2.4, at = 2.9) => { const st = v.state || v.st, q = Math.random() < dt * 13 && puffs.find(p => p.life <= 0); if (!q) return; q.max = q.life = 1.5 + Math.random(); q.load = load; q.s.position.set(st.pos.x + Math.sin(st.yaw) * at, st.pos.y + 1, st.pos.z + Math.cos(st.yaw) * at); q.s.visible = true; q.vel.set((Math.random() - .5) * .8 + (st.vx || 0) * .4, 1.5 + Math.random(), (Math.random() - .5) * .8 + (st.vz || 0) * .4); },
+    town: () => { TW.wakeT = 0; return () => TW.on && !!twBy('Shaz'); }, can: () => { const c = bombCan(); c.traverse(m => { m.userData.keep = true; }); return c; }, pop: funSay, home: (name, x, z, yaw) => { const h = HOME[name]; if (VEH[name].kind === 'air') return syFlyHome(name); return syCar(name, x ?? h.x, z ?? h.z, yaw ?? h.yaw); }, smoke: (v, dt, load = 2.4, at = 2.9) => { const st = v.state || v.st, q = Math.random() < dt * 13 && puffs.find(p => p.life <= 0); if (!q) return; q.max = q.life = 1.5 + Math.random(); q.load = load; q.s.position.set(st.pos.x + Math.sin(st.yaw) * at, st.pos.y + 1, st.pos.z + Math.cos(st.yaw) * at); q.s.visible = true; q.vel.set((Math.random() - .5) * .8 + (st.vx || 0) * .4, 1.5 + Math.random(), (Math.random() - .5) * .8 + (st.vz || 0) * .4); },
     // something for somebody to hold. J: which hand (L, R); how: how that hand holds it (see HOLDS in hands.mjs); r, at: which way round it sits, and how far from the middle of their grip, as they see it. use: they only pick it up when they need it
     give(w, J, how, o, r, at, use) { const me = w === 'dazza', P = me ? DAZZA : syWho(w).P, m = me ? SY : syWho(w).sy; giveTo(P, J, how, o, r, at); if (!use) (m.has ||= {})[J] = { o, how }; return o; },
     road: funRoad, local: PL.local, spot: PL.spot, inside: PL.inside, tin: twTin, own: name => syWho(name).P, tspot: twSpot, dogs: syDogs, sealed: sealedAt, kit: () => new FP.Kit(), horn: () => AU.hornOn || SY.hornT > SY.t,
