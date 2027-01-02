@@ -196,7 +196,7 @@ For a challenge, hook the Model A to the Walkabout and floor it. The front wheel
 
 ## Tractor implements
 
-Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller, the green Rhino deep ripper and the lime Roadking dragbucket in that order. Across the lot by the far road, look for the white BIG N tank, the grey gas rig and the green John Deere planter with eight yellow seed boxes. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
+Take the **tractor** or **9RX** across the road from the machinery shed to the east lot. Starting at the red shipping container, you’ll find the yellow disc plough, the folded Speedtiller, the green Rhino deep ripper and the lime Roadking dragbucket in that order. Across the lot by the far road, look for the pale blue lister, the white BIG N tank, the grey gas rig and the green John Deere planter with eight yellow seed boxes. Switch to the rear camera with **Q** or the camera button to line up the drawbar.
 
 1. Reverse slowly towards the eye and choose **Hook up**. With the Speedtiller, stop and **Unfold** before lowering.
 2. **Lower** the implement and drive forward. The tractor slows to working speed. Each tool counts the ground it covers once, including when you overlap a pass.
@@ -207,19 +207,22 @@ Take the **tractor** or **9RX** across the road from the machinery shed to the e
 | Green Speedtiller | 9 m | 14 km/h | Three rolling baskets press fine crosswise ribs into the seedbed |
 | Yellow offset disc plough | 4.2 m | 9 km/h | The rear gang leaves 17 rough furrows in dark turned soil |
 | Green Rhino deep ripper | 4.5 m | 7 km/h | Nine deep splits, each with a bank of broken soil on both sides |
+| Pale blue eight-row lister | 8 m | 8 km/h | Pulls up eight flat-topped cotton hills 20 cm high on 1 m centres |
 | Gas rig with BIG N tank | 8 m | 10 km/h | Eight narrow fertiliser slots leave stubble and earlier work visible between rows |
 | John Deere 1705 cotton planter | 8 m | 8 km/h | Eight closed seed rows on the same 1 m spacing as the gas rig, with paired press marks |
 | Roadking 3600 dragbucket | 3.6 m | 10 km/h | Scrapes rain ruts flat and leaves a smoother gravel surface |
 
 After a good rain, hitch the **Roadking 3600** to either tractor. Line up with a pair of muddy wheel tracks and tap **Lower**. Drive one pass along the donga track, or one in each direction on opposite sides of the main dirt road past the gate towards Warren. The sealed road needs no grading. The ruts still shake your vehicle once the road dries. Grading removes that extra bounce, though wet gravel stays slippery. Your mates see the same repairs and graded area until the next soaking rain or yard reset.
 
+To **pull cotton hills**, reverse the wheeled **8R** up to the pale blue lister beside the BIG N tank and choose **Hook up**. Get all eight rows inside a clear paddock, tap **Lower** and follow the GPS line. The **Hilled** counter tracks the area covered. The gas rig and planter follow the raised beds. Running the disc plough, ripper or Speedtiller over them flattens them again.
+
 For **fertilising**, take the little wheeled tractor to the white BIG N tank beside the gas rig. Drive up to the tank nose-first, stop and choose **Mount tank**. Reverse up to the grey gas rig and choose **Hook up**. The two mounts are independent, so you can also pick up the rig first. Lower it on picked ground to start applying. The HUD counts the area fertilised, with no refill cycle. Stop and choose **More → Drop tank** to leave the tank on its stands.
 
 For **planting**, back the little tractor up to the [John Deere 1705](https://www.deere.com/en-us/products-solutions/planters/mounted-planters/1705-eight-row-36-38-or-40-in-planter-mzuwweg) beside the gas rig. Choose **Hook up**, then **Lower** on picked ground and drive forward. The closing wheels leave eight seed furrows. The HUD tracks planted area separately from fertilising. You can plant without the BIG N tank. Seed boxes need no refills and planting leaves the existing harvest cycle unchanged.
 
-The planter uses GPS in place of mechanical row markers. In the cotton fields, the implement display guides both the planter and gas rig along the nearest 8 m pass. Steer in the arrow’s direction until it reads **GPS on line**. Follow the same guidance on the return pass.
+The planter uses GPS in place of mechanical row markers. In the cotton fields, the implement display guides the lister, gas rig and planter along the nearest 8 m pass. Steer in the arrow’s direction until it reads **GPS on line**. Follow the same guidance on the return pass.
 
-In **Fields 4, 6 and 8**, harvest a strip with the cotton picker first. It picks six rows at a time, so make two adjacent passes to clear enough room for the planter or gas rig. The tools automatically lift when they reach standing cotton or wheat. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
+In **Fields 4, 6 and 8**, harvest a strip with the cotton picker first. It picks six rows at a time, so make two adjacent passes to clear enough room for any of the eight-row implements. The tools automatically lift when they reach standing cotton or wheat. With a mate you can drive one tractor each and work down the paddock together. Resetting the yard clears the ground work.
 
 The [K-Line Speedtiller](https://k-lineag.com.au/agricultural-machinery/speedtiller), [Gessner Rhino](https://www.gessner.com.au/products/rhino-ripper/) and [Countrywide 8-4](https://www.industrysearch.com.au/8-4-series-offset-disc-plough/p/71419) are modelled in Three.js from photo references. The Speedtiller has three equal 3 m sections, each with 24 individually mounted 22-inch blades and a cage roller. Allow 5.1 m of clearance with both wings folded up. The ripper has 500 mm tine spacing and dual wheels, and the plough uses 28-inch blades at 9-inch front and 10½-inch rear spacing.
 

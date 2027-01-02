@@ -604,7 +604,7 @@ export function buildFrontTank() {
   return {root,legs,rails};
 }
 
-// Field 6 has one-metre cotton rows. Keep the outer half-row on each
+// Cotton is grown on one-metre rows. Keep the outer half-row on each
 // side in the working width, including when checking for standing plants.
 const rowCount=8, rowPitch=1, rowWidth=rowCount*rowPitch;
 const rowCentres=Array.from({length:rowCount},(_,i)=>(i+.5)*rowPitch-rowWidth/2);
@@ -827,6 +827,254 @@ export function buildPlanter() {
       press.rotation.x+=distance/.164;
       tyres.rotation.x+=distance/.348;
     }
+  }};
+}
+
+// A three-point cotton lister. A shared middlebuster throws soil both ways
+// between beds. Half bodies on the ends throw only into the working width.
+export const listerSize={
+  label:'8-row lister',mounted:true,rows:rowCount,width:rowWidth,transport:rowWidth+.19
+};
+const enamel=0xb0def4, primer=0x76aabe, rust=0x945334;
+
+// Both box beams share a small paint map. Chip the folded edges and the
+// steel under the clamps, leaving most of the sun-faded blue intact.
+function listerBeams(frame,h,front,rear){
+  const c=document.createElement('canvas'),p=c.getContext('2d');
+  c.width=2048;c.height=128;
+  let seed=1821;
+  const random=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
+  for(let row=0;row<2;row++){
+    p.save();p.translate(0,row*64);
+    p.beginPath();p.rect(0,0,c.width,64);p.clip();
+    const paint=p.createLinearGradient(0,0,0,64);
+    paint.addColorStop(0,'#85b4c9');paint.addColorStop(.08,'#bfe7f9');
+    paint.addColorStop(.74,'#a9d9f2');paint.addColorStop(1,'#83a7b3');
+    p.fillStyle=paint;p.fillRect(0,0,c.width,64);
+    for(let i=0;i<96;i++){
+      const x=i<17?i*128:random()*c.width,top=random()<.5;
+      const y=i<17?2:random()<.83?(top?1:62):random()*64;
+      const size=i<17?5+random()*8:2+random()*8;
+      const stain=p.createRadialGradient(x,y,0,x,y,size*1.65);
+      stain.addColorStop(0,'#995025bd');stain.addColorStop(1,'#bc723700');
+      p.fillStyle=stain;p.fillRect(x-size*2,y-size*2,4*size,4*size);
+      // Thin rust bleeds run down from the bolts. Scuffs follow the tube.
+      if(y<4 && random()<.46){
+        const drip=p.createLinearGradient(x,y,x,y+6+random()*32);
+        drip.addColorStop(0,'#8c4b28ad');drip.addColorStop(1,'#9c5e3600');
+        p.fillStyle=drip;p.fillRect(x,y,1+random()*2,38);
+      }
+      for(let j=0;j<size*3;j++){
+        const dx=(random()-random())*size,dy=(random()-random())*size;
+        p.fillStyle=j%3===0?'#a7592c':j%3===1?'#6a402e':'#743e23ca';
+        p.beginPath();p.ellipse(x+dx*1.8,y+dy*.68,.5+random()*2.8,.5+random(),dx*.034,0,Math.PI*2);p.fill();
+      }
+    }
+    p.restore();
+  }
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  const rails=[front,rear].map((z,i)=>{
+    const g=new RoundedBoxGeometry(8,.185,.189,1,.009),uv=g.attributes.uv;
+    for(let j=0;j<uv.count;j++)uv.setY(j,(i+.01+.98*uv.getY(j))*.5);
+    return g.translate(0,h,z);
+  });
+  const tubes=new T.Mesh(mergeGeometries(rails),new T.MeshPhongMaterial({map,shininess:21,specular:0x252b30}));
+  tubes.name='Lister box beams';frame.add(tubes);
+}
+
+// A point on the rolled steel wing, measured from the shank. The inner
+// edge follows the shin. The tip sweeps back, then curls over the hill.
+function wingPoint(side,t,v){
+  const roll=Math.sin(Math.PI*v);
+  // Clip the top corner back towards the shank to round the outer tip.
+  t-=.092*Math.max(0,10*t-9)*Math.max(0,6*v-5)**2;
+  const x=.026+t*(.423-.045*roll-.065*v*v);
+  const y=-.116+.19*t*t+v*(.345+.19*t*(1-t))+.013*t*v;
+  const z=.03-.544*t-v*(.27-.183*t)-roll*(.037+.045*t);
+  return new T.Vector3(x*side,y,z);
+}
+
+function mouldboard(side){
+  // Separate the scoured share, joint and mouldboard with closely spaced
+  // bands. The back is darker, with more retained dirt under the lip.
+  const bands=[0,.04,.17,.19,.2,.22,.4,.62,.78,.93,.985,1];
+  const face=[0xdad8c9,0xaca89e,0x89857c,0x3e3935,0x332c29,0x969796,
+    0xabaea8,0x97948a,0x807869,0x705745,0x644635,0xae9580];
+  const back=[0xb9b4ab,0x807871,0x736458,0x433932,0x392d25,0x5d4b40,
+    0x695548,0x685348,0x5d514a,0x765440,0x834b2e,0x9e8068];
+  const pos=[],rgb=[],idx=[],steps=10,n=bands.length;
+  for(const rear of [false,true]){
+    const start=pos.length/3;
+    for(let i=0;i<=steps;i++)for(let j=0;j<n;j++){
+      const v=bands[j],p=wingPoint(side,i/steps,v);
+      p.z+=rear?-.009:v<.19?.006:0;
+      p.toArray(pos,pos.length);
+      const colour=new T.Color((rear?back:face)[j]);
+      colour.multiplyScalar(.94+.11*Math.cos(7*i+5*j)-.26*(1-i/steps)**3).toArray(rgb,rgb.length);
+      if(i && j){
+        const b=start+i*n+j,a=b-n;
+        if(rear===(side>0))idx.push(a-1,b,b-1,a-1,a,b);
+        else idx.push(a-1,b-1,b,a-1,b,a);
+      }
+    }
+  }
+  // Close the perimeter without smoothing the edge into the broad faces.
+  const count=(steps+1)*n;
+  function rim(a,b){
+    const k=pos.length/3;
+    for(const i of [a,b,b+count,a+count]){
+      pos.push(pos[3*i],pos[3*i+1],pos[3*i+2]);
+      rgb.push(.19,.146,.115);
+    }
+    idx.push(k,k+1,k+2,k,k+2,k+3);
+  }
+  for(let i=0;i<steps;i++){
+    rim(i*n,(i+1)*n);rim((i+2)*n-1,(i+1)*n-1);
+  }
+  for(let j=0;j<n-1;j++){
+    rim(j+1,j);rim(steps*n+j,steps*n+j+1);
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  g.setIndex(idx);g.computeVertexNormals();
+  return g;
+}
+
+// A stay carries the wing load back to the standard. Place its mounting
+// bolts on the curve itself so the heads sit flush on the working face.
+function listerWing(body,s){
+  body.add(mouldboard(s));
+  const start=new T.Vector3(s*.026,.248,-.382);
+  const end=wingPoint(s,.7,.62);
+  end.z-=.043;
+  const centre=start.clone().lerp(end,.5),dir=end.clone().sub(start);
+  const stay=new T.BoxGeometry(.022,.047,dir.length()+.043);
+  stay.lookAt(dir);
+  body.add(stay,0x48433e,...centre);
+  for(const [t,v] of [[.23,.1],[.72,.1],[.24,.55],[.7,.62]]){
+    const p=wingPoint(s,t,v);
+    const normal=wingPoint(s,t+.001,v).sub(p).cross(wingPoint(s,t,v+.001).sub(p)).normalize().multiplyScalar(s);
+    const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),normal);
+    const cap=new T.CylinderGeometry(.014,.019,.007,8).applyQuaternion(q);
+    body.add(cap,0x514c46,...p.clone().addScaledVector(normal,v<.19?.005:.001));
+    // The outer bolt also passes through the stay.
+    const throughStay=t===.7;
+    if(throughStay){
+      const boss=new T.CylinderGeometry(.025,.025,.038,8).applyQuaternion(q);
+      body.add(boss,0x574538,...p.clone().addScaledVector(normal,-.025));
+    }
+    const nut=new T.CylinderGeometry(.017,.017,.021,6).applyQuaternion(q);
+    body.add(nut,0xa08e7a,...p.addScaledVector(normal,throughStay?-.054:-.016));
+  }
+}
+
+export function buildLister(){
+  const root=new T.Group(), frame=new T.Group();
+  root.add(frame);
+  const b=assembly(frame),legs=assembly(frame),w=assembly(frame);
+  const front=-.84, rear=-1.71, h=.81, axle=.353;
+  listerBeams(frame,h,front,rear);
+  for(const z of [front,rear]){
+    for(const s of sides)b.box(steel,.014,.161,.168,s*4,h,z);
+  }
+  for(const s of sides){
+    for(const x of [.51,1.52,2.5,3.57]){
+      b.rail(enamel,.123,.143,.707,s*x,h,-1.275);
+      for(const z of [front,rear]){
+        b.box(primer,.188,.015,.25,s*x,h+.101,z);
+        for(const k of sides){
+          b.pin(rust,.037,.009,s*x,h+.112,z+.082*k);
+          b.bolt(s*x,h+.126,z+.082*k);
+        }
+      }
+    }
+    // Lower ears, central mast and the long braces taking draft into the back beam.
+    b.plate(enamel,.36*s,.077,[[.018,.55],[.049,.642],[-.67,1.321],[-.87,1.301],[-.93,.694],[-.29,.564]]);
+    b.plate(primer,.402*s,.015,[[-.157,.663],[-.733,1.215],[-.782,.778]]);
+    b.pin(silver,.036,.218,s*.36,.60,-.018,0,0,half);
+    b.pin(steel,.048,.12,s*.36,1.237,-.753,0,0,half);
+    b.plate(enamel,s*.36,.073,[[-.795,1.287],[-.812,1.175],[-1.67,.844],[-1.8,.907]]);
+    b.pin(silver,.025,.115,s*.36,.948,-1.58,0,0,half);
+    // Screw-adjusted gauge wheels ride ahead of the two staggered ranks.
+    const x=3.47*s;
+    b.rail(primer,.108,.51,.102,x,.79,-.66);
+    b.plate(enamel,x,.099,[[-.72,.72],[-.59,.682],[-.306,.406],[-.407,.307],[-.717,.462]]);
+    b.pin(silver,.024,.254,x,1.045,-.66);
+    b.pin(black,.017,.226,x,1.17,-.66,0,0,half);
+    b.pin(steel,.069,.345,x,axle,-.38,0,0,half);
+    planterTyre(w,x,.34,.235,.185,0xe4ddc1);
+    for(let i=0;i<24;i++){
+      const a=Math.PI*i/12;
+      w.box(0x393331,.207,.022,.042,x,.34*Math.cos(a),.34*Math.sin(a),a,0,0);
+    }
+    b.box(0x242226,.254,.107,.038,s*3.72,h,rear-.107);
+    b.box(0xffb026,.083,.076,.018,s*3.783,h,rear-.133);
+    b.box(0xe9391e,.104,.076,.018,s*3.672,h,rear-.133);
+    legs.rail(enamel,.074,.75,.081,s*2.55,.397,-1.31);
+    legs.box(steel,.219,.044,.273,s*2.55,.023,-1.31);
+    decal(frame,'8 ROW   •   1 m',s*2.48,h,rear-.097,.761,.109,Math.PI,'#163957');
+  }
+  b.pin(steel,.052,.822,0,1.237,-.753,0,0,half);
+  b.box(enamel,.6,.117,.118,0,1.115,-.771);
+  b.rail(0x294759,.899,.19,.06,0,.978,-1.725);
+  decal(frame,'LISTER',0,.978,-1.758,.778,.131,Math.PI,'#dfefef');
+  b.build('Lister toolbar');
+  // Stagger the shanks so stalks can flow between them. Use one instanced
+  // mesh per rank and share the wing profiles between all eight beds.
+  const shanks=[[],[]],wings=[[],[]];
+  for(let i=0;i<=rowCount;i++){
+    const x=(i-rowCount/2)*rowPitch,rank=i%2;
+    shanks[rank].push(x);
+    for(const s of sides)if(Math.abs(x+s*rowPitch/2)<rowWidth/2)wings[rank].push([x,s]);
+  }
+  for(const rank of [0,1]){
+    const z=rank?front:rear, u=assembly(frame,shanks[rank]);
+    u.box(primer,.161,.22,.25,0,h,0);
+    u.box(enamel,.184,.023,.316,0,.909,0);
+    for(const s of sides){
+      u.box(enamel,.022,.321,.241,s*.066,.75,-.126);
+      u.pin(rust,.043,.012,s*.08,.701,-.149,0,0,half);
+      u.pin(rust,.033,.008,s*.056,.924,.119);
+      u.pin(steel,.013,.268,s*.056,.824,.119);
+      u.bolt(s*.056,.94,.119);
+    }
+    u.pin(silver,.029,.18,0,.701,-.149,0,0,half);
+    u.pin(black,.033,.18,0,.623,-.203,0,0,half);
+    // Swept standard, cast frog, replaceable spear point and shin.
+    u.plate(steel,0,.068,[[-.08,.744],[-.238,.732],[-.327,.512],[-.386,.341],
+      [-.397,.197],[-.345,.087],[-.212,.04],[-.259,.219],[-.249,.401]]);
+    u.plate(0x654431,0,.096,[[-.394,.272],[-.376,.081],[-.253,-.027],
+      [-.055,-.092],[-.006,-.054],[-.222,.246]]);
+    u.plate(0x6b6560,0,.118,[[-.199,.072],[-.305,-.019],[-.053,-.127],[.112,-.131],[.081,-.096]]);
+    u.plate(0xb8b6ac,0,.121,[[.112,-.131],[.079,-.097],[-.087,-.024],[-.079,-.052]]);
+    u.plate(0x9d9689,0,.087,[[.028,-.081],[-.114,.114],[-.219,.271],[-.269,.24],[-.162,.067],[-.05,-.074]]);
+    for(const y of [.118,.209])u.pin(0x443b35,.016,.025,0,y,-.037-.663*y,half-.58);
+    u.pin(0x847364,.024,.128,0,.254,-.35,0,0,half);
+    u.build('Lister standards',0,0,z,iron);
+    for(const s of sides){
+      const xs=wings[rank].filter(([,side])=>side===s).map(([x])=>x);
+      const body=assembly(frame,xs);
+      listerWing(body,s);
+      body.build(s>0?'Lister left wings':'Lister right wings',0,0,z,iron);
+    }
+  }
+  const tyres=w.build('Lister gauge wheels',0,axle,-.38,iron);
+  const stands=legs.build('Lister stands');
+  const linkage=new T.Group();
+  root.add(linkage);
+  const links=sides.map(s=>ram(linkage,s*.36,.19));
+  const topLink=ram(linkage,0,.54);
+  return {root,pose(low,tow,distance){
+    const lift=tow?1-low:0;
+    frame.position.y=.46*lift;
+    frame.rotation.x=.062*lift;
+    stands.visible=!tow;
+    linkage.visible=!!tow;
+    const c=Math.cos(frame.rotation.x),s=Math.sin(frame.rotation.x);
+    for(const move of links)move(.605,.145,.6*c+.018*s+frame.position.y,.6*s-.018*c);
+    topLink(1.12,.32,1.237*c+.753*s+frame.position.y,1.237*s-.753*c);
+    if(tow && lift<.08)tyres.rotation.x+=distance/axle;
   }};
 }
 

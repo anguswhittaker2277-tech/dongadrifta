@@ -1,4 +1,4 @@
-import { cell, newGround, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from '../cultivation.mjs';
+import { cell, newGround, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT, LISTER, hillSurface } from '../cultivation.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coverage, packBits, readBits, paintSwath } from '../field-state.mjs';
@@ -27,7 +27,7 @@ test('planting, fertilising and tillage each count overlapping rows only once',(
   const pass=(op,x,end)=>cultivate(g,op,{x,z:-120},{x:end,z:-120},{x,z:-110},{x:end,z:-110});
   pass(GAS,-152,-144); pass(GAS,-144,-152); pass(RIP,-151,-145);
   pass(PLANT,-152,-144); pass(PLANT,-144,-152);
-  assert.deepEqual(g.area,[0,0,60,80,80]);
+  assert.deepEqual(g.area,[0,0,60,80,80,0]);
   const rows=(1<<GAS)|(1<<PLANT);
   for (let x=-153;x<=-144;x++)
     assert.equal(g.grid[cell(x,-119)] & rows,x>=-152 && x< -144 ? rows : 0,'row '+x);
@@ -99,4 +99,41 @@ test('working drag affects forward travel only and increases with load and speed
   assert.ok(draftForce(I,1,1)>draftForce({D,low:.6},1,1));
   assert.ok(draftForce(I,3,1)>draftForce(I,2,1));
   assert.ok(draftForce(I,2,1)>1);
+});
+
+test('eight one-metre hills follow a turned pass, survive sowing and flatten under tillage',()=>{
+  const surface=hillSurface(), g=newGround();
+  const p=(u,v)=>({x:-301+.8*u+.6*v,z:141-.6*u+.8*v});
+  const quad=[p(0,0),p(8,0),p(0,2),p(8,2)];
+  const h=(u,v)=>{const {x,z}=p(u,v);return surface.height(x,z);};
+  for(const op of [LISTER,LISTER,GAS,PLANT])cultivate(g,op,...quad);
+  assert.equal(g.area[LISTER],16);
+  assert.equal(g.area[PLANT],16);
+  assert.equal(g.area[GAS],16);
+  surface.stamp(0,LISTER,...quad);
+  surface.stamp(1,GAS,...quad);
+  surface.stamp(2,PLANT,...quad);
+  for(const z of [.25,1.75])for(let i=0;i<8;i++){
+    assert.ok(h(i,z)<1e-7);
+    assert.equal(h(i+.5,z),.20);
+    assert.ok(Math.abs(h(i+.125,z)-.075)<1e-7);
+  }
+  assert.equal(h(-.5,1),0);
+  assert.equal(h(8.5,1),0);
+  surface.stamp(3,DISC,p(0,0),p(2,0),p(0,2),p(2,2));
+  assert.equal(h(.5,1),0);
+  assert.equal(h(3.5,1),.20);
+  surface.stamp(4,LISTER,...quad);
+  assert.equal(h(.5,1),.20,'re-list without stacking soil');
+  surface.clear();
+  assert.equal(h(3.5,1),0);
+});
+
+test('overwriting an old strip removes its wheel contact surface',()=>{
+  const surface=hillSurface(), p=(x,z)=>({x,z});
+  surface.stamp(0,LISTER,p(0,0),p(8,0),p(0,1),p(8,1));
+  assert.equal(surface.height(2.5,.5),.2);
+  surface.stamp(0,LISTER,p(8,1),p(0,1),p(8,2),p(0,2));
+  assert.equal(surface.height(2.5,.5),0);
+  assert.equal(surface.height(2.5,1.5),.2);
 });

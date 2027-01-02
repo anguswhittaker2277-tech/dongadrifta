@@ -748,7 +748,7 @@ body.hurt #hpbar,body.armed #hpbar{display:block}#hpFill{display:block;height:10
 
 <script type="module">
 import * as THREE from 'three';
-import { fields as farmFields, storages, lanes as farmLanes, onFarm, storageAt, farmMask, farmCoverage, jobs as AG_BLOCKS, rowAngle as AG_ROW, contains as ptInPoly } from './wingfield.mjs';
+import { fields as farmFields, fieldAt, storages, lanes as farmLanes, onFarm, storageAt, farmMask, farmCoverage, jobs as AG_BLOCKS, rowAngle as AG_ROW, contains as ptInPoly } from './wingfield.mjs';
 import { irrigationAt } from './irrigation.mjs';
 import { buildIrrigation } from './field-water.mjs?v=3';
 import { workPose, ease as primeEase, splashEffect, SET_DOWN, FINISH } from './siphon.mjs';
@@ -756,7 +756,7 @@ import { createWater,canPrime } from './water-control.mjs';
 import { farmFurniture } from './field-edges.mjs';
 import { installFieldMap, fieldNumbers, localFields, localWater } from './field-map.mjs?v=4';
 import { coverage, paintSwath, packBits, readBits } from './field-state.mjs';
-import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs?v=3';
+import { lotParking, gradeMachineryLot, machineryGround } from './machinery-lot.mjs?v=4';
 import { farmTracks, roadState } from './road-maintenance.mjs';
 import { roadSurfaceMesh } from './road-surface.mjs';
 import { buildDeereA } from './deere-a.mjs?v=1';
@@ -764,9 +764,9 @@ import { buildWalkabout, buildEvion, buildFinch, finchSize, buildFieldBin, wheat
 import { cotton, across as rowAcross, along as rowAlong, worldX as rowX, worldZ as rowZ, cropBits, readCrop } from './crop-grid.mjs';
 import { cropTexture, cropOrigin, cropView } from './crop-view.mjs?v=2';
 import { wheat, harvestState, spout, finchSpout, combineHome, binHome, outlet, overBin, overStore, receival, finchCapacity, motherCapacity, motherHome, motherSpout, overMother } from './wheat.mjs?v=3';
-import { buildDragbucket, dragbucketSize, buildTrailedTool, buildFrontTank, buildGasRig, buildPlanter, gasRigSize, planterSize, speedtillerSize } from './implement-models.mjs?v=6';
-import { soilGrain, workedSoil } from './worked-soil.mjs?v=2';
-import { newGround, cell as cultCell, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from './cultivation.mjs?v=5';
+import { buildDragbucket, dragbucketSize, buildTrailedTool, buildFrontTank, buildGasRig, buildPlanter, buildLister, listerSize, gasRigSize, planterSize, speedtillerSize } from './implement-models.mjs?v=8';
+import { soilGrain, workedSoil, furrowWater } from './worked-soil.mjs?v=3';
+import { newGround, cell as cultCell, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT, LISTER, hillSurface, hillHeight } from './cultivation.mjs?v=6';
 import { readScan } from './scan-loader.mjs';
 import { makePictures } from './pictures.mjs?v=1';
 import { makeSlimmer } from './slim.mjs?v=1';
@@ -3659,6 +3659,7 @@ function setupWorld(root, parser) {
   HS.flow=buildIrrigation(scene,padHeight);
   HS.flow.update(WATER,0);
   PAD.mat.uniforms.furrows.value=HS.flow.rows;
+  CULT.mesh.material.uniforms.furrows.value=HS.flow.rows;
   buildWeather(); buildWarrenRoad();
   funInit(); buildPins(); buildSprayFX(); teleApply(); syncThrottle();
   for (const name of ['rx','picker','tele','mack','cx','exc','dirtbike']) {
@@ -3678,7 +3679,8 @@ function setupWorld(root, parser) {
 const ray = new THREE.Raycaster(); ray.firstHitOnly = true;
 const DOWN = new THREE.Vector3(0, -1, 0);
 const _o = new THREE.Vector3();
-function groundAt(x, z, fromY, fallback) {
+const hills=hillSurface();
+function groundAt(x, z, fromY, fallback, includeHills=true) {
   _o.set(x, fromY, z); ray.set(_o, DOWN); ray.far = 40;
   let h = scanFringe(x, z) ? null : ray.intersectObject(collider, false)[0];
   const sf = STRUCTS.ready ? shedFloorAt(x, z) : null;
@@ -3688,7 +3690,7 @@ function groundAt(x, z, fromY, fallback) {
   if (sf !== null && sf <= fromY + 0.05 && (!h || y < sf)) { y = sf; h = h || true; }
   if (!h && PAD.grid && insideWorld(x, z)) { const p = padHeight(x, z) + bridgeRise(x, z); if (p <= fromY) y = p; if (MX.ready) { const t = mxHeight(x, z); if (t !== null && t <= fromY + 0.05) y = t; } }   // out in the paddocks
   if(!h && PAD.grid && onFarm(x,z)){
-    const bank=irrigationAt(x,z);
+    const bank=Math.max(irrigationAt(x,z), includeHills ? hills.height(x,z) : 0);
     if(bank>0)y=Math.max(y,padHeight(x,z)+bank);
   }
   if (PILES.length && !PILE_OFF) { const ph = pileHeightAt(x, z); if (ph > y && ph <= fromY + 0.05) y = ph; }   // dirt piles are solid ground
@@ -7462,7 +7464,7 @@ function pileAssets() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 2);
   pileMat = new THREE.MeshLambertMaterial({ map: t });
 }
-function rawGround(x, z, from) { PILE_OFF = true; const g = groundAt(x, z, from, 0); PILE_OFF = false; return g; }
+function rawGround(x, z, from, includeHills=true) { PILE_OFF = true; const g = groundAt(x, z, from, 0, includeHills); PILE_OFF = false; return g; }
 function pileDims(p) { p.h = Math.cbrt(3 * p.vol * PILE_S * PILE_S / Math.PI); p.r = p.h / PILE_S; p.mesh.scale.set(p.r, p.h, p.r); p.mesh.position.set(p.x, p.base, p.z); }
 function pileHeightAt(x, z) {
   let best = -Infinity;
@@ -8642,7 +8644,7 @@ const HINTS = {
   racer:   'Angle mode, high rates: <b>right stick</b> tilts it, <b>left stick</b> up/down for height and sideways to yaw. <b>Flip</b> for a roll. Starts in the FPV camera: tap the camera to watch from behind.',
   dozer:   '<b>Left stick</b> drives; push it sideways to spin on the tracks. <b>Right stick</b> up/down raises and drops the blade. Drop it and push: dirt, trees, sheds&hellip;',
   foot:    '<b>The stick bottom left</b> walks: push it all the way to jog, keep holding to sprint. <b>Punch, Kick, Headbutt</b> sort out the pigs. <b>Drag anywhere else</b> to look. Walk up to a vehicle and tap <b>Get in</b>.',
-  tractor: '<b>Left thumb</b> to drive. Back up to a tool in the east machinery lot and tap <b>Hook up</b>. Stop to unfold the tiller. Drive nose-first to the white BIG N tank to mount it for the gas rig. Lower the JD 1705 on picked ground to plant eight rows. Use the lime dragbucket on rutted roads.',
+  tractor: '<b>Left thumb</b> to drive. Back up to a tool in the east machinery lot and tap <b>Hook up</b>. Stop to unfold the tiller. Drive nose-first to the white BIG N tank to mount it for the gas rig. Lower the pale blue lister on clear ground to pull eight hills. Follow the same GPS lines with the JD 1705 to plant. Use the lime dragbucket on rutted roads.',
   suv:     '<b>Hold GAS</b>, steer into a corner and <b>tap Handbrake</b>. <b>Brake</b> reverses when stopped.',
   drone:   '<b>Left stick</b>: up, down and turn. <b>Right stick</b>: fly. Let go to hover. Tap <b>Take off</b> to start.',
   flyer:   '<b>Left stick</b>: up, down and turn. <b>Right stick</b>: fly. Let go to hover. Tap <b>Take off</b> to start.',
@@ -9995,7 +9997,8 @@ function buildPaddocks() {
     uniforms: { crops:{value:cropTexture}, cropOrigin:{value:cropOrigin}, furrows: {value:null}, farm: {value:farm}, farmRect: {value:new THREE.Vector4(x0,z0,width,height)}, lay: { value: lay }, inks: { value: inks }, lay0: { value: new THREE.Vector2(PAD.x0, PAD.z0) }, laySize: { value: new THREE.Vector2(PAD.sx, PAD.sz) }, fogColor: { value: fogC }, fogNear: { value: 110 }, fogFar: { value: 360 }, wet: { value: 0 }, sunXZ: { value: new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize() } },
     vertexShader: `varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `
-      uniform sampler2D crops,farm,furrows; uniform vec2 cropOrigin; uniform vec4 farmRect;
+      ${furrowWater}
+      uniform sampler2D crops,farm; uniform vec2 cropOrigin; uniform vec4 farmRect;
       uniform sampler2D lay, inks; uniform vec2 lay0; uniform vec2 laySize; uniform vec3 fogColor; uniform float fogNear, fogFar, wet; uniform vec2 sunXZ; varying vec3 vW;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -10040,18 +10043,7 @@ function buildPaddocks() {
           float rows=mix(.52+.48*smoothstep(.02,.38,bed),.89,smoothstep(.07,.3,fw));
           col=mix(col,bolls,standing*rows*distant);
           if(burnt>0.) col=mix(vec3(.05,.045,.042),vec3(.16,.15,.145),n*.5+.5*n9)*(.8+.2*bed);
-          // Match each wet front to the same one-metre gap as the hose.
-          int row=int(floor(u+.5))+768;
-          if(row>=0 && row<1024){
-            for(int j=0;j<3;j++){
-              vec4 f=texelFetch(furrows,ivec2(row,j),0);
-              if(f.w>0. && vW.z<=f.x && vW.z>=f.y){
-                float trough=1.-smoothstep(.10,.32,min(ph,1.-ph));
-                float water=mix(trough,.31,smoothstep(.08,.45,fw))*f.z;
-                col=mix(col*vec3(.64,.68,.73),vec3(.30,.43,.42)+.05*n,water*.76);
-              }
-            }
-          }
+          col=waterRows(col,u,vW.z,fw,n);
         } else if (t < 2.5) {                                                                   // fallow, worked up
           vec3 soil = mix(vec3(0.50,0.40,0.31), vec3(0.60,0.50,0.38), n) * tint;
           float bed = 0.5 + 0.5 * cos((fract(u) - 0.5) * 6.2832);                    // beds formed up, nothing planted yet
@@ -11425,6 +11417,8 @@ const IMPL_DEFS = [
   { id: 'dragbucket', ...dragbucketSize, verb:'Graded', ...lotParking.dragbucket, L:4.27, depth:4.67, workV:10/3.6, draft:.75, mass:1350 },
   { id:'finch', ...finchSize,...binHome,verb:'Wheat',draft:0,mass:9150 },
   { id:'walkabout',label:'Walkabout 6000',...motherHome,mother:true,bin:true,width:4.48,transport:4.6,L:14.02,depth:25.25,verb:'Wheat',draft:0,mass:22000 },
+  // Append new tools to preserve saved implement indices and trail records.
+  { id:'lister', ...listerSize, ...lotParking.lister, verb:'Hilled', L:1.65, depth:2.35, workV:8/3.6, draft:1.27, tex:LISTER, mass:2130 },
 ];
 const IMPL = { list: [], hooked: null, rx: null, deereA: null, told: {}, ground: newGround() };
 const tractors = ['tractor','rx','deereA'];
@@ -11449,14 +11443,13 @@ function implWidth(I) {
 
 // Each strip shares a material, even where a knife pass exposes older work.
 const CULT = { N: 3200, seg: 6, mesh: null, i: 0, used: 0 };
-function cultInit() {
-  if (CULT.mesh) return;
+function soilGeometry(){
   const nv=CULT.N*(CULT.seg+1)*2, g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(nv*3),3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute('furrow',new THREE.BufferAttribute(new Float32Array(nv*4),4).setUsage(THREE.DynamicDrawUsage));
   // Repeat only the indices. A single draw can start at the oldest strip
   // even after wraparound, so fresh passes always paint over older ones.
-  const count=CULT.N*CULT.seg*6, idx=new Uint16Array(count*2);
+  const count=CULT.N*CULT.seg*6, idx=nv<65536?new Uint16Array(count*2):new Uint32Array(count*2);
   for (let q=0,j=0;q<CULT.N;q++) for (let k=0;k<CULT.seg;k++) {
     const a=q*(CULT.seg+1)*2+k, b=a+CULT.seg+1;
     idx[j++]=a; idx[j++]=b; idx[j++]=a+1;
@@ -11466,6 +11459,28 @@ function cultInit() {
   g.setIndex(new THREE.BufferAttribute(idx,1));
   g.setDrawRange(0,0);
   g.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,0,0),2000);
+  return g;
+}
+// The first listing pass needs three faces per bed. Keep the lighter mesh
+// for everyone else, and preserve any earlier work in the same ring slots.
+function enableHills(){
+  const old=CULT.mesh.geometry;
+  CULT.seg=24;
+  const g=soilGeometry();
+  for(const key of ['position','furrow']){
+    const {array:source,itemSize:n}=old.attributes[key],out=g.attributes[key].array;
+    for(let row=0;row<2*CULT.used;row++)for(let k=0;k<=24;k++){
+      const start=(row*7+Math.min(5,k>>2))*n,offset=(row*25+k)*n;
+      const t=k===24?1:k%4/4;
+      for(let c=0;c<n;c++)out[offset+c]=source[start+c]*(1-t)+source[start+c+n]*t;
+    }
+  }
+  CULT.mesh.geometry=g;
+  old.dispose();
+}
+function cultInit() {
+  if (CULT.mesh) return;
+  const g=soilGeometry();
   const widths=[];
   for (const D of IMPL_DEFS) if (D.tex!=null) widths[D.tex]=D.width;
   const mat=workedSoil(soilGrain(rng(404)),widths,SUN_DIR,GROUND_LIGHT,GROUND_GLSL,HIGH ? DDSH.u : {},HIGH ? DDSH_GLSL : '');
@@ -11477,19 +11492,32 @@ function cultAdd(I, aL, aR, bL, bR, vOff) {
   // edge crossing a cell centre would otherwise award different areas.
   const track=[1,IMPL.list.indexOf(I),...yardV(aL),...yardV(aR),...yardV(bL),...yardV(bR),mpR(vOff)];
   yardTrack(track);
+  if(I.D.tex===LISTER && CULT.seg===6)enableHills();
   const g=CULT.mesh.geometry, P=g.attributes.position.array, U=g.attributes.furrow.array;
   const q=CULT.i, S1=CULT.seg+1, o=q*S1*2;
   // Advance in metres, using the same rounded corner coordinates on both
   // players. The roller's bar spacing must not depend on speed or frame rate.
   const run=.5*Math.hypot(track[8]+track[11]-track[2]-track[5],track[10]+track[13]-track[4]-track[7]);
   const end=mpR(track[14]+run);
+  const corner = i=>({x:track[i],z:track[i+2]});
+  const a=corner(2),b=corner(5),c=corner(8),d=corner(11),op=I.D.tex;
+  hills.stamp(q,op,a,b,c,d);
   // Only upload the new strip, even when the ring wraps.
   for (let row=0; row<2; row++) {
-    const A = row ? bL : aL, B = row ? bR : aR;
+    const A = row ? c : a, B = row ? d : b, from=(row?bL:aL).y+2;
     const dx=(B.x-A.x)/CULT.seg, dz=(B.z-A.z)/CULT.seg, angle=Math.atan2(dz,dx);
+    // Sample the original terrain at six intervals. A repeat pass cannot
+    // build a second hill on top of the first one.
+    const stride=CULT.seg/6;
+    let lo,hi=rawGround(A.x,A.z,from,false);
     for (let k=0; k<=CULT.seg; k++) {
-      const x = A.x+dx*k, z = A.z+dz*k, j = o+row*S1+k;
-      P[j*3]=x; P[j*3+1]=rawGround(x,z,A.y+2)+.03; P[j*3+2]=z;
+      const x=A.x+dx*k,z=A.z+dz*k,j=o+row*S1+k;
+      if(k%stride===0 && k<CULT.seg){
+        lo=hi;hi=rawGround(x+stride*dx,z+stride*dz,from,false);
+      }
+      const base=k===CULT.seg?hi:lo+(hi-lo)*(k%stride)/stride;
+      const rise=op===LISTER ? hillHeight(k/3) : op===PLANT || op===GAS ? hills.height(x,z) : 0;
+      P[j*3]=x; P[j*3+1]=base+.03+rise; P[j*3+2]=z;
       U[j*4]=k/CULT.seg; U[j*4+1]=row ? end : track[14];
       U[j*4+2]=I.D.tex; U[j*4+3]=angle;
     }
@@ -11500,8 +11528,7 @@ function cultAdd(I, aL, aR, bL, bR, vOff) {
     attr.addUpdateRange(o*attr.itemSize,2*S1*attr.itemSize);
     attr.needsUpdate = true;
   }
-  const corner = i=>({x:track[i],z:track[i+2]});
-  cultivate(IMPL.ground,I.D.tex,corner(2),corner(5),corner(8),corner(11),I.D.tex===GAS ? null : cultStubble);
+  cultivate(IMPL.ground,op,a,b,c,d,op===GAS ? null : cultStubble);
   return end;
 }
 function cultStubble(x,z) {
@@ -11514,14 +11541,14 @@ function cultClear() {
   CULT.mesh.geometry.setDrawRange(0,0);
   CULT.mesh.geometry.attributes.position.clearUpdateRanges();
   CULT.mesh.geometry.attributes.furrow.clearUpdateRanges();
-  CULT.i = CULT.used = 0;
+  CULT.i = CULT.used = 0; hills.clear();
   IMPL.ground = newGround();
   for (let k=0;k<CF.total;k++) if (CF.cut[k]) CF.view.set(k,true);
 }
 
 function buildImplements() {
   for (const D of IMPL_DEFS) {
-    const M = D.mother ? buildWalkabout(fetchLater,cpEnv()) : D.bin ? buildFinch(cpEnv()) : D.blade ? buildDragbucket() : D.tex===GAS ? buildGasRig() : D.tex===PLANT ? buildPlanter() : buildTrailedTool(D);
+    const M = D.mother ? buildWalkabout(fetchLater,cpEnv()) : D.bin ? buildFinch(cpEnv()) : D.blade ? buildDragbucket() : D.tex===GAS ? buildGasRig() : D.tex===PLANT ? buildPlanter() : D.tex===LISTER ? buildLister() : buildTrailedTool(D);
     scene.add(M.root);
     const I = { D, M, hitch: new THREE.Vector3(), yaw: D.yaw, lowered: false, low: 0, fold: 0, foldT: 0, last: null, vOff: 0, G: null };
     IMPL.list.push(I); implHome(I);
@@ -11668,7 +11695,7 @@ function implHook(I) {
   if (!canHitch(activeName,I)) return;
   setImpl(activeName,I);
   metalSound(I.hitch,.5,1.3);
-  toast('Hooked up the '+I.D.label+'. '+(I.D.mother ? (activeName==='deereA' ? 'Ease off to bring the nose down and steer' : 'Catch grain from the Finch or EVION') : I.D.bin ? 'Catch grain on the left of the EVION' : I.D.blade ? 'Grade the dirt roads after rain' : I.foldT ? 'Stop and unfold it first' : I.D.tex===GAS && !IMPL.tank.on ? 'Fit the front tank to fertilise' : 'Lower it and drive'),2.4);
+  toast('Hooked up the '+I.D.label+'. '+(I.D.mother ? (activeName==='deereA' ? 'Ease off to bring the nose down and steer' : 'Catch grain from the Finch or EVION') : I.D.bin ? 'Catch grain on the left of the EVION' : I.D.blade ? 'Grade the dirt roads after rain' : I.foldT ? 'Stop and unfold it first' : I.D.tex===LISTER ? 'Lower on clear ground to pull eight hills' : I.D.tex===GAS && !IMPL.tank.on ? 'Fit the front tank to fertilise' : 'Lower it and drive'),2.4);
 }
 function implUnhook() {
   const I=implOn(activeName);
@@ -11723,6 +11750,12 @@ function implWork(I,dt) {
     const back=D.tex===RIP ? 4.40 : D.tex===DISC ? 6.88 : D.depth-.22, hw=D.width/2;
     const c=V3(I.hitch.x-fx*back,I.hitch.y,I.hitch.z-fz*back);
     const L=V3(c.x+fz*hw,c.y,c.z-fx*hw), R=V3(c.x-fz*hw,c.y,c.z+fx*hw);
+    if(D.tex===LISTER){
+      const plot=fieldAt(c.x,c.z);
+      if(!plot || fieldAt(L.x,L.z)!==plot || fieldAt(R.x,R.z)!==plot){
+        I.last=null;IMPL.working=false;return;
+      }
+    }
     if(storageAt(c.x,c.z)||storageAt(L.x,L.z)||storageAt(R.x,R.z)||
        irrigationAt(c.x,c.z,'bank')||irrigationAt(L.x,L.z,'bank')||irrigationAt(R.x,R.z,'bank')){
       I.last=null;IMPL.working=false;return;
@@ -11738,7 +11771,7 @@ function implWork(I,dt) {
     }
     if (!IMPL.told[D.id]) {
       IMPL.told[D.id]=true;
-      toast(D.tex===PLANT ? `Planting ${D.rows} rows of cotton. Aim for 8 km/h` :
+      toast(D.tex===LISTER ? 'Pulling eight hills. Follow GPS at 8 km/h' : D.tex===PLANT ? `Planting ${D.rows} rows of cotton. Aim for 8 km/h` :
         D.tex===GAS ? `${D.rows} rows at a time. Aim for 10 km/h` : D.tex===RIP ? 'Nine shanks in the ground. Aim for 7 km/h' :
         D.id==='tiller' ? 'The Speedtiller works best at 12–15 km/h' : 'The plough works best at 8–9 km/h',2.2);
     }
@@ -11809,7 +11842,7 @@ function implChip() {
   const D = I.D, area = D.blade ? ROADWORK.area : IMPL.ground.area[D.tex];
   const state = I.fold!==I.foldT ? (I.foldT ? 'Folding' : 'Unfolding') : I.fold ? 'Transport' :
     I.lowered ? (I.low>.85 ? (IMPL.working ? 'Working' : 'Lowered') : 'Lowering') : I.low ? 'Raising' : 'Raised';
-  const gps=D.rows && hpInField(I.hitch.x,I.hitch.z,6)
+  const gps=D.rows && (D.tex===LISTER ? fieldAt(I.hitch.x,I.hitch.z) : hpInField(I.hitch.x,I.hitch.z,6))
     ? rowGuide(rowAcross(I.hitch.x-Math.sin(I.yaw)*D.L,I.hitch.z-Math.cos(I.yaw)*D.L),I.yaw-AG_ROW,D.width) : '';
   let stage=state;
   if (D.blade) {
@@ -11817,8 +11850,8 @@ function implChip() {
       I.road==null || I.road<0 ? 'Take it to the dirt road' :
       IMPL.working ? 'Grading · 3.6 m blade' : I.lowered ? state :
       ROADWORK.fixed(I.road) ? 'Smooth · Move across' : 'Ruts ahead · Lower blade';
-  } else if (D.tex===PLANT) {
-    const action=IMPL.working ? 'Planting' : state;
+  } else if (D.tex===PLANT || D.tex===LISTER) {
+    const action=IMPL.working ? (D.tex===LISTER ? 'Hilling' : 'Planting') : state;
     stage=gps ? `${D.rows} rows · ${action} · ${gps}` : `Cotton · ${D.rows} rows · ${action}`;
   } else if (D.tex===GAS) {
     stage=!IMPL.tank.on ? 'Fit front tank' : 'BIG N · '+(IMPL.working ? 'Applying' : state)+(gps ? ' · '+gps : '');
@@ -26731,7 +26764,13 @@ function toolLot() {
   return {rear:IMPL.list.map(I=>[implOwner(I),toolPose(I)]),front:tankPose()};
 }
 function toolRestore(data,restore=false) {
-  const lot=data?.rear;
+  let lot=data?.rear;
+  // Earlier saved yards contain the original eight tools. Only the new
+  // lister starts in its bay when loading one of those saves.
+  if(restore && Array.isArray(lot) && lot.length===8 && IMPL.list.length===9){
+    const {hitch:[x,z],yaw}=lotParking.lister;
+    lot=[...lot,[null,[x,rawGround(x,z,30),z,yaw,0,0,0,0]]];
+  }
   if (!Array.isArray(lot) || lot.length!==IMPL.list.length || !lot.every((row,i)=>Array.isArray(row) &&
       (row[0]===null || canHitch(row[0],IMPL.list[i])) && yardNums(row[1],8))) return false;
   if ((restore || activeName!=='tractor') && !tankRestore(data.front)) return false;
