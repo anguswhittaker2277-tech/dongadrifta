@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {fields, storages} from './wingfield.mjs';
+import {fields, storages} from './wingfield.mjs?v=1';
 
 // One set of two-sided plates and posts for the entrances along both spines.
 export function farmFurniture(scene,height,water){

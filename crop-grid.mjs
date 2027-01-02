@@ -1,4 +1,4 @@
-import {fields,wheatField,contains,rowAngle} from './wingfield.mjs';
+import {fields,wheatField,contains,rowAngle} from './wingfield.mjs?v=1';
 import {packBits,readBits} from './field-state.mjs';
 
 // Row coordinates match the furrows in the terrain shader. A column is one

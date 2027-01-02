@@ -1,4 +1,4 @@
-import { cell, newGround, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from '../cultivation.mjs';
+import { cell, newGround, cultivate, draftForce, rowGuide, RIP, DISC, GAS, PLANT } from '../cultivation.mjs?v=6';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coverage, packBits, readBits, paintSwath } from '../field-state.mjs';

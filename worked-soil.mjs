@@ -1,7 +1,7 @@
 // One seamless relief map shared by the five tools. R holds broken clods,
 // GB their slopes and A the fine grit and pieces of stalk. Mipmaps filter all four together.
 import * as T from 'three';
-import {DISC, RIP, GAS, PLANT} from './cultivation.mjs?v=4';
+import {DISC, RIP, GAS, PLANT} from './cultivation.mjs?v=6';
 
 export function soilGrain(random) {
   const size=256, mask=size-1, n=size*size;

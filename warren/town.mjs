@@ -1,14 +1,14 @@
-import { TOWN, approachRise } from '../warren-road.mjs?v=3';
+import { TOWN, approachRise } from '../warren-road.mjs?v=4';
 import { paintTiles, townMaterials, T, SIZE } from './tiles.mjs?v=3';
 import { mesher, frame, signSheet } from './kit.mjs?v=4';
-import { painter, streets, centre, CELL } from './ground.mjs?v=3';
-import { makeScenery, shades } from './scenery.mjs?v=4';
+import { painter, streets, centre, CELL } from './ground.mjs?v=4';
+import { makeScenery, shades } from './scenery.mjs?v=5';
 import { mainStreet } from './main-street.mjs?v=5';
-import { hangDoors } from './doors.mjs?v=2';
-import { makeHouses } from './houses.mjs?v=4';
-import { makeLandmarks, KEPT } from './landmarks.mjs?v=4';
-import { makeVerges } from './verges.mjs?v=4';
-import { makeSigns } from './signs.mjs?v=5';
+import { hangDoors } from './doors.mjs?v=3';
+import { makeHouses } from './houses.mjs?v=5';
+import { makeLandmarks, KEPT } from './landmarks.mjs?v=5';
+import { makeVerges } from './verges.mjs?v=5';
+import { makeSigns } from './signs.mjs?v=6';
 import * as THREE from 'three';
 
 const rise=(x,z)=>approachRise(TOWN.x+x,TOWN.z+z);

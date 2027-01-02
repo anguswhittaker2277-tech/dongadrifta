@@ -124,6 +124,9 @@ function install() {
         servo:warren.servo.ruined,broken:yardStructures().broken};
     },
     change() { gsToggle(); addToPile(50,30,2); },
+    // a good hard knock, the way a loaded truck does it: over it goes
+    fell(i) { const t=TREES[i], p=t.parts[0]; structImpact(p,t.base.clone().setY(t.base.y+1),new THREE.Vector3(1,0,0),19,9000); },
+    down() { return TREES.flatMap((t,i)=>t.down||t.falling&&t.lean>.5?[i]:[]); },
     dent() {
       const v=VEH.bmw,root=v.model.root;
       const point=root.localToWorld(new THREE.Vector3(.4,.65,v.spec.front-.22));
@@ -501,9 +504,10 @@ async function run() {
       for (const page of pages) await page.evaluate(()=>{net.json=true;});
       await guest.evaluate(()=>{net.nearWildlife();net.soloLoad();});
       const solo=await shared(guest);
-      await host.evaluate(()=>net.seed());
+      await host.evaluate(()=>{net.seed();net.fell(4);});
       await join();
       await step(48);
+      assert.deepEqual([await host.evaluate(()=>net.down()),await guest.evaluate(()=>net.down())],[[4],[4]],'a tree that was down before they got there');
       const first=await shared(host);
       assert.ok(first.servo && first.broken.length && first.sprayed && first.worked && first.modules.includes('sample') && first.trailer,JSON.stringify(first));
       assert.equal(await host.evaluate(()=>net.dropBaseline),false);
@@ -522,11 +526,13 @@ async function run() {
       assert.equal((await shared(host)).volume,8,'retry did not duplicate dirt');
       assert.equal((await shared(guest)).grain,0);
       assert.equal((await info(host)).owner,'bravo');
-      await guest.evaluate(()=>net.dent());
+      await guest.evaluate(()=>{net.dent();net.fell(9);});
       await step(15);
       const damage=await guest.evaluate(()=>net.damageState());
       assert.ok(Number.isFinite(damage[0]) && damage[1]===1 && damage[2]===1,'local impact '+damage);
       assert.deepEqual(await host.evaluate(()=>net.damageState()),damage,'driver damage reaches the host exactly once');
+      await step(60);
+      assert.deepEqual([await host.evaluate(()=>net.down()),await guest.evaluate(()=>net.down())],[[4,9],[4,9]],'and one the guest puts down');
       await guest.evaluate(()=>net.restart());
       await step(46);
       assert.equal((await info(host)).owner,null);

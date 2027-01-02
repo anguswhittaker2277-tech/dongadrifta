@@ -5,7 +5,8 @@
 // Everything's measured the resort's way (see story-place.mjs): a is metres off the road, b is metres along it towards Warren.
 import * as THREE from 'three';
 import { Kit } from './fun-props.mjs?v=5';
-import * as PL from './story-place.mjs?v=5';
+import { unslim } from './slim.mjs?v=2';
+import * as PL from './story-place.mjs?v=6';
 
 const PI = Math.PI, HP = PI / 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a), ease = k => k * k * (3 - 2 * k), noise = a => { const s = Math.sin(a * 12.9898) * 43758.5453; return s - Math.floor(s); };
 export const MUD = 0x3a2410;
@@ -15,13 +16,13 @@ export const TABLE = { a: 48, b: -37, half: 5.1, w: 1.15, h: .77 };
 // where each of them sits, and which way they're facing: four down each side
 export const SEATS = [-3.75, -1.25, 1.25, 3.75].flatMap(d => [[TABLE.a - 1.02, TABLE.b + d, HP], [TABLE.a + 1.02, TABLE.b + d, -HP]]);
 // the board with the plans on it, whoever's talking about it, the flute, the cheque, the fireworks, and the dunny with which way its door looks
-export const SPOT = { board: [48, -29.7, PI], crispin: [46.55, -30.5], clip: [49.75, -30.4], flute: [53.6, -33.9], cheque: [51.3, -40.9, -HP - .25], rack: [84, 26, -2.4], loo: [73.5, -31.5, -.85] };
+export const SPOT = { board: [48, -29.7, PI], crispin: [46.55, -30.5], clip: [49.75, -30.4], flute: [53.6, -33.9], cheque: [44.1, -30.3, PI - .3], rack: [84, 26, -2.4], loo: [73.5, -31.5, -.85] };
 
 /* ---------- getting it dirty ---------- */
 // Things that are coloured by the corner can be made brown a bit at a time, wherever it lands on them. Their corners have to be where they are in the resort
 export class Dirt {
   constructor() { this.list = []; }
-  add(mesh) { const g = mesh.geometry; g.computeBoundingBox(); this.list.push({ g, box: g.boundingBox, was: g.attributes.color.array.slice() }); return mesh; }
+  add(mesh) { const g = unslim(mesh.geometry); g.computeBoundingBox(); this.list.push({ g, box: g.boundingBox, was: g.attributes.color.array.slice() }); return mesh; }
   // at a, b, that far out from there, k: how thick it is in the middle
   land(a, b, r, k = .9) {
     for (const { g, box } of this.list) {
@@ -33,7 +34,7 @@ export class Dirt {
   clean() { for (const { g, was } of this.list) { g.attributes.color.array.set(was); g.attributes.color.needsUpdate = true; } }
 }
 // the same for something that moves about: all over it, in blotches. from: how it looked to begin with
-export function grub(mesh, k) { mesh.traverse(m => { const c = m.isMesh && m.geometry.attributes.color; if (!c || m.userData.clean) return; const A = m.userData.was ||= c.array.slice(), P = m.geometry.attributes.position.array, C = c.array; for (let i = 0; i < C.length; i += 3) { const n = .5 + .5 * Math.sin(P[i] * 6.1 + P[i + 1] * 4.7) * Math.sin(P[i + 2] * 5.3 + P[i + 1] * 7.9 + 1), q = clamp(k * 1.5 - n * .55, 0, .95); C[i] = A[i] + (mud.r - A[i]) * q; C[i + 1] = A[i + 1] + (mud.g - A[i + 1]) * q; C[i + 2] = A[i + 2] + (mud.b - A[i + 2]) * q; } c.needsUpdate = true; }); }
+export function grub(mesh, k) { mesh.traverse(m => { if (!m.isMesh || !m.geometry.attributes.color || m.userData.clean) return; const c = unslim(m.geometry).attributes.color, A = m.userData.was ||= c.array.slice(), P = m.geometry.attributes.position.array, C = c.array; for (let i = 0; i < C.length; i += 3) { const n = .5 + .5 * Math.sin(P[i] * 6.1 + P[i + 1] * 4.7) * Math.sin(P[i + 2] * 5.3 + P[i + 1] * 7.9 + 1), q = clamp(k * 1.5 - n * .55, 0, .95); C[i] = A[i] + (mud.r - A[i]) * q; C[i + 1] = A[i + 1] + (mud.g - A[i + 1]) * q; C[i + 2] = A[i + 2] + (mud.b - A[i + 2]) * q; } c.needsUpdate = true; }); }
 
 /* ---------- the table ---------- */
 const cloth = (k, a, b, w, l, h) => {      // (a white cloth with a fall down every side of it, and plenty of corners so it can get dirty a bit at a time)
@@ -49,10 +50,10 @@ function food(k) {
     for (let i = 0; i < 5; i++) { const t = i * 1.257; k.ball(.027, 0x8c8880, x + Math.cos(t) * .07, H + .024, b + Math.sin(t) * .07, 1.25, .45, .9, 5).ball(.016, 0xd9d6cc, x + Math.cos(t) * .07, H + .033, b + Math.sin(t) * .07, 1.2, .5, .9, 4); } k.ball(.02, 0xf2d93c, x, H + .03, b, 1, .8, 1, 7);
   }
   // oysters on ice, one lobster each end, a cheese with a slice out of it, and a bit of a garden down the middle
-  for (const d of [-2.5, 2.5]) { k.tube(.3, .03, SILVER, A, H + .02, B + d, 0, 0, 0, 24, .33).tube(.28, .03, 0xdcecf2, A, H + .045, B + d, 0, 0, 0, 20, .24); for (let i = 0; i < 12; i++) { const t = i / 12 * 2 * PI; k.ball(.042, 0x7d7a72, A + Math.cos(t) * .21, H + .07, B + d + Math.sin(t) * .21, 1.3, .4, .85, 6).ball(.026, 0xded9cd, A + Math.cos(t) * .21, H + .084, B + d + Math.sin(t) * .21, 1.2, .45, .85, 5); } }
+  for (const d of [-3.2, 3.2]) { k.tube(.3, .03, SILVER, A, H + .02, B + d, 0, 0, 0, 24, .33).tube(.28, .03, 0xdcecf2, A, H + .045, B + d, 0, 0, 0, 20, .24); for (let i = 0; i < 12; i++) { const t = i / 12 * 2 * PI; k.ball(.042, 0x7d7a72, A + Math.cos(t) * .21, H + .07, B + d + Math.sin(t) * .21, 1.3, .4, .85, 6).ball(.026, 0xded9cd, A + Math.cos(t) * .21, H + .084, B + d + Math.sin(t) * .21, 1.2, .45, .85, 5); } }
   for (const d of [-4.5, 4.45]) { const R = 0xd2391c; k.tube(.26, .02, SILVER, A, H + .015, B + d, 0, 0, 0, 22); for (let i = 0; i < 6; i++) k.ball(.062 - i * .005, R, A, H + .07, B + d - .02 - i * .055, 1, .8, .9, 9); k.ball(.075, R, A, H + .08, B + d + .1, 1, .8, 1.5, 10); for (const s of [-1, 1]) { k.tube(.014, .2, R, A + s * .1, H + .08, B + d + .2, HP, 0, s * .7, 6).ball(.05, R, A + s * .17, H + .08, B + d + .29, .75, .5, 1.4, 8).tube(.003, .34, R, A + s * .05, H + .12, B + d + .3, 1.2, 0, s * .3, 4); for (let i = 0; i < 4; i++) k.tube(.007, .13, R, A + s * .1, H + .05, B + d + .1 - i * .05, 0, 0, s * 1.1, 4); } }
   k.tube(.19, .11, 0xe8b93a, A, H + .075, B + 1.55, 0, .3, 0, 20).tube(.192, .1, 0xc8641e, A, H + .075, B + 1.55, 0, .3, 0, 20, .191).tube(.24, .016, 0x94693e, A, H + .012, B + 1.55, 0, 0, 0, 20); for (let i = 0; i < 4; i++) k.ball(.05, 0x5f2a52, A + .12 - i * .07, H + .05, B + 1.22 + (i % 2) * .05, 1, 1, 1, 7); k.ball(.09, 0xb9803c, A, H + .05, B - .95, .8, .6, 1.9, 9).ball(.09, 0xc28b45, A + .1, H + .05, B - .85, .8, .6, 1.7, 9);
-  for (const d of [-3.3, 3.25]) { k.tube(.05, .02, GOLD, A, H + .01, B + d, 0, 0, 0, 12, .03).tube(.011, .42, GOLD, A, H + .22, B + d, 0, 0, 0, 8); for (const s of [-1, 0, 1]) k.tube(.007, .2, GOLD, A, H + .36 + (s ? 0 : .04), B + d + s * .08, s * 1.1, 0, 0, 6).tube(.011, .16, 0xfbf6e6, A, H + .5 + (s ? -.03 : .05), B + d + s * .16, 0, 0, 0, 7).ball(.012, 0xffb638, A, H + .6 + (s ? -.03 : .05), B + d + s * .16, .8, 1.8, .8, 6); }
+  for (const d of [-2.5, 2.5]) { k.tube(.05, .02, GOLD, A, H + .01, B + d, 0, 0, 0, 12, .03).tube(.011, .42, GOLD, A, H + .22, B + d, 0, 0, 0, 8); for (const s of [-1, 0, 1]) k.tube(.007, .2, GOLD, A, H + .36 + (s ? 0 : .04), B + d + s * .08, s * 1.1, 0, 0, 6).tube(.011, .16, 0xfbf6e6, A, H + .5 + (s ? -.03 : .05), B + d + s * .16, 0, 0, 0, 7).ball(.012, 0xffb638, A, H + .6 + (s ? -.03 : .05), B + d + s * .16, .8, 1.8, .8, 6); }
   for (const d of [-.55, .6]) for (let i = 0; i < 9; i++) { const t = i * 2.4, r = .05 + .012 * i; k.ball(.04, [0xe7a7bd, 0xf4f0e6, 0xd96f8e][i % 3], A + Math.cos(t) * r, H + .12 + (i % 3) * .03, B + d + Math.sin(t) * r, 1, .8, 1, 7); }
   // champagne, in a tower
   for (let t = 0, y = H; t < 4; t++) { const n = 4 - t; for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) glass(k, A + (i - (n - 1) / 3) * .075, y, B - 1.75 + (j + i / 2 - (n - 1) / 2) * .085); y += .222; }
@@ -103,7 +104,8 @@ export class Lunch {
     this.dirt = new Dirt(); { const k = new Kit(); cloth(k, TABLE.a, TABLE.b, TABLE.w, TABLE.half * 2, TABLE.h); food(k); gear(k); this.table = this.dirt.add(k.mesh()); root.add(this.table); }
     { const s = swan(), ice = own(new THREE.MeshPhongMaterial({ vertexColors: true, transparent: true, opacity: .84, shininess: 110, specular: 0x8fb9c9, emissive: 0x1b3a46 })); this.swan = this.dirt.add(s.body.mesh(true, ice)); this.swanHead = s.head.mesh(true, ice); this.swanHead.position.set(...s.at); root.add(this.swan, this.swanHead); }
     this.chairs = new Chairs(G, root); own(this.chairs.m.material); this.plans = G.GOLF.place.pictures([{ id: 'plan', w: 1.8, h: 1.2, m: PL_put(SPOT.board[0], 1.42, SPOT.board[1], SPOT.board[2], -.12).multiply(PL_put(0, 0, .026)) }]); this.plans.userData.clean = true; root.add(this.plans);
-    const pic = this.map = own(paper(G.lite)), ink = own(new THREE.MeshLambertMaterial({ map: pic, vertexColors: true }));
+    // (what it's drawn on is kept as well. A phone packs a picture up small once it's been left alone for a bit, and lets go of that, and there's more to be drawn on it: see spoil)
+    const pic = this.map = own(paper(G.lite)); this.sheet = pic.image; const ink = own(new THREE.MeshLambertMaterial({ map: pic, vertexColors: true }));
     // the cheque's stood on the ground on its own two feet, facing +z
     { const c = this.cheque = new THREE.Group(), k = new Kit().box(2.66, 1.2, .03, WHITE, 0, .78, -.02).box(.06, .26, .46, 0x94693e, -.9, .13, 0).box(.06, .26, .46, 0x94693e, .9, .13, 0), f = new THREE.Mesh(sheet(CHEQUE, 2.6, 1.14, 22, 10), ink); f.position.set(0, .78, .002); f.castShadow = true; c.add(k.mesh(), f); root.add(c); this.place(c, SPOT.cheque); }
     this.rack = this.fireworks(ink); this.place(this.rack, SPOT.rack); root.add(this.rack); this.loo = this.throne(); this.place(this.loo, SPOT.loo); root.add(this.loo); this.over = 0; this.sunk = 0; G.prop(root);
@@ -125,13 +127,13 @@ export class Lunch {
   tip(k, sunk = 0) { this.over = k; this.sunk = sunk; this.looBody.rotation.x = -HP * k; this.looBody.position.set(0, .02 - sunk, -.66 - k * .5); }
   // the cheque, with a bucketful of it down the front. It's drawn on, so you can still read round the edges
   spoil() {
-    if (this.spoilt) return; this.spoilt = true; const x = this.map.image.getContext('2d'); x.save(); x.beginPath(); x.rect(0, 0, 1024, 448); x.clip();
+    if (this.spoilt) return; this.spoilt = true; const x = this.sheet.getContext('2d'); x.save(); x.beginPath(); x.rect(0, 0, 1024, 448); x.clip();
     [[560, 318, 118], [196, 336, 92], [352, 152, 62], [930, 150, 74], [724, 412, 66], [958, 350, 52], [60, 190, 46]].forEach(([px, py, r], j) => { for (const [k, hex] of [[1, '#3b2410'], [.84, '#573717']]) { x.fillStyle = hex; x.beginPath(); for (let i = 0; i <= 60; i++) { const t = i / 60 * 2 * PI, q = r * k * (.8 + .12 * Math.sin(t * 5 + j) + .09 * Math.sin(t * 9 + j * 2) + .3 * Math.max(0, Math.sin(t * 7 + j * 3)) ** 7); x.lineTo(px + Math.cos(t) * q, py + Math.sin(t) * q * .86); } x.fill(); for (let i = 0; i < 3; i++) { const u = px + (i - 1) * r * .46, w = r * (.1 + .05 * noise(i + j)) * k, l = r * (.9 + 1.5 * noise(i * 3 + j + 5)); x.fillRect(u - w, py, w * 2, l); x.beginPath(); x.arc(u, py + l, w * 1.35, 0, 7); x.fill(); } } for (let i = 0; i < 9; i++) { const t = noise(i + j * 9) * 2 * PI, d = r * (1.05 + noise(i + 40 + j) * .6); x.beginPath(); x.arc(px + Math.cos(t) * d, py + Math.sin(t) * d, 2 + noise(i + j + 70) * 9, 0, 7); x.fill(); } }); x.restore(); this.map.needsUpdate = true;
   }
   // its door, k: how far open
   door(k) { this.looDoor.rotation.y = -1.95 * k; }
   // give it all back
-  clear() { for (const o of this.own) o.dispose(); this.own = []; }
+  clear() { for (const o of this.own) o.dispose(); this.own = []; this.sheet = null; }
 }
 
 /* ---------- the muck ----------

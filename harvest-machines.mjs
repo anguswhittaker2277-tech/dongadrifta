@@ -1,7 +1,7 @@
 // CLAAS EVION 450 with VARIO 620. The rear axle is at zero, +Z forward, +X left.
 import {GLTFLoader, MeshoptDecoder, mergeGeometries} from './vendor/loaders.mjs';
 import * as T from 'three';
-import {capacity,centre} from './wheat.mjs?v=2';
+import {capacity,centre} from './wheat.mjs?v=4';
 import {weathered,painted,dustUV} from './farm-paint.mjs?v=1';
 import {assembly} from './implement-models.mjs?v=6';
 
@@ -456,6 +456,39 @@ export function wheatStand(low) {
     const shift=random();
     for(let j=0;j<4;j++)g.attributes.uv.setX(j,shift+g.attributes.uv.getX(j));
     g.rotateX((random()-.5)*.36).translate(0,.51,(i+.45+random()*.1)*2/rows-1).rotateY(dir);
+    strips.push(g);
+  }
+  return {geometry:mergeGeometries(strips),mat};
+}
+// What the header leaves behind: stalks about as high as your ankle, a foot apart. Along the rows they make a line, and across them it's one
+// clump after another with dirt in between, so there's a strip of each in the picture.
+export function stubbleStand(low) {
+  const c=document.createElement('canvas');c.width=512;c.height=128;
+  const ctx=c.getContext('2d'),rows=low?4:6;
+  let seed=911;
+  const random=()=> (seed=seed*16807%2147483647)/2147483647;
+  for(const [top,n] of [[0,250],[64,low?76:110]])for(let i=0;i<n;i++){
+    const row=Math.floor(random()*rows)+.5, x=top?(row/rows+(random()+random()-1)*.2/rows)*512:random()*512;
+    const y=top+8+random()**2*34,lean=(random()-.5)*(top?17:9),tone=56+random()*25;
+    ctx.strokeStyle='hsl('+(36+random()*9)+' '+(38+random()*16)+'% '+tone+'%)';ctx.lineWidth=2.2+random()*1.6;
+    ctx.beginPath();ctx.moveTo(x,top+64);ctx.lineTo(x+lean,y);ctx.stroke();
+  }
+  ctx.globalCompositeOperation='source-atop';
+  for(const top of [0,64]){
+    const shade=ctx.createLinearGradient(0,top,0,top+64);
+    shade.addColorStop(0,'#ffe9b400');shade.addColorStop(.55,'#6a4c2812');shade.addColorStop(1,'#5a402670');
+    ctx.fillStyle=shade;ctx.fillRect(0,top,512,64);
+  }
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.wrapS=T.RepeatWrapping;
+  const mat=new T.MeshBasicMaterial({map,alphaTest:.3,side:T.DoubleSide});      // (lit by whoever plants it, the same as the ground: see ddShadowify in index.html)
+  const strips=[];
+  for(const along of [true,false])for(let i=0,n=along?rows:low?3:4;i<n;i++){
+    const g=new T.PlaneGeometry(2,.2),uv=g.attributes.uv,shift=along?random():0;
+    for(let j=0;j<4;j++){
+      uv.setXY(j,shift+uv.getX(j),(uv.getY(j)>.5?.985:.5)-(along?0:.5)+(uv.getY(j)>.5||!along?0:.01));
+    }
+    g.rotateX((random()-.5)*.3).translate(0,.1,along?(i+.5)*2/rows-1:(i+.3+random()*.4)*2/n-1);
+    if(along)g.rotateY(half);
     strips.push(g);
   }
   return {geometry:mergeGeometries(strips),mat};

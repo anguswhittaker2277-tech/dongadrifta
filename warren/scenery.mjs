@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { T } from './tiles.mjs?v=3';
 import { mesher, frame } from './kit.mjs?v=4';
-import { TOWN } from '../warren-road.mjs?v=3';
+import { TOWN } from '../warren-road.mjs?v=4';
 
 const PI=Math.PI, TOWN_YAW=TOWN.yaw;
 

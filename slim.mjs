@@ -16,6 +16,12 @@ const small = (a, T, top, lo) => {      // the same numbers as T, four bytes apa
 const KINDS = { normal: [Int8Array, 127, -1], color: [Uint16Array, 65535, 0], uv: [Uint16Array, 65535, 0], uv1: [Uint16Array, 65535, 0] };
 const plain = a => a && a.isBufferAttribute && !a.isInstancedBufferAttribute && a.array instanceof Float32Array && a.usage === THREE.StaticDrawUsage;
 
+// About to be painted on, or anything else that writes straight into its lists: whatever's been made smaller goes back to how it was, and it's left alone from then on
+export function unslim(g) {
+  g.userData.live = true; const L = Object.keys(KINDS).filter(k => g.attributes[k]?.ddSlim); if (!L.length) return g; g.dispose();
+  for (const k of L) { const a = g.attributes[k], s = a.itemSize, o = new Float32Array(a.count * s); for (let i = 0; i < a.count; i++) for (let j = 0; j < s; j++) o[i * s + j] = a.getComponent(i, j); g.setAttribute(k, new THREE.BufferAttribute(o, s)); } return g;
+}
+
 export function makeSlimmer({ on, wait = 8000 }) {
   const S = { on, count: 0, saved: 0 }; if (!on) return Object.assign(S, { step() {} });
   const seen = new WeakMap(), done = new WeakMap(); let i = 0, next = 0;

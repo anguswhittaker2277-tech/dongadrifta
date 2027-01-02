@@ -1,7 +1,7 @@
 // The hands, the local pipe and the pipe seen by another player all sample
 // one timeline. Times start when the farmer reaches the working position.
 import * as T from 'three';
-import {rowAngle} from './wingfield.mjs';
+import {rowAngle} from './wingfield.mjs?v=1';
 
 export const SET_DOWN=2.23, FINISH=2.9;
 export function ease(a,b,t){

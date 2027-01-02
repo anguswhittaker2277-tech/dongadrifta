@@ -1,8 +1,8 @@
 import { T, SIZE } from './tiles.mjs?v=3';
 import { frame, roof } from './kit.mjs?v=4';
-import { TOWN, bridges, SERVO } from '../warren-road.mjs?v=3';
+import { TOWN, bridges, SERVO } from '../warren-road.mjs?v=4';
 import { areas } from './streets.mjs';
-import { ribbon } from './ground.mjs?v=3';
+import { ribbon } from './ground.mjs?v=4';
 
 // The places people steer by. Positions are mapped, shapes and colours follow
 // photographs. Coordinates are metres east and south of the roundabout.

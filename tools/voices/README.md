@@ -56,6 +56,12 @@ no longer in `AG_L`; their recordings stay in the pack unused. Lines over the
 radio (`Over the radio: ...`) are heard wherever you are, so they're worth recording a little drier. Until a line has a recording,
 Angus just says it in his speech bubble (or as a radio message at the top of the screen).
 
+### Cutting a bit out of a line
+
+When the game changes and a few words in a recording stop being true, they can come out without recording it again: put the
+line's id in `CUTS` in `add_rec.py` with the seconds to leave out (`'ag_047': [(2.53, 3.122)]`), change the line in the CSV and in
+`index.html`, and run `add_rec.py`. Only the copy in the pack is cut. The take in `rec_ag/` or `rec_mt/` stays as it is.
+
 ### Reusable takes
 
 Angus checks in after an explanation (`rec_ag/ag_122.wav`). Matt sighs before
