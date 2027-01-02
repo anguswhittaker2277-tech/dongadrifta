@@ -86,6 +86,16 @@ If Dazza looks like a woman, the computer's voice is still used (`dazzaf`).
 Dazza has three words and one speech, so his list is short and every recording gets used all over the place. The story also has `Yeah`, `Nah` and `Mate`
 without the full stop (they're on the buttons when you pick what he says): those get the same recordings.
 
+## Recording everybody else
+
+`cast/` has a file for everybody who still has a computer voice, except Madman: who they are, what they should sound like, and every line they've got anywhere in the game,
+numbered (`cr_001`, `cr_002` ... for Crispin). A recording is called after its number, so the numbers never change. After adding lines to the game, `node cast.mjs`
+puts the new ones on the end of the right files (`node cast.mjs check` only lists them, and `tools/check-story.mjs` fails if there are any).
+
+- The ordinary Steves have three voices between them (`steve-1`, `steve-2`, `steve-3`). A Steve with a number in the story always gets the same one.
+- The moon is in Crispin's file, the pig in charge in Big Steve's and the giant in `steve-2`'s. They're the same voices, and the talking pig is Madman.
+- The phone, the two-way, the welding mask and the echo on the moon get put on afterwards, so everybody's recorded clean.
+
 ## The diesel thieves and the cops
 
 Their lines are `THF_L` in `index.html` and go in their own pack, `voices-thf.bin` (about 1.4 MB, fetched when the mission starts).
