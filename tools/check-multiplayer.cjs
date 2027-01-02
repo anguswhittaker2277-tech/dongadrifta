@@ -154,7 +154,7 @@ function install() {
     },
     info() {
       const p=[...MP.peers.values()][0];
-      return {on:MP.on, players:MP.roster.length, peers:MP.peers.size, vehicle:p?.veh, stamp:p?.latest?.t,
+      return {on:MP.on, ready:!!YARD?.ready, told:$('toast')?.textContent||'', players:MP.roster.length, peers:MP.peers.size, vehicle:p?.veh, stamp:p?.latest?.t,
         owner:VEH.bmw.mp||null, driver:activeName, npc:MPW.buf.size, world:MPW.wt, parked:MPW.pvt,
         time:MP.clock, sent:this.sent, boom:TB.ext, bmw:VEH.bmw.model.root.position.toArray()};
     },
@@ -315,10 +315,13 @@ async function run() {
       let a=await read(guest);
       assert.equal(a.gate,2);
       assert.equal(a.count,12);
+      // Until the whole farm's arrived, a guest's told "Waiting for the shared farm" and nothing they press counts.
+      await until(guest,'ready',true,'the guest has the whole farm');
       await guest.evaluate(()=>net.water(null,[450,1,1]));
       await step(34);
-      const b=await read(host);
-      assert.equal(b.count,13);
+      for(let i=0;i<12 && (await read(host)).count!==13;i++) await step(4);
+      const b=await read(host), seen=await info(guest);
+      assert.equal(b.count,13,'the row the guest opened gets to the host (ready: '+seen.ready+', told: '+seen.told+')');
       assert.equal(b.last,1);
       a=await read(guest);
       assert.equal(a.count,13);
