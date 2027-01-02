@@ -6,6 +6,7 @@
 
    Anything that's been graded (the airstrip) is in here as well: it's as flat as it says it is, on the scan and off it. */
 import * as THREE from 'three';
+import { X0, Z0, CELL, NX, NZ, GROUND, KEEP } from './yard-trim.mjs?v=1';
 
 export const REACH = 14;            // how far out past the line it takes to get to the paddock's own height
 const FINE = 2.5, R = 2;            // the size of a square of the fine ground, and of the quick "am I in the yard?" map
@@ -50,14 +51,13 @@ export class YardEdge {
   point(s) { s = ((s % this.long) + this.long) % this.long; const q = this.seg.find(q => s < q.s + q.L) || this.seg.at(-1), t = (s - q.s) / q.L; return [q.x + q.dx * t, q.z + q.dz * t]; }
 
   // ---------- how high the line is: what the scan's doing along the last couple of metres inside it ----------
-  // pos: some of the scan's points, at: where that bit of it goes. skip(x, y, z): not that one, it's a tree or a shed
-  hear(pos, at, skip) {
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(at); if (this.code(v.x, v.z) < 2) continue; const d = this.out(v.x, v.z); if (d <= 0 && d > -2.2 && !skip(v.x, v.y, v.z)) this.heard[Math.floor(this.s) % this.h.length].push(v.y); }
+  // pos: some of the scan's points. skip(x, y, z): not that one, it's a shed
+  hear(pos, skip) {
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); if (this.code(x, z) < 2) continue; const d = this.out(x, z), y = pos.getY(i); if (d <= 0 && d > -2.2 && !skip(x, y, z)) this.heard[Math.floor(this.s) % this.h.length].push(y); }
   }
   settle(level) {
     const n = this.h.length, get = (A, i) => A[((i % n) + n) % n], all = [];
-    // a bush or a drum's higher than what it's standing on, so it goes by the low side of what's there
+    // a drum's higher than what it's standing on, so it goes by the low side of what's there
     for (let i = 0; i < n; i++) { const L = [...get(this.heard, i - 1), ...this.heard[i], ...get(this.heard, i + 1)].sort((a, b) => a - b); all.push(L.length > 2 ? L[Math.floor(L.length * .3)] : null); }
     if (all.every(v => v === null)) all.fill(level); for (let i = 0; i < n; i++) if (all[i] === null) { let a = 1; while (get(all, i - a) === null) a++; let b = 1; while (get(all, i + b) === null) b++; this.h[i] = get(all, i - a) + (get(all, i + b) - get(all, i - a)) * a / (a + b); } else this.h[i] = all[i];
     const run = f => { const was = this.h.slice(); for (let i = 0; i < n; i++) this.h[i] = f(k => get(was, i + k)); };
@@ -97,19 +97,19 @@ export class YardEdge {
   }
 
   // ---------- the scan itself ----------
-  // its points near the line, brought to the line's height (skip(x, y, z): a tree's are left alone), and what's under or beside anything that's been graded.
+  // its points near the line, brought to the line's height, and what's under or beside anything that's been graded.
   // gone: 128 goes on the ones that are right over it (a triangle with three of those isn't wanted any more)
-  grade(pos, skip, gone) {
+  grade(pos, gone) {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), c = this.code(x, z); let y = pos.getY(i), g = null, k = 0; for (const q of this.graded) if ((k = q.at(x, z)) > 0) { g = q; break; }
-      if (g && g.over(x, z)) gone[i] |= 128; if (c < 2 && !g || skip(x, y, z)) continue;
+      if (g && g.over(x, z)) gone[i] |= 128; if (c < 2 && !g) continue;
       if (c >= 2) { const d = -this.out(x, z); if (d < EASE) { const h = this.height(x, z); if (h === h) y += (h + LIP - y) * (1 - smooth((d - FLAT) / (EASE - FLAT))); } }
-      if (g) { const h = g.y(x, z); if (k >= 1 || y < h + .6) y += (h - y) * k; }      // (the trees that are left standing down beside it don't get squashed)
+      if (g) { const h = g.y(x, z); if (k >= 1 || y < h + .6) y += (h - y) * k; }      // (what's standing beside it doesn't get squashed)
       pos.setY(i, y);
     }
   }
   // The hem: the scan's last few metres again, for the paddock to be drawn over the top of, less and less the further in it goes, so there's no line to see where one stops and the
-  // other starts. Called with each of the scan's triangles (pos: its points, a, b, c: which) that isn't a tree
+  // other starts. Called with each of the scan's triangles (pos: its points, a, b, c: which)
   sew(pos, a, b, c) {
     const d = [a, b, c].map(i => { const x = pos.getX(i), z = pos.getZ(i); return this.code(x, z) < 2 ? 99 : -this.out(x, z); }); if (Math.min(...d) > HEM) return;
     const H = this.hem ||= { p: [], d: [], i: [], of: null, at: null }; if (H.of !== pos) { H.of = pos; H.at = new Map(); }
@@ -131,4 +131,34 @@ export class YardEdge {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeBoundingSphere(); return g;
   }
+}
+
+/* The trees and bushes in the scan.
+
+   A drone only gets to see the top of one, so they came out as torn shells: crowns hanging in mid air, trunks like mushrooms, hedges sliced off wherever the yard stops.
+   They all get laid flat, which leaves a picture of each on the ground, and whole ones get planted in the same spots (yard-trim.mjs says where they are and how the ground goes
+   underneath; buildYardTrees() and yardBushes() in index.html plant them). */
+export class LaidFlat {
+  constructor() {
+    const b = atob(GROUND), y = this.y = new Float32Array(NX * NZ).fill(NaN), w = this.w = new Float32Array(NX * NZ); let row = 0;
+    for (let p = 0; p < b.length;) { row += b.charCodeAt(p); let k = row * NX + b.charCodeAt(p + 1), n = b.charCodeAt(p + 2); p += 3; while (n--) y[k++] = b.charCodeAt(p++) / 40 - 2.5; }
+    for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) { let all = true; for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (y[b * NX + a] !== y[b * NX + a]) all = false; if (all) w[j * NX + i] = 1; }      // (it eases off round the outside)
+  }
+  // how much of what's there gets laid flat, 0 to 1, and this.g: how high the ground is
+  at(x, z) {
+    const a = (x - X0) / CELL - .5, b = (z - Z0) / CELL - .5, i = Math.floor(a), j = Math.floor(b); if (i < 0 || j < 0 || i > NX - 2 || j > NZ - 2) return 0;
+    const k = j * NX + i, u = a - i, v = b - j, mix = A => (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + NX] * (1 - u) + A[k + NX + 1] * u) * v, w = mix(this.w); if (!w) return 0;
+    this.g = mix(this.y); return Math.min(1, w * 1.7);
+  }
+  // is it part of something that's staying? (a wreck, a tank, the old house: see KEEP)
+  kept(x, z, h) {
+    for (const k of this.keep ||= KEEP.map(p => { const X = p.filter((v, i) => i % 2), Z = p.filter((v, i) => i && !(i % 2)); return { top: p[0], X, Z, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; })) {
+      if (h > k.top || x < k.x0 || x > k.x1 || z < k.z0 || z > k.z1) continue; let n = false; for (let i = 0, j = k.X.length - 1; i < k.X.length; j = i++) if (k.Z[i] > z !== k.Z[j] > z && x < k.X[i] + (k.X[j] - k.X[i]) * (z - k.Z[i]) / (k.Z[j] - k.Z[i])) n = !n; if (n) return true; }
+    return false;
+  }
+  // some of the scan's points. The top of a tree ends up a whisker under the ground, so wherever the drone did get to see the ground below it, that's what shows.
+  // (And the other way up: where all it saw was the shade under one, it made a hole of it)
+  lay(pos) { for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), k = this.at(x, z); if (!k) continue; const y = pos.getY(i), h = y - this.g, a = Math.abs(h); if (a > .1 && !this.kept(x, z, h)) pos.setY(i, y + (this.g + Math.sign(h) * .1 * Math.exp((.1 - a) / .15) - Math.max(0, .012 * h) - y) * k); } }
+  // a triangle in there that's face down or edge on now: the underneath of a tree, or the side of one
+  under(a, b, c) { return (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z) < 1e-4 && this.at((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3) > .5 && !this.kept(a.x, a.z, 0) && !this.kept(b.x, b.z, 0) && !this.kept(c.x, c.z, 0); }
 }
