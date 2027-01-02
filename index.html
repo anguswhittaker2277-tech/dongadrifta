@@ -4740,11 +4740,11 @@ const PPL_FS_MAIN = `#include <color_fragment>
     pplRo = mix(pplRo, 0.88, clamp(rg.x + rg.y, 0.0, 1.0)); pplRo = mix(pplRo, uSt.w < 0.5 ? 0.35 : 0.65, rg.z); pplRo = mix(pplRo, 0.4, gl);
     if (vA2.y > 0.5) { vec3 d = normalize(p - vec3(sign(p.x) * uEye.x, uEye.y, uEye.z)); float ir = smoothstep(0.915, 0.93, d.z), pu = smoothstep(0.978, 0.985, d.z);
       c = mix(mix(vec3(0.8, 0.78, 0.74), vec3(0.22, 0.13, 0.07), ir), vec3(0.01), pu); pplRo = 0.15; }
-    // muck (uMud: what colour, and how much of it): it lands on them from above and runs down, so it's in patches, and there's hardly any on their face
+    // muck (uMud: what colour, and how much of it): it lands on them from above and runs down, so it's in splats, mostly on their clothes. Their face keeps clear of it, so you can still tell who they are, unless it's over 1: that's somebody who's been right under
     if (uMud.w > 0.0 && vA2.y < 0.5) {
-      vec3 q = p * vec3(15.0, 6.5, 15.0); float n = pplN(q) * 0.62 + pplN(q * 2.7 + 7.1) * 0.27 + pplN(q * 6.1 + 3.7) * 0.11, face = 1.0 - smoothstep(0.075, 0.15, distance(p, vec3(0.0, uEye.y - 0.035, uEye.z + 0.01)));
-      float t = mix(0.9, 0.43, uMud.w) + 0.2 * face - 0.06 * smoothstep(1.1, 1.6, p.y), m = max(smoothstep(t - 0.02, t + 0.03, n), smoothstep(0.02, 0.05, pplN(p * 34.0 + 11.0) * (1.0 - 0.35 * face) - mix(0.93, 0.74, uMud.w))); vec3 mud = uMud.rgb; if (mud.b > mud.r) mud = mix(mud, vec3(0.05, 0.026, 0.009), smoothstep(0.45, 0.55, pplN(q * 0.8 + 31.0)));
-      c *= 1.0 - 0.45 * smoothstep(t - 0.09, t - 0.01, n); c = mix(c, mud * (0.6 + 1.1 * smoothstep(t, t + 0.28, n)), m); pplRo = mix(pplRo, 0.32, m);
+      vec3 q = p * vec3(13.0, 6.0, 13.0); float w = min(uMud.w, 1.0), un = clamp((uMud.w - 1.0) / 0.7, 0.0, 1.0), n = pplN(q) * 0.64 + pplN(q * 2.7 + 7.1) * 0.25 + pplN(q * 6.1 + 3.7) * 0.11, face = 1.0 - smoothstep(0.1, 0.165, distance(p, vec3(0.0, uEye.y - 0.03, uEye.z + 0.02))), head = smoothstep(uEye.y - 0.23, uEye.y - 0.16, p.y);
+      float t = mix(0.9, 0.5, w) - 0.2 * un + (0.3 * face + 0.05 * head) * (1.0 - un) - 0.05 * smoothstep(1.0, 1.35, p.y) * (1.0 - head) + 0.06 * (1.0 - smoothstep(0.25, 0.7, p.y)) * (1.0 - un), m = max(smoothstep(t - 0.015, t + 0.02, n), smoothstep(0.02, 0.05, pplN(p * 34.0 + 11.0) * (1.0 - 0.2 * face) - mix(0.95, 0.79, w))); vec3 mud = uMud.rgb; if (mud.b > mud.r) mud = mix(mud, vec3(0.06, 0.032, 0.012), smoothstep(0.56, 0.64, pplN(q * 0.8 + 31.0)));
+      c *= 1.0 - 0.3 * smoothstep(t - 0.07, t - 0.01, n); c = mix(c, mud * (0.62 + 0.9 * smoothstep(t, t + 0.25, n)), m); pplRo = mix(pplRo, 0.74, m);
     }
     c *= 0.55 + 0.45 * (0.3 + 0.7 * vA0.x);
     diffuseColor.rgb = c;
@@ -30568,15 +30568,15 @@ function syWet(n, on) {
   n.P.torso.traverse(o => { const a = o.isMesh && o.geometry.attributes.color && unslim(o.geometry).attributes.color; if (!a) return; n.wet.push([a, a.array.slice()]); for (let i = 0; i < a.array.length; i++) a.array[i] *= .5; a.needsUpdate = true; });
 }
 // covered in it (on: how much of them, up to 1, and it only ever gets worse. false puts everybody right again)
-function syMuck(w, on = true, color = 0x35230f) {
+function syMuck(w, on = true, color = 0x4d3319) {
   const M = SY.muck ||= new Map(); if (!on) { for (const [P, L] of M) { for (const [c, was] of L) c.copy(was); if (P.ppl) P.ppl.u.uMud.value.w = 0; } M.clear(); return; } const P = w === 'dazza' ? DAZZA : syWho(w).P, u = P.ppl?.u; if (!u) return; const mud = new THREE.Color(color), k = +on; let L = M.get(P); if (L && k <= L.k && color === L.color) return;
   if (!L) {
     M.set(P, L = []);      // (the body and the clothes do it themselves, in patches: see uMud. This is what they're wearing that's a shape of its own, and that's all one colour)
-    P.torso.traverse(o => { const c = o.isMesh && !o.geometry.attributes.color && !o.material.map && o.material.color; if (c && !L.some(l => l[0] === c)) L.push([c, c.clone(), .72]); });
+    P.torso.traverse(o => { const c = o.isMesh && !o.geometry.attributes.color && !o.material.map && o.material.color; if (c && !L.some(l => l[0] === c)) L.push([c, c.clone(), .5]); });
     // (what they've got pinned on is coloured by the corner, and there's one lot of paint for all of that: so it gets its own)
-    P.torso.traverse(o => { if (o.isMesh && o.userData.trim) { const m = o.userData.dirt ||= o.material.clone(); o.material = m; L.push([m.color, m.color.clone(), .6]); } });
+    P.torso.traverse(o => { if (o.isMesh && o.userData.trim) { const m = o.userData.dirt ||= o.material.clone(); o.material = m; L.push([m.color, m.color.clone(), .42]); } });
   }
-  L.k = k; L.color = color; u.uMud.value.set(mud.r, mud.g, mud.b, k); for (const [c, was, q] of L) c.copy(was).lerp(mud, q * k);
+  L.k = k; L.color = color; u.uMud.value.set(mud.r, mud.g, mud.b, k); for (const [c, was, q] of L) c.copy(was).lerp(mud, Math.min(.9, q * k));
 }
 function syFree(key) {
   const n = SY.ppl.get(key); if (!n) return; SY.ppl.delete(key); if (n.wet) syWet(n, false); if (n.veh?.npc === n) n.veh.npc = null; n.veh = null; if (n.root.parent !== scene) scene.attach(n.root); n.root.scale.setScalar(n.s); n.root.quaternion.identity(); if (n.sy.gunC) wpnHold(n.P, null, n.sy.gunC); delete n.sy; syPhone(false, n.P); n.chaseMove = null; n.angry = n.ko = false; n.hp = n.max; n.bub.time = 0; n.tilt = 0;
